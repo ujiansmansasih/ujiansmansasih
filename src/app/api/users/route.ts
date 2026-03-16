@@ -1,0 +1,106 @@
+// src/app/api/users/route.ts
+// CRUD manajemen user (Admin only)
+
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+
+async function verifyAdmin(userID: string, token: string) {
+  const { data } = await supabaseAdmin
+    .from('users')
+    .select('role, session_token, is_active')
+    .eq('user_id', userID)
+    .single();
+  return data && data.session_token === token && data.is_active && data.role === 'Admin';
+}
+
+// GET: Daftar semua user
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const userID = searchParams.get('userID');
+  const token = searchParams.get('token');
+
+  if (!userID || !token) return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
+
+  const isAdmin = await verifyAdmin(userID, token);
+  if (!isAdmin) return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
+
+  const { data, error } = await supabaseAdmin
+    .from('users')
+    .select('user_id, nama, role, kelas, is_active, created_at')
+    .order('created_at');
+
+  if (error) return NextResponse.json({ error: 'Gagal memuat data.' }, { status: 500 });
+  return NextResponse.json(data || []);
+}
+
+// POST: Tambah user baru
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { adminID, token, userId, nama, password, role, kelas, isActive } = body;
+
+    const isAdmin = await verifyAdmin(adminID, token);
+    if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+
+    // Cek duplikasi ID
+    const { data: existing } = await supabaseAdmin
+      .from('users')
+      .select('user_id')
+      .eq('user_id', userId)
+      .single();
+
+    if (existing) return NextResponse.json({ success: false, message: 'User ID sudah digunakan.' });
+
+    const { error } = await supabaseAdmin.from('users').insert({
+      user_id: userId,
+      nama,
+      password,
+      role,
+      kelas: kelas || '-',
+      is_active: isActive !== false,
+    });
+
+    if (error) throw error;
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json({ success: false, message: 'Gagal menambah user: ' + String(err) });
+  }
+}
+
+// PUT: Update user
+export async function PUT(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { adminID, token, userId, nama, password, role, kelas, isActive } = body;
+
+    const isAdmin = await verifyAdmin(adminID, token);
+    if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+
+    const updates: Record<string, unknown> = { nama, role, kelas: kelas || '-', is_active: isActive !== false };
+    if (password) updates.password = password;
+
+    const { error } = await supabaseAdmin.from('users').update(updates).eq('user_id', userId);
+    if (error) throw error;
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json({ success: false, message: 'Gagal update user: ' + String(err) });
+  }
+}
+
+// DELETE: Hapus user
+export async function DELETE(request: NextRequest) {
+  try {
+    const { adminID, token, userId } = await request.json();
+
+    const isAdmin = await verifyAdmin(adminID, token);
+    if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+
+    // Jangan hapus diri sendiri
+    if (adminID === userId) return NextResponse.json({ success: false, message: 'Tidak bisa menghapus akun sendiri.' });
+
+    await supabaseAdmin.from('users').delete().eq('user_id', userId);
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json({ success: false, message: 'Gagal hapus user.' });
+  }
+}

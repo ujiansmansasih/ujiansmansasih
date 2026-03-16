@@ -1,0 +1,123 @@
+// src/types/index.ts
+
+export type UserRole = 'Admin' | 'Guru' | 'Siswa';
+
+export interface User {
+  id?: string;
+  user_id: string;
+  nama: string;
+  password?: string;
+  role: UserRole;
+  kelas: string;
+  session_token?: string;
+  is_active: boolean;
+}
+
+export interface Exam {
+  id?: string;
+  exam_id: string;
+  subject: string;
+  kelas: string;
+  start_date: string;
+  duration: number;
+  pin: string;
+  status: 'Aktif' | 'Non-Aktif' | 'Completed';
+  end_date: string;
+  shuffle_config: ShuffleConfig;
+  // Formatted strings for display
+  dateStr?: string;
+  endDateStr?: string;
+}
+
+export interface ShuffleConfig {
+  PG: boolean;
+  PG_KOMPLEKS: boolean;
+  BS: boolean;
+  JODOH: boolean;
+  Esai: boolean;
+}
+
+export type QuestionType = 'PG' | 'PG_KOMPLEKS' | 'BS' | 'JODOH' | 'Esai';
+
+export interface Question {
+  id?: string;
+  question_id: string;
+  exam_id: string;
+  type: QuestionType;
+  content: string;
+  image_url?: string;
+  options: string[] | JodohPair[];
+  correct_answer: string;
+  is_required: boolean;
+  point: number;
+}
+
+export interface JodohPair {
+  q: string;
+  a: string;
+}
+
+export interface Response {
+  id?: string;
+  response_id: string;
+  user_id: string;
+  exam_id: string;
+  answers_json: Record<string, unknown>;
+  score: number;
+  start_time: string;
+  submit_time?: string;
+  status: 'In Progress' | 'Completed' | 'Curang';
+  // Joined fields
+  nama?: string;
+  kelas?: string;
+}
+
+export interface Config {
+  app_name: string;
+  app_subtitle: string;
+  app_logo: string;
+  app_background: string;
+  show_exam_result: string;
+  [key: string]: string;
+}
+
+export interface SessionUser {
+  userID: string;
+  username: string;
+  role: UserRole;
+  token: string;
+  examData?: {
+    id: string;
+    subject: string;
+    duration: number;
+  } | null;
+  viewResultsOnly?: boolean;
+  responseId?: string;
+  showExamResult?: boolean;
+}
+
+export interface LoginResult {
+  success: boolean;
+  message?: string;
+  token?: string;
+  role?: UserRole;
+  userID?: string;
+  username?: string;
+  examData?: SessionUser['examData'];
+  viewResultsOnly?: boolean;
+  responseId?: string;
+  showExamResult?: boolean;
+}
+
+export interface ExamResult {
+  responseId: string;
+  studentId: string;
+  name: string;
+  class: string;
+  examId: string;
+  answers: string;
+  score: number;
+  startTime: string;
+  submitTime: string;
+  status: string;
+}

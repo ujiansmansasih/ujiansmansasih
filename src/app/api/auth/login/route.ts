@@ -1,0 +1,150 @@
+// src/app/api/auth/login/route.ts
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+import { v4 as uuidv4 } from 'uuid';
+
+// Fungsi validasi PIN ujian (migrasi dari validateExamPIN)
+async function validateExamPIN(pin: string, userKelas: string) {
+  const now = new Date();
+
+  const { data: exams, error } = await supabaseAdmin
+    .from('exams')
+    .select('*')
+    .eq('pin', pin);
+
+  if (error || !exams || exams.length === 0) {
+    return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
+  }
+
+  for (const exam of exams) {
+    const allowedKelas = String(exam.kelas).split(',').map((c: string) => c.trim());
+    if (!allowedKelas.includes(userKelas)) continue;
+
+    const startDate = new Date(exam.start_date);
+    const endDate = new Date(exam.end_date);
+    const status = String(exam.status).toLowerCase();
+
+    if (status === 'completed') {
+      return { valid: true, data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration }, viewResultsOnly: true };
+    }
+    if (status !== 'aktif') continue;
+
+    if (now < startDate) return { valid: false, message: 'Ujian belum dimulai. Harap tunggu.' };
+    if (now > endDate) {
+      await supabaseAdmin.from('exams').update({ status: 'Non-Aktif' }).eq('exam_id', exam.exam_id);
+      return { valid: false, message: 'Waktu ujian telah berakhir.' };
+    }
+
+    return { valid: true, data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration } };
+  }
+
+  return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const { userId, password, pin, isAdminLogin } = await request.json();
+
+    // Cari user di database
+    const { data: users, error } = await supabaseAdmin
+      .from('users')
+      .select('*')
+      .eq('user_id', userId.trim())
+      .limit(1);
+
+    console.log('error:', error);
+    console.log('users:', users);
+
+    if (error || !users || users.length === 0) {
+      return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
+    }
+
+    const user = users[0];
+
+    // Validasi password
+    if (user.password !== password.trim()) {
+      return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
+    }
+
+    // Validasi status aktif
+    if (!user.is_active) {
+      return NextResponse.json({ success: false, message: 'Akun Anda dinonaktifkan. Hubungi Admin.' });
+    }
+
+    const role = user.role;
+
+    // Validasi tipe login
+    if ((role === 'Admin' || role === 'Guru') && !isAdminLogin) {
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Harap centang "Login sebagai Admin / Guru".' });
+    }
+    if (role === 'Siswa' && isAdminLogin) {
+      return NextResponse.json({ success: false, message: 'Siswa tidak boleh login lewat akses Admin.' });
+    }
+
+    let examData = null;
+
+    // Proses khusus siswa
+    if (role === 'Siswa') {
+      if (!pin) {
+        return NextResponse.json({ success: false, message: 'Siswa wajib mengisi PIN Sesi Ujian.' });
+      }
+
+      const check = await validateExamPIN(pin, user.kelas);
+      if (!check.valid) {
+        return NextResponse.json({ success: false, message: check.message });
+      }
+      examData = check.data;
+
+      // Cek apakah siswa sudah mengerjakan
+      const { data: existing } = await supabaseAdmin
+        .from('responses')
+        .select('response_id, status')
+        .eq('user_id', user.user_id)
+        .eq('exam_id', examData!.id)
+        .limit(1);
+
+      if (existing && existing.length > 0) {
+        const resp = existing[0];
+        const st = String(resp.status).toLowerCase();
+        if (st === 'completed' || st === 'selesai') {
+          // Buat token baru
+          const token = uuidv4();
+          await supabaseAdmin.from('users').update({ session_token: token }).eq('user_id', user.user_id);
+
+          // Ambil config show_exam_result
+          const { data: cfg } = await supabaseAdmin.from('config').select('value').eq('key', 'show_exam_result').single();
+          const showExamResult = cfg ? cfg.value !== 'false' : true;
+
+          return NextResponse.json({
+            success: true,
+            token,
+            role,
+            userID: user.user_id,
+            username: user.nama,
+            examData,
+            viewResultsOnly: true,
+            responseId: resp.response_id,
+            showExamResult,
+          });
+        }
+      }
+    }
+
+    // Generate token sesi
+    const token = uuidv4();
+    await supabaseAdmin.from('users').update({ session_token: token }).eq('user_id', user.user_id);
+
+    return NextResponse.json({
+      success: true,
+      token,
+      role,
+      userID: user.user_id,
+      username: user.nama,
+      examData,
+    });
+
+  } catch (err) {
+    console.error('Login error:', err);
+    return NextResponse.json({ success: false, message: 'Terjadi kesalahan server.' }, { status: 500 });
+  }
+}

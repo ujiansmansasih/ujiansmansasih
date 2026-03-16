@@ -1,0 +1,259 @@
+'use client';
+// src/app/dashboard/users/page.tsx — Manajemen User (Admin only)
+
+import { useEffect, useState } from 'react';
+import { SessionUser, User } from '@/types';
+
+const EMPTY_USER: Partial<User> & { password: string } = {
+  user_id: '', nama: '', password: '', role: 'Siswa', kelas: '-', is_active: true,
+};
+
+export default function UsersPage() {
+  const [session, setSession] = useState<SessionUser | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [listKelas, setListKelas] = useState<string[]>([]);
+  const [showModal, setShowModal] = useState(false);
+  const [editUser, setEditUser] = useState<User | null>(null);
+  const [form, setForm] = useState(EMPTY_USER);
+  const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    const raw = sessionStorage.getItem('ujianSession');
+    if (!raw) return;
+    const s = JSON.parse(raw) as SessionUser;
+    setSession(s);
+    if (s.role !== 'Admin') return;
+    loadUsers(s);
+    fetch('/api/config').then(r => r.json()).then(d => setListKelas(d.listKelas || []));
+  }, []);
+
+  async function loadUsers(s: SessionUser) {
+    setLoading(true);
+    const res = await fetch(`/api/users?userID=${s.userID}&token=${s.token}`);
+    const data = await res.json();
+    setUsers(Array.isArray(data) ? data : []);
+    setLoading(false);
+  }
+
+  function openNew() {
+    setEditUser(null);
+    setForm({ ...EMPTY_USER });
+    setShowModal(true);
+  }
+
+  function openEdit(user: User) {
+    setEditUser(user);
+    setForm({ ...user, password: '' });
+    setShowModal(true);
+  }
+
+  async function save() {
+    if (!session) return;
+    setSaving(true);
+    const payload = {
+      adminID: session.userID, token: session.token,
+      userId: form.user_id, nama: form.nama, password: form.password,
+      role: form.role, kelas: form.kelas, isActive: form.is_active,
+    };
+    const method = editUser ? 'PUT' : 'POST';
+    const res = await fetch('/api/users', {
+      method, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (data.success) { setShowModal(false); loadUsers(session); }
+    else alert(data.message);
+    setSaving(false);
+  }
+
+  async function toggleActive(user: User) {
+    if (!session) return;
+    await fetch('/api/users', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        adminID: session.userID, token: session.token,
+        userId: user.user_id, nama: user.nama, role: user.role,
+        kelas: user.kelas, isActive: !user.is_active,
+      }),
+    });
+    loadUsers(session);
+  }
+
+  async function deleteUser(userId: string) {
+    if (!session || !confirm('Hapus user ini?')) return;
+    await fetch('/api/users', {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminID: session.userID, token: session.token, userId }),
+    });
+    loadUsers(session);
+  }
+
+  if (session?.role !== 'Admin') {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center text-slate-400">
+          <i className="fas fa-lock text-5xl mb-3 block" />
+          Halaman ini hanya untuk Admin.
+        </div>
+      </div>
+    );
+  }
+
+  const filtered = users.filter(u =>
+    u.nama?.toLowerCase().includes(search.toLowerCase()) ||
+    u.user_id?.toLowerCase().includes(search.toLowerCase()) ||
+    u.role?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const roleBadge = (role: string) => ({
+    Admin: 'bg-purple-100 text-purple-700',
+    Guru: 'bg-blue-100 text-blue-700',
+    Siswa: 'bg-green-100 text-green-700',
+  }[role] || 'bg-slate-100 text-slate-600');
+
+  return (
+    <div className="space-y-6 fade-in">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800 font-heading">Manajemen User</h1>
+          <p className="text-slate-500 text-sm">Kelola akun Admin, Guru, dan Siswa</p>
+        </div>
+        <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
+          <i className="fas fa-user-plus" /> Tambah User
+        </button>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-3 gap-4">
+        {['Admin', 'Guru', 'Siswa'].map(role => (
+          <div key={role} className={`dash-card p-4`}>
+            <div className="text-2xl font-bold font-heading text-slate-800">
+              {users.filter(u => u.role === role).length}
+            </div>
+            <div className={`text-sm font-semibold badge mt-1 ${roleBadge(role)}`}>{role}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="dash-card">
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+          <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
+            <i className="fas fa-users text-blue-500" /> Daftar User
+            <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
+          </h2>
+          <input
+            type="text" placeholder="Cari user..."
+            value={search} onChange={e => setSearch(e.target.value)}
+            className="input-modern w-48 text-sm"
+            style={{ userSelect: 'text' } as React.CSSProperties}
+          />
+        </div>
+
+        <div className="overflow-x-auto">
+          {loading ? (
+            <div className="p-8 text-center text-slate-400"><i className="fas fa-circle-notch fa-spin text-2xl" /></div>
+          ) : (
+            <table className="table-modern">
+              <thead>
+                <tr><th>User ID</th><th>Nama</th><th>Role</th><th>Kelas/Tugas</th><th>Status</th><th>Aksi</th></tr>
+              </thead>
+              <tbody>
+                {filtered.map(user => (
+                  <tr key={user.user_id}>
+                    <td><code className="text-xs bg-slate-100 px-2 py-1 rounded">{user.user_id}</code></td>
+                    <td className="font-semibold text-slate-800 text-sm">{user.nama}</td>
+                    <td><span className={`badge ${roleBadge(user.role)}`}>{user.role}</span></td>
+                    <td className="text-sm text-slate-500 max-w-xs truncate">{user.kelas || '-'}</td>
+                    <td>
+                      <button onClick={() => toggleActive(user)}
+                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
+                        {user.is_active ? 'Aktif' : 'Non-Aktif'}
+                      </button>
+                    </td>
+                    <td>
+                      <div className="flex items-center gap-1">
+                        <button onClick={() => openEdit(user)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 transition-all">
+                          <i className="fas fa-edit" />
+                        </button>
+                        <button onClick={() => deleteUser(user.user_id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 transition-all">
+                          <i className="fas fa-trash" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {/* Modal */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowModal(false)} />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+            <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
+              {editUser ? 'Edit User' : 'Tambah User Baru'}
+            </h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-slate-600 mb-1">User ID</label>
+                <input type="text" value={form.user_id || ''} onChange={e => setForm(f => ({ ...f, user_id: e.target.value }))}
+                  className="input-modern" placeholder="Contoh: SIS002" disabled={!!editUser}
+                  style={{ userSelect: 'text' } as React.CSSProperties} />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Lengkap</label>
+                <input type="text" value={form.nama || ''} onChange={e => setForm(f => ({ ...f, nama: e.target.value }))}
+                  className="input-modern" placeholder="Nama lengkap"
+                  style={{ userSelect: 'text' } as React.CSSProperties} />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-600 mb-1">Password {editUser && '(kosongkan jika tidak diubah)'}</label>
+                <input type="password" value={form.password || ''} onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+                  className="input-modern" />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-600 mb-1">Role</label>
+                <select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value as User['role'] }))} className="input-modern">
+                  <option value="Siswa">Siswa</option>
+                  <option value="Guru">Guru</option>
+                  <option value="Admin">Admin</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-600 mb-1">
+                  {form.role === 'Siswa' ? 'Kelas' : 'Tugas Mengajar (Mapel:Kelas,Mapel:Kelas)'}
+                </label>
+                {form.role === 'Siswa' ? (
+                  <select value={form.kelas || '-'} onChange={e => setForm(f => ({ ...f, kelas: e.target.value }))} className="input-modern">
+                    <option value="-">-</option>
+                    {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
+                  </select>
+                ) : (
+                  <input type="text" value={form.kelas || ''} onChange={e => setForm(f => ({ ...f, kelas: e.target.value }))}
+                    className="input-modern" placeholder="Matematika:X-A,Fisika:XI-B"
+                    style={{ userSelect: 'text' } as React.CSSProperties} />
+                )}
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={form.is_active !== false}
+                  onChange={e => setForm(f => ({ ...f, is_active: e.target.checked }))} />
+                <span className="text-sm text-slate-600 font-medium">Akun aktif</span>
+              </label>
+            </div>
+            <div className="flex gap-3 mt-6">
+              <button onClick={() => setShowModal(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
+              <button onClick={save} disabled={saving} className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50">
+                {saving ? <i className="fas fa-circle-notch fa-spin" /> : 'Simpan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
