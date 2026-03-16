@@ -15,10 +15,10 @@ interface AppConfig {
 export default function LoginPage() {
   const router = useRouter();
   const [config, setConfig] = useState<AppConfig>({
-    app_name: 'PSAJ SMANSASIH',
-    app_subtitle: 'Sistem Ujian Online Terintegrasi',
-    app_logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/250px-Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png',
-    app_background: 'https://images.unsplash.com/photo-1562774053-701939374585?q=80&w=1986&auto=format&fit=crop',
+    app_name: 'SMA NEGERI 1 SUMBERASIH',
+    app_subtitle: 'Ujian Online Terintegrasi',
+    app_logo: 'https://i.postimg.cc/gcHNCWdj/logo_smansasih.png',
+    app_background: 'https://i.postimg.cc/4dBH1Bkb/tampak-depan-sekolah-new.jpg',
   });
 
   const [userId, setUserId] = useState('');
