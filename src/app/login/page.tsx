@@ -170,7 +170,7 @@ export default function LoginPage() {
                   type="text"
                   value={pin}
                   onChange={e => setPin(e.target.value)}
-                  placeholder="Masukkan PIN dari guru"
+                  placeholder="Masukkan PIN Ujian"
                   className="input-modern tracking-widest text-center text-lg font-bold"
                   maxLength={10}
                 />
