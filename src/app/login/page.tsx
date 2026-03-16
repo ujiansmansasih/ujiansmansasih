@@ -87,7 +87,7 @@ export default function LoginPage() {
     >
       {/* Background */}
       <div
-        className="absolute inset-0 bg-cover bg-center opacity-20"
+        className="absolute inset-0 bg-cover bg-center opacity-50"
         style={{ backgroundImage: `url(${config.app_background})` }}
       />
       <div className="absolute inset-0 bg-gradient-to-br from-slate-900/80 via-blue-950/60 to-slate-900/80" />
