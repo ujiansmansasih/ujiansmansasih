@@ -310,9 +310,9 @@ export default function ExamsPage() {
 
       {/* ── Modal Ujian ── */}
       {showExamModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ alignItems: 'flex-start', paddingTop: '2rem' }}>
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowExamModal(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 overflow-y-auto max-h-[90vh]">
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 4rem)' }}>
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
               {editExam ? 'Edit Ujian' : 'Buat Ujian Baru'}
             </h3>
@@ -379,9 +379,9 @@ export default function ExamsPage() {
 
       {/* ── Modal Soal ── */}
       {showQModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowQModal(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 overflow-y-auto max-h-[90vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ alignItems: 'flex-start', paddingTop: '2rem' }}>
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowExamModal(false)} />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 4rem)' }}>
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
               {editQ ? 'Edit Soal' : 'Tambah Soal'}
             </h3>

@@ -7,7 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 // GET: Ambil semua config + master data
 export async function GET() {
   const { data: cfgRows } = await supabaseAdmin.from('config').select('key, value');
-  const { data: masterRow } = await supabaseAdmin.from('master_data').select('*').limit(1).single();
+  const { data: masterRow } = await supabaseAdmin.from('master_data').select('*').limit(1).maybeSingle();
 
   const config: Record<string, string> = {};
   (cfgRows || []).forEach(r => { config[r.key] = r.value; });
