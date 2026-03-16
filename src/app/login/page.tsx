@@ -94,7 +94,11 @@ export default function LoginPage() {
 
       {/* Card */}
       <div className="relative z-10 w-full max-w-md fade-in">
-        <div className="glass rounded-3xl p-8 shadow-2xl">
+        <div className="rounded-3xl p-8 shadow-2xl" style={{
+          background: 'rgba(255, 255, 255, 0.15)',
+          backdropFilter: 'blur(20px)',
+          border: '1px solid rgba(255, 255, 255, 0.3)',
+        }}>
           {/* Logo & Title */}
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
@@ -118,7 +122,7 @@ export default function LoginPage() {
           {/* Form */}
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-sm font-semibold text-slate-600 mb-2">
+              <label className="block text-sm font-semibold text-slate-800 mb-2">
                 <i className="fas fa-id-card mr-2 text-blue-500" />ID Pengguna
               </label>
               <input
@@ -133,7 +137,7 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-slate-600 mb-2">
+              <label className="block text-sm font-semibold text-slate-800 mb-2">
                 <i className="fas fa-lock mr-2 text-blue-500" />Password
               </label>
               <div className="relative">
@@ -149,7 +153,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPass(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800"
                 >
                   <i className={`fas fa-${showPass ? 'eye-slash' : 'eye'}`} />
                 </button>
@@ -159,7 +163,7 @@ export default function LoginPage() {
             {/* PIN (hanya untuk siswa) */}
             {!isAdminLogin && (
               <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-2">
+                <label className="block text-sm font-semibold text-slate-800 mb-2">
                   <i className="fas fa-key mr-2 text-blue-500" />PIN Sesi Ujian
                 </label>
                 <input
@@ -185,7 +189,7 @@ export default function LoginPage() {
                 <div className={`w-10 h-5 rounded-full transition-colors ${isAdminLogin ? 'bg-blue-500' : 'bg-slate-200'}`} />
                 <div className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${isAdminLogin ? 'translate-x-5' : ''}`} />
               </div>
-              <span className="text-sm text-slate-600 font-medium">Login sebagai Admin / Guru</span>
+              <span className="text-sm text-slate-800 font-medium">Login sebagai Admin / Guru</span>
             </label>
 
             <button
