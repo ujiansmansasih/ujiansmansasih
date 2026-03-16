@@ -107,7 +107,7 @@ export default function LoginPage() {
                 <img src={config.app_logo} alt="Logo" className="w-16 h-16 object-contain" />
               </div>
             </div>
-            <h1 className="text-2xl font-bold text-slate-800 font-heading">{config.app_name}</h1>
+            <h1 className="text-lg font-bold text-slate-800 font-heading">{config.app_name}</h1>
             <p className="text-slate-500 text-sm mt-1">{config.app_subtitle}</p>
           </div>
 
