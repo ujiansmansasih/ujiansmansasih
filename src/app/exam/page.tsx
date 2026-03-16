@@ -17,7 +17,7 @@ interface Question {
 
 type Answers = Record<string, unknown>;
 
-const MAX_VIOLATIONS = 3;
+const MAX_VIOLATIONS = 5;
 
 export default function ExamPage() {
   const router = useRouter();
@@ -80,29 +80,35 @@ export default function ExamPage() {
 
   // Anti-cheat: tab switch / window blur
   useEffect(() => {
-    const handleBlur = () => {
-      violationsRef.current += 1;
-      setViolations(v => {
-        const nv = v + 1;
-        if (nv >= MAX_VIOLATIONS) {
-          logAndForceSubmit();
-        } else {
-          alert(`⚠️ Peringatan ${nv}/${MAX_VIOLATIONS}: Jangan berpindah tab/jendela saat ujian!`);
-          fetch('/api/responses/violation', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userID: session?.userID, examID: session?.examData?.id, count: nv, details: 'Tab/window blur' }),
-          });
-        }
-        return nv;
-      });
+    // Gunakan visibilitychange saja, TIDAK pakai window blur
+    // Karena window blur terpicu oleh popup browser (save password, notifikasi, dll)
+    const handleVisibility = () => {
+      if (!document.hidden) return; // hanya proses saat tab benar-benar tersembunyi
+
+      // Beri jeda 500ms — kalau cuma popup browser, tab langsung kembali visible
+      setTimeout(() => {
+        if (!document.hidden) return; // tab sudah kembali, abaikan
+
+        violationsRef.current += 1;
+        setViolations(v => {
+          const nv = v + 1;
+          if (nv >= MAX_VIOLATIONS) {
+            logAndForceSubmit();
+          } else {
+            alert(`⚠️ Peringatan ${nv}/${MAX_VIOLATIONS}: Jangan berpindah tab/jendela saat ujian!`);
+            fetch('/api/responses/violation', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ userID: session?.userID, examID: session?.examData?.id, count: nv, details: 'Tab hidden' }),
+            });
+          }
+          return nv;
+        });
+      }, 500);
     };
 
-    const handleVisibility = () => { if (document.hidden) handleBlur(); };
-    window.addEventListener('blur', handleBlur);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
-      window.removeEventListener('blur', handleBlur);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [session]);
