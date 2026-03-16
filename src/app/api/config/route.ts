@@ -1,13 +1,17 @@
 // src/app/api/config/route.ts
-// Konfigurasi aplikasi + Master Data (kelas & mapel)
-
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 
 // GET: Ambil semua config + master data
 export async function GET() {
   const { data: cfgRows } = await supabaseAdmin.from('config').select('key, value');
-  const { data: masterRow } = await supabaseAdmin.from('master_data').select('*').limit(1).maybeSingle();
+  
+  // Gunakan maybeSingle agar tidak error kalau kosong
+  const { data: masterRow } = await supabaseAdmin
+    .from('master_data')
+    .select('*')
+    .limit(1)
+    .maybeSingle();
 
   const config: Record<string, string> = {};
   (cfgRows || []).forEach(r => { config[r.key] = r.value; });
@@ -44,15 +48,28 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // Update master data
-    if (listKelas || listMapel) {
-      const { data: existing } = await supabaseAdmin.from('master_data').select('id').limit(1).single();
+    // Update master data — SELALU update baris yang ada, jangan insert baru
+    if (listKelas !== undefined || listMapel !== undefined) {
+      
+      // Cek apakah sudah ada data
+      const { data: existing } = await supabaseAdmin
+        .from('master_data')
+        .select('id')
+        .limit(1)
+        .maybeSingle();
+
       if (existing) {
+        // UPDATE baris yang sudah ada
         const upd: Record<string, unknown> = {};
-        if (listKelas) upd.list_kelas = listKelas;
-        if (listMapel) upd.list_mapel = listMapel;
-        await supabaseAdmin.from('master_data').update(upd).eq('id', existing.id);
+        if (listKelas !== undefined) upd.list_kelas = listKelas;
+        if (listMapel !== undefined) upd.list_mapel = listMapel;
+        
+        await supabaseAdmin
+          .from('master_data')
+          .update(upd)
+          .eq('id', existing.id);
       } else {
+        // INSERT hanya kalau belum ada sama sekali
         await supabaseAdmin.from('master_data').insert({
           list_kelas: listKelas || [],
           list_mapel: listMapel || [],
