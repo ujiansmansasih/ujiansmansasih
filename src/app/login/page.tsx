@@ -95,7 +95,7 @@ export default function LoginPage() {
       {/* Card */}
       <div className="relative z-10 w-full max-w-md fade-in">
         <div className="rounded-3xl p-8 shadow-2xl" style={{
-          background: 'rgba(255, 255, 255, 0.35)',
+          background: 'rgba(255, 255, 255, 0.50)',
           backdropFilter: 'blur(20px)',
           border: '1px solid rgba(255, 255, 255, 0.3)',
         }}>
@@ -108,7 +108,7 @@ export default function LoginPage() {
               </div>
             </div>
             <h1 className="text-lg font-bold text-slate-800 font-heading">{config.app_name}</h1>
-            <p className="text-slate-500 text-sm mt-1">{config.app_subtitle}</p>
+            <p className="text-black text-sm mt-1">{config.app_subtitle}</p>
           </div>
 
           {/* Error */}
