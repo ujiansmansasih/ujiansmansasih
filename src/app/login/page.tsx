@@ -95,7 +95,7 @@ export default function LoginPage() {
       {/* Card */}
       <div className="relative z-10 w-full max-w-md fade-in">
         <div className="rounded-3xl p-8 shadow-2xl" style={{
-          background: 'rgba(255, 255, 255, 0.15)',
+          background: 'rgba(255, 255, 255, 0.35)',
           backdropFilter: 'blur(20px)',
           border: '1px solid rgba(255, 255, 255, 0.3)',
         }}>
