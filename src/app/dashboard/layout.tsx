@@ -11,6 +11,7 @@ const menuAdmin = [
   { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Manajemen Ujian' },
   { href: '/dashboard/users', icon: 'fa-users', label: 'Manajemen User' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
+  { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
   { href: '/dashboard/images', icon: 'fa-images', label: 'Galeri Gambar' },
   { href: '/dashboard/config', icon: 'fa-cog', label: 'Konfigurasi' },
 ];
@@ -19,6 +20,7 @@ const menuGuru = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
   { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Manajemen Ujian' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
+  { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
   { href: '/dashboard/images', icon: 'fa-images', label: 'Galeri Gambar' },
 ];
 

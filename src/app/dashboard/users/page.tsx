@@ -1,7 +1,7 @@
 'use client';
-// src/app/dashboard/users/page.tsx — Manajemen User (Admin only)
+// src/app/dashboard/users/page.tsx
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { SessionUser, User } from '@/types';
 
 const EMPTY_USER: Partial<User> & { password: string } = {
@@ -18,6 +18,8 @@ export default function UsersPage() {
   const [form, setForm] = useState(EMPTY_USER);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
+  const [importing, setImporting] = useState(false);
+  const fileImportRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -90,6 +92,60 @@ export default function UsersPage() {
     loadUsers(session);
   }
 
+  function downloadTemplate() {
+    const csv = [
+      'user_id,nama,password,role,kelas',
+      'SIS002,Budi Santoso,budi123,Siswa,X-A',
+      'SIS003,Ani Rahayu,ani123,Siswa,X-B',
+      'GUR002,Pak Budi,guru456,Guru,Matematika:X-A',
+    ].join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'template_import_user.csv';
+    a.click();
+  }
+
+  async function handleImportCSV(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!session || !e.target.files?.length) return;
+    setImporting(true);
+    const file = e.target.files[0];
+    const text = await file.text();
+    const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+    const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+
+    const usersToImport = lines.slice(1).map(line => {
+      const vals = line.split(',').map(v => v.trim().replace(/^"|"$/g, ''));
+      const obj: Record<string, string> = {};
+      headers.forEach((h, i) => { obj[h] = vals[i] || ''; });
+      return obj;
+    }).filter(u => u.user_id);
+
+    if (usersToImport.length === 0) {
+      alert('Tidak ada data valid di file CSV.');
+      setImporting(false);
+      return;
+    }
+
+    const res = await fetch('/api/users/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminID: session.userID, token: session.token, users: usersToImport }),
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      alert(`✅ Berhasil import ${data.imported} user.\n${data.skipped > 0 ? `⚠️ ${data.skipped} dilewati (ID duplikat atau data tidak lengkap).` : ''}`);
+      loadUsers(session);
+    } else {
+      alert('Import gagal: ' + data.message);
+    }
+
+    setImporting(false);
+    if (fileImportRef.current) fileImportRef.current.value = '';
+  }
+
   if (session?.role !== 'Admin') {
     return (
       <div className="flex items-center justify-center h-64">
@@ -115,20 +171,45 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-6 fade-in">
-      <div className="flex items-center justify-between">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Manajemen User</h1>
           <p className="text-slate-500 text-sm">Kelola akun Admin, Guru, dan Siswa</p>
         </div>
-        <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
-          <i className="fas fa-user-plus" /> Tambah User
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={downloadTemplate}
+            className="px-4 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center gap-2 text-sm transition-all">
+            <i className="fas fa-download text-green-500" /> Template CSV
+          </button>
+          <label className={`px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold hover:bg-blue-50 flex items-center gap-2 text-sm transition-all cursor-pointer ${importing ? 'opacity-50' : ''}`}>
+            {importing
+              ? <><i className="fas fa-circle-notch fa-spin" /> Mengimpor...</>
+              : <><i className="fas fa-file-import" /> Import CSV</>
+            }
+            <input ref={fileImportRef} type="file" accept=".csv" className="hidden"
+              onChange={handleImportCSV} disabled={importing} />
+          </label>
+          <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
+            <i className="fas fa-user-plus" /> Tambah User
+          </button>
+        </div>
+      </div>
+
+      {/* Info template */}
+      <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
+        <i className="fas fa-info-circle text-blue-500 mt-0.5" />
+        <div className="text-sm text-blue-700">
+          <strong>Import massal:</strong> Download template CSV terlebih dahulu, isi data siswa/guru,
+          lalu upload kembali. Format kolom: <code className="bg-blue-100 px-1 rounded">user_id, nama, password, role, kelas</code>.
+          Role harus: <code className="bg-blue-100 px-1 rounded">Siswa</code>, <code className="bg-blue-100 px-1 rounded">Guru</code>, atau <code className="bg-blue-100 px-1 rounded">Admin</code>.
+        </div>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
         {['Admin', 'Guru', 'Siswa'].map(role => (
-          <div key={role} className={`dash-card p-4`}>
+          <div key={role} className="dash-card p-4">
             <div className="text-2xl font-bold font-heading text-slate-800">
               {users.filter(u => u.role === role).length}
             </div>
@@ -137,14 +218,14 @@ export default function UsersPage() {
         ))}
       </div>
 
+      {/* Table */}
       <div className="dash-card">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
             <i className="fas fa-users text-blue-500" /> Daftar User
             <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
           </h2>
-          <input
-            type="text" placeholder="Cari user..."
+          <input type="text" placeholder="Cari user..."
             value={search} onChange={e => setSearch(e.target.value)}
             className="input-modern w-48 text-sm"
             style={{ userSelect: 'text' } as React.CSSProperties}
@@ -190,7 +271,7 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {/* Modal */}
+      {/* Modal Tambah/Edit User */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowModal(false)} />
@@ -201,24 +282,32 @@ export default function UsersPage() {
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">User ID</label>
-                <input type="text" value={form.user_id || ''} onChange={e => setForm(f => ({ ...f, user_id: e.target.value }))}
-                  className="input-modern" placeholder="Contoh: SIS002" disabled={!!editUser}
+                <input type="text" value={form.user_id || ''}
+                  onChange={e => setForm(f => ({ ...f, user_id: e.target.value }))}
+                  className="input-modern" placeholder="Contoh: SIS002"
+                  disabled={!!editUser}
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Lengkap</label>
-                <input type="text" value={form.nama || ''} onChange={e => setForm(f => ({ ...f, nama: e.target.value }))}
+                <input type="text" value={form.nama || ''}
+                  onChange={e => setForm(f => ({ ...f, nama: e.target.value }))}
                   className="input-modern" placeholder="Nama lengkap"
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
               <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-1">Password {editUser && '(kosongkan jika tidak diubah)'}</label>
-                <input type="password" value={form.password || ''} onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+                <label className="block text-sm font-semibold text-slate-600 mb-1">
+                  Password {editUser && <span className="text-slate-400 font-normal">(kosongkan jika tidak diubah)</span>}
+                </label>
+                <input type="password" value={form.password || ''}
+                  onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                   className="input-modern" />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Role</label>
-                <select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value as User['role'] }))} className="input-modern">
+                <select value={form.role}
+                  onChange={e => setForm(f => ({ ...f, role: e.target.value as User['role'] }))}
+                  className="input-modern">
                   <option value="Siswa">Siswa</option>
                   <option value="Guru">Guru</option>
                   <option value="Admin">Admin</option>
@@ -229,12 +318,15 @@ export default function UsersPage() {
                   {form.role === 'Siswa' ? 'Kelas' : 'Tugas Mengajar (Mapel:Kelas,Mapel:Kelas)'}
                 </label>
                 {form.role === 'Siswa' ? (
-                  <select value={form.kelas || '-'} onChange={e => setForm(f => ({ ...f, kelas: e.target.value }))} className="input-modern">
+                  <select value={form.kelas || '-'}
+                    onChange={e => setForm(f => ({ ...f, kelas: e.target.value }))}
+                    className="input-modern">
                     <option value="-">-</option>
                     {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
                   </select>
                 ) : (
-                  <input type="text" value={form.kelas || ''} onChange={e => setForm(f => ({ ...f, kelas: e.target.value }))}
+                  <input type="text" value={form.kelas || ''}
+                    onChange={e => setForm(f => ({ ...f, kelas: e.target.value }))}
                     className="input-modern" placeholder="Matematika:X-A,Fisika:XI-B"
                     style={{ userSelect: 'text' } as React.CSSProperties} />
                 )}
@@ -246,8 +338,12 @@ export default function UsersPage() {
               </label>
             </div>
             <div className="flex gap-3 mt-6">
-              <button onClick={() => setShowModal(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
-              <button onClick={save} disabled={saving} className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50">
+              <button onClick={() => setShowModal(false)}
+                className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">
+                Batal
+              </button>
+              <button onClick={save} disabled={saving}
+                className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50">
                 {saving ? <i className="fas fa-circle-notch fa-spin" /> : 'Simpan'}
               </button>
             </div>
