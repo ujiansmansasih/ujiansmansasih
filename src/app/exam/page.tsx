@@ -1,5 +1,5 @@
 'use client';
-// src/app/exam/page.tsx — Halaman Ujian Siswa (migrasi penuh dari page-exam di index.html)
+// src/app/exam/page.tsx
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -31,17 +31,22 @@ export default function ExamPage() {
   const [violations, setViolations] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'saved'>('idle');
+
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const syncRef = useRef<NodeJS.Timeout | null>(null);
+  const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const violationsRef = useRef(0);
+  const answersRef = useRef<Answers>({});
+  const sessionRef = useRef<SessionUser | null>(null);
 
-  // Load session & soal
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) { router.replace('/login'); return; }
     const s: SessionUser = JSON.parse(raw);
     if (s.role !== 'Siswa' || !s.examData) { router.replace('/login'); return; }
     setSession(s);
+    sessionRef.current = s;
 
     const duration = s.examData.duration * 60;
     const savedTime = sessionStorage.getItem(`timer_${s.examData.id}`);
@@ -52,12 +57,14 @@ export default function ExamPage() {
       .then(d => {
         if (d.error) { alert(d.error); router.replace('/login'); return; }
         setQuestions(d.questions || []);
-        if (d.savedAnswers) setAnswers(d.savedAnswers);
+        if (d.savedAnswers && Object.keys(d.savedAnswers).length > 0) {
+          setAnswers(d.savedAnswers);
+          answersRef.current = d.savedAnswers;
+        }
         setLoading(false);
       });
   }, [router]);
 
-  // Timer countdown
   useEffect(() => {
     if (!session || timeLeft <= 0 || loading) return;
     timerRef.current = setInterval(() => {
@@ -71,26 +78,23 @@ export default function ExamPage() {
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [session, loading]);
 
-  // Auto-sync every 30s
   useEffect(() => {
     if (!session || loading) return;
-    syncRef.current = setInterval(() => syncAnswers(), 30000);
+    syncRef.current = setInterval(() => {
+      syncToServer(answersRef.current, false);
+    }, 20000);
     return () => { if (syncRef.current) clearInterval(syncRef.current); };
-  }, [session, answers, loading]);
+  }, [session, loading]);
 
-  // Anti-kecurangan: hanya deteksi pindah tab > 10 detik
   useEffect(() => {
     if (!session) return;
-
     let hiddenTimer: NodeJS.Timeout | null = null;
-
     const handleVisibility = () => {
       if (document.hidden) {
-        // Mulai timer 10 detik
         hiddenTimer = setTimeout(() => {
-          // Tab masih tersembunyi setelah 10 detik = pelanggaran nyata
           setViolations(v => {
             const nv = v + 1;
+            violationsRef.current = nv;
             if (nv >= MAX_VIOLATIONS) {
               logAndForceSubmit();
             } else {
@@ -108,22 +112,51 @@ export default function ExamPage() {
             }
             return nv;
           });
-        }, 10000); // 10 detik toleransi
+        }, 10000);
       } else {
-        // Tab kembali — batalkan timer
-        if (hiddenTimer) {
-          clearTimeout(hiddenTimer);
-          hiddenTimer = null;
-        }
+        if (hiddenTimer) { clearTimeout(hiddenTimer); hiddenTimer = null; }
       }
     };
-
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       if (hiddenTimer) clearTimeout(hiddenTimer);
     };
   }, [session]);
+
+  const syncToServer = useCallback(async (currentAnswers: Answers, showStatus = true) => {
+    const s = sessionRef.current;
+    if (!s?.examData) return;
+    if (showStatus) setSyncStatus('syncing');
+    try {
+      await fetch('/api/responses/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: s.userID,
+          examID: s.examData.id,
+          answers: currentAnswers,
+          violationCount: violationsRef.current,
+        }),
+      });
+      if (showStatus) {
+        setSyncStatus('saved');
+        setTimeout(() => setSyncStatus('idle'), 2000);
+      }
+    } catch {
+      if (showStatus) setSyncStatus('idle');
+    }
+  }, []);
+
+  function setAnswer(qid: string, value: unknown) {
+    const updated = { ...answersRef.current, [qid]: value };
+    answersRef.current = updated;
+    setAnswers(updated);
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+    syncTimeoutRef.current = setTimeout(() => {
+      syncToServer(updated, true);
+    }, 1000);
+  }
 
   function formatTime(secs: number) {
     const h = Math.floor(secs / 3600);
@@ -133,31 +166,24 @@ export default function ExamPage() {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
-  const syncAnswers = useCallback(async () => {
-    if (!session?.examData) return;
-    await fetch('/api/responses/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userID: session.userID, examID: session.examData.id, answers, violationCount: violations }),
-    });
-  }, [session, answers, violations]);
-
   async function handleSubmit() {
-    const unanswered = questions.filter(q => q.is_required && !answers[q.question_id]);
+    const unanswered = questions.filter(q => q.is_required && !answersRef.current[q.question_id]);
     if (unanswered.length > 0) {
-      if (!confirm(`Masih ada ${unanswered.length} soal wajib yang belum dijawab. Tetap submit?`)) return;
+      if (!confirm(`Masih ada ${unanswered.length} soal wajib yang belum dijawab. Tetap kumpulkan?`)) return;
     }
     if (!confirm('Apakah Anda yakin ingin mengumpulkan jawaban?')) return;
     await doSubmit('Completed');
   }
 
   async function handleAutoSubmit() {
-    alert('Waktu ujian habis! Jawaban Anda akan dikumpulkan otomatis.');
+    await syncToServer(answersRef.current, false);
+    alert('⏰ Waktu ujian habis! Semua jawaban yang sudah Anda isi telah dikumpulkan otomatis.');
     await doSubmit('Completed');
   }
 
   async function logAndForceSubmit() {
-    alert('❌ Terlalu banyak pelanggaran. Ujian Anda akan dikumpulkan dan dilaporkan.');
+    await syncToServer(answersRef.current, false);
+    alert('❌ Terlalu banyak pelanggaran. Ujian Anda dikumpulkan dan dilaporkan.');
     await doSubmit('Curang');
   }
 
@@ -166,15 +192,19 @@ export default function ExamPage() {
     setSubmitting(true);
     if (timerRef.current) clearInterval(timerRef.current);
     if (syncRef.current) clearInterval(syncRef.current);
-
-    await syncAnswers();
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+    await syncToServer(answersRef.current, false);
     const res = await fetch('/api/responses/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userID: session.userID, examID: session.examData.id, answers, customStatus: status }),
+      body: JSON.stringify({
+        userID: session.userID,
+        examID: session.examData.id,
+        answers: answersRef.current,
+        customStatus: status,
+      }),
     });
     const data = await res.json();
-
     if (data.success) {
       sessionStorage.removeItem(`timer_${session.examData.id}`);
       const updSession = { ...session, viewResultsOnly: true, showExamResult: true };
@@ -185,10 +215,6 @@ export default function ExamPage() {
       alert('Gagal mengumpulkan: ' + data.message);
       setSubmitting(false);
     }
-  }
-
-  function setAnswer(qid: string, value: unknown) {
-    setAnswers(a => ({ ...a, [qid]: value }));
   }
 
   function toggleFlag(qid: string) {
@@ -202,11 +228,14 @@ export default function ExamPage() {
   function getNavClass(q: Question, idx: number) {
     if (idx === currentIdx) return 'nav-num current';
     if (flagged.has(q.question_id)) return 'nav-num flagged';
-    if (answers[q.question_id] !== undefined && answers[q.question_id] !== '') return 'nav-num answered';
+    if (answersRef.current[q.question_id] !== undefined && answersRef.current[q.question_id] !== '') return 'nav-num answered';
     return 'nav-num';
   }
 
-  const answeredCount = questions.filter(q => answers[q.question_id] !== undefined && answers[q.question_id] !== '').length;
+  const answeredCount = questions.filter(q =>
+    answersRef.current[q.question_id] !== undefined && answersRef.current[q.question_id] !== ''
+  ).length;
+
   const q = questions[currentIdx];
   const timerDanger = timeLeft < 300;
 
@@ -223,7 +252,6 @@ export default function ExamPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Header */}
       <header className="exam-header sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -235,8 +263,11 @@ export default function ExamPage() {
               <p className="text-white/70 text-xs">{session?.username}</p>
             </div>
           </div>
-
           <div className="flex items-center gap-3">
+            <div className="text-xs text-white/60 hidden sm:flex items-center gap-1">
+              {syncStatus === 'syncing' && <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</>}
+              {syncStatus === 'saved' && <><i className="fas fa-check text-green-300" /> Tersimpan</>}
+            </div>
             <div className={`timer-capsule text-sm sm:text-base ${timerDanger ? 'animate-pulse border-red-400' : ''}`}>
               <i className={`fas fa-clock ${timerDanger ? 'text-red-400' : ''}`} />
               <span className={`font-bold ${timerDanger ? 'text-red-300' : ''}`}>{formatTime(timeLeft)}</span>
@@ -246,30 +277,30 @@ export default function ExamPage() {
               disabled={submitting}
               className="bg-white/20 hover:bg-white/30 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all border border-white/30 flex items-center gap-2"
             >
-              <i className="fas fa-paper-plane" />
-              <span className="hidden sm:inline">Kumpulkan</span>
+              {submitting
+                ? <><i className="fas fa-circle-notch fa-spin" /> Mengumpulkan...</>
+                : <><i className="fas fa-paper-plane" /><span className="hidden sm:inline">Kumpulkan</span></>
+              }
             </button>
           </div>
         </div>
       </header>
 
-      {/* Progress bar */}
       <div className="bg-white border-b border-slate-100">
         <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between text-xs text-slate-500">
           <span><span className="font-bold text-green-600">{answeredCount}</span>/{questions.length} terjawab</span>
           <div className="flex-1 mx-4 bg-slate-100 rounded-full h-2 overflow-hidden">
-            <div className="bg-green-500 h-2 rounded-full transition-all" style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }} />
+            <div className="bg-green-500 h-2 rounded-full transition-all"
+              style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }} />
           </div>
           <span>Soal {currentIdx + 1}/{questions.length}</span>
         </div>
       </div>
 
       <div className="flex flex-1 max-w-7xl mx-auto w-full px-4 py-6 gap-6">
-        {/* Main question area */}
         <div className="flex-1 min-w-0">
           {q && (
             <div className="question-card p-6 fade-in">
-              {/* Question header */}
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">
                   <span className="bg-blue-500 text-white text-xs font-bold px-3 py-1 rounded-full">
@@ -283,90 +314,61 @@ export default function ExamPage() {
                 <button
                   onClick={() => toggleFlag(q.question_id)}
                   className={`p-2 rounded-lg transition-all ${flagged.has(q.question_id) ? 'text-amber-500 bg-amber-50' : 'text-slate-400 hover:text-amber-500'}`}
-                  title="Tandai soal"
                 >
                   <i className={`fas fa-flag ${flagged.has(q.question_id) ? '' : 'far'}`} />
                 </button>
               </div>
-
-              {/* Question content */}
-              <div
-                className="question-content question-text text-slate-800 mb-6 text-base leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: q.content }}
-              />
-
+              <div className="question-content question-text text-slate-800 mb-6 text-base leading-relaxed"
+                dangerouslySetInnerHTML={{ __html: q.content }} />
               {q.image_url && (
                 <div className="mb-6">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={q.image_url} alt="Gambar soal" className="max-w-full rounded-xl border border-slate-200" />
                 </div>
               )}
-
-              {/* Answer inputs by type */}
               <QuestionInput q={q} answers={answers} setAnswer={setAnswer} />
             </div>
           )}
-
-          {/* Navigation buttons */}
           <div className="flex justify-between mt-4">
-            <button
-              onClick={() => setCurrentIdx(i => Math.max(0, i - 1))}
-              disabled={currentIdx === 0}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:border-blue-300 hover:text-blue-600 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
+            <button onClick={() => setCurrentIdx(i => Math.max(0, i - 1))} disabled={currentIdx === 0}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:border-blue-300 hover:text-blue-600 disabled:opacity-30 disabled:cursor-not-allowed transition-all">
               <i className="fas fa-arrow-left" /> Sebelumnya
             </button>
-            <button
-              onClick={() => setCurrentIdx(i => Math.min(questions.length - 1, i + 1))}
-              disabled={currentIdx === questions.length - 1}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-500 text-white font-semibold hover:bg-blue-600 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
+            <button onClick={() => setCurrentIdx(i => Math.min(questions.length - 1, i + 1))} disabled={currentIdx === questions.length - 1}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-500 text-white font-semibold hover:bg-blue-600 disabled:opacity-30 disabled:cursor-not-allowed transition-all">
               Selanjutnya <i className="fas fa-arrow-right" />
             </button>
           </div>
         </div>
 
-        {/* Navigation sidebar */}
-        <aside className={`
-          ${sidebarOpen ? 'fixed inset-0 z-40 flex justify-end' : 'hidden'} lg:block lg:static lg:z-auto
-          lg:w-64 flex-shrink-0
-        `}>
-          {sidebarOpen && (
-            <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
-          )}
-          <div className={`
-            ${sidebarOpen ? 'relative w-72' : 'w-full'}
-            bg-white rounded-2xl border border-slate-200 shadow-lg p-4 h-fit
-            ${sidebarOpen ? 'max-h-screen overflow-y-auto' : ''}
-          `}>
+        <aside className={`${sidebarOpen ? 'fixed inset-0 z-40 flex justify-end' : 'hidden'} lg:block lg:static lg:z-auto lg:w-64 flex-shrink-0`}>
+          {sidebarOpen && <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />}
+          <div className={`${sidebarOpen ? 'relative w-72' : 'w-full'} bg-white rounded-2xl border border-slate-200 shadow-lg p-4 h-fit ${sidebarOpen ? 'max-h-screen overflow-y-auto' : ''}`}>
             <h3 className="font-bold text-slate-700 mb-3 flex items-center gap-2 font-heading">
               <i className="fas fa-th text-blue-500" /> Navigasi Soal
             </h3>
-
-            {/* Legend */}
             <div className="flex flex-wrap gap-2 mb-4 text-xs text-slate-500">
               <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-500 inline-block" /> Dijawab</span>
               <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-500 inline-block" /> Ditandai</span>
               <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-blue-500 inline-block" /> Sekarang</span>
             </div>
-
-            {/* Number grid */}
             <div className="grid grid-cols-5 gap-1.5">
               {questions.map((qs, idx) => (
-                <button
-                  key={qs.question_id}
-                  className={getNavClass(qs, idx)}
-                  onClick={() => { setCurrentIdx(idx); setSidebarOpen(false); }}
-                >
+                <button key={qs.question_id} className={getNavClass(qs, idx)}
+                  onClick={() => { setCurrentIdx(idx); setSidebarOpen(false); }}>
                   {idx + 1}
                 </button>
               ))}
             </div>
-
             <div className="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1">
               <div className="flex justify-between"><span>Terjawab:</span><span className="font-bold text-green-600">{answeredCount}</span></div>
               <div className="flex justify-between"><span>Belum:</span><span className="font-bold text-slate-600">{questions.length - answeredCount}</span></div>
               <div className="flex justify-between"><span>Ditandai:</span><span className="font-bold text-amber-600">{flagged.size}</span></div>
+            </div>
+            <div className="mt-3 pt-3 border-t border-slate-100 text-xs flex items-center gap-1.5 text-slate-400">
+              {syncStatus === 'syncing' && <><i className="fas fa-circle-notch fa-spin text-blue-400" /><span className="text-blue-500">Menyimpan jawaban...</span></>}
+              {syncStatus === 'saved' && <><i className="fas fa-check-circle text-green-500" /><span className="text-green-600">Jawaban tersimpan</span></>}
+              {syncStatus === 'idle' && <><i className="fas fa-shield-alt text-slate-300" /><span>Auto-save aktif</span></>}
             </div>
           </div>
         </aside>
@@ -375,13 +377,8 @@ export default function ExamPage() {
   );
 }
 
-// ──────────────────────────────────────────────
-// Sub-komponen input jawaban per tipe soal
-// ──────────────────────────────────────────────
 function QuestionInput({ q, answers, setAnswer }: {
-  q: Question;
-  answers: Answers;
-  setAnswer: (id: string, v: unknown) => void;
+  q: Question; answers: Answers; setAnswer: (id: string, v: unknown) => void;
 }) {
   const opts = Array.isArray(q.options) ? q.options as unknown[] : [];
 
@@ -443,11 +440,12 @@ function QuestionInput({ q, answers, setAnswer }: {
               {['Benar', 'Salah'].map(val => (
                 <button key={val}
                   onClick={() => setAnswer(q.question_id, { ...bsAnswers, [i]: val })}
-                  className={`px-4 py-2 rounded-lg text-sm font-semibold border-2 transition-all ${bsAnswers[i] === val
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold border-2 transition-all ${
+                    bsAnswers[i] === val
                       ? val === 'Benar' ? 'bg-green-500 border-green-500 text-white' : 'bg-red-500 border-red-500 text-white'
                       : 'border-slate-200 text-slate-600 hover:border-blue-300'
-                    }`}
-                >{val}</button>
+                  }`}>{val}
+                </button>
               ))}
             </div>
           </div>
@@ -458,22 +456,17 @@ function QuestionInput({ q, answers, setAnswer }: {
 
   if (q.type === 'JODOH') {
     const pairs = opts as Array<{ q: string; a: string }>;
-    const allAnswers = pairs.map(p => p.a).sort(() => Math.random() - 0.5);
     const jodohAns = (answers[q.question_id] as Record<string, string>) || {};
-    // Stable shuffle using question_id as seed
     const shuffled = [...new Set(pairs.map(p => p.a))].sort();
-
     return (
       <div className="space-y-3">
         {pairs.map((pair, i) => (
           <div key={i} className="flex items-center gap-3">
             <div className="flex-1 p-3 bg-blue-50 rounded-xl border border-blue-100 text-sm font-medium text-blue-800">{pair.q}</div>
             <i className="fas fa-arrow-right text-slate-400" />
-            <select
-              value={jodohAns[pair.q] || ''}
+            <select value={jodohAns[pair.q] || ''}
               onChange={e => setAnswer(q.question_id, { ...jodohAns, [pair.q]: e.target.value })}
-              className="flex-1 input-modern text-sm"
-            >
+              className="flex-1 input-modern text-sm">
               <option value="">-- Pilih --</option>
               {shuffled.map(a => <option key={a} value={a}>{a}</option>)}
             </select>
@@ -485,14 +478,11 @@ function QuestionInput({ q, answers, setAnswer }: {
 
   if (q.type === 'Esai') {
     return (
-      <textarea
-        value={String(answers[q.question_id] || '')}
+      <textarea value={String(answers[q.question_id] || '')}
         onChange={e => setAnswer(q.question_id, e.target.value)}
-        rows={6}
-        placeholder="Tuliskan jawaban Anda di sini..."
+        rows={6} placeholder="Tuliskan jawaban Anda di sini..."
         className="w-full p-4 border-2 border-slate-200 rounded-xl text-sm resize-y focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all"
-        style={{ userSelect: 'text' }}
-      />
+        style={{ userSelect: 'text' }} />
     );
   }
 
