@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { SessionUser, ExamResult, Exam } from '@/types';
+import { getPredikat } from '@/lib/scoring';
 
 export default function ResultsPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
@@ -199,15 +200,22 @@ export default function ResultsPage() {
                     <td className="text-xs text-slate-500">{r.startTime}</td>
                     <td className="text-xs text-slate-500">{r.submitTime || '-'}</td>
                     <td>
-                      <span className={`badge ${
-                        r.status === 'Completed' ? 'bg-green-100 text-green-700' :
-                        r.status === 'Curang' ? 'bg-red-100 text-red-700' :
-                        'bg-amber-100 text-amber-700'
-                      }`}>
-                        {r.status}
-                      </span>
+                      <td>
+                      <div className="space-y-1">
+                        <span className={`badge ${
+                          r.status === 'Completed' ? 'bg-green-100 text-green-700' :
+                          r.status === 'Curang' ? 'bg-red-100 text-red-700' :
+                          'bg-amber-100 text-amber-700'
+                        }`}>
+                          {r.status}
+                        </span>
+                        {r.status === 'Completed' && (
+                          <div className="text-xs font-semibold" style={{ color: getPredikat(r.score).color }}>
+                            {getPredikat(r.score).label}
+                          </div>
+                        )}
+                      </div>
                     </td>
-                    <td>
                       <button
                         onClick={() => deleteResult(r.responseId, r.name)}
                         disabled={deleting === r.responseId}

@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { SessionUser, Exam } from '@/types';
+import { getPredikat } from '@/lib/scoring';
 
 interface StudentResult {
   responseId: string;
@@ -15,7 +16,13 @@ interface StudentResult {
 }
 
 interface DetailData {
-  response: { answers_json: Record<string, unknown>; score: number; start_time: string; submit_time: string; status: string };
+  response: {
+    answers_json: Record<string, unknown>;
+    score: number;
+    start_time: string;
+    submit_time: string;
+    status: string;
+  };
   student: { nama: string; kelas: string };
   questions: Array<{
     question_id: string; type: string; content: string;
@@ -34,7 +41,6 @@ export default function HasilUjianPage() {
   const [detailData, setDetailData] = useState<DetailData | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
-  const printRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -42,6 +48,23 @@ export default function HasilUjianPage() {
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
     fetch(`/api/exams?userID=${s.userID}&token=${s.token}`).then(r => r.json()).then(setExams);
+  }, []);
+
+  useEffect(() => {
+    const style = document.createElement('style');
+    style.id = 'print-style';
+    style.innerHTML = `
+      @media print {
+        @page { size: A4 portrait; margin: 10mm 12mm; }
+        body > * { display: none !important; }
+        #print-root { display: block !important; position: fixed; inset: 0; z-index: 99999; background: white; }
+        #print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .no-print { display: none !important; }
+      }
+      #print-root { display: none; }
+    `;
+    document.head.appendChild(style);
+    return () => { document.getElementById('print-style')?.remove(); };
   }, []);
 
   async function loadResults() {
@@ -64,87 +87,42 @@ export default function HasilUjianPage() {
   }
 
   function printDetail() {
-    window.print();
+    if (!detailData) return;
+    const el = document.getElementById('print-content');
+    const root = document.getElementById('print-root');
+    if (!el || !root) return;
+    root.innerHTML = el.innerHTML;
+    root.style.display = 'block';
+    setTimeout(() => {
+      window.print();
+      setTimeout(() => {
+        root.style.display = 'none';
+        root.innerHTML = '';
+      }, 500);
+    }, 300);
   }
 
   function stripHtml(str: string) {
-    return String(str || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    return String(str || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
   }
 
-  function renderAnswer(q: DetailData['questions'][0], answers: Record<string, unknown>) {
-    const ans = answers[q.question_id];
-    if (ans === undefined || ans === null || ans === '') return <span className="text-slate-400 italic">Tidak dijawab</span>;
+  function getOptionLetter(opts: unknown, answer: string): string {
+    const arr = Array.isArray(opts) ? opts as string[] : [];
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+    const idx = arr.findIndex(o => stripHtml(String(o)).toLowerCase() === stripHtml(answer).toLowerCase());
+    return idx >= 0 ? letters[idx] : '';
+  }
 
-    if (q.type === 'PG') {
-      const opts = Array.isArray(q.options) ? q.options as string[] : [];
-      const letters = ['A','B','C','D','E'];
-      const idx = opts.findIndex(o => stripHtml(String(o)) === stripHtml(String(ans)));
-      const letter = idx >= 0 ? letters[idx] : '?';
-      const isCorrect = stripHtml(String(ans)).toLowerCase() === stripHtml(String(q.correct_answer)).toLowerCase();
-      return (
-        <span className={`font-bold ${isCorrect ? 'text-green-600' : 'text-red-500'}`}>
-          {letter}. {stripHtml(String(ans))} {isCorrect ? '✓' : '✗'}
-        </span>
-      );
+  function isCorrectPG(q: DetailData['questions'][0], answer: string): boolean {
+    const cleanAns = stripHtml(answer).toLowerCase();
+    const cleanKey = stripHtml(q.correct_answer).toLowerCase();
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+    const keyIdx = letters.indexOf(cleanKey.toUpperCase());
+    if (keyIdx >= 0) {
+      const arr = Array.isArray(q.options) ? q.options as string[] : [];
+      if (arr[keyIdx]) return cleanAns === stripHtml(String(arr[keyIdx])).toLowerCase();
     }
-
-    if (q.type === 'PG_KOMPLEKS') {
-      const userArr = Array.isArray(ans) ? ans as string[] : [];
-      return (
-        <div className="flex flex-wrap gap-1">
-          {userArr.map((a, i) => (
-            <span key={i} className="bg-purple-100 text-purple-700 text-xs px-2 py-0.5 rounded font-semibold">
-              {stripHtml(String(a))}
-            </span>
-          ))}
-        </div>
-      );
-    }
-
-    if (q.type === 'BS') {
-      const ansObj = typeof ans === 'object' ? ans as Record<string, string> : {};
-      const opts = Array.isArray(q.options) ? q.options as string[] : [];
-      return (
-        <div className="space-y-1">
-          {opts.map((stmt, i) => {
-            const userVal = ansObj[i] || 'Tidak dijawab';
-            let keyObj: Record<string, string> = {};
-            try { keyObj = JSON.parse(q.correct_answer); } catch { /* empty */ }
-            const correctVal = keyObj[i] || '';
-            const isCorrect = userVal.toLowerCase() === correctVal.toLowerCase();
-            return (
-              <div key={i} className="text-xs flex gap-2">
-                <span className="text-slate-500 truncate max-w-xs">{stripHtml(String(stmt)).slice(0,50)}...</span>
-                <span className={`font-bold flex-shrink-0 ${isCorrect ? 'text-green-600' : 'text-red-500'}`}>
-                  → {userVal} {isCorrect ? '✓' : `✗ (${correctVal})`}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      );
-    }
-
-    if (q.type === 'JODOH') {
-      const ansObj = typeof ans === 'object' ? ans as Record<string, string> : {};
-      return (
-        <div className="space-y-1">
-          {Object.entries(ansObj).map(([k, v], i) => (
-            <div key={i} className="text-xs flex gap-2">
-              <span className="text-blue-700 font-medium">{k}</span>
-              <span className="text-slate-400">→</span>
-              <span className="font-semibold text-slate-700">{v}</span>
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    if (q.type === 'Esai') {
-      return <p className="text-slate-700 text-sm italic bg-slate-50 p-2 rounded">{String(ans)}</p>;
-    }
-
-    return <span>{String(ans)}</span>;
+    return cleanAns === cleanKey;
   }
 
   const filtered = results.filter(r =>
@@ -152,89 +130,207 @@ export default function HasilUjianPage() {
     r.studentId?.toLowerCase().includes(search.toLowerCase())
   );
 
+  // ── Render baris jawaban per soal ──────────────────────────
+  function renderRow(q: DetailData['questions'][0], idx: number, answers: Record<string, unknown>) {
+    const rawAns = answers[q.question_id];
+    const opts = Array.isArray(q.options) ? q.options as string[] : [];
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+    const isEven = idx % 2 === 1;
+    let answerText = '—';
+    let keyText = '—';
+    let isCorrect: boolean | null = null;
+    let ansColor = '#94a3b8';
+    let bgColor = isEven ? '#f8fafc' : 'white';
+
+    if (q.type === 'PG') {
+      if (rawAns) {
+        const letter = getOptionLetter(q.options, String(rawAns));
+        const correct = isCorrectPG(q, String(rawAns));
+        isCorrect = correct;
+        answerText = `${letter}. ${stripHtml(String(rawAns)).slice(0, 35)}`;
+        ansColor = correct ? '#16a34a' : '#dc2626';
+        bgColor = correct ? '#f0fdf4' : '#fef2f2';
+      } else {
+        answerText = 'Tidak dijawab';
+      }
+      const keyIdx = letters.indexOf(q.correct_answer.trim().toUpperCase());
+      const keyOpt = keyIdx >= 0 && opts[keyIdx] ? `${q.correct_answer}. ${stripHtml(String(opts[keyIdx])).slice(0, 30)}` : q.correct_answer;
+      keyText = keyOpt;
+    }
+
+    else if (q.type === 'PG_KOMPLEKS') {
+      const arr = Array.isArray(rawAns) ? rawAns as string[] : [];
+      answerText = arr.length > 0
+        ? arr.map(a => { const l = getOptionLetter(q.options, String(a)); return l ? `${l}` : stripHtml(String(a)).slice(0, 10); }).join(', ')
+        : 'Tidak dijawab';
+      keyText = '(Parsial)';
+      ansColor = '#7c3aed';
+    }
+
+    else if (q.type === 'BS') {
+      const ansObj = typeof rawAns === 'object' && rawAns ? rawAns as Record<string, string> : {};
+      let keyObj: Record<string, string> = {};
+      try { keyObj = JSON.parse(q.correct_answer); } catch { /* empty */ }
+      const total = opts.length;
+      const benar = opts.filter((_, i) => {
+        const uv = (ansObj[i] || '').toLowerCase();
+        const kv = (keyObj[i] || '').toLowerCase();
+        return uv && (uv === kv || (kv === 'benar' && uv === 'sesuai') || (kv === 'salah' && uv === 'tidak sesuai'));
+      }).length;
+      answerText = opts.map((_, i) => ansObj[i] || '—').join(' | ');
+      keyText = `${benar}/${total} benar`;
+      isCorrect = benar === total;
+      ansColor = benar === total ? '#16a34a' : benar > 0 ? '#d97706' : '#dc2626';
+    }
+
+    else if (q.type === 'JODOH') {
+      const ansObj = typeof rawAns === 'object' && rawAns ? rawAns as Record<string, string> : {};
+      const pairs = opts as unknown as Array<{ q: string; a: string }>;
+      const benar = pairs.filter(p => ansObj[p.q] === p.a).length;
+      answerText = Object.entries(ansObj).map(([k, v]) => `${k.slice(0, 8)}→${v}`).join(', ') || 'Tidak dijawab';
+      keyText = `${benar}/${pairs.length} pasang`;
+      isCorrect = benar === pairs.length;
+      ansColor = benar === pairs.length ? '#16a34a' : '#d97706';
+    }
+
+    else if (q.type === 'Esai') {
+      answerText = rawAns ? `${String(rawAns).slice(0, 90)}${String(rawAns).length > 90 ? '...' : ''}` : 'Tidak dijawab';
+      keyText = 'Dinilai manual';
+      ansColor = '#334155';
+    }
+
+    const typeBg: Record<string, string> = {
+      PG: '#dbeafe', PG_KOMPLEKS: '#f3e8ff', BS: '#dcfce7', JODOH: '#ede9fe', Esai: '#fef9c3'
+    };
+    const typeColor: Record<string, string> = {
+      PG: '#1d4ed8', PG_KOMPLEKS: '#7c3aed', BS: '#15803d', JODOH: '#6d28d9', Esai: '#92400e'
+    };
+
+    return (
+      <tr key={q.question_id} style={{ background: bgColor, verticalAlign: 'top' }}>
+        <td style={{ padding: '4px 5px', textAlign: 'center', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontWeight: 'bold', color: '#64748b', fontSize: '9px' }}>{idx + 1}</td>
+        <td style={{ padding: '4px 5px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0' }}>
+          <span style={{ background: typeBg[q.type] || '#f1f5f9', color: typeColor[q.type] || '#475569', padding: '1px 4px', borderRadius: '3px', fontSize: '8px', fontWeight: 'bold' }}>
+            {q.type}
+          </span>
+        </td>
+        <td style={{ padding: '4px 5px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', color: '#334155', fontSize: '9px', lineHeight: '1.4' }}>
+          {stripHtml(q.content).slice(0, 70)}{stripHtml(q.content).length > 70 ? '...' : ''}
+        </td>
+        <td style={{ padding: '4px 5px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '9px', color: ansColor, fontWeight: isCorrect !== null ? 'bold' : 'normal' }}>
+          {answerText} {isCorrect === true ? '✓' : isCorrect === false ? '✗' : ''}
+        </td>
+        <td style={{ padding: '4px 5px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '9px', color: '#16a34a' }}>
+          {keyText}
+        </td>
+        <td style={{ padding: '4px 5px', textAlign: 'center', borderBottom: '1px solid #e2e8f0', fontSize: '9px', color: '#64748b' }}>
+          {q.point}
+        </td>
+      </tr>
+    );
+  }
+
   return (
-    <div className="space-y-6 fade-in">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800 font-heading">Hasil Ujian</h1>
-        <p className="text-slate-500 text-sm">Lihat detail jawaban siswa dan unduh laporan</p>
-      </div>
+    <>
+      <div id="print-root" />
 
-      <div className="dash-card p-5">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
-            <option value="">-- Pilih Ujian --</option>
-            {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} — {e.kelas}</option>)}
-          </select>
-          <button onClick={loadResults} disabled={!selectedExam || loading}
-            className="btn-primary px-6 flex items-center gap-2 disabled:opacity-50">
-            <i className={`fas ${loading ? 'fa-circle-notch fa-spin' : 'fa-search'}`} /> Tampilkan
-          </button>
+      <div className="space-y-6 fade-in">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800 font-heading">Hasil Ujian</h1>
+          <p className="text-slate-500 text-sm">Lihat detail jawaban siswa dan unduh laporan</p>
         </div>
-      </div>
 
-      {results.length > 0 && (
-        <div className="dash-card">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
-              <i className="fas fa-users text-blue-500" /> Daftar Siswa
-              <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
-            </h2>
-            <input type="text" placeholder="Cari siswa..." value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="input-modern w-48 text-sm"
-              style={{ userSelect: 'text' } as React.CSSProperties} />
-          </div>
-          <div className="overflow-x-auto">
-            <table className="table-modern">
-              <thead>
-                <tr><th>Nama</th><th>Kelas</th><th>Nilai</th><th>Status</th><th>Aksi</th></tr>
-              </thead>
-              <tbody>
-                {filtered.map(r => (
-                  <tr key={r.responseId}>
-                    <td>
-                      <div className="font-semibold text-slate-800 text-sm">{r.name}</div>
-                      <div className="text-xs text-slate-400">{r.studentId}</div>
-                    </td>
-                    <td className="text-sm">{r.class}</td>
-                    <td>
-                      <span className={`font-bold text-lg ${r.score >= 80 ? 'text-green-600' : r.score >= 60 ? 'text-blue-600' : 'text-red-500'}`}>
-                        {r.score}<span className="text-xs text-slate-400 font-normal">/100</span>
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge ${r.status === 'Completed' ? 'bg-green-100 text-green-700' : r.status === 'Curang' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
-                        {r.status}
-                      </span>
-                    </td>
-                    <td>
-                      <button onClick={() => loadDetail(r.responseId)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
-                        <i className="fas fa-eye" /> Lihat Jawaban
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="dash-card p-5">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
+              <option value="">-- Pilih Ujian --</option>
+              {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} — {e.kelas}</option>)}
+            </select>
+            <button onClick={loadResults} disabled={!selectedExam || loading}
+              className="btn-primary px-6 flex items-center gap-2 disabled:opacity-50">
+              <i className={`fas ${loading ? 'fa-circle-notch fa-spin' : 'fa-search'}`} /> Tampilkan
+            </button>
           </div>
         </div>
-      )}
 
-      {/* Modal Detail Jawaban */}
+        {results.length > 0 && (
+          <div className="dash-card">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
+                <i className="fas fa-users text-blue-500" /> Daftar Siswa
+                <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
+              </h2>
+              <input type="text" placeholder="Cari siswa..." value={search}
+                onChange={e => setSearch(e.target.value)}
+                className="input-modern w-48 text-sm"
+                style={{ userSelect: 'text' } as React.CSSProperties} />
+            </div>
+            <div className="overflow-x-auto">
+              <table className="table-modern">
+                <thead>
+                  <tr><th>Nama Siswa</th><th>Kelas</th><th>Nilai</th><th>Predikat</th><th>Selesai</th><th>Aksi</th></tr>
+                </thead>
+                <tbody>
+                  {filtered.map(r => {
+                    const p = getPredikat(r.score);
+                    return (
+                      <tr key={r.responseId}>
+                        <td>
+                          <div className="font-semibold text-slate-800 text-sm">{r.name}</div>
+                          <div className="text-xs text-slate-400">{r.studentId}</div>
+                        </td>
+                        <td className="text-sm">{r.class}</td>
+                        <td>
+                          <span className="font-bold text-lg font-heading" style={{ color: p.color }}>
+                            {r.score}<span className="text-xs text-slate-400 font-normal">/100</span>
+                          </span>
+                        </td>
+                        <td>
+                          <span className="text-xs font-bold px-2 py-1 rounded-lg"
+                            style={{ background: p.bg, color: p.color, border: `1px solid ${p.border}` }}>
+                            {p.label}
+                          </span>
+                          <div className="text-xs text-slate-400 mt-0.5">{p.keterangan}</div>
+                        </td>
+                        <td className="text-xs text-slate-500">{r.submitTime}</td>
+                        <td>
+                          <button onClick={() => loadDetail(r.responseId)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
+                            <i className="fas fa-eye" /> Detail & Cetak
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {!loading && selectedExam && results.length === 0 && (
+          <div className="dash-card p-12 text-center text-slate-400">
+            <i className="fas fa-inbox text-5xl mb-3 block" />
+            Belum ada peserta yang mengerjakan ujian ini.
+          </div>
+        )}
+      </div>
+
+      {/* ── Modal Detail ── */}
       {showDetail && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-8 overflow-y-auto">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowDetail(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-3xl">
-            {/* Header modal */}
-            <div className="flex items-center justify-between p-5 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-6 overflow-y-auto">
+          <div className="absolute inset-0 bg-black/50 no-print" onClick={() => setShowDetail(false)} />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-3xl mb-6">
+
+            {/* Toolbar */}
+            <div className="no-print flex items-center justify-between p-4 border-b border-slate-100 sticky top-0 bg-white rounded-t-2xl z-10">
               <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
                 <i className="fas fa-file-alt text-blue-500" /> Detail Jawaban Siswa
               </h3>
               <div className="flex items-center gap-2">
                 <button onClick={printDetail}
                   className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-500 text-white text-sm font-semibold hover:bg-blue-600 transition-all">
-                  <i className="fas fa-print" /> Cetak / PDF
+                  <i className="fas fa-print" /> Cetak / Simpan PDF
                 </button>
                 <button onClick={() => setShowDetail(false)}
                   className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
@@ -248,91 +344,124 @@ export default function HasilUjianPage() {
                 <i className="fas fa-circle-notch fa-spin text-3xl mb-3 block" />
                 Memuat detail jawaban...
               </div>
-            ) : detailData && (
-              <div ref={printRef} className="p-6 space-y-6" id="print-area">
-                {/* Header sertifikat */}
-                <div className="text-center border-b-2 border-slate-200 pb-5">
-                  <h2 className="text-xl font-bold text-slate-800 font-heading">{detailData.exam?.subject}</h2>
-                  <p className="text-slate-500 text-sm mt-1">Kelas {detailData.exam?.kelas}</p>
-                  <div className="mt-3 inline-flex items-center gap-6 bg-slate-50 rounded-xl px-6 py-3">
-                    <div className="text-center">
-                      <div className="font-bold text-2xl text-blue-600 font-heading">{detailData.response.score}</div>
-                      <div className="text-xs text-slate-500">Nilai</div>
-                    </div>
-                    <div className="w-px h-8 bg-slate-200" />
-                    <div className="text-center">
-                      <div className="font-bold text-slate-700">{detailData.student?.nama}</div>
-                      <div className="text-xs text-slate-500">Kelas {detailData.student?.kelas}</div>
-                    </div>
-                    <div className="w-px h-8 bg-slate-200" />
-                    <div className="text-center">
-                      <div className={`font-bold ${detailData.response.score >= 60 ? 'text-green-600' : 'text-red-500'}`}>
-                        {detailData.response.score >= 60 ? 'LULUS' : 'TIDAK LULUS'}
-                      </div>
-                      <div className="text-xs text-slate-500">Status</div>
-                    </div>
-                  </div>
-                  <div className="text-xs text-slate-400 mt-2">
-                    Selesai: {detailData.response.submit_time ? new Date(detailData.response.submit_time).toLocaleString('id-ID') : '-'}
-                  </div>
-                </div>
+            ) : detailData && (() => {
+              const p = getPredikat(detailData.response.score);
+              const answers = detailData.response.answers_json as Record<string, unknown>;
+              const pgBenar = detailData.questions.filter(q => {
+                const a = answers[q.question_id];
+                return a && q.type === 'PG' && isCorrectPG(q, String(a));
+              }).length;
+              const pgTotal = detailData.questions.filter(q => q.type === 'PG').length;
 
-                {/* Detail per soal */}
-                <div>
-                  <h4 className="font-bold text-slate-700 mb-4 flex items-center gap-2">
-                    <i className="fas fa-list-ol text-purple-500" /> Detail Jawaban Per Soal
-                  </h4>
-                  <div className="space-y-4">
-                    {detailData.questions.map((q, idx) => {
-                      const answers = detailData.response.answers_json as Record<string, unknown>;
-                      const hasAnswer = answers[q.question_id] !== undefined && answers[q.question_id] !== '';
-                      return (
-                        <div key={q.question_id} className="border border-slate-200 rounded-xl overflow-hidden">
-                          <div className="bg-slate-50 px-4 py-2 flex items-center gap-3 border-b border-slate-100">
-                            <span className="bg-blue-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                              {String(idx+1).padStart(2,'0')}
-                            </span>
-                            <span className="text-xs font-bold px-2 py-0.5 bg-white rounded border border-slate-200 text-slate-600 uppercase">
-                              {q.type}
-                            </span>
-                            <span className="text-xs text-amber-600 font-semibold ml-auto">{q.point} poin</span>
-                            {!hasAnswer && <span className="text-xs text-red-500 font-semibold">Tidak dijawab</span>}
-                          </div>
-                          <div className="p-4 space-y-3">
-                            <div className="text-sm text-slate-700" dangerouslySetInnerHTML={{ __html: q.content }} />
-                            <div className="bg-blue-50 rounded-lg p-3">
-                              <div className="text-xs font-semibold text-blue-600 mb-1">Jawaban Siswa:</div>
-                              {renderAnswer(q, answers)}
-                            </div>
-                            {q.type !== 'Esai' && q.correct_answer && (
-                              <div className="bg-green-50 rounded-lg p-3">
-                                <div className="text-xs font-semibold text-green-600 mb-1">Kunci Jawaban:</div>
-                                <span className="text-sm text-green-700 font-medium">
-                                  {q.type === 'PG' || q.type === 'PG_KOMPLEKS'
-                                    ? stripHtml(q.correct_answer)
-                                    : q.type === 'JODOH' ? 'Lihat soal'
-                                    : stripHtml(q.correct_answer)}
-                                </span>
-                              </div>
-                            )}
-                          </div>
+              return (
+                <div id="print-content" style={{ fontFamily: 'Arial, sans-serif' }}>
+                  <div style={{ padding: '16px 20px' }}>
+
+                    {/* Header */}
+                    <div style={{ textAlign: 'center', borderBottom: '2px solid #1e3a8a', paddingBottom: '8px', marginBottom: '10px' }}>
+                      <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1e3a8a', letterSpacing: '0.5px' }}>
+                        LAPORAN HASIL UJIAN
+                      </div>
+                      <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#1e293b', marginTop: '2px' }}>
+                        {detailData.exam?.subject} — Kelas {detailData.exam?.kelas}
+                      </div>
+                    </div>
+
+                    {/* Info siswa */}
+                    <table style={{ width: '100%', marginBottom: '8px', fontSize: '10px', borderCollapse: 'collapse' }}>
+                      <tbody>
+                        <tr>
+                          <td style={{ width: '22%', color: '#64748b', paddingBottom: '2px' }}>Nama Siswa</td>
+                          <td style={{ width: '2%' }}>:</td>
+                          <td style={{ fontWeight: 'bold', color: '#1e293b' }}>{detailData.student?.nama}</td>
+                          <td style={{ width: '18%', color: '#64748b' }}>Kelas</td>
+                          <td style={{ width: '2%' }}>:</td>
+                          <td style={{ fontWeight: 'bold', color: '#1e293b' }}>{detailData.student?.kelas}</td>
+                        </tr>
+                        <tr>
+                          <td style={{ color: '#64748b' }}>Waktu Selesai</td>
+                          <td>:</td>
+                          <td style={{ color: '#1e293b' }}>
+                            {detailData.response.submit_time ? new Date(detailData.response.submit_time).toLocaleString('id-ID') : '-'}
+                          </td>
+                          <td style={{ color: '#64748b' }}>Status Ujian</td>
+                          <td>:</td>
+                          <td style={{ fontWeight: 'bold', color: p.color }}>{detailData.response.status}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    {/* Nilai Box */}
+                    <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+                      {/* Nilai angka */}
+                      <div style={{ flex: 1, background: p.bg, border: `2px solid ${p.border}`, borderRadius: '8px', padding: '8px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '26px', fontWeight: 'bold', color: p.color, lineHeight: 1 }}>
+                          {detailData.response.score}
                         </div>
-                      );
-                    })}
+                        <div style={{ fontSize: '9px', color: '#64748b', marginTop: '2px' }}>NILAI AKHIR</div>
+                      </div>
+                      {/* Predikat */}
+                      <div style={{ flex: 2.5, background: p.bg, border: `2px solid ${p.border}`, borderRadius: '8px', padding: '8px 12px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                        <div style={{ fontSize: '13px', fontWeight: 'bold', color: p.color }}>{p.label}</div>
+                        <div style={{ fontSize: '10px', color: '#64748b', marginTop: '1px' }}>{p.keterangan}</div>
+                        <div style={{ marginTop: '5px', background: '#e2e8f0', borderRadius: '4px', height: '5px', overflow: 'hidden' }}>
+                          <div style={{ width: `${detailData.response.score}%`, background: p.color, height: '5px', borderRadius: '4px' }} />
+                        </div>
+                      </div>
+                      {/* PG */}
+                      <div style={{ flex: 1, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '8px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#16a34a' }}>{pgBenar}/{pgTotal}</div>
+                        <div style={{ fontSize: '9px', color: '#64748b' }}>PG BENAR</div>
+                      </div>
+                      {/* Total */}
+                      <div style={{ flex: 1, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>{detailData.questions.length}</div>
+                        <div style={{ fontSize: '9px', color: '#64748b' }}>TOTAL SOAL</div>
+                      </div>
+                    </div>
+
+                    {/* Judul tabel */}
+                    <div style={{ fontSize: '10px', fontWeight: 'bold', color: '#1e3a8a', marginBottom: '5px', borderBottom: '1px solid #1e3a8a', paddingBottom: '3px' }}>
+                      DETAIL JAWABAN PER SOAL
+                    </div>
+
+                    {/* Tabel jawaban */}
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9px' }}>
+                      <thead>
+                        <tr style={{ background: '#1e3a8a', color: 'white' }}>
+                          <th style={{ padding: '4px 5px', textAlign: 'center', width: '4%', borderRight: '1px solid #3b5998' }}>No</th>
+                          <th style={{ padding: '4px 5px', textAlign: 'left', width: '9%', borderRight: '1px solid #3b5998' }}>Tipe</th>
+                          <th style={{ padding: '4px 5px', textAlign: 'left', width: '30%', borderRight: '1px solid #3b5998' }}>Pertanyaan</th>
+                          <th style={{ padding: '4px 5px', textAlign: 'left', width: '28%', borderRight: '1px solid #3b5998' }}>Jawaban Siswa</th>
+                          <th style={{ padding: '4px 5px', textAlign: 'left', width: '23%', borderRight: '1px solid #3b5998' }}>Kunci / Ket.</th>
+                          <th style={{ padding: '4px 5px', textAlign: 'center', width: '6%' }}>Poin</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detailData.questions.map((q, idx) => renderRow(q, idx, answers))}
+                      </tbody>
+                    </table>
+
+                    {/* Footer */}
+                    <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                      <div style={{ fontSize: '8px', color: '#94a3b8' }}>
+                        Dicetak: {new Date().toLocaleString('id-ID')} · PSAJ SMANSASIH
+                      </div>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: '9px', color: '#64748b', marginBottom: '28px' }}>Tanda Tangan Guru</div>
+                        <div style={{ borderTop: '1px solid #334155', width: '120px', fontSize: '8px', color: '#64748b', paddingTop: '2px' }}>
+                          (________________)
+                        </div>
+                      </div>
+                    </div>
+
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
       )}
-
-      {!loading && selectedExam && results.length === 0 && (
-        <div className="dash-card p-12 text-center text-slate-400">
-          <i className="fas fa-inbox text-5xl mb-3 block" />
-          Belum ada peserta yang mengerjakan ujian ini.
-        </div>
-      )}
-    </div>
+    </>
   );
 }

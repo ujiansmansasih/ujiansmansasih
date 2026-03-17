@@ -143,3 +143,43 @@ export function calculateScore(
   const score = maxPoints > 0 ? Math.round((totalPoints / maxPoints) * 100) : 0;
   return { score, maxPoints, totalPoints };
 }
+
+// ── Helper: konversi nilai ke predikat KKM ─────────────────
+export interface Predikat {
+  label: string;
+  keterangan: string;
+  color: string;
+  bg: string;
+  border: string;
+}
+
+export function getPredikat(score: number): Predikat {
+  if (score <= 50) return {
+    label: 'Nilai Kurang',
+    keterangan: 'di bawah KKM',
+    color: '#dc2626',
+    bg: '#fef2f2',
+    border: '#fecaca',
+  };
+  if (score <= 75) return {
+    label: 'Nilai Cukup',
+    keterangan: 'sesuai KKM',
+    color: '#d97706',
+    bg: '#fffbeb',
+    border: '#fde68a',
+  };
+  if (score <= 85) return {
+    label: 'Nilai Baik',
+    keterangan: 'di atas KKM',
+    color: '#2563eb',
+    bg: '#eff6ff',
+    border: '#bfdbfe',
+  };
+  return {
+    label: 'Nilai Sangat Baik',
+    keterangan: 'di atas KKM',
+    color: '#16a34a',
+    bg: '#f0fdf4',
+    border: '#bbf7d0',
+  };
+}
