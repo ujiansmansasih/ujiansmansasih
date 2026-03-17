@@ -17,7 +17,7 @@ interface Question {
 
 type Answers = Record<string, unknown>;
 
-const MAX_VIOLATIONS = 5;
+const MAX_VIOLATIONS = 10;
 
 export default function ExamPage() {
   const router = useRouter();
@@ -78,38 +78,50 @@ export default function ExamPage() {
     return () => { if (syncRef.current) clearInterval(syncRef.current); };
   }, [session, answers, loading]);
 
-  // Anti-cheat: tab switch / window blur
+  // Anti-kecurangan: hanya deteksi pindah tab > 10 detik
   useEffect(() => {
-    // Gunakan visibilitychange saja, TIDAK pakai window blur
-    // Karena window blur terpicu oleh popup browser (save password, notifikasi, dll)
+    if (!session) return;
+
+    let hiddenTimer: NodeJS.Timeout | null = null;
+
     const handleVisibility = () => {
-      if (!document.hidden) return; // hanya proses saat tab benar-benar tersembunyi
-
-      // Beri jeda 500ms — kalau cuma popup browser, tab langsung kembali visible
-      setTimeout(() => {
-        if (!document.hidden) return; // tab sudah kembali, abaikan
-
-        violationsRef.current += 1;
-        setViolations(v => {
-          const nv = v + 1;
-          if (nv >= MAX_VIOLATIONS) {
-            logAndForceSubmit();
-          } else {
-            alert(`⚠️ Peringatan ${nv}/${MAX_VIOLATIONS}: Jangan berpindah tab/jendela saat ujian!`);
-            fetch('/api/responses/violation', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userID: session?.userID, examID: session?.examData?.id, count: nv, details: 'Tab hidden' }),
-            });
-          }
-          return nv;
-        });
-      }, 500);
+      if (document.hidden) {
+        // Mulai timer 10 detik
+        hiddenTimer = setTimeout(() => {
+          // Tab masih tersembunyi setelah 10 detik = pelanggaran nyata
+          setViolations(v => {
+            const nv = v + 1;
+            if (nv >= MAX_VIOLATIONS) {
+              logAndForceSubmit();
+            } else {
+              alert(`⚠️ Peringatan ${nv}/${MAX_VIOLATIONS}: Jangan berpindah tab saat ujian!`);
+              fetch('/api/responses/violation', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  userID: session.userID,
+                  examID: session.examData?.id,
+                  count: nv,
+                  details: 'Pindah tab lebih dari 10 detik',
+                }),
+              });
+            }
+            return nv;
+          });
+        }, 10000); // 10 detik toleransi
+      } else {
+        // Tab kembali — batalkan timer
+        if (hiddenTimer) {
+          clearTimeout(hiddenTimer);
+          hiddenTimer = null;
+        }
+      }
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
+      if (hiddenTimer) clearTimeout(hiddenTimer);
     };
   }, [session]);
 
@@ -117,8 +129,8 @@ export default function ExamPage() {
     const h = Math.floor(secs / 3600);
     const m = Math.floor((secs % 3600) / 60);
     const s = secs % 60;
-    if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-    return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
   const syncAnswers = useCallback(async () => {
@@ -431,11 +443,10 @@ function QuestionInput({ q, answers, setAnswer }: {
               {['Benar', 'Salah'].map(val => (
                 <button key={val}
                   onClick={() => setAnswer(q.question_id, { ...bsAnswers, [i]: val })}
-                  className={`px-4 py-2 rounded-lg text-sm font-semibold border-2 transition-all ${
-                    bsAnswers[i] === val
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold border-2 transition-all ${bsAnswers[i] === val
                       ? val === 'Benar' ? 'bg-green-500 border-green-500 text-white' : 'bg-red-500 border-red-500 text-white'
                       : 'border-slate-200 text-slate-600 hover:border-blue-300'
-                  }`}
+                    }`}
                 >{val}</button>
               ))}
             </div>
