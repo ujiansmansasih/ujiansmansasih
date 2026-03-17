@@ -1,5 +1,5 @@
 'use client';
-// src/app/dashboard/results/page.tsx — Rekap Nilai
+// src/app/dashboard/results/page.tsx
 
 import { useEffect, useState } from 'react';
 import { SessionUser, ExamResult, Exam } from '@/types';
@@ -11,6 +11,7 @@ export default function ResultsPage() {
   const [results, setResults] = useState<ExamResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -29,6 +30,34 @@ export default function ResultsPage() {
     setLoading(false);
   }
 
+  async function deleteResult(responseId: string, studentName: string) {
+    if (!session) return;
+    if (!confirm(`Hapus data ujian milik "${studentName}"?\n\nSiswa akan bisa mengerjakan ujian ini kembali dari awal.`)) return;
+
+    setDeleting(responseId);
+    try {
+      const res = await fetch('/api/responses/delete', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          responseId,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setResults(prev => prev.filter(r => r.responseId !== responseId));
+        alert(`✅ Data ujian "${studentName}" berhasil dihapus. Siswa dapat mengerjakan ujian ulang.`);
+      } else {
+        alert('Gagal menghapus: ' + data.message);
+      }
+    } catch {
+      alert('Terjadi kesalahan. Coba lagi.');
+    }
+    setDeleting(null);
+  }
+
   function exportExcel() {
     if (!results.length) return;
     const rows = [
@@ -38,8 +67,9 @@ export default function ResultsPage() {
     const csvContent = rows.map(r => r.join(',')).join('\n');
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url;
-    a.download = `rekap_${selectedExam}_${new Date().toISOString().slice(0,10)}.csv`;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rekap_${selectedExam}_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
   }
 
@@ -49,7 +79,10 @@ export default function ResultsPage() {
     r.class?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const avg = results.length ? Math.round(results.filter(r => r.status === 'Completed').reduce((s, r) => s + (r.score || 0), 0) / (results.filter(r => r.status === 'Completed').length || 1)) : 0;
+  const completedResults = results.filter(r => r.status === 'Completed');
+  const avg = completedResults.length
+    ? Math.round(completedResults.reduce((s, r) => s + (r.score || 0), 0) / completedResults.length)
+    : 0;
   const highest = results.length ? Math.max(...results.map(r => r.score || 0)) : 0;
   const lowest = results.length ? Math.min(...results.map(r => r.score || 0)) : 0;
   const passed = results.filter(r => (r.score || 0) >= 60).length;
@@ -64,11 +97,7 @@ export default function ResultsPage() {
       {/* Exam selector */}
       <div className="dash-card p-5">
         <div className="flex flex-col sm:flex-row gap-3">
-          <select
-            value={selectedExam}
-            onChange={e => setSelectedExam(e.target.value)}
-            className="input-modern flex-1"
-          >
+          <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
             <option value="">-- Pilih Ujian --</option>
             {exams.map(e => (
               <option key={e.exam_id} value={e.exam_id}>{e.subject} — {e.kelas}</option>
@@ -80,7 +109,8 @@ export default function ResultsPage() {
             Tampilkan
           </button>
           {results.length > 0 && (
-            <button onClick={exportExcel} className="px-6 py-2.5 rounded-xl border-2 border-green-200 text-green-700 font-semibold hover:bg-green-50 flex items-center gap-2 transition-all">
+            <button onClick={exportExcel}
+              className="px-6 py-2.5 rounded-xl border-2 border-green-200 text-green-700 font-semibold hover:bg-green-50 flex items-center gap-2 transition-all">
               <i className="fas fa-file-excel" /> Export CSV
             </button>
           )}
@@ -109,6 +139,17 @@ export default function ResultsPage() {
         </div>
       )}
 
+      {/* Info hapus data */}
+      {results.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
+          <i className="fas fa-info-circle text-amber-500 mt-0.5" />
+          <div className="text-sm text-amber-700">
+            <strong>Keterangan:</strong> Untuk mengizinkan siswa ujian ulang, hapus data ujian siswa tersebut
+            dengan klik ikon <i className="fas fa-trash" /> di kolom Aksi. Siswa dapat langsung login dan mengerjakan ujian dari awal.
+          </div>
+        </div>
+      )}
+
       {/* Table */}
       {results.length > 0 && (
         <div className="dash-card">
@@ -118,10 +159,8 @@ export default function ResultsPage() {
               <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
             </h2>
             <input
-              type="text"
-              placeholder="Cari nama / kelas..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
+              type="text" placeholder="Cari nama / kelas..."
+              value={search} onChange={e => setSearch(e.target.value)}
               className="input-modern w-48 text-sm"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
@@ -137,6 +176,7 @@ export default function ResultsPage() {
                   <th>Mulai</th>
                   <th>Selesai</th>
                   <th>Status</th>
+                  <th>Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -166,6 +206,22 @@ export default function ResultsPage() {
                       }`}>
                         {r.status}
                       </span>
+                    </td>
+                    <td>
+                      <button
+                        onClick={() => deleteResult(r.responseId, r.name)}
+                        disabled={deleting === r.responseId}
+                        title={`Hapus data ujian ${r.name} agar bisa ujian ulang`}
+                        className="p-2 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-600 transition-all disabled:opacity-50 flex items-center gap-1.5 text-xs font-semibold"
+                      >
+                        {deleting === r.responseId
+                          ? <i className="fas fa-circle-notch fa-spin" />
+                          : <i className="fas fa-trash" />
+                        }
+                        <span className="hidden sm:inline">
+                          {deleting === r.responseId ? 'Menghapus...' : 'Hapus'}
+                        </span>
+                      </button>
                     </td>
                   </tr>
                 ))}
