@@ -89,40 +89,55 @@ export default function ExamPage() {
   useEffect(() => {
     if (!session) return;
     let hiddenTimer: NodeJS.Timeout | null = null;
+    let isProcessing = false; // mencegah double-trigger
+
     const handleVisibility = () => {
       if (document.hidden) {
+        // Tab tersembunyi — mulai timer
+        if (hiddenTimer) clearTimeout(hiddenTimer); // reset kalau ada timer lama
         hiddenTimer = setTimeout(() => {
-          setViolations(v => {
-            const nv = v + 1;
-            violationsRef.current = nv;
-            if (nv >= MAX_VIOLATIONS) {
-              logAndForceSubmit();
-            } else {
-              alert(`⚠️ Peringatan ${nv}/${MAX_VIOLATIONS}: Jangan berpindah tab saat ujian!`);
-              fetch('/api/responses/violation', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  userID: session.userID,
-                  examID: session.examData?.id,
-                  count: nv,
-                  details: 'Pindah tab lebih dari 10 detik',
-                }),
-              });
-            }
-            return nv;
-          });
+          if (isProcessing) return;
+          isProcessing = true;
+
+          // Pakai ref sebagai sumber kebenaran, bukan state
+          const nv = violationsRef.current + 1;
+          violationsRef.current = nv;
+          setViolations(nv); // update tampilan
+
+          if (nv >= MAX_VIOLATIONS) {
+            logAndForceSubmit();
+          } else {
+            alert(`⚠️ Peringatan ${nv}/${MAX_VIOLATIONS}: Jangan berpindah tab saat ujian!`);
+            fetch('/api/responses/violation', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                userID: session.userID,
+                examID: session.examData?.id,
+                count: nv,
+                details: `Pindah tab lebih dari 10 detik (pelanggaran ke-${nv})`,
+              }),
+            });
+          }
+
+          isProcessing = false;
         }, 10000);
+
       } else {
-        if (hiddenTimer) { clearTimeout(hiddenTimer); hiddenTimer = null; }
+        // Tab kembali — batalkan timer
+        if (hiddenTimer) {
+          clearTimeout(hiddenTimer);
+          hiddenTimer = null;
+        }
       }
     };
+
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       if (hiddenTimer) clearTimeout(hiddenTimer);
     };
-  }, [session]);
+  }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const syncToServer = useCallback(async (currentAnswers: Answers, showStatus = true) => {
     const s = sessionRef.current;
@@ -440,11 +455,10 @@ function QuestionInput({ q, answers, setAnswer }: {
               {['Benar', 'Salah'].map(val => (
                 <button key={val}
                   onClick={() => setAnswer(q.question_id, { ...bsAnswers, [i]: val })}
-                  className={`px-4 py-2 rounded-lg text-sm font-semibold border-2 transition-all ${
-                    bsAnswers[i] === val
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold border-2 transition-all ${bsAnswers[i] === val
                       ? val === 'Benar' ? 'bg-green-500 border-green-500 text-white' : 'bg-red-500 border-red-500 text-white'
                       : 'border-slate-200 text-slate-600 hover:border-blue-300'
-                  }`}>{val}
+                    }`}>{val}
                 </button>
               ))}
             </div>
