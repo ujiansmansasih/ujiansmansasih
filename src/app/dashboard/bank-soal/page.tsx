@@ -245,7 +245,13 @@ export default function BankSoalPage() {
           }
 
           const ws = wb.Sheets[sheetName];
-          const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' }) as Record<string, unknown>[];
+        // Template punya 3 baris info di atas (judul, subtitle, panduan)
+        // Header kolom ada di baris ke-4, data mulai baris ke-5
+        // range: mulai dari baris 4 (index 3)
+        const rawRows = XLSX.utils.sheet_to_json(ws, {
+          defval: '',
+          range: 3, // skip 3 baris pertama, anggap baris ke-4 sebagai header
+        }) as Record<string, unknown>[];
 
         // Normalize semua key dari Excel
         const normalizeKey = (k: string) =>
@@ -292,8 +298,16 @@ export default function BankSoalPage() {
           };
         });
 
+        // DEBUG: tampilkan key yang ditemukan
+        if (rawRows.length > 0) {
+          const firstRow = rawRows[0];
+          const keys = Object.keys(firstRow).join(' | ');
+          const sample = String(Object.values(firstRow)[3] || '').slice(0, 50);
+          alert(`DEBUG - Key kolom ditemukan:\n${keys}\n\nSample kolom ke-4: "${sample}"\nTotal baris: ${rawRows.length}`);
+        }
+
         if (rows.length === 0) {
-          alert('Tidak ada data soal ditemukan. Pastikan mengisi data di bawah baris header (baris ke-5 ke bawah).');
+          alert('Tidak ada data soal ditemukan.');
           setImportingExcel(false);
           return;
         }
