@@ -9,6 +9,7 @@ import { SessionUser } from '@/types';
 const menuAdmin = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
   { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Manajemen Ujian' },
+  { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
   { href: '/dashboard/users', icon: 'fa-users', label: 'Manajemen User' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
@@ -19,6 +20,7 @@ const menuAdmin = [
 const menuGuru = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
   { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Manajemen Ujian' },
+  { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
   { href: '/dashboard/images', icon: 'fa-images', label: 'Galeri Gambar' },
