@@ -14,8 +14,8 @@ interface AppConfig {
 export default function LoginPage() {
   const router = useRouter();
   const [config, setConfig] = useState<AppConfig>({
-    app_name: 'PSAJ SMANSASIH',
-    app_subtitle: 'Penilaian Sumatif Akhir Jenjang',
+    app_name: 'SMA NEGERI 1 SUMBERASIH',
+    app_subtitle: 'Ujian Online Sekolah Terintegrasi',
     app_logo: '/logosekolah.png',
     app_background: '/fotosekolah.png',
   });
