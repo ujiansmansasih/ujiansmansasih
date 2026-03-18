@@ -1,6 +1,4 @@
 'use client';
-// src/app/dashboard/exams/page.tsx
-
 import { useEffect, useState, useCallback } from 'react';
 import { SessionUser, Exam, Question, ShuffleConfig } from '@/types';
 
@@ -17,14 +15,10 @@ export default function ExamsPage() {
   const [loading, setLoading] = useState(true);
   const [listKelas, setListKelas] = useState<string[]>([]);
   const [listMapel, setListMapel] = useState<string[]>([]);
-
-  // Modal ujian
   const [showExamModal, setShowExamModal] = useState(false);
   const [editExam, setEditExam] = useState<Exam | null>(null);
   const [examForm, setExamForm] = useState(EMPTY_EXAM);
   const [saving, setSaving] = useState(false);
-
-  // Panel soal
   const [activeExamId, setActiveExamId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [showQModal, setShowQModal] = useState(false);
@@ -59,7 +53,6 @@ export default function ExamsPage() {
     setQuestions(Array.isArray(data) ? data : []);
   };
 
-  // ── Toggle kelas di form ──────────────────────────────────
   function toggleKelasExam(k: string) {
     setExamForm(f => ({
       ...f,
@@ -77,19 +70,13 @@ export default function ExamsPage() {
 
   function openEditExam(exam: Exam) {
     setEditExam(exam);
-    // Kelas bisa berupa string tunggal atau dipisah koma
-    const kelasList = String(exam.kelas || '')
-      .split(',').map(k => k.trim()).filter(Boolean);
+    const kelasList = String(exam.kelas || '').split(',').map(k => k.trim()).filter(Boolean);
     setExamForm({
-      subject: exam.subject,
-      kelasList,
+      subject: exam.subject, kelasList,
       date: exam.start_date?.slice(0, 16) || '',
       endDate: exam.end_date?.slice(0, 16) || '',
-      duration: exam.duration,
-      pin: exam.pin,
-      shuffleConfig: exam.shuffle_config || {
-        PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false
-      },
+      duration: exam.duration, pin: exam.pin,
+      shuffleConfig: exam.shuffle_config || { PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false },
     });
     setShowExamModal(true);
   }
@@ -100,42 +87,28 @@ export default function ExamsPage() {
     if (examForm.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
     if (!examForm.date || !examForm.endDate) { alert('Waktu mulai dan selesai wajib diisi.'); return; }
     if (!examForm.pin) { alert('PIN ujian wajib diisi.'); return; }
-
     setSaving(true);
-
-    // Gabungkan kelas menjadi string dipisah koma
-    const kelasGabung = examForm.kelasList.join(',');
-
     const payload = {
       userID: session.userID, token: session.token,
-      subject: examForm.subject,
-      kelas: kelasGabung,
-      date: examForm.date,
-      endDate: examForm.endDate,
-      duration: examForm.duration,
-      pin: examForm.pin,
+      subject: examForm.subject, kelas: examForm.kelasList.join(','),
+      date: examForm.date, endDate: examForm.endDate,
+      duration: examForm.duration, pin: examForm.pin,
       shuffleConfig: examForm.shuffleConfig,
       ...(editExam ? { examId: editExam.exam_id } : {}),
     };
-
-    const method = editExam ? 'PUT' : 'POST';
     const res = await fetch('/api/exams', {
-      method, headers: { 'Content-Type': 'application/json' },
+      method: editExam ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
-
-    if (data.success) {
-      setShowExamModal(false);
-      loadExams(session);
-    } else {
-      alert(data.message || 'Gagal menyimpan ujian.');
-    }
+    if (data.success) { setShowExamModal(false); loadExams(session); }
+    else alert(data.message || 'Gagal menyimpan.');
     setSaving(false);
   }
 
   async function deleteExam(examId: string) {
-    if (!session || !confirm('Hapus ujian ini? Semua soal dan respons akan ikut terhapus.')) return;
+    if (!session || !confirm('Hapus ujian ini?')) return;
     await fetch('/api/exams', {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userID: session.userID, token: session.token, examId }),
@@ -166,21 +139,18 @@ export default function ExamsPage() {
     if (!session || !activeExamId) return;
     setSaving(true);
     const payload = {
-      userID: session.userID, token: session.token,
-      examId: activeExamId,
+      userID: session.userID, token: session.token, examId: activeExamId,
       ...qForm,
       questionId: editQ ? (editQ as Question).question_id : undefined,
     };
-    const method = editQ ? 'PUT' : 'POST';
     const res = await fetch('/api/questions', {
-      method, headers: { 'Content-Type': 'application/json' },
+      method: editQ ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
-    if (data.success) {
-      setShowQModal(false);
-      loadQuestions(activeExamId, session);
-    } else alert(data.message);
+    if (data.success) { setShowQModal(false); loadQuestions(activeExamId, session); }
+    else alert(data.message);
     setSaving(false);
   }
 
@@ -193,16 +163,29 @@ export default function ExamsPage() {
     loadQuestions(activeExamId, session);
   }
 
-  const statusBadge = (status: string) => ({
+  const statusBadge = (s: string) => ({
     'Aktif': 'bg-green-100 text-green-700',
     'Non-Aktif': 'bg-slate-100 text-slate-600',
     'Completed': 'bg-blue-100 text-blue-700',
-  }[status] || 'bg-slate-100 text-slate-600');
+  }[s] || 'bg-slate-100 text-slate-600');
 
   const activeExam = exams.find(e => e.exam_id === activeExamId);
 
+  // ── Modal wrapper helper ──────────────────────────────────
+  const ModalWrapper = ({ onClose, children }: { onClose: () => void; children: React.ReactNode }) => (
+    <div className="fixed inset-0 z-50 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+      <div className="flex min-h-full items-center justify-center p-4 py-8">
+        <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6 fade-in">
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Manajemen Ujian</h1>
@@ -232,13 +215,7 @@ export default function ExamsPage() {
             ) : (
               <table className="table-modern">
                 <thead>
-                  <tr>
-                    <th>Mata Pelajaran</th>
-                    <th>Kelas</th>
-                    <th>Status</th>
-                    <th>PIN</th>
-                    <th>Aksi</th>
-                  </tr>
+                  <tr><th>Mata Pelajaran</th><th>Kelas</th><th>Status</th><th>PIN</th><th>Aksi</th></tr>
                 </thead>
                 <tbody>
                   {exams.map(exam => (
@@ -248,21 +225,14 @@ export default function ExamsPage() {
                         <div className="text-xs text-slate-400">{exam.duration} menit</div>
                       </td>
                       <td>
-                        {/* Tampilkan kelas sebagai badge */}
                         <div className="flex flex-wrap gap-1">
                           {String(exam.kelas || '').split(',').map(k => k.trim()).filter(Boolean).map(k => (
-                            <span key={k} className="text-xs bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-semibold">
-                              {k}
-                            </span>
+                            <span key={k} className="text-xs bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-semibold">{k}</span>
                           ))}
                         </div>
                       </td>
-                      <td>
-                        <span className={`badge ${statusBadge(exam.status)}`}>{exam.status}</span>
-                      </td>
-                      <td>
-                        <code className="bg-slate-100 px-2 py-1 rounded text-xs font-mono">{exam.pin}</code>
-                      </td>
+                      <td><span className={`badge ${statusBadge(exam.status)}`}>{exam.status}</span></td>
+                      <td><code className="bg-slate-100 px-2 py-1 rounded text-xs font-mono">{exam.pin}</code></td>
                       <td>
                         <div className="flex items-center gap-1">
                           <button onClick={() => openQuestionsPanel(exam.exam_id)} title="Kelola Soal"
@@ -294,9 +264,7 @@ export default function ExamsPage() {
               <i className="fas fa-list-ol text-purple-500" />
               {activeExam ? `Soal: ${activeExam.subject}` : 'Soal Ujian'}
               {activeExamId && (
-                <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">
-                  {questions.length}
-                </span>
+                <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{questions.length}</span>
               )}
             </h2>
             {activeExamId && (
@@ -308,8 +276,7 @@ export default function ExamsPage() {
           <div className="overflow-y-auto max-h-96">
             {!activeExamId ? (
               <div className="p-8 text-center text-slate-400">
-                <i className="fas fa-hand-pointer text-4xl mb-2 block" />
-                Pilih ujian untuk mengelola soal
+                <i className="fas fa-hand-pointer text-4xl mb-2 block" />Pilih ujian untuk mengelola soal
               </div>
             ) : questions.length === 0 ? (
               <div className="p-8 text-center text-slate-400">
@@ -331,11 +298,11 @@ export default function ExamsPage() {
                       </div>
                       <div className="flex gap-1 flex-shrink-0">
                         <button onClick={() => openEditQuestion(q)}
-                          className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 text-xs transition-all">
+                          className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 text-xs">
                           <i className="fas fa-edit" />
                         </button>
                         <button onClick={() => deleteQuestion(q.question_id)}
-                          className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 text-xs transition-all">
+                          className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 text-xs">
                           <i className="fas fa-trash" />
                         </button>
                       </div>
@@ -348,11 +315,10 @@ export default function ExamsPage() {
         </div>
       </div>
 
-      {/* ── Modal Ujian ── */}
+      {/* ── Modal Buat/Edit Ujian ── */}
       {showExamModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-6 overflow-y-auto">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowExamModal(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 mb-6">
+        <ModalWrapper onClose={() => setShowExamModal(false)}>
+          <div className="p-6">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
               {editExam ? 'Edit Ujian' : 'Buat Ujian Baru'}
             </h3>
@@ -369,22 +335,21 @@ export default function ExamsPage() {
                 </select>
               </div>
 
-              {/* Pilih Kelas (multi-checkbox) */}
+              {/* Pilih Kelas multi-checkbox */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-semibold text-slate-600">
-                    Kelas
-                    <span className="text-blue-500 font-normal ml-1">(bisa pilih lebih dari satu)</span>
+                    Kelas <span className="text-blue-500 font-normal">(bisa pilih lebih dari satu)</span>
                   </label>
                   <div className="flex gap-2">
                     <button type="button"
                       onClick={() => setExamForm(f => ({ ...f, kelasList: [...listKelas] }))}
-                      className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition-all">
+                      className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold">
                       Semua
                     </button>
                     <button type="button"
                       onClick={() => setExamForm(f => ({ ...f, kelasList: [] }))}
-                      className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold transition-all">
+                      className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold">
                       Reset
                     </button>
                   </div>
@@ -393,14 +358,10 @@ export default function ExamsPage() {
                   {listKelas.map(k => {
                     const checked = examForm.kelasList.includes(k);
                     return (
-                      <label key={k}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-2 transition-all text-sm font-semibold select-none ${
-                          checked
-                            ? 'bg-blue-500 border-blue-500 text-white'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
-                        }`}>
-                        <input type="checkbox" checked={checked} className="sr-only"
-                          onChange={() => toggleKelasExam(k)} />
+                      <label key={k} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-2 transition-all text-sm font-semibold select-none ${
+                        checked ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
+                      }`}>
+                        <input type="checkbox" checked={checked} className="sr-only" onChange={() => toggleKelasExam(k)} />
                         {checked && <i className="fas fa-check text-xs" />}
                         {k}
                       </label>
@@ -415,7 +376,7 @@ export default function ExamsPage() {
                 )}
               </div>
 
-              {/* Waktu */}
+              {/* Waktu Mulai & Selesai */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Waktu Mulai</label>
@@ -457,10 +418,8 @@ export default function ExamsPage() {
                       <input type="checkbox"
                         checked={(examForm.shuffleConfig as ShuffleConfig)?.[t] || false}
                         onChange={e => setExamForm(f => ({
-                          ...f,
-                          shuffleConfig: { ...(f.shuffleConfig as ShuffleConfig), [t]: e.target.checked }
-                        }))}
-                      />
+                          ...f, shuffleConfig: { ...(f.shuffleConfig as ShuffleConfig), [t]: e.target.checked }
+                        }))} />
                       <span className="text-sm text-slate-600">{t}</span>
                     </label>
                   ))}
@@ -468,6 +427,7 @@ export default function ExamsPage() {
               </div>
             </div>
 
+            {/* Tombol */}
             <div className="flex gap-3 mt-6">
               <button onClick={() => setShowExamModal(false)}
                 className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">
@@ -475,21 +435,17 @@ export default function ExamsPage() {
               </button>
               <button onClick={saveExam} disabled={saving}
                 className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
-                {saving
-                  ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</>
-                  : <><i className="fas fa-save" /> Simpan</>
-                }
+                {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> Simpan</>}
               </button>
             </div>
           </div>
-        </div>
+        </ModalWrapper>
       )}
 
       {/* ── Modal Soal ── */}
       {showQModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-6 overflow-y-auto">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowQModal(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 mb-6">
+        <ModalWrapper onClose={() => setShowQModal(false)}>
+          <div className="p-6">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
               {editQ ? 'Edit Soal' : 'Tambah Soal'}
             </h3>
@@ -518,8 +474,7 @@ export default function ExamsPage() {
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Isi Soal</label>
                 <textarea value={String(qForm.content || '')}
                   onChange={e => setQForm(f => ({ ...f, content: e.target.value }))}
-                  rows={4} className="w-full input-modern resize-y"
-                  placeholder="Tulis isi soal di sini..."
+                  rows={4} className="w-full input-modern resize-y" placeholder="Tulis isi soal di sini..."
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
               {(qForm.type === 'PG' || qForm.type === 'PG_KOMPLEKS') && (
@@ -562,7 +517,7 @@ export default function ExamsPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalWrapper>
       )}
     </div>
   );
