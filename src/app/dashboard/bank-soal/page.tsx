@@ -284,40 +284,32 @@ export default function BankSoalPage() {
             String(content).trim() !== 'CONTENT' &&
             String(content).trim() !== 'ISI SOAL';
         }).map(r => {
-          // Mapping berbagai kemungkinan nama kolom ke nama standar
+          // Semua key sudah lowercase dari normalizeKey di atas
           return {
-            subject: r['subject'] || r['mata_pelajaran'] || r['mapel'] || '',
-            kelas: r['kelas'] || r['class'] || '',
-            content: r['content'] || r['isi_soal'] || r['soal'] || r['pertanyaan'] || '',
-            opsi_a: r['opsi_a'] || r['a'] || r['pilihan_a'] || '',
-            opsi_b: r['opsi_b'] || r['b'] || r['pilihan_b'] || '',
-            opsi_c: r['opsi_c'] || r['c'] || r['pilihan_c'] || '',
-            opsi_d: r['opsi_d'] || r['d'] || r['pilihan_d'] || '',
-            opsi_e: r['opsi_e'] || r['e'] || r['pilihan_e'] || '',
-            kunci: r['kunci'] || r['jawaban'] || r['kunci_jawaban'] || r['answer'] || '',
-            pernyataan_1: r['pernyataan_1'] || r['p1'] || '',
-            pernyataan_2: r['pernyataan_2'] || r['p2'] || '',
-            pernyataan_3: r['pernyataan_3'] || r['p3'] || '',
-            pernyataan_4: r['pernyataan_4'] || r['p4'] || '',
-            pernyataan_5: r['pernyataan_5'] || r['p5'] || '',
-            pasangan: r['pasangan_json_array'] || r['pasangan'] || r['pairs'] || '',
-            point: r['point'] || r['poin'] || r['bobot'] || 10,
+            subject:      r['subject'] || r['mata_pelajaran'] || r['mapel'] || '',
+            kelas:        r['kelas'] || r['class'] || '',
+            content:      r['content'] || r['isi_soal'] || r['soal'] || r['pertanyaan'] || '',
+            opsi_a:       r['opsi_a'] || r['a'] || r['pilihan_a'] || '',
+            opsi_b:       r['opsi_b'] || r['b'] || r['pilihan_b'] || '',
+            opsi_c:       r['opsi_c'] || r['c'] || r['pilihan_c'] || '',
+            opsi_d:       r['opsi_d'] || r['d'] || r['pilihan_d'] || '',
+            opsi_e:       r['opsi_e'] || r['e'] || r['pilihan_e'] || '',
+            kunci:        r['kunci'] || r['jawaban'] || r['kunci_jawaban'] || r['answer'] || '',
+            pernyataan_1: r['pernyataan_1'] || r['pernyataan1'] || r['p1'] || '',
+            pernyataan_2: r['pernyataan_2'] || r['pernyataan2'] || r['p2'] || '',
+            pernyataan_3: r['pernyataan_3'] || r['pernyataan3'] || r['p3'] || '',
+            pernyataan_4: r['pernyataan_4'] || r['pernyataan4'] || r['p4'] || '',
+            pernyataan_5: r['pernyataan_5'] || r['pernyataan5'] || r['p5'] || '',
+            pasangan:     r['pasangan_json_array'] || r['pasangan'] || r['pairs'] || '',
+            point:        r['point'] || r['poin'] || r['bobot'] || 10,
           };
         });
 
-        // DEBUG: tampilkan key yang ditemukan
-        if (rawRows.length > 0) {
-          const firstRow = rawRows[0];
-          const keys = Object.keys(firstRow).join(' | ');
-          const sample = String(Object.values(firstRow)[3] || '').slice(0, 50);
-          alert(`DEBUG - Key kolom ditemukan:\n${keys}\n\nSample kolom ke-4: "${sample}"\nTotal baris: ${rawRows.length}`);
-        }
-
-        if (rows.length === 0) {
-          alert('Tidak ada data soal ditemukan.');
-          setImportingExcel(false);
-          return;
-        }
+          if (rows.length === 0) {
+            alert('Tidak ada data soal ditemukan.');
+            setImportingExcel(false);
+            return;
+          }
 
         const res = await fetch('/api/question-bank/import-excel', {
             method: 'POST',
