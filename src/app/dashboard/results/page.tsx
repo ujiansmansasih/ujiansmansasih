@@ -101,7 +101,7 @@ export default function ResultsPage() {
           <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
             <option value="">-- Pilih Ujian --</option>
             {exams.map(e => (
-              <option key={e.exam_id} value={e.exam_id}>{e.subject} — {e.kelas}</option>
+              <option key={e.exam_id} value={e.exam_id}>{e.subject} – {e.kelas}</option>
             ))}
           </select>
           <button onClick={loadResults} disabled={!selectedExam || loading}
@@ -199,8 +199,9 @@ export default function ResultsPage() {
                     </td>
                     <td className="text-xs text-slate-500">{r.startTime}</td>
                     <td className="text-xs text-slate-500">{r.submitTime || '-'}</td>
+
+                    {/* ✅ FIX: td Status — pisah dari td Aksi */}
                     <td>
-                      <td>
                       <div className="space-y-1">
                         <span className={`badge ${
                           r.status === 'Completed' ? 'bg-green-100 text-green-700' :
@@ -216,6 +217,9 @@ export default function ResultsPage() {
                         )}
                       </div>
                     </td>
+
+                    {/* ✅ FIX: td Aksi — berdiri sendiri */}
+                    <td>
                       <button
                         onClick={() => deleteResult(r.responseId, r.name)}
                         disabled={deleting === r.responseId}

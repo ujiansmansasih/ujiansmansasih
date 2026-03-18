@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { SessionUser } from '@/types';
 
 interface BankQuestion {
@@ -96,6 +96,13 @@ export default function BankSoalPage() {
   // Preview
   const [previewQ, setPreviewQ] = useState<BankQuestion | null>(null);
 
+  // Import Excel
+  const [showImportExcel, setShowImportExcel] = useState(false);
+  const [importingExcel, setImportingExcel] = useState(false);
+  const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+  const excelFileRef = useRef<HTMLInputElement>(null);
+  const [excelSheetType, setExcelSheetType] = useState('PG');
+
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) return;
@@ -116,10 +123,7 @@ export default function BankSoalPage() {
     s: SessionUser, subject: string, kelas: string, type: string
   ) => {
     setLoading(true);
-    const params = new URLSearchParams({
-      userID: s.userID, token: s.token,
-      subject, kelas, type,
-    });
+    const params = new URLSearchParams({ userID: s.userID, token: s.token, subject, kelas, type });
     const res = await fetch(`/api/question-bank?${params}`);
     const data = await res.json();
     setQuestions(Array.isArray(data) ? data : []);
@@ -133,43 +137,20 @@ export default function BankSoalPage() {
 
   function openNew() {
     setEditQ(null);
-    setForm({
-      ...EMPTY_FORM,
-      subject: filterSubject || 'Bahasa Indonesia',
-      kelasList: filterKelas ? [filterKelas] : [],
-    });
+    setForm({ ...EMPTY_FORM, subject: filterSubject || 'Bahasa Indonesia', kelasList: filterKelas ? [filterKelas] : [] });
     setShowModal(true);
   }
 
   function openEdit(q: BankQuestion) {
     setEditQ(q);
-    const opts = Array.isArray(q.options)
-      ? (q.options as string[]).join('\n')
-      : String(q.options || '');
-    const kelasList = String(q.kelas || '')
-      .split(',').map(k => k.trim()).filter(Boolean);
-    setForm({
-      subject: q.subject,
-      kelasList,
-      type: q.type,
-      content: q.content,
-      image: q.image_url || '',
-      options: opts,
-      correct: q.correct_answer,
-      isRequired: q.is_required,
-      point: q.point,
-      tags: (q.tags || []).join(', '),
-    });
+    const opts = Array.isArray(q.options) ? (q.options as string[]).join('\n') : String(q.options || '');
+    const kelasList = String(q.kelas || '').split(',').map(k => k.trim()).filter(Boolean);
+    setForm({ subject: q.subject, kelasList, type: q.type, content: q.content, image: q.image_url || '', options: opts, correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
     setShowModal(true);
   }
 
   function toggleKelas(k: string) {
-    setForm(f => ({
-      ...f,
-      kelasList: f.kelasList.includes(k)
-        ? f.kelasList.filter(x => x !== k)
-        : [...f.kelasList, k],
-    }));
+    setForm(f => ({ ...f, kelasList: f.kelasList.includes(k) ? f.kelasList.filter(x => x !== k) : [...f.kelasList, k] }));
   }
 
   async function save() {
@@ -188,53 +169,16 @@ export default function BankSoalPage() {
     const tagsArr = form.tags.split(',').map(t => t.trim()).filter(Boolean);
 
     if (editQ) {
-      // Edit: simpan semua kelas dalam 1 record (dipisah koma)
-      const payload = {
-        userID: session.userID, token: session.token,
-        bankId: editQ.bank_id,
-        subject: form.subject,
-        kelas: form.kelasList.join(','),
-        type: form.type,
-        content: form.content,
-        image: form.image,
-        options: parsedOptions,
-        correct: form.correct,
-        isRequired: form.isRequired,
-        point: form.point,
-        tags: tagsArr,
-      };
-      const res = await fetch('/api/question-bank', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const payload = { userID: session.userID, token: session.token, bankId: editQ.bank_id, subject: form.subject, kelas: form.kelasList.join(','), type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: form.correct, isRequired: form.isRequired, point: form.point, tags: tagsArr };
+      const res = await fetch('/api/question-bank', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const data = await res.json();
       if (!data.success) { alert(data.message); setSaving(false); return; }
     } else {
-      // Tambah baru: buat 1 record per kelas agar bisa difilter per kelas
       for (const kelas of form.kelasList) {
-        const payload = {
-          userID: session.userID, token: session.token,
-          subject: form.subject,
-          kelas,
-          type: form.type,
-          content: form.content,
-          image: form.image,
-          options: parsedOptions,
-          correct: form.correct,
-          isRequired: form.isRequired,
-          point: form.point,
-          tags: tagsArr,
-        };
-        const res = await fetch('/api/question-bank', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+        const payload = { userID: session.userID, token: session.token, subject: form.subject, kelas, type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: form.correct, isRequired: form.isRequired, point: form.point, tags: tagsArr };
+        const res = await fetch('/api/question-bank', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         const data = await res.json();
-        if (!data.success) {
-          alert(`Gagal simpan untuk kelas ${kelas}: ${data.message}`);
-          setSaving(false);
-          return;
-        }
+        if (!data.success) { alert(`Gagal simpan kelas ${kelas}: ${data.message}`); setSaving(false); return; }
         await new Promise(r => setTimeout(r, 15));
       }
     }
@@ -246,51 +190,98 @@ export default function BankSoalPage() {
 
   async function deleteQ(bankId: string) {
     if (!session || !confirm('Hapus soal ini dari bank soal?')) return;
-    await fetch('/api/question-bank', {
-      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userID: session.userID, token: session.token, bankId }),
-    });
+    await fetch('/api/question-bank', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userID: session.userID, token: session.token, bankId }) });
     loadQuestions(session, filterSubject, filterKelas, filterType);
   }
 
   async function importToExam() {
     if (!session || !selectedExam || selectedIds.size === 0) return;
     setImporting(true);
-    const res = await fetch('/api/question-bank/import', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userID: session.userID, token: session.token,
-        examId: selectedExam,
-        bankIds: Array.from(selectedIds),
-      }),
-    });
+    const res = await fetch('/api/question-bank/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userID: session.userID, token: session.token, examId: selectedExam, bankIds: Array.from(selectedIds) }) });
     const data = await res.json();
-    if (data.success) {
-      alert(`✅ ${data.imported} soal berhasil diimport ke ujian!`);
-      setShowImport(false);
-      setSelectedIds(new Set());
-      setSelectedExam('');
-    } else {
-      alert('Gagal: ' + data.message);
-    }
+    if (data.success) { alert(`✅ ${data.imported} soal berhasil diimport!`); setShowImport(false); setSelectedIds(new Set()); setSelectedExam(''); }
+    else alert('Gagal: ' + data.message);
     setImporting(false);
   }
 
+  async function handleImportExcel(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!session || !e.target.files?.length) return;
+    setImportingExcel(true);
+    setImportResult(null);
+    const file = e.target.files[0];
+    const reader = new FileReader();
+
+    reader.onload = async (evt) => {
+      try {
+        const data = evt.target?.result;
+        if (!data) return;
+
+        const XLSX = await import('xlsx');
+        const wb = XLSX.read(data, { type: 'array' });
+
+        const sheetMap: Record<string, string[]> = {
+          PG: ['📝 PG', 'PG'],
+          PG_KOMPLEKS: ['📝 PG_KOMPLEKS', 'PG_KOMPLEKS', 'PG KOMPLEKS'],
+          BS: ['✅ BS', 'BS'],
+          JODOH: ['🔗 JODOH', 'JODOH'],
+          Esai: ['✍️ ESAI', 'ESAI', 'Esai'],
+        };
+
+        const targetNames = sheetMap[excelSheetType] || [excelSheetType];
+        const sheetName = wb.SheetNames.find(n =>
+          targetNames.some(t => n.toLowerCase().replace(/[^a-z]/g,'').includes(t.toLowerCase().replace(/[^a-z]/g,'')))
+        );
+
+        if (!sheetName) {
+          alert(`Sheet untuk tipe ${excelSheetType} tidak ditemukan.\nSheet tersedia: ${wb.SheetNames.join(', ')}`);
+          setImportingExcel(false);
+          return;
+        }
+
+        const ws = wb.Sheets[sheetName];
+        const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' }) as Record<string, unknown>[];
+
+        const rows = rawRows
+          .filter(r => String(r['content'] || r['CONTENT'] || '').trim().length > 0)
+          .map(r => {
+            const normalized: Record<string, unknown> = {};
+            for (const k of Object.keys(r)) {
+              normalized[k.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')] = r[k];
+            }
+            return normalized;
+          });
+
+        if (rows.length === 0) {
+          alert('Tidak ada data soal ditemukan. Pastikan mengisi data di bawah baris header (baris ke-5 ke bawah).');
+          setImportingExcel(false);
+          return;
+        }
+
+        const res = await fetch('/api/question-bank/import-excel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userID: session.userID, token: session.token, rows, sheetType: excelSheetType }),
+        });
+        const result = await res.json();
+        setImportResult(result);
+        if (result.success && result.imported > 0) loadQuestions(session, filterSubject, filterKelas, filterType);
+      } catch (err) {
+        alert('Gagal membaca file Excel: ' + String(err));
+      }
+      setImportingExcel(false);
+    };
+
+    reader.readAsArrayBuffer(file);
+    if (excelFileRef.current) excelFileRef.current.value = '';
+  }
+
   function toggleSelect(bankId: string) {
-    setSelectedIds(prev => {
-      const next = new Set(prev);
-      if (next.has(bankId)) next.delete(bankId);
-      else next.add(bankId);
-      return next;
-    });
+    setSelectedIds(prev => { const next = new Set(prev); if (next.has(bankId)) next.delete(bankId); else next.add(bankId); return next; });
   }
 
   function selectAll() {
-    if (selectedIds.size === filtered.length) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(filtered.map(q => q.bank_id)));
-    }
+    if (selectedIds.size === filtered.length) setSelectedIds(new Set());
+    else setSelectedIds(new Set(filtered.map(q => q.bank_id)));
   }
 
   function stripHtml(str: string) {
@@ -298,9 +289,7 @@ export default function BankSoalPage() {
   }
 
   const filtered = questions.filter(q =>
-    search === '' ||
-    stripHtml(q.content).toLowerCase().includes(search.toLowerCase()) ||
-    q.type.toLowerCase().includes(search.toLowerCase())
+    search === '' || stripHtml(q.content).toLowerCase().includes(search.toLowerCase()) || q.type.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -311,22 +300,24 @@ export default function BankSoalPage() {
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Bank Soal</h1>
           <p className="text-slate-500 text-sm">Kelola dan gunakan kembali soal untuk berbagai ujian</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {selectedIds.size > 0 && (
             <button onClick={() => {
-              // Reload exams setiap kali modal dibuka
-              if (session) {
-                fetch(`/api/exams?userID=${session.userID}&token=${session.token}`)
-                  .then(r => r.json())
-                  .then(data => setExams(Array.isArray(data) ? data : []))
-                  .catch(() => setExams([]));
-              }
+              if (session) fetch(`/api/exams?userID=${session.userID}&token=${session.token}`).then(r => r.json()).then(d => setExams(Array.isArray(d) ? d : [])).catch(() => {});
               setShowImport(true);
             }}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-500 text-white font-semibold text-sm hover:bg-green-600 transition-all">
-              <i className="fas fa-file-import" /> Import {selectedIds.size} Soal ke Ujian
+              <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
             </button>
           )}
+          <a href="/template_import_soal.xlsx" download
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-green-200 text-green-700 font-semibold text-sm hover:bg-green-50 transition-all">
+            <i className="fas fa-download" /> Template
+          </a>
+          <button onClick={() => { setImportResult(null); setShowImportExcel(true); }}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-purple-200 text-purple-700 font-semibold text-sm hover:bg-purple-50 transition-all">
+            <i className="fas fa-file-excel text-green-600" /> Import Excel
+          </button>
           <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
             <i className="fas fa-plus" /> Tambah Soal
           </button>
@@ -337,9 +328,8 @@ export default function BankSoalPage() {
       <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
         <i className="fas fa-lightbulb text-blue-500 mt-0.5" />
         <div className="text-sm text-blue-700">
-          <strong>Bank Soal</strong> berisi kumpulan soal siap pakai yang bisa digunakan berulang kali.
-          Centang soal yang diinginkan lalu klik <strong>Import ke Ujian</strong>.
-          Tersedia <strong>16 soal referensi Bahasa Indonesia</strong> kelas X.
+          <strong>Bank Soal</strong> — Tambah soal manual, import dari Excel template, atau centang soal lalu klik <strong>Import ke Ujian</strong>.
+          Download <strong>Template Excel</strong> untuk panduan format import massal.
         </div>
       </div>
 
@@ -368,63 +358,50 @@ export default function BankSoalPage() {
             </select>
           </div>
           <div className="flex items-end">
-            <button onClick={applyFilter}
-              className="w-full btn-primary py-2.5 text-sm flex items-center justify-center gap-2">
+            <button onClick={applyFilter} className="w-full btn-primary py-2.5 text-sm flex items-center justify-center gap-2">
               <i className="fas fa-filter" /> Filter
             </button>
           </div>
         </div>
       </div>
 
-      {/* Tabel soal */}
+      {/* Tabel Soal */}
       <div className="dash-card">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
             <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
               <i className="fas fa-database text-purple-500" /> Daftar Soal
-              <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">
-                {filtered.length}
-              </span>
+              <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
             </h2>
             {filtered.length > 0 && (
-              <button onClick={selectAll}
-                className="text-xs px-3 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
+              <button onClick={selectAll} className="text-xs px-3 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
                 {selectedIds.size === filtered.length ? 'Batal Semua' : 'Pilih Semua'}
               </button>
             )}
           </div>
-          <input type="text" placeholder="Cari soal..." value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="input-modern w-52 text-sm"
-            style={{ userSelect: 'text' } as React.CSSProperties} />
+          <input type="text" placeholder="Cari soal..." value={search} onChange={e => setSearch(e.target.value)}
+            className="input-modern w-52 text-sm" style={{ userSelect: 'text' } as React.CSSProperties} />
         </div>
 
         {loading ? (
-          <div className="p-12 text-center text-slate-400">
-            <i className="fas fa-circle-notch fa-spin text-3xl mb-3 block" />
-            Memuat bank soal...
-          </div>
+          <div className="p-12 text-center text-slate-400"><i className="fas fa-circle-notch fa-spin text-3xl mb-3 block" />Memuat bank soal...</div>
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center text-slate-400">
             <i className="fas fa-database text-5xl mb-3 block opacity-30" />
             <p className="font-medium">Belum ada soal</p>
-            <p className="text-sm mt-1">Tambah soal baru atau ubah filter</p>
+            <p className="text-sm mt-1">Tambah soal manual, import Excel, atau ubah filter</p>
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
             {filtered.map((q, idx) => (
-              <div key={q.bank_id}
-                className={`p-4 hover:bg-slate-50 transition-all ${selectedIds.has(q.bank_id) ? 'bg-blue-50' : ''}`}>
+              <div key={q.bank_id} className={`p-4 hover:bg-slate-50 transition-all ${selectedIds.has(q.bank_id) ? 'bg-blue-50' : ''}`}>
                 <div className="flex items-start gap-3">
-                  <input type="checkbox" checked={selectedIds.has(q.bank_id)}
-                    onChange={() => toggleSelect(q.bank_id)}
+                  <input type="checkbox" checked={selectedIds.has(q.bank_id)} onChange={() => toggleSelect(q.bank_id)}
                     className="mt-1 w-4 h-4 accent-blue-500 cursor-pointer flex-shrink-0" />
                   <span className="text-xs font-bold text-slate-400 mt-0.5 flex-shrink-0 w-6">{idx + 1}</span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
-                      <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>
-                        {TYPE_LABELS[q.type] || q.type}
-                      </span>
+                      <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>{TYPE_LABELS[q.type] || q.type}</span>
                       <span className="text-xs text-slate-400">{q.subject} · Kelas {q.kelas}</span>
                       <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
                       {q.created_by === 'system' && (
@@ -433,34 +410,27 @@ export default function BankSoalPage() {
                         </span>
                       )}
                     </div>
-                    <p className="text-sm text-slate-700 leading-relaxed line-clamp-2">
-                      {stripHtml(q.content)}
-                    </p>
+                    <p className="text-sm text-slate-700 leading-relaxed line-clamp-2">{stripHtml(q.content)}</p>
                     {Array.isArray(q.options) && (q.options as unknown[]).length > 0 && q.type === 'PG' && (
                       <div className="flex gap-2 mt-2 flex-wrap">
                         {(q.options as string[]).slice(0, 3).map((opt, i) => (
                           <span key={i} className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
-                            {['A', 'B', 'C'][i]}. {stripHtml(String(opt)).slice(0, 20)}
+                            {['A','B','C'][i]}. {stripHtml(String(opt)).slice(0, 20)}
                           </span>
                         ))}
-                        {(q.options as string[]).length > 3 && (
-                          <span className="text-xs text-slate-400">+{(q.options as string[]).length - 3} lagi</span>
-                        )}
+                        {(q.options as string[]).length > 3 && <span className="text-xs text-slate-400">+{(q.options as string[]).length - 3} lagi</span>}
                       </div>
                     )}
                   </div>
                   <div className="flex items-center gap-1 flex-shrink-0">
-                    <button onClick={() => setPreviewQ(q)}
-                      className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-500 transition-all" title="Preview">
+                    <button onClick={() => setPreviewQ(q)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-500 transition-all" title="Preview">
                       <i className="fas fa-eye text-xs" />
                     </button>
-                    <button onClick={() => openEdit(q)}
-                      className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 transition-all" title="Edit">
+                    <button onClick={() => openEdit(q)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 transition-all" title="Edit">
                       <i className="fas fa-edit text-xs" />
                     </button>
                     {q.created_by !== 'system' && (
-                      <button onClick={() => deleteQ(q.bank_id)}
-                        className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 transition-all" title="Hapus">
+                      <button onClick={() => deleteQ(q.bank_id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 transition-all" title="Hapus">
                         <i className="fas fa-trash text-xs" />
                       </button>
                     )}
@@ -474,177 +444,124 @@ export default function BankSoalPage() {
 
       {/* ── Modal Tambah/Edit Soal ── */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-6 overflow-y-auto">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowModal(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6 mb-6">
-            <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
-              {editQ ? 'Edit Soal Bank' : 'Tambah Soal ke Bank'}
-            </h3>
+        <div className="fixed inset-0 z-50 overflow-y-auto">
+          <div className="fixed inset-0 bg-black/50" onClick={() => setShowModal(false)} />
+          <div className="flex min-h-full items-center justify-center p-4 py-8">
+            <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl">
+              <div className="p-6">
+                <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">{editQ ? 'Edit Soal Bank' : 'Tambah Soal ke Bank'}</h3>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
+                      <select value={form.subject} onChange={e => setForm(f => ({ ...f, subject: e.target.value }))} className="input-modern">
+                        {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-600 mb-1">Tipe Soal</label>
+                      <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))} className="input-modern">
+                        {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </div>
+                  </div>
 
-            <div className="space-y-4">
-              {/* Baris 1: Mapel + Tipe */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
-                  <select value={form.subject}
-                    onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
-                    className="input-modern">
-                    {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Tipe Soal</label>
-                  <select value={form.type}
-                    onChange={e => setForm(f => ({ ...f, type: e.target.value }))}
-                    className="input-modern">
-                    {Object.entries(TYPE_LABELS).map(([v, l]) => (
-                      <option key={v} value={v}>{l}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+                  {/* Multi-kelas */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-sm font-semibold text-slate-600">
+                        Kelas <span className="text-blue-500 font-normal">(bisa pilih lebih dari satu)</span>
+                      </label>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setForm(f => ({ ...f, kelasList: [...listKelas] }))}
+                          className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold">Pilih Semua</button>
+                        <button type="button" onClick={() => setForm(f => ({ ...f, kelasList: [] }))}
+                          className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold">Reset</button>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                      {listKelas.map(k => {
+                        const checked = form.kelasList.includes(k);
+                        return (
+                          <label key={k} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-2 transition-all text-sm font-semibold select-none ${checked ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'}`}>
+                            <input type="checkbox" checked={checked} className="sr-only" onChange={() => toggleKelas(k)} />
+                            {checked && <i className="fas fa-check text-xs" />}
+                            {k}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {form.kelasList.length > 0 && (
+                      <p className="text-xs text-blue-600 mt-1.5 font-medium">
+                        <i className="fas fa-info-circle mr-1" />
+                        Dipilih: <strong>{form.kelasList.join(', ')}</strong>
+                        {form.kelasList.length > 1 && !editQ && <span className="text-slate-400 ml-1">→ disimpan terpisah per kelas ({form.kelasList.length} soal)</span>}
+                      </p>
+                    )}
+                  </div>
 
-              {/* Pilih Kelas (multi-checkbox) */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-sm font-semibold text-slate-600">
-                    Kelas
-                    <span className="text-blue-500 font-normal ml-1">(bisa pilih lebih dari satu)</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <button type="button"
-                      onClick={() => setForm(f => ({ ...f, kelasList: [...listKelas] }))}
-                      className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition-all">
-                      Pilih Semua
-                    </button>
-                    <button type="button"
-                      onClick={() => setForm(f => ({ ...f, kelasList: [] }))}
-                      className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold transition-all">
-                      Reset
-                    </button>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-600 mb-1">Isi Soal</label>
+                    <textarea value={form.content} onChange={e => setForm(f => ({ ...f, content: e.target.value }))}
+                      rows={4} className="w-full input-modern resize-y" placeholder="Tulis isi soal di sini..."
+                      style={{ userSelect: 'text' } as React.CSSProperties} />
+                  </div>
+
+                  {(form.type === 'PG' || form.type === 'PG_KOMPLEKS' || form.type === 'BS') && (
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-600 mb-1">
+                        Opsi Jawaban <span className="text-slate-400 font-normal">(satu per baris)</span>
+                      </label>
+                      <textarea value={form.options} onChange={e => setForm(f => ({ ...f, options: e.target.value }))}
+                        rows={5} className="w-full input-modern resize-y"
+                        placeholder={form.type === 'BS' ? 'Pernyataan 1\nPernyataan 2\nPernyataan 3' : 'Opsi A\nOpsi B\nOpsi C\nOpsi D\nOpsi E'}
+                        style={{ userSelect: 'text' } as React.CSSProperties} />
+                    </div>
+                  )}
+
+                  {form.type === 'JODOH' && (
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-600 mb-1">
+                        Pasangan JSON <span className="text-slate-400 font-normal">([{'{'}q:"...",a:"..."{'}'}, ...])</span>
+                      </label>
+                      <textarea value={form.options} onChange={e => setForm(f => ({ ...f, options: e.target.value }))}
+                        rows={4} className="w-full input-modern resize-y font-mono text-xs"
+                        placeholder={'[{"q":"Pertanyaan 1","a":"Jawaban 1"},{"q":"Pertanyaan 2","a":"Jawaban 2"}]'}
+                        style={{ userSelect: 'text' } as React.CSSProperties} />
+                    </div>
+                  )}
+
+                  {(form.type === 'PG' || form.type === 'PG_KOMPLEKS' || form.type === 'BS') && (
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Jawaban</label>
+                      <input type="text" value={form.correct} onChange={e => setForm(f => ({ ...f, correct: e.target.value }))}
+                        className="input-modern"
+                        placeholder={form.type === 'BS' ? '{"0":"Benar","1":"Salah","2":"Benar"}' : 'Teks opsi yang benar / huruf A-E'}
+                        style={{ userSelect: 'text' } as React.CSSProperties} />
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-600 mb-1">Bobot Nilai</label>
+                      <input type="number" value={form.point} onChange={e => setForm(f => ({ ...f, point: parseFloat(e.target.value) }))} className="input-modern" min={1} />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-600 mb-1">Tags <span className="text-slate-400 font-normal">(pisah koma)</span></label>
+                      <input type="text" value={form.tags} onChange={e => setForm(f => ({ ...f, tags: e.target.value }))}
+                        className="input-modern" placeholder="teks, ejaan, kosakata"
+                        style={{ userSelect: 'text' } as React.CSSProperties} />
+                    </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  {listKelas.map(k => {
-                    const checked = form.kelasList.includes(k);
-                    return (
-                      <label key={k}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-2 transition-all text-sm font-semibold select-none ${
-                          checked
-                            ? 'bg-blue-500 border-blue-500 text-white'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
-                        }`}>
-                        <input type="checkbox" checked={checked} className="sr-only"
-                          onChange={() => toggleKelas(k)} />
-                        {checked && <i className="fas fa-check text-xs" />}
-                        {k}
-                      </label>
-                    );
-                  })}
-                </div>
-                {form.kelasList.length > 0 && (
-                  <p className="text-xs text-blue-600 mt-1.5 font-medium">
-                    <i className="fas fa-info-circle mr-1" />
-                    Dipilih: <strong>{form.kelasList.join(', ')}</strong>
-                    {form.kelasList.length > 1 && !editQ && (
-                      <span className="text-slate-400 ml-1">
-                        → soal disimpan terpisah per kelas ({form.kelasList.length} soal)
-                      </span>
-                    )}
-                  </p>
-                )}
-              </div>
 
-              {/* Isi Soal */}
-              <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-1">Isi Soal</label>
-                <textarea value={form.content}
-                  onChange={e => setForm(f => ({ ...f, content: e.target.value }))}
-                  rows={4} className="w-full input-modern resize-y"
-                  placeholder="Tulis isi soal di sini..."
-                  style={{ userSelect: 'text' } as React.CSSProperties} />
-              </div>
-
-              {/* Opsi Jawaban */}
-              {(form.type === 'PG' || form.type === 'PG_KOMPLEKS' || form.type === 'BS') && (
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">
-                    Opsi Jawaban <span className="text-slate-400 font-normal">(satu per baris)</span>
-                  </label>
-                  <textarea value={form.options}
-                    onChange={e => setForm(f => ({ ...f, options: e.target.value }))}
-                    rows={5} className="w-full input-modern resize-y"
-                    placeholder={form.type === 'BS'
-                      ? 'Pernyataan 1\nPernyataan 2\nPernyataan 3'
-                      : 'Opsi A\nOpsi B\nOpsi C\nOpsi D\nOpsi E'}
-                    style={{ userSelect: 'text' } as React.CSSProperties} />
-                </div>
-              )}
-
-              {form.type === 'JODOH' && (
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">
-                    Pasangan JSON
-                    <span className="text-slate-400 font-normal ml-1">
-                      (format: [{'{'}q:"...",a:"..."{'}'}, ...])
-                    </span>
-                  </label>
-                  <textarea value={form.options}
-                    onChange={e => setForm(f => ({ ...f, options: e.target.value }))}
-                    rows={4} className="w-full input-modern resize-y font-mono text-xs"
-                    placeholder={'[{"q":"Pertanyaan 1","a":"Jawaban 1"},{"q":"Pertanyaan 2","a":"Jawaban 2"}]'}
-                    style={{ userSelect: 'text' } as React.CSSProperties} />
-                </div>
-              )}
-
-              {/* Kunci Jawaban */}
-              {(form.type === 'PG' || form.type === 'PG_KOMPLEKS' || form.type === 'BS') && (
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Jawaban</label>
-                  <input type="text" value={form.correct}
-                    onChange={e => setForm(f => ({ ...f, correct: e.target.value }))}
-                    className="input-modern"
-                    placeholder={
-                      form.type === 'BS'
-                        ? '{"0":"Benar","1":"Salah","2":"Benar"}'
-                        : 'Teks opsi yang benar / huruf A-E'
-                    }
-                    style={{ userSelect: 'text' } as React.CSSProperties} />
-                </div>
-              )}
-
-              {/* Bobot & Tags */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Bobot Nilai</label>
-                  <input type="number" value={form.point}
-                    onChange={e => setForm(f => ({ ...f, point: parseFloat(e.target.value) }))}
-                    className="input-modern" min={1} />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">
-                    Tags <span className="text-slate-400 font-normal">(pisah koma)</span>
-                  </label>
-                  <input type="text" value={form.tags}
-                    onChange={e => setForm(f => ({ ...f, tags: e.target.value }))}
-                    className="input-modern" placeholder="teks, ejaan, kosakata"
-                    style={{ userSelect: 'text' } as React.CSSProperties} />
+                <div className="flex gap-3 mt-6">
+                  <button onClick={() => setShowModal(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
+                  <button onClick={save} disabled={saving} className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
+                    {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> Simpan ke Bank</>}
+                  </button>
                 </div>
               </div>
-            </div>
-
-            <div className="flex gap-3 mt-6">
-              <button onClick={() => setShowModal(false)}
-                className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">
-                Batal
-              </button>
-              <button onClick={save} disabled={saving}
-                className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
-                {saving
-                  ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</>
-                  : <><i className="fas fa-save" /> Simpan ke Bank</>
-                }
-              </button>
             </div>
           </div>
         </div>
@@ -658,44 +575,24 @@ export default function BankSoalPage() {
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-2 flex items-center gap-2">
               <i className="fas fa-file-import text-green-500" /> Import Soal ke Ujian
             </h3>
-            <p className="text-slate-500 text-sm mb-5">
-              <strong>{selectedIds.size} soal</strong> dipilih. Pilih ujian tujuan:
-            </p>
-
+            <p className="text-slate-500 text-sm mb-5"><strong>{selectedIds.size} soal</strong> dipilih. Pilih ujian tujuan:</p>
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Pilih Ujian</label>
                 <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern">
                   <option value="">-- Pilih Ujian --</option>
-                  {exams.map(e => (
-                    <option key={e.exam_id} value={e.exam_id}>
-                      {e.subject} — {e.kelas}
-                    </option>
-                  ))}
+                  {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} — {e.kelas}</option>)}
                 </select>
                 {exams.length === 0 && (
                   <div className="mt-2 flex items-center justify-between">
-                    <p className="text-xs text-amber-600">
-                      <i className="fas fa-exclamation-triangle mr-1" />
-                      Belum ada ujian. Buat ujian dulu di menu Manajemen Ujian.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!session) return;
-                        fetch(`/api/exams?userID=${session.userID}&token=${session.token}`)
-                          .then(r => r.json())
-                          .then(data => setExams(Array.isArray(data) ? data : []))
-                          .catch(() => {});
-                      }}
-                      className="text-xs px-2 py-1 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 font-semibold"
-                    >
-                      <i className="fas fa-refresh mr-1" /> Muat Ulang
+                    <p className="text-xs text-amber-600"><i className="fas fa-exclamation-triangle mr-1" />Belum ada ujian tersedia.</p>
+                    <button type="button" onClick={() => { if (!session) return; fetch(`/api/exams?userID=${session.userID}&token=${session.token}`).then(r => r.json()).then(d => setExams(Array.isArray(d) ? d : [])); }}
+                      className="text-xs px-2 py-1 bg-blue-50 text-blue-600 rounded-lg font-semibold">
+                      <i className="fas fa-sync mr-1" />Muat Ulang
                     </button>
                   </div>
                 )}
               </div>
-
               <div className="bg-slate-50 rounded-xl p-3 max-h-40 overflow-y-auto">
                 <p className="text-xs font-semibold text-slate-500 mb-2">Soal yang akan diimport:</p>
                 {Array.from(selectedIds).map(id => {
@@ -710,20 +607,109 @@ export default function BankSoalPage() {
                 })}
               </div>
             </div>
-
             <div className="flex gap-3 mt-5">
-              <button onClick={() => setShowImport(false)}
-                className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">
-                Batal
-              </button>
+              <button onClick={() => setShowImport(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
               <button onClick={importToExam} disabled={!selectedExam || importing}
                 className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
-                {importing
-                  ? <><i className="fas fa-circle-notch fa-spin" /> Mengimport...</>
-                  : <><i className="fas fa-check" /> Import Sekarang</>
-                }
+                {importing ? <><i className="fas fa-circle-notch fa-spin" /> Mengimport...</> : <><i className="fas fa-check" /> Import Sekarang</>}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal Import Excel ── */}
+      {showImportExcel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowImportExcel(false)} />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+            <h3 className="text-lg font-bold text-slate-800 font-heading mb-2 flex items-center gap-2">
+              <i className="fas fa-file-excel text-green-600" /> Import Soal dari Excel
+            </h3>
+            <p className="text-slate-500 text-sm mb-5">Upload file Excel template yang sudah diisi soal.</p>
+
+            {!importResult ? (
+              <div className="space-y-4">
+                {/* Pilih tipe sheet */}
+                <div>
+                  <label className="block text-sm font-semibold text-slate-600 mb-2">Tipe Soal (Sheet yang akan diimport)</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { v: 'PG', label: 'PG', color: 'bg-blue-500' },
+                      { v: 'PG_KOMPLEKS', label: 'PG Kompleks', color: 'bg-purple-500' },
+                      { v: 'BS', label: 'Benar/Salah', color: 'bg-green-500' },
+                      { v: 'JODOH', label: 'Menjodohkan', color: 'bg-teal-500' },
+                      { v: 'Esai', label: 'Esai', color: 'bg-amber-500' },
+                    ].map(t => (
+                      <button key={t.v} type="button" onClick={() => setExcelSheetType(t.v)}
+                        className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border-2 ${excelSheetType === t.v ? `${t.color} text-white border-transparent` : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Info download template */}
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
+                  <i className="fas fa-info-circle text-amber-500 mt-0.5 flex-shrink-0" />
+                  <div className="text-xs text-amber-700">
+                    Belum punya template? <a href="/template_import_soal.xlsx" download className="font-bold underline">Download Template Excel</a> — berisi panduan dan contoh untuk semua tipe soal.
+                  </div>
+                </div>
+
+                {/* Upload area */}
+                <label className={`flex flex-col items-center justify-center gap-3 p-8 border-2 border-dashed rounded-xl cursor-pointer transition-all ${importingExcel ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
+                  {importingExcel ? (
+                    <>
+                      <i className="fas fa-circle-notch fa-spin text-3xl text-blue-500" />
+                      <span className="text-sm font-semibold text-blue-600">Memproses file...</span>
+                    </>
+                  ) : (
+                    <>
+                      <i className="fas fa-cloud-upload-alt text-4xl text-slate-300" />
+                      <div className="text-center">
+                        <p className="text-sm font-semibold text-slate-600">Klik untuk upload file Excel</p>
+                        <p className="text-xs text-slate-400 mt-1">Format: .xlsx | Sheet aktif: <strong>{excelSheetType}</strong></p>
+                      </div>
+                    </>
+                  )}
+                  <input ref={excelFileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImportExcel} disabled={importingExcel} />
+                </label>
+
+                <button onClick={() => setShowImportExcel(false)} className="w-full py-2 text-slate-400 hover:text-slate-600 text-sm">Batal</button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className={`p-4 rounded-xl border-2 ${importResult.imported > 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                  <div className="flex items-center gap-3 mb-3">
+                    <i className={`fas ${importResult.imported > 0 ? 'fa-check-circle text-green-600' : 'fa-exclamation-circle text-red-500'} text-3xl`} />
+                    <div>
+                      <p className={`font-bold text-base ${importResult.imported > 0 ? 'text-green-700' : 'text-red-700'}`}>
+                        {importResult.imported > 0 ? 'Import Berhasil!' : 'Import Gagal'}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        ✅ {importResult.imported} soal berhasil · ⚠️ {importResult.skipped} dilewati
+                      </p>
+                    </div>
+                  </div>
+                  {importResult.errors.length > 0 && (
+                    <div className="bg-white rounded-lg p-2 max-h-28 overflow-y-auto border border-red-100">
+                      {importResult.errors.slice(0, 5).map((e, i) => (
+                        <p key={i} className="text-xs text-red-600 py-0.5">• {e}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-3">
+                  <button onClick={() => setImportResult(null)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 text-sm">
+                    Import Lagi
+                  </button>
+                  <button onClick={() => { setShowImportExcel(false); setImportResult(null); }} className="flex-1 btn-primary py-2.5 rounded-xl text-sm">
+                    Selesai
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -737,21 +723,17 @@ export default function BankSoalPage() {
               <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
                 <i className="fas fa-eye text-blue-500" /> Preview Soal
               </h3>
-              <button onClick={() => setPreviewQ(null)}
-                className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
+              <button onClick={() => setPreviewQ(null)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
                 <i className="fas fa-times" />
               </button>
             </div>
-
             <div className="space-y-4">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`badge ${TYPE_COLORS[previewQ.type]}`}>{TYPE_LABELS[previewQ.type]}</span>
                 <span className="text-xs text-slate-400">{previewQ.subject} · Kelas {previewQ.kelas}</span>
                 <span className="text-xs text-amber-600 font-semibold">{previewQ.point} poin</span>
               </div>
-
-              <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl"
-                dangerouslySetInnerHTML={{ __html: previewQ.content }} />
+              <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl" dangerouslySetInnerHTML={{ __html: previewQ.content }} />
 
               {Array.isArray(previewQ.options) && (previewQ.options as unknown[]).length > 0 && (
                 <div className="space-y-2">
@@ -770,21 +752,17 @@ export default function BankSoalPage() {
                       return (previewQ.options as string[]).map((stmt, i) => (
                         <div key={i} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm">
                           <span className="flex-1 text-slate-700">{stripHtml(String(stmt))}</span>
-                          <span className={`ml-3 font-bold flex-shrink-0 ${keyObj[i] === 'Benar' ? 'text-green-600' : 'text-red-500'}`}>
-                            {keyObj[i] || '—'}
-                          </span>
+                          <span className={`ml-3 font-bold flex-shrink-0 ${keyObj[i] === 'Benar' ? 'text-green-600' : 'text-red-500'}`}>{keyObj[i] || '—'}</span>
                         </div>
                       ));
                     })()
                   ) : (
                     (previewQ.options as string[]).map((opt, i) => {
-                      const letters = ['A', 'B', 'C', 'D', 'E'];
+                      const letters = ['A','B','C','D','E'];
                       const isKey = stripHtml(String(opt)).toLowerCase() === stripHtml(previewQ.correct_answer).toLowerCase();
                       return (
                         <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50' : 'border-slate-200'}`}>
-                          <span className={`font-bold flex-shrink-0 ${isKey ? 'text-green-600' : 'text-blue-500'}`}>
-                            {letters[i]}
-                          </span>
+                          <span className={`font-bold flex-shrink-0 ${isKey ? 'text-green-600' : 'text-blue-500'}`}>{letters[i]}</span>
                           <span dangerouslySetInnerHTML={{ __html: String(opt) }} />
                           {isKey && <i className="fas fa-check-circle text-green-500 ml-auto" />}
                         </div>
@@ -793,11 +771,8 @@ export default function BankSoalPage() {
                   )}
                 </div>
               )}
-
               {previewQ.type === 'Esai' && (
-                <div className="p-3 bg-amber-50 rounded-xl text-sm text-amber-700 italic">
-                  Soal esai — dinilai manual oleh guru
-                </div>
+                <div className="p-3 bg-amber-50 rounded-xl text-sm text-amber-700 italic">Soal esai — dinilai manual oleh guru</div>
               )}
             </div>
           </div>
