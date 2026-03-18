@@ -101,7 +101,7 @@ export default function BankSoalPage() {
   const [importingExcel, setImportingExcel] = useState(false);
   const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
   const excelFileRef = useRef<HTMLInputElement>(null);
-  const [excelSheetType, setExcelSheetType] = useState('PG');
+  const [excelSheetTypes, setExcelSheetTypes] = useState<string[]>(['PG']);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -206,6 +206,7 @@ export default function BankSoalPage() {
 
   async function handleImportExcel(e: React.ChangeEvent<HTMLInputElement>) {
     if (!session || !e.target.files?.length) return;
+    if (excelSheetTypes.length === 0) { alert('Pilih minimal satu tipe soal terlebih dahulu.'); return; }
     setImportingExcel(true);
     setImportResult(null);
     const file = e.target.files[0];
@@ -227,19 +228,24 @@ export default function BankSoalPage() {
           Esai: ['✍️ ESAI', 'ESAI', 'Esai'],
         };
 
-        const targetNames = sheetMap[excelSheetType] || [excelSheetType];
-        const sheetName = wb.SheetNames.find(n =>
-          targetNames.some(t => n.toLowerCase().replace(/[^a-z]/g,'').includes(t.toLowerCase().replace(/[^a-z]/g,'')))
-        );
+        // Loop semua tipe yang dipilih
+        let totalImported = 0;
+        let totalSkipped = 0;
+        const allErrors: string[] = [];
 
-        if (!sheetName) {
-          alert(`Sheet untuk tipe ${excelSheetType} tidak ditemukan.\nSheet tersedia: ${wb.SheetNames.join(', ')}`);
-          setImportingExcel(false);
-          return;
-        }
+        for (const sheetType of excelSheetTypes) {
+          const targetNames = sheetMap[sheetType] || [sheetType];
+          const sheetName = wb.SheetNames.find(n =>
+            targetNames.some(t => n.toLowerCase().replace(/[^a-z]/g, '').includes(t.toLowerCase().replace(/[^a-z]/g, '')))
+          );
 
-        const ws = wb.Sheets[sheetName];
-        const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' }) as Record<string, unknown>[];
+          if (!sheetName) {
+            allErrors.push(`Sheet ${sheetType} tidak ditemukan di file`);
+            continue;
+          }
+
+          const ws = wb.Sheets[sheetName];
+          const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' }) as Record<string, unknown>[];
 
         // Normalize semua key dari Excel
         const normalizeKey = (k: string) =>
@@ -293,13 +299,23 @@ export default function BankSoalPage() {
         }
 
         const res = await fetch('/api/question-bank/import-excel', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userID: session.userID, token: session.token, rows, sheetType: excelSheetType }),
-        });
-        const result = await res.json();
-        setImportResult(result);
-        if (result.success && result.imported > 0) loadQuestions(session, filterSubject, filterKelas, filterType);
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userID: session.userID, token: session.token, rows, sheetType }),
+          });
+          const result = await res.json();
+          if (result.success) {
+            totalImported += result.imported || 0;
+            totalSkipped += result.skipped || 0;
+            allErrors.push(...(result.errors || []));
+          } else {
+            allErrors.push(`${sheetType}: ${result.message}`);
+          }
+        } // end for loop
+
+        const finalResult = { imported: totalImported, skipped: totalSkipped, errors: allErrors };
+        setImportResult(finalResult);
+        if (totalImported > 0) loadQuestions(session, filterSubject, filterKelas, filterType);
       } catch (err) {
         alert('Gagal membaca file Excel: ' + String(err));
       }
@@ -673,14 +689,39 @@ export default function BankSoalPage() {
                       { v: 'PG', label: 'PG', color: 'bg-blue-500' },
                       { v: 'PG_KOMPLEKS', label: 'PG Kompleks', color: 'bg-purple-500' },
                       { v: 'BS', label: 'Benar/Salah', color: 'bg-green-500' },
-                      { v: 'JODOH', label: 'Menjodohkan', color: 'bg-teal-500' },
+                      { v: 'JODOH', label: 'Menjodohkan', color: 'bg-teal-600' },
                       { v: 'Esai', label: 'Esai', color: 'bg-amber-500' },
-                    ].map(t => (
-                      <button key={t.v} type="button" onClick={() => setExcelSheetType(t.v)}
-                        className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border-2 ${excelSheetType === t.v ? `${t.color} text-white border-transparent` : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
-                        {t.label}
-                      </button>
-                    ))}
+                    ].map(t => {
+                      const checked = excelSheetTypes.includes(t.v);
+                      return (
+                        <button key={t.v} type="button"
+                          onClick={() => setExcelSheetTypes(prev =>
+                            checked ? prev.filter(x => x !== t.v) : [...prev, t.v]
+                          )}
+                          className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border-2 flex items-center justify-center gap-1.5 ${
+                            checked ? `${t.color} text-white border-transparent` : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                          }`}>
+                          {checked && <i className="fas fa-check text-xs" />}
+                          {t.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {excelSheetTypes.length > 0 && (
+                    <p className="text-xs text-blue-600 font-medium mt-1">
+                      <i className="fas fa-info-circle mr-1" />
+                      Akan import sheet: <strong>{excelSheetTypes.join(', ')}</strong>
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setExcelSheetTypes(['PG','PG_KOMPLEKS','BS','JODOH','Esai'])}
+                      className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold">
+                      Pilih Semua
+                    </button>
+                    <button type="button" onClick={() => setExcelSheetTypes([])}
+                      className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold">
+                      Reset
+                    </button>
                   </div>
                 </div>
 
@@ -704,7 +745,9 @@ export default function BankSoalPage() {
                       <i className="fas fa-cloud-upload-alt text-4xl text-slate-300" />
                       <div className="text-center">
                         <p className="text-sm font-semibold text-slate-600">Klik untuk upload file Excel</p>
-                        <p className="text-xs text-slate-400 mt-1">Format: .xlsx | Sheet aktif: <strong>{excelSheetType}</strong></p>
+                          <p className="text-xs text-slate-400 mt-1">
+                            Format: .xlsx | Sheet: <strong>{excelSheetTypes.length > 0 ? excelSheetTypes.join(', ') : 'Belum dipilih'}</strong>
+                          </p>
                       </div>
                     </>
                   )}
