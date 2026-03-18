@@ -73,12 +73,11 @@ export async function POST(request: NextRequest) {
 
     const role = user.role;
 
-    // Validasi tipe login
-    if ((role === 'Admin' || role === 'Guru') && !isAdminLogin) {
-      return NextResponse.json({ success: false, message: 'Akses ditolak. Harap centang "Login sebagai Admin / Guru".' });
-    }
-    if (role === 'Siswa' && isAdminLogin) {
-      return NextResponse.json({ success: false, message: 'Siswa tidak boleh login lewat akses Admin.' });
+    // Validasi tipe login — otomatis berdasarkan role
+    // isAdminLogin = false untuk siswa (dengan PIN), true untuk admin/guru (tanpa PIN)
+    const isAdmin = role === 'Admin' || role === 'Guru';
+    if (isAdmin && role === 'Siswa') {
+      return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 
     let examData = null;
