@@ -188,21 +188,45 @@ export async function DELETE(request: NextRequest) {
   try {
     const { userID, token, examId } = await request.json();
 
-    // Ambil data ujian untuk cek akses
+    // Verifikasi session
+    const { data: users } = await supabaseAdmin
+      .from('users')
+      .select('role, session_token, is_active')
+      .eq('user_id', userID)
+      .limit(1);
+
+    const user = users?.[0];
+    if (!user || user.session_token !== token || !user.is_active) {
+      return NextResponse.json({ success: false, message: 'Sesi tidak valid.' });
+    }
+
+    // Cek ujian ada
     const { data: exam } = await supabaseAdmin
       .from('exams')
       .select('subject, kelas')
       .eq('exam_id', examId)
-      .single();
+      .maybeSingle();
 
-    if (!exam) return NextResponse.json({ success: false, message: 'Ujian tidak ditemukan.' });
+    if (!exam) {
+      return NextResponse.json({ success: false, message: 'Ujian tidak ditemukan.' });
+    }
 
-    const access = await checkUserAccess(userID, token, exam.subject, exam.kelas);
-    if (!access.allowed) return NextResponse.json({ success: false, message: access.message });
+    // Hapus questions dulu (foreign key)
+    await supabaseAdmin.from('questions').delete().eq('exam_id', examId);
 
-    await supabaseAdmin.from('exams').delete().eq('exam_id', examId);
+    // Hapus responses
+    await supabaseAdmin.from('responses').delete().eq('exam_id', examId);
+
+    // Hapus logs
+    await supabaseAdmin.from('logs').delete().eq('exam_id', examId);
+
+    // Hapus ujian
+    const { error } = await supabaseAdmin.from('exams').delete().eq('exam_id', examId);
+    if (error) throw error;
+
     return NextResponse.json({ success: true });
   } catch (err) {
-    return NextResponse.json({ success: false, message: 'Gagal hapus ujian.' });
+    console.error('Delete exam error:', err);
+    return NextResponse.json({ success: false, message: 'Gagal hapus ujian: ' + String(err) });
   }
 }

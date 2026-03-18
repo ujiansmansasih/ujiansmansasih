@@ -39,6 +39,7 @@ export default function HasilUjianPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [detailData, setDetailData] = useState<DetailData | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
 
@@ -84,6 +85,28 @@ export default function HasilUjianPage() {
     const data = await res.json();
     setDetailData(data);
     setDetailLoading(false);
+  }
+  async function deleteResult(responseId: string, studentName: string) {
+    if (!session) return;
+    if (!confirm(`Hapus data ujian milik "${studentName}"?\n\nSiswa dapat mengerjakan ujian ini kembali.`)) return;
+    setDeleting(responseId);
+    try {
+      const res = await fetch('/api/responses/delete', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userID: session.userID, token: session.token, responseId }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setResults(prev => prev.filter(r => r.responseId !== responseId));
+        alert('✅ Data ujian berhasil dihapus. Siswa dapat mengerjakan ujian ulang.');
+      } else {
+        alert('Gagal: ' + data.message);
+      }
+    } catch {
+      alert('Terjadi kesalahan.');
+    }
+    setDeleting(null);
   }
 
   function printDetail() {
@@ -294,11 +317,23 @@ export default function HasilUjianPage() {
                         </td>
                         <td className="text-xs text-slate-500">{r.submitTime}</td>
                         <td>
+                        <div className="flex items-center gap-1.5">
                           <button onClick={() => loadDetail(r.responseId)}
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
                             <i className="fas fa-eye" /> Detail & Cetak
                           </button>
-                        </td>
+                          <button
+                            onClick={() => deleteResult(r.responseId, r.name)}
+                            disabled={deleting === r.responseId}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 text-xs font-semibold transition-all disabled:opacity-50"
+                            title="Hapus data ujian siswa">
+                            {deleting === r.responseId
+                              ? <i className="fas fa-circle-notch fa-spin" />
+                              : <i className="fas fa-trash" />
+                            }
+                          </button>
+                        </div>
+                      </td>
                       </tr>
                     );
                   })}
