@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { SessionUser, Exam, Question, ShuffleConfig } from '@/types';
 
 const EMPTY_EXAM = {
@@ -172,29 +173,38 @@ export default function ExamsPage() {
   const activeExam = exams.find(e => e.exam_id === activeExamId);
 
   // ── Modal wrapper helper ──────────────────────────────────
-  const ModalWrapper = ({ onClose, children }: { onClose: () => void; children: React.ReactNode }) => (
-    <div
-      style={{
-        position: 'fixed', inset: 0, zIndex: 9999,
-        overflowY: 'auto', overflowX: 'hidden',
-      }}
-    >
-      <div
-        style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)' }}
-        onClick={onClose}
-      />
-      <div style={{ position: 'relative', padding: '24px 16px', minHeight: '100%' }}>
+  const ModalWrapper = ({ onClose, children }: { onClose: () => void; children: React.ReactNode }) => {
+    const [mounted, setMounted] = useState(false);
+    useEffect(() => { setMounted(true); }, []);
+    if (!mounted) return null;
+
+    return createPortal(
+      <div style={{
+        position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
+        zIndex: 99999, overflowY: 'auto', overflowX: 'hidden',
+      }}>
         <div style={{
-          position: 'relative', background: 'white',
-          borderRadius: '16px', boxShadow: '0 25px 50px rgba(0,0,0,0.25)',
-          width: '100%', maxWidth: '560px',
-          margin: '0 auto',
+          position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
+          background: 'rgba(0,0,0,0.5)',
+        }} onClick={onClose} />
+        <div style={{
+          position: 'relative', zIndex: 1,
+          minHeight: '100%', display: 'flex',
+          alignItems: 'flex-start', justifyContent: 'center',
+          padding: '40px 16px',
         }}>
-          {children}
+          <div style={{
+            position: 'relative', background: 'white',
+            borderRadius: '16px', width: '100%', maxWidth: '540px',
+            boxShadow: '0 25px 50px rgba(0,0,0,0.3)',
+          }}>
+            {children}
+          </div>
         </div>
-      </div>
-    </div>
-  );
+      </div>,
+      document.body
+    );
+  };
 
   return (
     <div className="space-y-6 fade-in">
