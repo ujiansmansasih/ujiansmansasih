@@ -313,7 +313,16 @@ export default function BankSoalPage() {
         </div>
         <div className="flex items-center gap-2">
           {selectedIds.size > 0 && (
-            <button onClick={() => setShowImport(true)}
+            <button onClick={() => {
+              // Reload exams setiap kali modal dibuka
+              if (session) {
+                fetch(`/api/exams?userID=${session.userID}&token=${session.token}`)
+                  .then(r => r.json())
+                  .then(data => setExams(Array.isArray(data) ? data : []))
+                  .catch(() => setExams([]));
+              }
+              setShowImport(true);
+            }}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-500 text-white font-semibold text-sm hover:bg-green-600 transition-all">
               <i className="fas fa-file-import" /> Import {selectedIds.size} Soal ke Ujian
             </button>
@@ -659,9 +668,32 @@ export default function BankSoalPage() {
                 <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern">
                   <option value="">-- Pilih Ujian --</option>
                   {exams.map(e => (
-                    <option key={e.exam_id} value={e.exam_id}>{e.subject} — {e.kelas}</option>
+                    <option key={e.exam_id} value={e.exam_id}>
+                      {e.subject} — {e.kelas}
+                    </option>
                   ))}
                 </select>
+                {exams.length === 0 && (
+                  <div className="mt-2 flex items-center justify-between">
+                    <p className="text-xs text-amber-600">
+                      <i className="fas fa-exclamation-triangle mr-1" />
+                      Belum ada ujian. Buat ujian dulu di menu Manajemen Ujian.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!session) return;
+                        fetch(`/api/exams?userID=${session.userID}&token=${session.token}`)
+                          .then(r => r.json())
+                          .then(data => setExams(Array.isArray(data) ? data : []))
+                          .catch(() => {});
+                      }}
+                      className="text-xs px-2 py-1 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 font-semibold"
+                    >
+                      <i className="fas fa-refresh mr-1" /> Muat Ulang
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="bg-slate-50 rounded-xl p-3 max-h-40 overflow-y-auto">
