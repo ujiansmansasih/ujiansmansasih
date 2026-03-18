@@ -108,6 +108,7 @@ export default function BankSoalPage() {
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
+    
     loadQuestions(s, 'Bahasa Indonesia', '', '');
     fetch('/api/config').then(r => r.json()).then(d => {
       setListMapel(d.listMapel || []);
@@ -207,6 +208,8 @@ export default function BankSoalPage() {
   async function handleImportExcel(e: React.ChangeEvent<HTMLInputElement>) {
     if (!session || !e.target.files?.length) return;
     if (excelSheetTypes.length === 0) { alert('Pilih minimal satu tipe soal terlebih dahulu.'); return; }
+    
+    // Simpan session ke variable lokal agar tidak stale di dalam async loop
     setImportingExcel(true);
     setImportResult(null);
     const file = e.target.files[0];
@@ -225,7 +228,7 @@ export default function BankSoalPage() {
           PG_KOMPLEKS: ['📝 PG_KOMPLEKS', 'PG_KOMPLEKS', 'PG KOMPLEKS'],
           BS: ['✅ BS', 'BS'],
           JODOH: ['🔗 JODOH', 'JODOH'],
-          Esai: ['✍️ ESAI', 'ESAI', 'Esai'],
+          Esai: ['✍️ ESAI', 'ESAI', 'Esai', 'esai', 'ESAI'],
         };
 
         // Loop semua tipe yang dipilih
@@ -235,9 +238,13 @@ export default function BankSoalPage() {
 
         for (const sheetType of excelSheetTypes) {
           const targetNames = sheetMap[sheetType] || [sheetType];
-          const sheetName = wb.SheetNames.find(n =>
-            targetNames.some(t => n.toLowerCase().replace(/[^a-z]/g, '').includes(t.toLowerCase().replace(/[^a-z]/g, '')))
-          );
+          const sheetName = wb.SheetNames.find(n => {
+            const nClean = n.toLowerCase().replace(/[^a-z]/g, '');
+            return targetNames.some(t => {
+              const tClean = t.toLowerCase().replace(/[^a-z]/g, '');
+              return nClean === tClean || nClean.includes(tClean) || tClean.includes(nClean);
+            });
+          });
 
           if (!sheetName) {
             allErrors.push(`Sheet ${sheetType} tidak ditemukan di file`);
@@ -315,7 +322,12 @@ export default function BankSoalPage() {
         const res = await fetch('/api/question-bank/import-excel', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userID: session.userID, token: session.token, rows, sheetType }),
+            body: JSON.stringify({
+              userID: session?.userID || session.userID,
+              token: session?.token || session.token,
+              rows,
+              sheetType,
+            }),
           });
           const result = await res.json();
           if (result.success) {
