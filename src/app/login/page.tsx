@@ -176,21 +176,21 @@ export default function LoginPage() {
       {/* Card Login */}
       <div className="relative z-10 w-full max-w-md fade-in">
         <div className="rounded-3xl p-8 shadow-2xl" style={{
-          background: 'rgba(255,255,255,0.25)',
+          background: 'rgba(255, 255, 255, 0.5)',
           backdropFilter: 'blur(20px)',
-          border: '1px solid rgba(255,255,255,0.4)',
+          border: '1px solid rgba(255,255,255,0.5)',
         }}>
 
           {/* Logo & Judul */}
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
-              <div className="w-20 h-20 rounded-2xl bg-white shadow-lg flex items-center justify-center overflow-hidden">
+              <div className="w-30 h-30 flex items-center justify-center overflow-hidden">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={config.app_logo} alt="Logo" className="w-16 h-16 object-contain" />
+                <img src={config.app_logo} alt="Logo" className="w-20 h-20 object-contain" />
               </div>
             </div>
             <h1 className="text-lg font-bold text-slate-800 font-heading">{config.app_name}</h1>
-            <p className="text-white text-sm mt-1 font-medium">{config.app_subtitle}</p>
+            <p className="text-black text-sm mt-[-5] font-medium">{config.app_subtitle}</p>
           </div>
 
           {/* Error */}
@@ -211,7 +211,7 @@ export default function LoginPage() {
                 type="text"
                 value={userId}
                 onChange={e => setUserId(e.target.value)}
-                placeholder="Contoh: SIS001 / ADM001"
+                placeholder="Masukkan ID Pengguna"
                 className="input-modern"
                 required
                 autoComplete="username"
@@ -228,7 +228,7 @@ export default function LoginPage() {
                   type={showPass ? 'text' : 'password'}
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  placeholder="Masukkan password"
+                  placeholder="Masukkan Password"
                   className="input-modern pr-10"
                   required
                   autoComplete="current-password"
@@ -259,7 +259,7 @@ export default function LoginPage() {
 
           <div className="cbt-secure-badge mt-6">
             <i className="fas fa-shield-halved" />
-            <span>CBT SECURE • SISTEM UJIAN TERENKRIPSI</span>
+            <span className='text-black'>CBT SECURE • SISTEM UJIAN TERENKRIPSI</span>
           </div>
         </div>
       </div>
