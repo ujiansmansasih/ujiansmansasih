@@ -9,7 +9,6 @@ body {
   color: #334155;
   -webkit-user-select: none;
   user-select: none;
-  overflow-x: hidden;
 }
 
 h1, h2, h3, h4, h5, h6, .font-heading {
@@ -56,7 +55,6 @@ h1, h2, h3, h4, h5, h6, .font-heading {
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s ease;
-  overflow: hidden;
   white-space: nowrap;
   font-weight: 500;
   font-size: 0.9rem;

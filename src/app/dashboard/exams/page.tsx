@@ -173,10 +173,23 @@ export default function ExamsPage() {
 
   // ── Modal wrapper helper ──────────────────────────────────
   const ModalWrapper = ({ onClose, children }: { onClose: () => void; children: React.ReactNode }) => (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative min-h-full flex items-start justify-center p-4 py-6">
-        <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg my-4">
+    <div
+      style={{
+        position: 'fixed', inset: 0, zIndex: 9999,
+        overflowY: 'auto', overflowX: 'hidden',
+      }}
+    >
+      <div
+        style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)' }}
+        onClick={onClose}
+      />
+      <div style={{ position: 'relative', padding: '24px 16px', minHeight: '100%' }}>
+        <div style={{
+          position: 'relative', background: 'white',
+          borderRadius: '16px', boxShadow: '0 25px 50px rgba(0,0,0,0.25)',
+          width: '100%', maxWidth: '560px',
+          margin: '0 auto',
+        }}>
           {children}
         </div>
       </div>
