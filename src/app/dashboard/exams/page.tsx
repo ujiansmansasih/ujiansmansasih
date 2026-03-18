@@ -1,12 +1,14 @@
 'use client';
-// src/app/dashboard/exams/page.tsx — Manajemen Ujian (CRUD + Kelola Soal)
+// src/app/dashboard/exams/page.tsx
 
 import { useEffect, useState, useCallback } from 'react';
 import { SessionUser, Exam, Question, ShuffleConfig } from '@/types';
 
-const EMPTY_EXAM: Partial<Exam> & { date: string; endDate: string } = {
-  subject: '', kelas: '', date: '', endDate: '', duration: 60, pin: '', status: 'Non-Aktif',
-  shuffle_config: { PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false },
+const EMPTY_EXAM = {
+  subject: '', kelasList: [] as string[], date: '', endDate: '',
+  duration: 60, pin: '', shuffleConfig: {
+    PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false
+  } as ShuffleConfig,
 };
 
 export default function ExamsPage() {
@@ -16,18 +18,20 @@ export default function ExamsPage() {
   const [listKelas, setListKelas] = useState<string[]>([]);
   const [listMapel, setListMapel] = useState<string[]>([]);
 
-  // Modal state
+  // Modal ujian
   const [showExamModal, setShowExamModal] = useState(false);
-  const [editExam, setEditExam] = useState<Partial<Exam> | null>(null);
+  const [editExam, setEditExam] = useState<Exam | null>(null);
   const [examForm, setExamForm] = useState(EMPTY_EXAM);
   const [saving, setSaving] = useState(false);
 
-  // Questions panel
+  // Panel soal
   const [activeExamId, setActiveExamId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [showQModal, setShowQModal] = useState(false);
   const [editQ, setEditQ] = useState<Partial<Question> | null>(null);
-  const [qForm, setQForm] = useState<Partial<Question>>({ type: 'PG', content: '', options: [], correct_answer: '', is_required: true, point: 10 });
+  const [qForm, setQForm] = useState<Partial<Question>>({
+    type: 'PG', content: '', options: [], correct_answer: '', is_required: true, point: 10
+  });
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -45,46 +49,73 @@ export default function ExamsPage() {
     setLoading(true);
     const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
     const data = await res.json();
-    setExams(data);
+    setExams(Array.isArray(data) ? data : []);
     setLoading(false);
   }, []);
 
   const loadQuestions = async (examId: string, s: SessionUser) => {
     const res = await fetch(`/api/questions?examID=${examId}&userID=${s.userID}&token=${s.token}`);
     const data = await res.json();
-    setQuestions(data);
+    setQuestions(Array.isArray(data) ? data : []);
   };
+
+  // ── Toggle kelas di form ──────────────────────────────────
+  function toggleKelasExam(k: string) {
+    setExamForm(f => ({
+      ...f,
+      kelasList: f.kelasList.includes(k)
+        ? f.kelasList.filter(x => x !== k)
+        : [...f.kelasList, k],
+    }));
+  }
 
   function openNewExam() {
     setEditExam(null);
-    setExamForm({ ...EMPTY_EXAM });
+    setExamForm({ ...EMPTY_EXAM, kelasList: [] });
     setShowExamModal(true);
   }
 
   function openEditExam(exam: Exam) {
     setEditExam(exam);
+    // Kelas bisa berupa string tunggal atau dipisah koma
+    const kelasList = String(exam.kelas || '')
+      .split(',').map(k => k.trim()).filter(Boolean);
     setExamForm({
       subject: exam.subject,
-      kelas: exam.kelas,
+      kelasList,
       date: exam.start_date?.slice(0, 16) || '',
       endDate: exam.end_date?.slice(0, 16) || '',
       duration: exam.duration,
       pin: exam.pin,
-      shuffle_config: exam.shuffle_config,
-    } as typeof EMPTY_EXAM);
+      shuffleConfig: exam.shuffle_config || {
+        PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false
+      },
+    });
     setShowExamModal(true);
   }
 
   async function saveExam() {
     if (!session) return;
+    if (!examForm.subject) { alert('Mata pelajaran wajib dipilih.'); return; }
+    if (examForm.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
+    if (!examForm.date || !examForm.endDate) { alert('Waktu mulai dan selesai wajib diisi.'); return; }
+    if (!examForm.pin) { alert('PIN ujian wajib diisi.'); return; }
+
     setSaving(true);
+
+    // Gabungkan kelas menjadi string dipisah koma
+    const kelasGabung = examForm.kelasList.join(',');
+
     const payload = {
       userID: session.userID, token: session.token,
-      subject: examForm.subject, kelas: examForm.kelas,
-      date: examForm.date, endDate: examForm.endDate,
-      duration: examForm.duration, pin: examForm.pin,
-      shuffleConfig: examForm.shuffle_config,
-      ...(editExam ? { examId: (editExam as Exam).exam_id } : {}),
+      subject: examForm.subject,
+      kelas: kelasGabung,
+      date: examForm.date,
+      endDate: examForm.endDate,
+      duration: examForm.duration,
+      pin: examForm.pin,
+      shuffleConfig: examForm.shuffleConfig,
+      ...(editExam ? { examId: editExam.exam_id } : {}),
     };
 
     const method = editExam ? 'PUT' : 'POST';
@@ -93,11 +124,12 @@ export default function ExamsPage() {
       body: JSON.stringify(payload),
     });
     const data = await res.json();
+
     if (data.success) {
       setShowExamModal(false);
       loadExams(session);
     } else {
-      alert(data.message);
+      alert(data.message || 'Gagal menyimpan ujian.');
     }
     setSaving(false);
   }
@@ -161,14 +193,11 @@ export default function ExamsPage() {
     loadQuestions(activeExamId, session);
   }
 
-  const statusBadge = (status: string) => {
-    const map: Record<string, string> = {
-      'Aktif': 'bg-green-100 text-green-700',
-      'Non-Aktif': 'bg-slate-100 text-slate-600',
-      'Completed': 'bg-blue-100 text-blue-700',
-    };
-    return map[status] || 'bg-slate-100 text-slate-600';
-  };
+  const statusBadge = (status: string) => ({
+    'Aktif': 'bg-green-100 text-green-700',
+    'Non-Aktif': 'bg-slate-100 text-slate-600',
+    'Completed': 'bg-blue-100 text-blue-700',
+  }[status] || 'bg-slate-100 text-slate-600');
 
   const activeExam = exams.find(e => e.exam_id === activeExamId);
 
@@ -185,7 +214,7 @@ export default function ExamsPage() {
       </div>
 
       <div className="grid lg:grid-cols-2 gap-6">
-        {/* Exam list */}
+        {/* Daftar Ujian */}
         <div className="dash-card">
           <div className="p-4 border-b border-slate-100 flex items-center justify-between">
             <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
@@ -198,8 +227,7 @@ export default function ExamsPage() {
               <div className="p-8 text-center text-slate-400"><i className="fas fa-circle-notch fa-spin text-2xl" /></div>
             ) : exams.length === 0 ? (
               <div className="p-8 text-center text-slate-400">
-                <i className="fas fa-folder-open text-4xl mb-2 block" />
-                Belum ada ujian
+                <i className="fas fa-folder-open text-4xl mb-2 block" />Belum ada ujian
               </div>
             ) : (
               <table className="table-modern">
@@ -219,7 +247,16 @@ export default function ExamsPage() {
                         <div className="font-semibold text-slate-800 text-sm">{exam.subject}</div>
                         <div className="text-xs text-slate-400">{exam.duration} menit</div>
                       </td>
-                      <td className="text-sm text-slate-600">{exam.kelas}</td>
+                      <td>
+                        {/* Tampilkan kelas sebagai badge */}
+                        <div className="flex flex-wrap gap-1">
+                          {String(exam.kelas || '').split(',').map(k => k.trim()).filter(Boolean).map(k => (
+                            <span key={k} className="text-xs bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-semibold">
+                              {k}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
                       <td>
                         <span className={`badge ${statusBadge(exam.status)}`}>{exam.status}</span>
                       </td>
@@ -250,13 +287,17 @@ export default function ExamsPage() {
           </div>
         </div>
 
-        {/* Questions panel */}
+        {/* Panel Soal */}
         <div className="dash-card">
           <div className="p-4 border-b border-slate-100 flex items-center justify-between">
             <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
               <i className="fas fa-list-ol text-purple-500" />
               {activeExam ? `Soal: ${activeExam.subject}` : 'Soal Ujian'}
-              {activeExamId && <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{questions.length}</span>}
+              {activeExamId && (
+                <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">
+                  {questions.length}
+                </span>
+              )}
             </h2>
             {activeExamId && (
               <button onClick={openNewQuestion} className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1">
@@ -272,8 +313,7 @@ export default function ExamsPage() {
               </div>
             ) : questions.length === 0 ? (
               <div className="p-8 text-center text-slate-400">
-                <i className="fas fa-question text-4xl mb-2 block" />
-                Belum ada soal
+                <i className="fas fa-question text-4xl mb-2 block" />Belum ada soal
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
@@ -310,56 +350,116 @@ export default function ExamsPage() {
 
       {/* ── Modal Ujian ── */}
       {showExamModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ alignItems: 'flex-start', paddingTop: '2rem' }}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-6 overflow-y-auto">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowExamModal(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 4rem)' }}>
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 mb-6">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
               {editExam ? 'Edit Ujian' : 'Buat Ujian Baru'}
             </h3>
             <div className="space-y-4">
+
+              {/* Mata Pelajaran */}
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
-                <select value={examForm.subject} onChange={e => setExamForm(f => ({ ...f, subject: e.target.value }))} className="input-modern">
-                  <option value="">-- Pilih Mapel --</option>
+                <select value={examForm.subject}
+                  onChange={e => setExamForm(f => ({ ...f, subject: e.target.value }))}
+                  className="input-modern">
+                  <option value="">-- Pilih Mata Pelajaran --</option>
                   {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
                 </select>
               </div>
+
+              {/* Pilih Kelas (multi-checkbox) */}
               <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-1">Kelas</label>
-                <select value={examForm.kelas} onChange={e => setExamForm(f => ({ ...f, kelas: e.target.value }))} className="input-modern">
-                  <option value="">-- Pilih Kelas --</option>
-                  {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
-                </select>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-sm font-semibold text-slate-600">
+                    Kelas
+                    <span className="text-blue-500 font-normal ml-1">(bisa pilih lebih dari satu)</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <button type="button"
+                      onClick={() => setExamForm(f => ({ ...f, kelasList: [...listKelas] }))}
+                      className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition-all">
+                      Semua
+                    </button>
+                    <button type="button"
+                      onClick={() => setExamForm(f => ({ ...f, kelasList: [] }))}
+                      className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold transition-all">
+                      Reset
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  {listKelas.map(k => {
+                    const checked = examForm.kelasList.includes(k);
+                    return (
+                      <label key={k}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-2 transition-all text-sm font-semibold select-none ${
+                          checked
+                            ? 'bg-blue-500 border-blue-500 text-white'
+                            : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
+                        }`}>
+                        <input type="checkbox" checked={checked} className="sr-only"
+                          onChange={() => toggleKelasExam(k)} />
+                        {checked && <i className="fas fa-check text-xs" />}
+                        {k}
+                      </label>
+                    );
+                  })}
+                </div>
+                {examForm.kelasList.length > 0 && (
+                  <p className="text-xs text-blue-600 mt-1.5 font-medium">
+                    <i className="fas fa-users mr-1" />
+                    Ujian untuk: <strong>{examForm.kelasList.join(', ')}</strong>
+                  </p>
+                )}
               </div>
+
+              {/* Waktu */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Waktu Mulai</label>
-                  <input type="datetime-local" value={examForm.date as string} onChange={e => setExamForm(f => ({ ...f, date: e.target.value }))} className="input-modern" />
+                  <input type="datetime-local" value={examForm.date}
+                    onChange={e => setExamForm(f => ({ ...f, date: e.target.value }))}
+                    className="input-modern" />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Waktu Selesai</label>
-                  <input type="datetime-local" value={examForm.endDate as string} onChange={e => setExamForm(f => ({ ...f, endDate: e.target.value }))} className="input-modern" />
+                  <input type="datetime-local" value={examForm.endDate}
+                    onChange={e => setExamForm(f => ({ ...f, endDate: e.target.value }))}
+                    className="input-modern" />
                 </div>
               </div>
+
+              {/* Durasi & PIN */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Durasi (menit)</label>
-                  <input type="number" value={examForm.duration} onChange={e => setExamForm(f => ({ ...f, duration: parseInt(e.target.value) }))} className="input-modern" min={1} />
+                  <input type="number" value={examForm.duration}
+                    onChange={e => setExamForm(f => ({ ...f, duration: parseInt(e.target.value) }))}
+                    className="input-modern" min={1} />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">PIN Ujian</label>
-                  <input type="text" value={examForm.pin} onChange={e => setExamForm(f => ({ ...f, pin: e.target.value }))} className="input-modern" placeholder="Contoh: 12345" />
+                  <input type="text" value={examForm.pin}
+                    onChange={e => setExamForm(f => ({ ...f, pin: e.target.value }))}
+                    className="input-modern" placeholder="Contoh: 12345"
+                    style={{ userSelect: 'text' } as React.CSSProperties} />
                 </div>
               </div>
-              {/* Shuffle config */}
+
+              {/* Acak Soal */}
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-2">Acak Soal</label>
                 <div className="flex flex-wrap gap-3">
                   {(['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'] as const).map(t => (
                     <label key={t} className="flex items-center gap-2 cursor-pointer">
                       <input type="checkbox"
-                        checked={(examForm.shuffle_config as ShuffleConfig)?.[t] || false}
-                        onChange={e => setExamForm(f => ({ ...f, shuffle_config: { ...(f.shuffle_config as ShuffleConfig), [t]: e.target.checked } }))}
+                        checked={(examForm.shuffleConfig as ShuffleConfig)?.[t] || false}
+                        onChange={e => setExamForm(f => ({
+                          ...f,
+                          shuffleConfig: { ...(f.shuffleConfig as ShuffleConfig), [t]: e.target.checked }
+                        }))}
                       />
                       <span className="text-sm text-slate-600">{t}</span>
                     </label>
@@ -367,10 +467,18 @@ export default function ExamsPage() {
                 </div>
               </div>
             </div>
+
             <div className="flex gap-3 mt-6">
-              <button onClick={() => setShowExamModal(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
-              <button onClick={saveExam} disabled={saving} className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50">
-                {saving ? <i className="fas fa-circle-notch fa-spin" /> : 'Simpan'}
+              <button onClick={() => setShowExamModal(false)}
+                className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">
+                Batal
+              </button>
+              <button onClick={saveExam} disabled={saving}
+                className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
+                {saving
+                  ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</>
+                  : <><i className="fas fa-save" /> Simpan</>
+                }
               </button>
             </div>
           </div>
@@ -379,9 +487,9 @@ export default function ExamsPage() {
 
       {/* ── Modal Soal ── */}
       {showQModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ alignItems: 'flex-start', paddingTop: '2rem' }}>
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowExamModal(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 4rem)' }}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-6 overflow-y-auto">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowQModal(false)} />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 mb-6">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
               {editQ ? 'Edit Soal' : 'Tambah Soal'}
             </h3>
@@ -389,7 +497,9 @@ export default function ExamsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Tipe Soal</label>
-                  <select value={qForm.type} onChange={e => setQForm(f => ({ ...f, type: e.target.value as Question['type'] }))} className="input-modern">
+                  <select value={qForm.type}
+                    onChange={e => setQForm(f => ({ ...f, type: e.target.value as Question['type'] }))}
+                    className="input-modern">
                     <option value="PG">Pilihan Ganda</option>
                     <option value="PG_KOMPLEKS">PG Kompleks</option>
                     <option value="BS">Benar/Salah</option>
@@ -399,44 +509,40 @@ export default function ExamsPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Bobot Nilai</label>
-                  <input type="number" value={qForm.point} onChange={e => setQForm(f => ({ ...f, point: parseFloat(e.target.value) }))} className="input-modern" min={1} />
+                  <input type="number" value={qForm.point}
+                    onChange={e => setQForm(f => ({ ...f, point: parseFloat(e.target.value) }))}
+                    className="input-modern" min={1} />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-1">Isi Soal (HTML diperbolehkan)</label>
-                <textarea
-                  value={String(qForm.content || '')}
+                <label className="block text-sm font-semibold text-slate-600 mb-1">Isi Soal</label>
+                <textarea value={String(qForm.content || '')}
                   onChange={e => setQForm(f => ({ ...f, content: e.target.value }))}
-                  rows={4}
-                  className="w-full input-modern resize-y"
+                  rows={4} className="w-full input-modern resize-y"
                   placeholder="Tulis isi soal di sini..."
-                  style={{ userSelect: 'text' }}
-                />
+                  style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
               {(qForm.type === 'PG' || qForm.type === 'PG_KOMPLEKS') && (
                 <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Opsi Jawaban (satu per baris)</label>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">
+                    Opsi Jawaban <span className="text-slate-400 font-normal">(satu per baris)</span>
+                  </label>
                   <textarea
                     value={Array.isArray(qForm.options) ? (qForm.options as string[]).join('\n') : ''}
                     onChange={e => setQForm(f => ({ ...f, options: e.target.value.split('\n') }))}
-                    rows={4}
-                    className="w-full input-modern resize-y"
-                    placeholder={"A. Opsi pertama\nB. Opsi kedua\n..."}
-                    style={{ userSelect: 'text' }}
-                  />
+                    rows={4} className="w-full input-modern resize-y"
+                    placeholder={'Opsi A\nOpsi B\nOpsi C\nOpsi D\nOpsi E'}
+                    style={{ userSelect: 'text' } as React.CSSProperties} />
                 </div>
               )}
               {(qForm.type === 'PG' || qForm.type === 'PG_KOMPLEKS' || qForm.type === 'BS') && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Jawaban</label>
-                  <input
-                    type="text"
-                    value={String(qForm.correct_answer || '')}
+                  <input type="text" value={String(qForm.correct_answer || '')}
                     onChange={e => setQForm(f => ({ ...f, correct_answer: e.target.value }))}
                     className="input-modern"
-                    placeholder={'PG: teks/huruf (A-E) | BS: {"0":"Benar","1":"Salah"}'}
-                    style={{ userSelect: 'text' } as React.CSSProperties}
-                  />
+                    placeholder='PG: teks/huruf (A-E) | BS: {"0":"Benar","1":"Salah"}'
+                    style={{ userSelect: 'text' } as React.CSSProperties} />
                 </div>
               )}
               <label className="flex items-center gap-2 cursor-pointer">
@@ -446,9 +552,13 @@ export default function ExamsPage() {
               </label>
             </div>
             <div className="flex gap-3 mt-6">
-              <button onClick={() => setShowQModal(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
-              <button onClick={saveQuestion} disabled={saving} className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50">
-                {saving ? <i className="fas fa-circle-notch fa-spin" /> : 'Simpan'}
+              <button onClick={() => setShowQModal(false)}
+                className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">
+                Batal
+              </button>
+              <button onClick={saveQuestion} disabled={saving}
+                className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
+                {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : 'Simpan'}
               </button>
             </div>
           </div>
