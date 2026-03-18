@@ -44,14 +44,16 @@ export async function GET(request: NextRequest) {
 
   if (!userID || !token) return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
 
-  const { data: user } = await supabaseAdmin
+  const { data: users } = await supabaseAdmin
     .from('users')
     .select('role, kelas, session_token')
     .eq('user_id', userID)
-    .single();
+    .limit(1);
+
+  const user = users?.[0];
 
   if (!user || user.session_token !== token) {
-    return NextResponse.json({ error: 'Sesi tidak valid.' }, { status: 401 });
+    return NextResponse.json([], { status: 200 }); // Kembalikan array kosong bukan 401
   }
 
   const now = new Date();

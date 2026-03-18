@@ -107,7 +107,9 @@ export default function BankSoalPage() {
       setListKelas(d.listKelas || []);
     });
     fetch(`/api/exams?userID=${s.userID}&token=${s.token}`)
-      .then(r => r.json()).then(setExams);
+      .then(r => r.json())
+      .then(data => setExams(Array.isArray(data) ? data : []))
+      .catch(() => setExams([]));
   }, []);
 
   const loadQuestions = useCallback(async (
