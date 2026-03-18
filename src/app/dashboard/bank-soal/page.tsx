@@ -241,15 +241,50 @@ export default function BankSoalPage() {
         const ws = wb.Sheets[sheetName];
         const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' }) as Record<string, unknown>[];
 
-        const rows = rawRows
-          .filter(r => String(r['content'] || r['CONTENT'] || '').trim().length > 0)
-          .map(r => {
-            const normalized: Record<string, unknown> = {};
-            for (const k of Object.keys(r)) {
-              normalized[k.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')] = r[k];
-            }
-            return normalized;
-          });
+        // Normalize semua key dari Excel
+        const normalizeKey = (k: string) =>
+          k.toLowerCase().trim()
+           .replace(/\s+/g, '_')
+           .replace(/[^a-z0-9_]/g, '')
+           .replace(/_+/g, '_');
+
+        const normalizedRaw = rawRows.map(r => {
+          const obj: Record<string, unknown> = {};
+          for (const k of Object.keys(r)) {
+            obj[normalizeKey(k)] = r[k];
+          }
+          return obj;
+        });
+
+        // Cari kolom content dengan berbagai kemungkinan nama
+        const rows = normalizedRaw.filter(r => {
+          const content =
+            r['content'] || r['isi_soal'] || r['soal'] ||
+            r['pertanyaan'] || r['text'] || r['teks_soal'] || '';
+          return String(content).trim().length > 0 &&
+            String(content).trim() !== 'CONTENT' &&
+            String(content).trim() !== 'ISI SOAL';
+        }).map(r => {
+          // Mapping berbagai kemungkinan nama kolom ke nama standar
+          return {
+            subject: r['subject'] || r['mata_pelajaran'] || r['mapel'] || '',
+            kelas: r['kelas'] || r['class'] || '',
+            content: r['content'] || r['isi_soal'] || r['soal'] || r['pertanyaan'] || '',
+            opsi_a: r['opsi_a'] || r['a'] || r['pilihan_a'] || '',
+            opsi_b: r['opsi_b'] || r['b'] || r['pilihan_b'] || '',
+            opsi_c: r['opsi_c'] || r['c'] || r['pilihan_c'] || '',
+            opsi_d: r['opsi_d'] || r['d'] || r['pilihan_d'] || '',
+            opsi_e: r['opsi_e'] || r['e'] || r['pilihan_e'] || '',
+            kunci: r['kunci'] || r['jawaban'] || r['kunci_jawaban'] || r['answer'] || '',
+            pernyataan_1: r['pernyataan_1'] || r['p1'] || '',
+            pernyataan_2: r['pernyataan_2'] || r['p2'] || '',
+            pernyataan_3: r['pernyataan_3'] || r['p3'] || '',
+            pernyataan_4: r['pernyataan_4'] || r['p4'] || '',
+            pernyataan_5: r['pernyataan_5'] || r['p5'] || '',
+            pasangan: r['pasangan_json_array'] || r['pasangan'] || r['pairs'] || '',
+            point: r['point'] || r['poin'] || r['bobot'] || 10,
+          };
+        });
 
         if (rows.length === 0) {
           alert('Tidak ada data soal ditemukan. Pastikan mengisi data di bawah baris header (baris ke-5 ke bawah).');

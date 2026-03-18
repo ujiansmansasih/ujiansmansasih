@@ -67,7 +67,8 @@ export async function POST(request: NextRequest) {
 
         else if (type === 'JODOH') {
           try {
-            const pairs = JSON.parse(String(row.pasangan || '[]'));
+            const pairRaw = row.pasangan || row['pasangan_json_array'] || row['pairs'] || '[]';
+            const pairs = JSON.parse(String(pairRaw));
             options = Array.isArray(pairs) ? pairs : [];
             correctAnswer = 'Auto-Check';
           } catch {
