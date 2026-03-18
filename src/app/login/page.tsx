@@ -33,17 +33,30 @@ export default function LoginPage() {
   const [pinError, setPinError] = useState('');
 
   useEffect(() => {
-    fetch('/api/config')
-      .then(r => r.json())
-      .then(d => { if (d.config) setConfig(c => ({ ...c, ...d.config })); })
-      .catch(() => {});
-
+    // Cek session dulu
     const session = sessionStorage.getItem('ujianSession');
     if (session) {
       const s = JSON.parse(session);
       if (s.role === 'Siswa') router.replace('/exam');
       else router.replace('/dashboard');
+      return;
     }
+
+    // Update hanya teks (nama & subtitle) dari API — bukan gambar
+    // Gambar sudah di-set dari file lokal, tidak perlu di-override
+    fetch('/api/config')
+      .then(r => r.json())
+      .then(d => {
+        if (d.config) {
+          setConfig(c => ({
+            ...c,
+            app_name: d.config.app_name || c.app_name,
+            app_subtitle: d.config.app_subtitle || c.app_subtitle,
+            // Logo & background TIDAK di-override agar tidak kedip
+          }));
+        }
+      })
+      .catch(() => {});
   }, [router]);
 
   // Step 1: klik Masuk — cek user dulu tanpa PIN
