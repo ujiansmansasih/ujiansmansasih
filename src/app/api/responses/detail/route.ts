@@ -1,46 +1,121 @@
 // src/app/api/responses/detail/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { calculateScore } from '@/lib/scoring';
 
+async function verifySession(userID: string, token: string) {
+  const { data } = await supabaseAdmin
+    .from('users').select('role, session_token, is_active').eq('user_id', userID).single();
+  if (!data || data.session_token !== token || !data.is_active || data.role === 'Siswa') return null;
+  return data.role;
+}
+
+// GET: Ambil detail jawaban siswa
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const responseId = searchParams.get('responseId');
-  const userID = searchParams.get('userID');
-  const token = searchParams.get('token');
+  const userID     = searchParams.get('userID');
+  const token      = searchParams.get('token');
 
-  if (!responseId || !userID || !token) {
+  if (!responseId || !userID || !token)
     return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
-  }
 
   const { data: user } = await supabaseAdmin
     .from('users').select('role, session_token').eq('user_id', userID).single();
-
-  if (!user || user.session_token !== token || user.role === 'Siswa') {
+  if (!user || user.session_token !== token || user.role === 'Siswa')
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
-  }
 
-  // Ambil response
   const { data: response } = await supabaseAdmin
     .from('responses').select('*').eq('response_id', responseId).single();
-
   if (!response) return NextResponse.json({ error: 'Data tidak ditemukan.' }, { status: 404 });
 
-  // Ambil data siswa
   const { data: student } = await supabaseAdmin
     .from('users').select('nama, kelas').eq('user_id', response.user_id).single();
 
-  // Ambil soal beserta kunci jawaban
   const { data: questions } = await supabaseAdmin
     .from('questions').select('*').eq('exam_id', response.exam_id);
 
-  // Ambil data ujian
   const { data: exam } = await supabaseAdmin
     .from('exams').select('subject, kelas, start_date').eq('exam_id', response.exam_id).single();
 
-  return NextResponse.json({
-    response,
-    student,
-    questions: questions || [],
-    exam,
-  });
+  return NextResponse.json({ response, student, questions: questions || [], exam });
+}
+
+// PATCH: Simpan nilai esai manual dari guru
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { userID, token, responseId, essayScores } = body;
+    // essayScores: { [question_id]: number }
+
+    const role = await verifySession(userID, token);
+    if (!role)
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
+
+    if (!responseId || !essayScores || typeof essayScores !== 'object')
+      return NextResponse.json({ success: false, message: 'Data tidak lengkap.' });
+
+    // Ambil response + soal
+    const { data: response } = await supabaseAdmin
+      .from('responses').select('*').eq('response_id', responseId).single();
+    if (!response)
+      return NextResponse.json({ success: false, message: 'Response tidak ditemukan.' });
+
+    const { data: questions } = await supabaseAdmin
+      .from('questions').select('*').eq('exam_id', response.exam_id);
+    if (!questions || questions.length === 0)
+      return NextResponse.json({ success: false, message: 'Soal tidak ditemukan.' });
+
+    // Gabungkan answers_json dengan nilai esai guru
+    const currentAnswers = (response.answers_json as Record<string, unknown>) || {};
+    const updatedAnswers = { ...currentAnswers };
+
+    // Simpan nilai esai di answers_json dengan prefix __essay_score__
+    for (const [qid, val] of Object.entries(essayScores)) {
+      const score = parseFloat(String(val));
+      if (!isNaN(score) && score >= 0) {
+        updatedAnswers[`__essay_score__${qid}`] = score;
+      }
+    }
+
+    // Hitung ulang score total (otomatis + esai manual)
+    const { score: autoScore, maxPoints } = calculateScore(questions as never[], currentAnswers);
+
+    // Hitung total poin esai yang dinilai manual
+    let esaiManualPoin = 0;
+    let esaiMaxPoin = 0;
+    for (const q of questions) {
+      if (q.type === 'Esai') {
+        esaiMaxPoin += (q.point || 10);
+        const manualVal = updatedAnswers[`__essay_score__${q.question_id}`];
+        if (manualVal !== undefined) {
+          esaiManualPoin += parseFloat(String(manualVal));
+        }
+      }
+    }
+
+    // Score final = ((autoScore/100 * maxPoints) + esaiManualPoin) / (maxPoints) * 100
+    const nonEsaiMax = maxPoints - esaiMaxPoin;
+    const autoRawPoints = Math.round((autoScore / 100) * maxPoints);
+    const finalScore = maxPoints > 0
+      ? Math.min(100, Math.round(((autoRawPoints - 0) + esaiManualPoin) / maxPoints * 100))
+      : 0;
+
+    // Update ke database
+    const { error } = await supabaseAdmin
+      .from('responses')
+      .update({
+        answers_json: updatedAnswers,
+        score: finalScore,
+      })
+      .eq('response_id', responseId);
+
+    if (error)
+      return NextResponse.json({ success: false, message: 'Gagal menyimpan: ' + error.message });
+
+    return NextResponse.json({ success: true, newScore: finalScore, esaiManualPoin, nonEsaiMax });
+  } catch (err) {
+    console.error('PATCH detail error:', err);
+    return NextResponse.json({ success: false, message: 'Server error: ' + String(err) });
+  }
 }

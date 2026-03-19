@@ -15,262 +15,193 @@ async function verifySession(userID: string, token: string) {
   return u.role as string;
 }
 
-// Parse sheet PG / PG_KOMPLEKS
-function parsePG(rows: Record<string, string>[], type: 'PG' | 'PG_KOMPLEKS') {
-  return rows.map(row => {
-    const options = ['A', 'B', 'C', 'D', 'E']
-      .map(l => (row[`OPSI_${l}`] || '').trim())
-      .filter(Boolean);
+type RawRow = {
+  subject: string;
+  kelas: string;
+  content: string;
+  opsi_a: string; opsi_b: string; opsi_c: string; opsi_d: string; opsi_e: string;
+  kunci: string;
+  pernyataan_1: string; pernyataan_2: string; pernyataan_3: string;
+  pernyataan_4: string; pernyataan_5: string;
+  // Format lama JODOH
+  pasangan: string;
+  // Format baru JODOH — kolom berpasangan
+  pertanyaan_1: string; jawaban_1: string;
+  pertanyaan_2: string; jawaban_2: string;
+  pertanyaan_3: string; jawaban_3: string;
+  pertanyaan_4: string; jawaban_4: string;
+  pertanyaan_5: string; jawaban_5: string;
+  pertanyaan_6: string; jawaban_6: string;
+  pertanyaan_7: string; jawaban_7: string;
+  pertanyaan_8: string; jawaban_8: string;
+  point: string | number;
+};
 
-    let correct = (row['KUNCI'] || '').trim();
-    if (type === 'PG_KOMPLEKS') {
-      // "A,C" → array teks opsi
-      correct = JSON.stringify(
-        correct.split(',').map(l => {
-          const idx = ['A','B','C','D','E'].indexOf(l.trim().toUpperCase());
-          return idx >= 0 && options[idx] ? options[idx] : l.trim();
-        }).filter(Boolean)
-      );
+function parseRows(rows: RawRow[], sheetType: string) {
+  const results = [];
+  const errors: string[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const rowNum = i + 1;
+
+    const subject = String(r.subject || '').trim();
+    const kelas   = String(r.kelas   || '').trim();
+    const content = String(r.content || '').trim();
+    const point   = parseFloat(String(r.point || '10')) || 10;
+
+    if (!content) continue;
+    if (!subject) { errors.push(`Baris ${rowNum}: kolom SUBJECT kosong.`); continue; }
+    if (!kelas)   { errors.push(`Baris ${rowNum}: kolom KELAS kosong.`);   continue; }
+
+    let options: unknown = [];
+    let correct_answer = '';
+
+    if (sheetType === 'PG' || sheetType === 'PG_KOMPLEKS') {
+      const opts = [r.opsi_a, r.opsi_b, r.opsi_c, r.opsi_d, r.opsi_e]
+        .map(o => String(o || '').trim())
+        .filter(Boolean);
+
+      if (opts.length < 2) {
+        errors.push(`Baris ${rowNum}: minimal 2 opsi jawaban.`);
+        continue;
+      }
+
+      options = opts;
+      const kunci = String(r.kunci || '').trim();
+
+      if (sheetType === 'PG') {
+        // Kunci bisa huruf (A-E) atau teks langsung
+        const letters = ['A','B','C','D','E'];
+        const idx = letters.indexOf(kunci.toUpperCase());
+        correct_answer = idx >= 0 && opts[idx] ? opts[idx] : kunci;
+      } else {
+        // PG_KOMPLEKS: kunci "A,C" → array teks opsi
+        const letters = ['A','B','C','D','E'];
+        const correctArr = kunci.split(',').map(l => {
+          const idx = letters.indexOf(l.trim().toUpperCase());
+          return idx >= 0 && opts[idx] ? opts[idx] : l.trim();
+        }).filter(Boolean);
+        correct_answer = JSON.stringify(correctArr);
+      }
+
+      if (!correct_answer) {
+        errors.push(`Baris ${rowNum}: kolom KUNCI kosong.`);
+        continue;
+      }
     }
 
-    return {
-      type,
-      subject: (row['SUBJECT'] || '').trim(),
-      kelas: (row['KELAS'] || '').trim(),
-      content: (row['CONTENT'] || '').trim(),
+    else if (sheetType === 'BS') {
+      const pernyataan = [
+        r.pernyataan_1, r.pernyataan_2, r.pernyataan_3,
+        r.pernyataan_4, r.pernyataan_5,
+      ].map(p => String(p || '').trim()).filter(Boolean);
+
+      if (pernyataan.length < 2) {
+        errors.push(`Baris ${rowNum}: minimal 2 pernyataan untuk soal BS.`);
+        continue;
+      }
+
+      options = pernyataan;
+      const kunci = String(r.kunci || '').trim();
+
+      // Validasi format JSON kunci
+      if (kunci) {
+        try { JSON.parse(kunci); correct_answer = kunci; }
+        catch { errors.push(`Baris ${rowNum}: format KUNCI BS tidak valid. Gunakan {"0":"Benar","1":"Salah"}`); continue; }
+      } else {
+        errors.push(`Baris ${rowNum}: kolom KUNCI kosong untuk soal BS.`);
+        continue;
+      }
+    }
+
+    else if (sheetType === 'JODOH') {
+      // ── Format BARU: kolom PERTANYAAN_n + JAWABAN_n ──
+      const pairs: { q: string; a: string }[] = [];
+      for (let n = 1; n <= 8; n++) {
+        const q = String((r as Record<string,string>)[`pertanyaan_${n}`] || '').trim();
+        const a = String((r as Record<string,string>)[`jawaban_${n}`]    || '').trim();
+        if (q && a) pairs.push({ q, a });
+      }
+
+      // ── Fallback format LAMA: kolom PASANGAN (JSON ARRAY) ──
+      if (pairs.length === 0) {
+        const raw = String(r.pasangan || '').trim();
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((p: { q: string; a: string }) => {
+                if (p.q && p.a) pairs.push({ q: String(p.q), a: String(p.a) });
+              });
+            }
+          } catch {
+            errors.push(`Baris ${rowNum}: format JSON pasangan tidak valid.`);
+            continue;
+          }
+        }
+      }
+
+      if (pairs.length < 3) {
+        errors.push(`Baris ${rowNum}: minimal 3 pasangan untuk soal JODOH (ditemukan: ${pairs.length}).`);
+        continue;
+      }
+
+      options = pairs;
+      correct_answer = 'Auto-Check';
+    }
+
+    else if (sheetType === 'Esai') {
+      options = [];
+      correct_answer = '';
+    }
+
+    results.push({
+      subject, kelas, content,
+      type: sheetType,
       options,
-      correct_answer: correct,
-      is_required: true,
-      point: parseFloat(row['POINT'] || '10') || 10,
+      correct_answer,
+      is_required: sheetType !== 'Esai',
+      point,
       tags: [],
-    };
-  }).filter(r => r.content && r.subject && r.kelas && r.options.length >= 2);
-}
-
-// Parse sheet BS
-function parseBS(rows: Record<string, string>[]) {
-  return rows.map(row => {
-    const pernyataan = [1,2,3,4,5]
-      .map(n => (row[`PERNYATAAN_${n}`] || '').trim())
-      .filter(Boolean);
-
-    // Kunci: {"0":"Benar","1":"Salah",...}
-    let correct = (row['KUNCI'] || '').trim();
-    if (!correct && pernyataan.length > 0) correct = '{}';
-
-    return {
-      type: 'BS' as const,
-      subject: (row['SUBJECT'] || '').trim(),
-      kelas: (row['KELAS'] || '').trim(),
-      content: (row['CONTENT'] || '').trim(),
-      options: pernyataan,
-      correct_answer: correct,
-      is_required: true,
-      point: parseFloat(row['POINT'] || '10') || 10,
-      tags: [],
-    };
-  }).filter(r => r.content && r.subject && r.kelas && r.options.length >= 2);
-}
-
-// Parse sheet JODOH — FORMAT BARU: kolom PERTANYAAN_1..8 & JAWABAN_1..8
-function parseJODOH(rows: Record<string, string>[]) {
-  return rows.map(row => {
-    // Kumpulkan pasangan dari kolom PERTANYAAN_n + JAWABAN_n
-    const pairs: { q: string; a: string }[] = [];
-    for (let n = 1; n <= 8; n++) {
-      const q = (row[`PERTANYAAN_${n}`] || '').trim();
-      const a = (row[`JAWABAN_${n}`] || '').trim();
-      if (q && a) pairs.push({ q, a });
-    }
-
-    // Fallback: jika masih pakai format lama kolom PASANGAN (JSON ARRAY)
-    if (pairs.length === 0) {
-      const raw = (row['PASANGAN (JSON ARRAY)'] || row['PASANGAN'] || '').trim();
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) parsed.forEach((p: {q:string;a:string}) => {
-            if (p.q && p.a) pairs.push({ q: String(p.q), a: String(p.a) });
-          });
-        } catch { /* skip */ }
-      }
-    }
-
-    return {
-      type: 'JODOH' as const,
-      subject: (row['SUBJECT'] || '').trim(),
-      kelas: (row['KELAS'] || '').trim(),
-      content: (row['CONTENT'] || '').trim(),
-      options: pairs,                   // array of {q, a}
-      correct_answer: 'Auto-Check',
-      is_required: true,
-      point: parseFloat(row['POINT'] || '10') || 10,
-      tags: [],
-    };
-  }).filter(r => r.content && r.subject && r.kelas && r.options.length >= 3);
-}
-
-// Parse sheet ESAI
-function parseEsai(rows: Record<string, string>[]) {
-  return rows.map(row => ({
-    type: 'Esai' as const,
-    subject: (row['SUBJECT'] || '').trim(),
-    kelas: (row['KELAS'] || '').trim(),
-    content: (row['CONTENT'] || '').trim(),
-    options: [],
-    correct_answer: '',
-    is_required: false,
-    point: parseFloat(row['POINT'] || '10') || 10,
-    tags: [],
-  })).filter(r => r.content && r.subject && r.kelas);
-}
-
-// Baca Excel pakai SheetJS (pure JS, no native deps)
-async function readExcel(buffer: ArrayBuffer): Promise<Record<string, Record<string, string>[]>> {
-  // Dynamic import SheetJS dari node_modules
-  const XLSX = await import('xlsx');
-  const wb = XLSX.read(buffer, { type: 'array' });
-  const result: Record<string, Record<string, string>[]> = {};
-
-  for (const sheetName of wb.SheetNames) {
-    const ws = wb.Sheets[sheetName];
-    // Ambil data mulai baris header (skip baris judul & petunjuk)
-    const raw: unknown[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-
-    // Cari baris header (baris yang ada kolom NO, SUBJECT, KELAS, CONTENT)
-    let headerRow = -1;
-    for (let i = 0; i < raw.length; i++) {
-      const row = raw[i] as string[];
-      const rowStr = row.map(c => String(c || '').toUpperCase());
-      if (rowStr.includes('NO') && rowStr.includes('SUBJECT') && rowStr.includes('KELAS') && rowStr.includes('CONTENT')) {
-        headerRow = i;
-        break;
-      }
-    }
-    if (headerRow < 0) continue;
-
-    const headers = (raw[headerRow] as string[]).map(h => String(h || '').trim().toUpperCase());
-    const dataRows: Record<string, string>[] = [];
-
-    for (let i = headerRow + 1; i < raw.length; i++) {
-      const row = raw[i] as string[];
-      // Skip baris sub-label dan baris kosong
-      const no = String(row[headers.indexOf('NO')] || '').trim();
-      if (!no || isNaN(Number(no))) continue;
-
-      const obj: Record<string, string> = {};
-      headers.forEach((h, idx) => {
-        obj[h] = String(row[idx] || '').trim();
-      });
-      dataRows.push(obj);
-    }
-
-    // Normalize sheet name key
-    const key = sheetName
-      .replace(/[^A-Z_]/gi, '_')
-      .replace(/_{2,}/g, '_')
-      .replace(/^_|_$/g, '')
-      .toUpperCase();
-    result[key] = dataRows;
+    });
   }
 
-  return result;
+  return { results, errors };
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const formData = await request.formData();
-    const userID = formData.get('userID') as string;
-    const token = formData.get('token') as string;
-    const sheetTypesRaw = formData.get('sheetTypes') as string;
-    const file = formData.get('file') as File | null;
+    const body = await request.json();
+    const { userID, token, rows, sheetType } = body;
 
     const role = await verifySession(userID, token);
     if (!role) {
       return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
     }
 
-    if (!file) {
-      return NextResponse.json({ success: false, message: 'File Excel tidak ditemukan.' });
+    if (!rows || !Array.isArray(rows) || rows.length === 0) {
+      return NextResponse.json({ success: false, message: 'Tidak ada data baris yang dikirim.' });
     }
 
-    const sheetTypes: string[] = sheetTypesRaw ? JSON.parse(sheetTypesRaw) : ['PG'];
-    const buffer = await file.arrayBuffer();
-    const sheets = await readExcel(buffer);
-
-    // Map tipe soal ke nama sheet yang mungkin muncul
-    const SHEET_MAP: Record<string, string[]> = {
-      PG:          ['PG', '_PG', 'PG_'],
-      PG_KOMPLEKS: ['PG_KOMPLEKS', 'PG_KOMPLEK', 'PGKOMPLEKS'],
-      BS:          ['BS', '_BS', 'BS_'],
-      JODOH:       ['JODOH', '_JODOH'],
-      Esai:        ['ESAI', '_ESAI', 'ESAI_'],
-    };
-
-    type QuestionRow = {
-      type: string;
-      subject: string;
-      kelas: string;
-      content: string;
-      options: unknown[];
-      correct_answer: string;
-      is_required: boolean;
-      point: number;
-      tags: string[];
-    };
-
-    let allQuestions: QuestionRow[] = [];
-    const errors: string[] = [];
-
-    for (const tipe of sheetTypes) {
-      const aliases = SHEET_MAP[tipe] || [tipe.toUpperCase()];
-      let rows: Record<string, string>[] = [];
-
-      // Cari sheet yang cocok
-      for (const alias of aliases) {
-        const found = Object.keys(sheets).find(k => k.includes(alias));
-        if (found && sheets[found].length > 0) {
-          rows = sheets[found];
-          break;
-        }
-      }
-
-      if (rows.length === 0) {
-        errors.push(`Sheet ${tipe}: tidak ditemukan atau kosong.`);
-        continue;
-      }
-
-      let parsed: QuestionRow[] = [];
-      try {
-        if (tipe === 'PG')          parsed = parsePG(rows, 'PG');
-        else if (tipe === 'PG_KOMPLEKS') parsed = parsePG(rows, 'PG_KOMPLEKS');
-        else if (tipe === 'BS')     parsed = parseBS(rows);
-        else if (tipe === 'JODOH') parsed = parseJODOH(rows);
-        else if (tipe === 'Esai')  parsed = parseEsai(rows);
-      } catch (e) {
-        errors.push(`Sheet ${tipe}: error parsing — ${String(e)}`);
-        continue;
-      }
-
-      if (parsed.length === 0) {
-        errors.push(`Sheet ${tipe}: tidak ada data valid (cek kolom SUBJECT, KELAS, CONTENT).`);
-      }
-      allQuestions = allQuestions.concat(parsed);
+    if (!sheetType) {
+      return NextResponse.json({ success: false, message: 'Tipe soal (sheetType) tidak ditemukan.' });
     }
 
-    if (allQuestions.length === 0) {
+    const { results, errors } = parseRows(rows as RawRow[], sheetType);
+
+    if (results.length === 0) {
       return NextResponse.json({
         success: false,
-        message: 'Tidak ada soal valid yang bisa diimport.',
+        message: `Tidak ada soal valid di sheet ${sheetType}.`,
         errors,
       });
     }
 
-    // Simpan ke question_bank
     let imported = 0;
     let skipped = 0;
 
-    for (const q of allQuestions) {
+    for (const q of results) {
       const bankId = 'BNK-' + Date.now() + '-' + Math.floor(Math.random() * 99999);
       const { error } = await supabaseAdmin.from('question_bank').insert({
         bank_id: bankId,
@@ -289,7 +220,7 @@ export async function POST(request: NextRequest) {
 
       if (error) {
         skipped++;
-        errors.push(`Gagal simpan soal: ${q.content.slice(0, 40)}... — ${error.message}`);
+        errors.push(`Gagal simpan: ${q.content.slice(0, 40)}... — ${error.message}`);
       } else {
         imported++;
       }

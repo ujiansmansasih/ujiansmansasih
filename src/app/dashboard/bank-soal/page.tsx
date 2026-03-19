@@ -66,7 +66,7 @@ export default function BankSoalPage() {
   const [listMapel, setListMapel] = useState<string[]>([]);
   const [listKelas, setListKelas] = useState<string[]>([]);
 
-  const [filterSubject, setFilterSubject] = useState('Bahasa Indonesia');
+  const [filterSubject, setFilterSubject] = useState('Tryout');
   const [filterKelas, setFilterKelas] = useState('');
   const [filterType, setFilterType] = useState('');
   const [search, setSearch] = useState('');
@@ -123,7 +123,7 @@ export default function BankSoalPage() {
 
   function openNew() {
     setEditQ(null);
-    setForm({ ...EMPTY_FORM, subject: filterSubject || 'Bahasa Indonesia', kelasList: filterKelas ? [filterKelas] : [] });
+    setForm({ ...EMPTY_FORM, subject: filterSubject || 'Tryout', kelasList: filterKelas ? [filterKelas] : [] });
     setJodohPairs([{ q: '', a: '' }, { q: '', a: '' }, { q: '', a: '' }]);
     setShowModal(true);
   }
@@ -323,7 +323,7 @@ export default function BankSoalPage() {
               <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
             </button>
           )}
-          <a href="/template_import_soal_v2.xlsx" download
+          <a href="/template_import_soal.xlsx" download
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-green-200 text-green-700 font-semibold text-sm hover:bg-green-50 transition-all">
             <i className="fas fa-download" /> Template
           </a>
@@ -709,7 +709,7 @@ export default function BankSoalPage() {
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
                   <i className="fas fa-info-circle text-amber-500 mt-0.5 flex-shrink-0" />
                   <div className="text-xs text-amber-700">
-                    Belum punya template? <a href="/template_import_soal_v2.xlsx" download className="font-bold underline">Download Template Excel</a>
+                    Belum punya template? <a href="/template_import_soal.xlsx" download className="font-bold underline">Download Template Excel</a>
                   </div>
                 </div>
                 <label className={`flex flex-col items-center justify-center gap-3 p-8 border-2 border-dashed rounded-xl cursor-pointer transition-all ${importingExcel ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
