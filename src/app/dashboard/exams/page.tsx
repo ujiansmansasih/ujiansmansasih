@@ -191,7 +191,10 @@ export default function ExamsPage() {
           position: 'relative', zIndex: 1,
           minHeight: '100%', display: 'flex',
           alignItems: 'flex-start', justifyContent: 'center',
-          padding: '40px 16px',
+          paddingTop: '32px',
+          paddingBottom: '40px',
+          paddingLeft: '16px',
+          paddingRight: '16px',
         }}>
           <div style={{
             position: 'relative', background: 'white',
