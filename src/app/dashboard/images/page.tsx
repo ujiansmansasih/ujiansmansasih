@@ -71,8 +71,8 @@ export default function ImagesPage() {
     <div className="space-y-6 fade-in">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 font-heading">Galeri Gambar</h1>
-          <p className="text-slate-500 text-sm">Upload dan kelola gambar untuk soal ujian</p>
+          <h1 className="text-2xl font-bold text-slate-800 font-heading">Link Gambar</h1>
+          <p className="text-slate-500 text-sm">Upload gambar dan salin link-nya untuk digunakan pada soal ujian</p>
         </div>
         <label className="btn-primary px-5 flex items-center gap-2 cursor-pointer rounded-xl py-2.5">
           {uploading ? <><i className="fas fa-circle-notch fa-spin" /> Mengupload...</> : <><i className="fas fa-upload" /> Upload Gambar</>}
@@ -121,13 +121,11 @@ export default function ImagesPage() {
                     title="Buka gambar">
                     <i className="fas fa-external-link-alt" />
                   </button>
-                  {session?.role === 'Admin' && (
-                    <button onClick={() => deleteImage(img)}
-                      className="w-9 h-9 bg-red-500/90 rounded-lg flex items-center justify-center text-white hover:bg-red-500 transition-all shadow"
-                      title="Hapus">
-                      <i className="fas fa-trash" />
-                    </button>
-                  )}
+                  <button onClick={() => deleteImage(img)}
+                    className="w-9 h-9 bg-red-500/90 rounded-lg flex items-center justify-center text-white hover:bg-red-500 transition-all shadow"
+                    title="Hapus gambar">
+                    <i className="fas fa-trash" />
+                  </button>
                 </div>
               </div>
               <div className="p-2">

@@ -90,7 +90,21 @@ export default function BankSoalPage() {
   const [importingExcel, setImportingExcel] = useState(false);
   const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
   const excelFileRef = useRef<HTMLInputElement>(null);
+  const wordFileRef = useRef<HTMLInputElement>(null);
+  const [showImportWord, setShowImportWord] = useState(false);
+  const [importingWord, setImportingWord] = useState(false);
+  const [wordSubject, setWordSubject] = useState('');
+  const [wordKelas, setWordKelas] = useState('');
+  const [wordResult, setWordResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
   const [excelSheetTypes, setExcelSheetTypes] = useState<string[]>(['PG']);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const imageFileRef = useRef<HTMLInputElement>(null);
+
+  // FIX #3: State untuk toggle collapse per mata pelajaran
+  const [collapsedMapel, setCollapsedMapel] = useState<Set<string>>(new Set());
+
+  // FITUR BARU: Download Word per mata pelajaran
+  const [downloadingWord, setDownloadingWord] = useState<string | null>(null); // mapel yg sedang didownload
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -291,6 +305,59 @@ export default function BankSoalPage() {
     if (excelFileRef.current) excelFileRef.current.value = '';
   }
 
+  async function handleImportWord(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!session || !e.target.files?.length) return;
+    if (!wordSubject) { alert('Pilih mata pelajaran terlebih dahulu.'); return; }
+    if (!wordKelas) { alert('Pilih kelas terlebih dahulu.'); return; }
+    setImportingWord(true);
+    setWordResult(null);
+    const file = e.target.files[0];
+    const formData = new FormData();
+    formData.append('userID', session.userID);
+    formData.append('token', session.token);
+    formData.append('subject', wordSubject);
+    formData.append('kelas', wordKelas);
+    formData.append('file', file);
+    try {
+      const res = await fetch('/api/question-bank/import-word', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.success) {
+        setWordResult({ imported: data.imported, skipped: data.skipped, errors: data.errors || [] });
+        if (data.imported > 0) loadQuestions(session, filterSubject, filterKelas, filterType);
+      } else {
+        alert('Import gagal: ' + data.message);
+      }
+    } catch { alert('Terjadi kesalahan saat mengupload file.'); }
+    setImportingWord(false);
+    if (wordFileRef.current) wordFileRef.current.value = '';
+  }
+
+  // ── Upload gambar soal ke Supabase Storage ──
+  async function handleUploadImage(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!session || !e.target.files?.length) return;
+    setUploadingImage(true);
+    const file = e.target.files[0];
+    const formData = new FormData();
+    formData.append('userID', session.userID);
+    formData.append('token', session.token);
+    formData.append('file', file);
+    try {
+      const res = await fetch('/api/question-bank/upload-image', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.success) {
+        setForm(f => ({ ...f, image: data.url }));
+        if (data.info) {
+          const { originalKB, compressedKB, savingPct } = data.info;
+          console.info(`[Upload] ${originalKB}KB → ${compressedKB}KB (hemat ${savingPct}%)`);
+        }
+      } else {
+        alert('Gagal upload gambar: ' + data.message);
+      }
+    } catch { alert('Terjadi kesalahan saat upload gambar.'); }
+    setUploadingImage(false);
+    if (imageFileRef.current) imageFileRef.current.value = '';
+  }
+
   function toggleSelect(bankId: string) {
     setSelectedIds(prev => { const next = new Set(prev); if (next.has(bankId)) next.delete(bankId); else next.add(bankId); return next; });
   }
@@ -302,13 +369,103 @@ export default function BankSoalPage() {
     return String(str || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
+  // ── Download Soal sebagai Word per Mata Pelajaran ──
+  async function downloadSoalWord(mapel: string, soalList: BankQuestion[]) {
+    if (!session) return;
+    setDownloadingWord(mapel);
+    try {
+      // Ambil nama user dari session
+      const userName = session.username || session.userID || 'Guru';
+      const userNip = session.nip || '';
+      const res = await fetch('/api/question-bank/download-word', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          subject: mapel,
+          kelas: filterKelas || soalList[0]?.kelas || '',
+          questions: soalList,
+          userName,
+          userNip,
+          kegiatan: 'PSAJ',
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: 'Gagal generate dokumen.' }));
+        alert('Download gagal: ' + err.message);
+        return;
+      }
+
+      // Download file dari response
+      const blob = await res.blob();
+      const safeMapel = mapel.toLowerCase().replace(/\s+/g, '_');
+      const safeKelas = (filterKelas || soalList[0]?.kelas || '').toLowerCase().replace(/\s+/g, '_');
+      const filename = `soal_akm_psaj_${safeMapel}${safeKelas ? '_kelas_' + safeKelas : ''}.docx`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Terjadi kesalahan: ' + String(err));
+    } finally {
+      setDownloadingWord(null);
+    }
+  }
+
+  // FIX #3: Toggle collapse per mata pelajaran
+  function toggleCollapseMapel(mapel: string) {
+    setCollapsedMapel(prev => {
+      const next = new Set(prev);
+      if (next.has(mapel)) next.delete(mapel);
+      else next.add(mapel);
+      return next;
+    });
+  }
+
   const filtered = questions.filter(q =>
     search === '' || stripHtml(q.content).toLowerCase().includes(search.toLowerCase()) || q.type.toLowerCase().includes(search.toLowerCase())
   );
 
+  // FIX #3: Kelompokkan soal berdasarkan mata pelajaran, urutkan A-Z
+  const groupedByMapel = filtered.reduce((acc: Record<string, BankQuestion[]>, q) => {
+    const mapel = q.subject || 'Lainnya';
+    if (!acc[mapel]) acc[mapel] = [];
+    acc[mapel].push(q);
+    return acc;
+  }, {});
+  const sortedMapelKeys = Object.keys(groupedByMapel).sort();
+  // Total poin per mata pelajaran
+  const totalPoinByMapel: Record<string, number> = {};
+  for (const mapel of sortedMapelKeys) {
+    totalPoinByMapel[mapel] = groupedByMapel[mapel].reduce((s, q) => s + (q.point || 0), 0);
+  }
+  const totalPoinSemua = Object.values(totalPoinByMapel).reduce((s, v) => s + v, 0);
+
+  // Warna badge per mata pelajaran (cycling)
+  const MAPEL_COLORS = [
+    { border: 'border-blue-300', bg: 'bg-blue-600', text: 'text-blue-700', light: 'bg-blue-50' },
+    { border: 'border-purple-300', bg: 'bg-purple-600', text: 'text-purple-700', light: 'bg-purple-50' },
+    { border: 'border-green-300', bg: 'bg-green-600', text: 'text-green-700', light: 'bg-green-50' },
+    { border: 'border-amber-300', bg: 'bg-amber-500', text: 'text-amber-700', light: 'bg-amber-50' },
+    { border: 'border-rose-300', bg: 'bg-rose-600', text: 'text-rose-700', light: 'bg-rose-50' },
+    { border: 'border-indigo-300', bg: 'bg-indigo-600', text: 'text-indigo-700', light: 'bg-indigo-50' },
+    { border: 'border-teal-300', bg: 'bg-teal-600', text: 'text-teal-700', light: 'bg-teal-50' },
+    { border: 'border-orange-300', bg: 'bg-orange-500', text: 'text-orange-700', light: 'bg-orange-50' },
+  ];
+
   return (
     <div className="space-y-6 fade-in">
-      {/* Header */}
+      {/* ══════════════════════════════════════════
+          HEADER
+          FIX #1 & #2: Tambah template Word untuk eksak & non-eksak,
+          susun dalam grid 2 kolom (Excel | Word) per kategori
+          ══════════════════════════════════════════ */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Bank Soal</h1>
@@ -323,16 +480,59 @@ export default function BankSoalPage() {
               <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
             </button>
           )}
-          <a href="/template_import_soal.xlsx" download
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-green-200 text-green-700 font-semibold text-sm hover:bg-green-50 transition-all">
-            <i className="fas fa-download" /> Template
-          </a>
+
+          {/* ── Template Download: grid 2x2 (Eksak & Non-Eksak × Excel & Word) ── */}
+          <div className="flex flex-col gap-1">
+            {/* Baris 1: Eksak — Excel & Word */}
+            <div className="flex gap-1">
+              <a href="/template_soal_eksak.xlsx" download
+                className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-xs hover:bg-blue-50 transition-all">
+                <i className="fas fa-file-excel text-green-600" />
+                <div className="leading-tight">
+                  <div>Template Excel Eksak</div>
+                  <div className="font-normal text-blue-400">Mat · Fis · Kim · Bio (25 soal)</div>
+                </div>
+              </a>
+              <a href="/template_soal_eksak.docx" download
+                className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-xs hover:bg-blue-50 transition-all">
+                <i className="fas fa-file-word text-blue-600" />
+                <div className="leading-tight">
+                  <div>Template Word Eksak</div>
+                  <div className="font-normal text-blue-400">Mat · Fis · Kim · Bio (25 soal)</div>
+                </div>
+              </a>
+            </div>
+            {/* Baris 2: Non-Eksak — Excel & Word */}
+            <div className="flex gap-1">
+              <a href="/template_soal_non_eksak.xlsx" download
+                className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-green-200 text-green-700 font-semibold text-xs hover:bg-green-50 transition-all">
+                <i className="fas fa-file-excel text-green-600" />
+                <div className="leading-tight">
+                  <div>Template Excel Non-Eksak</div>
+                  <div className="font-normal text-green-400">Semua mapel lainnya (30 soal)</div>
+                </div>
+              </a>
+              <a href="/template_soal_non_eksak.docx" download
+                className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-green-200 text-green-700 font-semibold text-xs hover:bg-green-50 transition-all">
+                <i className="fas fa-file-word text-blue-600" />
+                <div className="leading-tight">
+                  <div>Template Word Non-Eksak</div>
+                  <div className="font-normal text-green-400">Semua mapel lainnya (30 soal)</div>
+                </div>
+              </a>
+            </div>
+          </div>
+
           <button onClick={() => { setImportResult(null); setShowImportExcel(true); }}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-purple-200 text-purple-700 font-semibold text-sm hover:bg-purple-50 transition-all">
             <i className="fas fa-file-excel text-green-600" /> Import Excel
           </button>
+          <button onClick={() => { setWordResult(null); setShowImportWord(true); }}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
+            <i className="fas fa-file-word text-blue-600" /> Import Word
+          </button>
           <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
-            <i className="fas fa-plus" /> Tambah Soal
+            <i className="fas fa-plus" /> Tulis Soal
           </button>
         </div>
       </div>
@@ -341,8 +541,8 @@ export default function BankSoalPage() {
       <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
         <i className="fas fa-lightbulb text-blue-500 mt-0.5" />
         <div className="text-sm text-blue-700">
-          <strong>Bank Soal</strong> — Tambah soal manual, import dari Excel, atau centang soal lalu <strong>Import ke Ujian</strong>.
-          Download <strong>Template Excel</strong> untuk panduan format import massal.
+          <strong>Bank Soal</strong> — Tambah soal manual, import dari Excel atau Word, atau centang soal lalu <strong>Import ke Ujian</strong>.
+          Download <strong>Template Excel/Word</strong> (Eksak 25 soal · Non-Eksak 30 soal) untuk panduan format import massal.
         </div>
       </div>
 
@@ -378,7 +578,10 @@ export default function BankSoalPage() {
         </div>
       </div>
 
-      {/* Daftar Soal */}
+      {/* ══════════════════════════════════════════
+          DAFTAR SOAL
+          FIX #3: Dikelompokkan per Mata Pelajaran
+          ══════════════════════════════════════════ */}
       <div className="dash-card">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
@@ -391,13 +594,56 @@ export default function BankSoalPage() {
                 {selectedIds.size === filtered.length ? 'Batal Semua' : 'Pilih Semua'}
               </button>
             )}
+            {/* Tombol Expand/Collapse semua mapel */}
+            {sortedMapelKeys.length > 1 && (
+              <button
+                onClick={() => {
+                  if (collapsedMapel.size === sortedMapelKeys.length) {
+                    setCollapsedMapel(new Set());
+                  } else {
+                    setCollapsedMapel(new Set(sortedMapelKeys));
+                  }
+                }}
+                className="text-xs px-3 py-1 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 flex items-center gap-1"
+              >
+                <i className={`fas ${collapsedMapel.size === sortedMapelKeys.length ? 'fa-expand-alt' : 'fa-compress-alt'} text-xs`} />
+                {collapsedMapel.size === sortedMapelKeys.length ? 'Buka Semua' : 'Tutup Semua'}
+              </button>
+            )}
           </div>
           <input type="text" placeholder="Cari soal..." value={search} onChange={e => setSearch(e.target.value)}
             className="input-modern w-52 text-sm" style={{ userSelect: 'text' } as React.CSSProperties} />
         </div>
 
+        {/* ── Summary Total Poin ── */}
+        {!loading && filtered.length > 0 && (
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-3 flex-wrap">
+            {sortedMapelKeys.map(mapel => {
+              const total = totalPoinByMapel[mapel] || 0;
+              const ok    = total === 100;
+              const over  = total > 100;
+              return (
+                <div key={mapel}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border-2 transition-all
+                    ${ok   ? 'bg-green-50 border-green-300 text-green-700'
+                    : over  ? 'bg-red-50 border-red-300 text-red-700'
+                    :         'bg-amber-50 border-amber-300 text-amber-700'}`}>
+                  <i className={`fas ${ok ? 'fa-check-circle' : over ? 'fa-exclamation-circle' : 'fa-clock'}`} />
+                  <span>{mapel}</span>
+                  <span className="font-bold">{total} / 100 poin</span>
+                  {ok   && <span className="text-green-500">✓ Lengkap</span>}
+                  {over && <span className="text-red-500">! Melebihi</span>}
+                  {!ok && !over && <span className="opacity-70">Kurang {100 - total} poin</span>}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {loading ? (
-          <div className="p-12 text-center text-slate-400"><i className="fas fa-circle-notch fa-spin text-3xl mb-3 block" />Memuat bank soal...</div>
+          <div className="p-12 text-center text-slate-400">
+            <i className="fas fa-circle-notch fa-spin text-3xl mb-3 block" />Memuat bank soal...
+          </div>
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center text-slate-400">
             <i className="fas fa-database text-5xl mb-3 block opacity-30" />
@@ -405,42 +651,144 @@ export default function BankSoalPage() {
             <p className="text-sm mt-1">Tambah soal manual, import Excel, atau ubah filter</p>
           </div>
         ) : (
+          // ── Render per Mata Pelajaran ──
           <div className="divide-y divide-slate-100">
-            {filtered.map((q, idx) => (
-              <div key={q.bank_id} className={`p-4 hover:bg-slate-50 transition-all ${selectedIds.has(q.bank_id) ? 'bg-blue-50' : ''}`}>
-                <div className="flex items-start gap-3">
-                  <input type="checkbox" checked={selectedIds.has(q.bank_id)} onChange={() => toggleSelect(q.bank_id)}
-                    className="mt-1 w-4 h-4 accent-blue-500 cursor-pointer flex-shrink-0" />
-                  <span className="text-xs font-bold text-slate-400 mt-0.5 flex-shrink-0 w-6">{idx + 1}</span>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-2 flex-wrap">
-                      <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>{TYPE_LABELS[q.type] || q.type}</span>
-                      <span className="text-xs text-slate-400">{q.subject} · Kelas {q.kelas}</span>
-                      <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
-                      {q.created_by === 'system' && (
-                        <span className="text-xs px-2 py-0.5 bg-green-50 text-green-600 rounded-full font-semibold">
-                          <i className="fas fa-star text-yellow-400 mr-1" />Referensi
+            {sortedMapelKeys.map((mapel, mapelIdx) => {
+              const soalList = groupedByMapel[mapel];
+              const color = MAPEL_COLORS[mapelIdx % MAPEL_COLORS.length];
+              const isCollapsed = collapsedMapel.has(mapel);
+              const allMapelSelected = soalList.every(q => selectedIds.has(q.bank_id));
+              const someMapelSelected = soalList.some(q => selectedIds.has(q.bank_id));
+
+              return (
+                <div key={mapel}>
+                  {/* Header Mata Pelajaran */}
+                  <div
+                    className={`flex items-center justify-between px-4 py-3 cursor-pointer select-none transition-colors ${color.light} border-b border-slate-100 hover:brightness-95`}
+                    onClick={() => toggleCollapseMapel(mapel)}
+                  >
+                    <div className="flex items-center gap-3">
+                      {/* Checkbox pilih semua soal dalam mapel ini */}
+                      <input
+                        type="checkbox"
+                        checked={allMapelSelected}
+                        ref={el => {
+                          if (el) el.indeterminate = someMapelSelected && !allMapelSelected;
+                        }}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          setSelectedIds(prev => {
+                            const next = new Set(prev);
+                            if (allMapelSelected) {
+                              soalList.forEach(q => next.delete(q.bank_id));
+                            } else {
+                              soalList.forEach(q => next.add(q.bank_id));
+                            }
+                            return next;
+                          });
+                        }}
+                        onClick={e => e.stopPropagation()}
+                        className="w-4 h-4 cursor-pointer flex-shrink-0"
+                      />
+                      <div className={`w-1 h-5 rounded-full ${color.bg} flex-shrink-0`} />
+                      <span className={`font-bold text-sm ${color.text}`}>{mapel}</span>
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${color.bg} text-white`}>
+                        {soalList.length} soal
+                      </span>
+                      {someMapelSelected && (
+                        <span className="text-xs text-slate-500">
+                          ({soalList.filter(q => selectedIds.has(q.bank_id)).length} dipilih)
                         </span>
                       )}
+                      {/* Indikator total poin per mapel */}
+                      {(() => {
+                        const total = totalPoinByMapel[mapel] || 0;
+                        const ok    = total === 100;
+                        const over  = total > 100;
+                        return (
+                          <span className={`ml-1 text-xs font-bold px-2 py-0.5 rounded-full
+                            ${ok   ? 'bg-green-500 text-white'
+                            : over  ? 'bg-red-500 text-white'
+                            :         'bg-amber-400 text-white'}`}>
+                            {total}/100 poin
+                          </span>
+                        );
+                      })()}
                     </div>
-                    <p className="text-sm text-slate-700 leading-relaxed line-clamp-2">{stripHtml(q.content)}</p>
-                  </div>
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    <button onClick={() => setPreviewQ(q)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-500" title="Preview">
-                      <i className="fas fa-eye text-xs" />
-                    </button>
-                    <button onClick={() => openEdit(q)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500" title="Edit">
-                      <i className="fas fa-edit text-xs" />
-                    </button>
-                    {q.created_by !== 'system' && (
-                      <button onClick={() => deleteQ(q.bank_id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Hapus">
-                        <i className="fas fa-trash text-xs" />
+                    {/* Tombol Download Word + chevron */}
+                    <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                      <button
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          await downloadSoalWord(mapel, soalList);
+                        }}
+                        disabled={downloadingWord === mapel}
+                        title={`Download soal ${mapel} sebagai Word`}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all
+                          ${downloadingWord === mapel
+                            ? 'border-blue-300 bg-blue-50 text-blue-400 cursor-wait'
+                            : `border-${color.border.replace('border-','')} bg-white ${color.text} hover:${color.light}`
+                          }`}
+                      >
+                        {downloadingWord === mapel
+                          ? <><i className="fas fa-circle-notch fa-spin" /> Membuat...</>
+                          : <><i className="fas fa-file-word text-blue-600" /> Download Soal</>
+                        }
                       </button>
-                    )}
+                      <i className={`fas fa-chevron-${isCollapsed ? 'down' : 'up'} text-xs ${color.text} transition-transform`} />
+                    </div>
                   </div>
+
+                  {/* List Soal dalam Mapel — collapsible */}
+                  {!isCollapsed && (
+                    <div className="divide-y divide-slate-50">
+                      {soalList.map((q, idx) => (
+                        <div key={q.bank_id} className={`p-4 hover:bg-slate-50 transition-all ${selectedIds.has(q.bank_id) ? 'bg-blue-50' : ''}`}>
+                          <div className="flex items-start gap-3">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.has(q.bank_id)}
+                              onChange={() => toggleSelect(q.bank_id)}
+                              className="mt-1 w-4 h-4 accent-blue-500 cursor-pointer flex-shrink-0"
+                            />
+                            {/* Nomor urut dalam mapel */}
+                            <span className="text-xs font-bold text-slate-400 mt-0.5 flex-shrink-0 w-6">{idx + 1}</span>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-2 flex-wrap">
+                                <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>
+                                  {TYPE_LABELS[q.type] || q.type}
+                                </span>
+                                <span className="text-xs text-slate-400">Kelas {q.kelas}</span>
+                                <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
+                                {q.created_by === 'system' && (
+                                  <span className="text-xs px-2 py-0.5 bg-green-50 text-green-600 rounded-full font-semibold">
+                                    <i className="fas fa-star text-yellow-400 mr-1" />Referensi
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-sm text-slate-700 leading-relaxed line-clamp-2">{stripHtml(q.content)}</p>
+                            </div>
+                            <div className="flex items-center gap-1 flex-shrink-0">
+                              <button onClick={() => setPreviewQ(q)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-500" title="Preview">
+                                <i className="fas fa-eye text-xs" />
+                              </button>
+                              <button onClick={() => openEdit(q)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500" title="Edit">
+                                <i className="fas fa-edit text-xs" />
+                              </button>
+                              {q.created_by !== 'system' && (
+                                <button onClick={() => deleteQ(q.bank_id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Hapus">
+                                  <i className="fas fa-trash text-xs" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -507,6 +855,35 @@ export default function BankSoalPage() {
                 <textarea value={form.content} onChange={e => setForm(f => ({ ...f, content: e.target.value }))}
                   rows={4} className="w-full input-modern resize-y" placeholder="Tulis isi soal..."
                   style={{ userSelect: 'text' } as React.CSSProperties} />
+              </div>
+
+              {/* Gambar Soal (opsional) */}
+              <div>
+                <label className="block text-sm font-semibold text-slate-600 mb-1">
+                  Gambar Soal <span className="text-slate-400 font-normal">(opsional — untuk soal bergambar)</span>
+                </label>
+                {form.image ? (
+                  <div className="relative inline-block">
+                    <img src={form.image} alt="Preview" className="max-h-40 rounded-xl border border-slate-200 object-contain" />
+                    <button
+                      type="button"
+                      onClick={() => setForm(f => ({ ...f, image: '' }))}
+                      className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full text-xs flex items-center justify-center hover:bg-red-600"
+                      title="Hapus gambar"
+                    >
+                      <i className="fas fa-times" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className={`flex items-center gap-3 px-4 py-3 rounded-xl border-2 border-dashed cursor-pointer transition-all w-fit
+                    ${uploadingImage ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
+                    {uploadingImage
+                      ? <><i className="fas fa-circle-notch fa-spin text-blue-500" /><span className="text-sm text-blue-600 font-semibold">Mengupload...</span></>
+                      : <><i className="fas fa-image text-slate-400 text-lg" /><span className="text-sm text-slate-600 font-semibold">Klik untuk upload gambar</span><span className="text-xs text-slate-400">JPG, PNG, GIF, WEBP — maks 5 MB</span></>
+                    }
+                    <input ref={imageFileRef} type="file" accept="image/*" className="hidden" onChange={handleUploadImage} disabled={uploadingImage} />
+                  </label>
+                )}
               </div>
 
               {/* Opsi PG / PG_KOMPLEKS / BS */}
@@ -709,7 +1086,10 @@ export default function BankSoalPage() {
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
                   <i className="fas fa-info-circle text-amber-500 mt-0.5 flex-shrink-0" />
                   <div className="text-xs text-amber-700">
-                    Belum punya template? <a href="/template_import_soal.xlsx" download className="font-bold underline">Download Template Excel</a>
+                    Belum punya template?{' '}
+                    <a href="/template_soal_eksak.xlsx" download className="font-bold underline text-blue-600">Excel Eksak</a>
+                    {' · '}
+                    <a href="/template_soal_non_eksak.xlsx" download className="font-bold underline text-green-600">Excel Non-Eksak</a>
                   </div>
                 </div>
                 <label className={`flex flex-col items-center justify-center gap-3 p-8 border-2 border-dashed rounded-xl cursor-pointer transition-all ${importingExcel ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
@@ -755,6 +1135,86 @@ export default function BankSoalPage() {
         </ModalBox>
       )}
 
+      {/* ── Modal Import Word ── */}
+      {showImportWord && (
+        <ModalBox onClose={() => setShowImportWord(false)} maxWidth="max-w-md">
+          <div className="p-6">
+            <h3 className="text-lg font-bold text-slate-800 font-heading mb-2 flex items-center gap-2">
+              <i className="fas fa-file-word text-blue-600" /> Import Soal dari Word
+            </h3>
+            <p className="text-slate-500 text-sm mb-4">Upload file Word (.docx) template yang sudah diisi.</p>
+
+            {!wordResult ? (
+              <div className="space-y-4">
+                {/* Download template Word */}
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-start gap-2">
+                  <i className="fas fa-info-circle text-blue-500 mt-0.5 flex-shrink-0" />
+                  <div className="text-xs text-blue-700">
+                    Belum punya template?{' '}
+                    <a href="/template_soal_eksak.docx" download className="font-bold underline text-blue-600">Word Eksak</a>
+                    {' · '}
+                    <a href="/template_soal_non_eksak.docx" download className="font-bold underline text-green-600">Word Non-Eksak</a>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
+                    <select value={wordSubject} onChange={e => setWordSubject(e.target.value)} className="input-modern text-sm">
+                      <option value="">-- Pilih Mapel --</option>
+                      {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-600 mb-1">Kelas</label>
+                    <select value={wordKelas} onChange={e => setWordKelas(e.target.value)} className="input-modern text-sm">
+                      <option value="">-- Pilih Kelas --</option>
+                      {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <label className={`flex flex-col items-center justify-center gap-3 p-8 border-2 border-dashed rounded-xl cursor-pointer transition-all ${importingWord ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
+                  {importingWord ? (
+                    <><i className="fas fa-circle-notch fa-spin text-3xl text-blue-500" /><span className="text-sm font-semibold text-blue-600">Memproses...</span></>
+                  ) : (
+                    <><i className="fas fa-cloud-upload-alt text-4xl text-slate-300" />
+                      <div className="text-center">
+                        <p className="text-sm font-semibold text-slate-600">Klik untuk upload file Word</p>
+                        <p className="text-xs text-slate-400 mt-1">Format: .docx</p>
+                      </div>
+                    </>
+                  )}
+                  <input ref={wordFileRef} type="file" accept=".docx" className="hidden" onChange={handleImportWord} disabled={importingWord} />
+                </label>
+                <button onClick={() => setShowImportWord(false)} className="w-full py-2 text-slate-400 hover:text-slate-600 text-sm">Batal</button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className={`p-4 rounded-xl border-2 ${wordResult.imported > 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                  <div className="flex items-center gap-3 mb-2">
+                    <i className={`fas ${wordResult.imported > 0 ? 'fa-check-circle text-green-600' : 'fa-exclamation-circle text-red-500'} text-3xl`} />
+                    <div>
+                      <p className={`font-bold ${wordResult.imported > 0 ? 'text-green-700' : 'text-red-700'}`}>
+                        {wordResult.imported > 0 ? 'Import Berhasil!' : 'Import Gagal'}
+                      </p>
+                      <p className="text-xs text-slate-500">✅ {wordResult.imported} soal · ⚠️ {wordResult.skipped} dilewati</p>
+                    </div>
+                  </div>
+                  {wordResult.errors.length > 0 && (
+                    <div className="bg-white rounded-lg p-2 max-h-24 overflow-y-auto">
+                      {wordResult.errors.slice(0, 5).map((e, i) => <p key={i} className="text-xs text-red-600">• {e}</p>)}
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-3">
+                  <button onClick={() => setWordResult(null)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-sm">Import Lagi</button>
+                  <button onClick={() => { setShowImportWord(false); setWordResult(null); }} className="flex-1 btn-primary py-2.5 rounded-xl text-sm">Selesai</button>
+                </div>
+              </div>
+            )}
+          </div>
+        </ModalBox>
+      )}
+
       {/* ── Modal Preview ── */}
       {previewQ && (
         <ModalBox onClose={() => setPreviewQ(null)} maxWidth="max-w-lg">
@@ -774,6 +1234,13 @@ export default function BankSoalPage() {
                 <span className="text-xs text-amber-600 font-semibold">{previewQ.point} poin</span>
               </div>
               <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl" dangerouslySetInnerHTML={{ __html: previewQ.content }} />
+              {previewQ.image_url && (
+                <div className="w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                  <img src={previewQ.image_url} alt="Gambar soal"
+                    className="w-full h-auto object-contain max-h-64"
+                    loading="lazy" />
+                </div>
+              )}
               {Array.isArray(previewQ.options) && (previewQ.options as unknown[]).length > 0 && (
                 <div className="space-y-2">
                   {previewQ.type === 'JODOH' ? (

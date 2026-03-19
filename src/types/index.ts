@@ -9,6 +9,8 @@ export interface User {
   password?: string;
   role: UserRole;
   kelas: string;
+  nip?: string;  // Nomor Induk Pegawai — untuk Guru, otomatis jadi password
+  nis?: string;  // Nomor Induk Siswa — untuk Siswa, otomatis jadi password
   session_token?: string;
   is_active: boolean;
 }
@@ -86,6 +88,8 @@ export interface SessionUser {
   username: string;
   role: UserRole;
   token: string;
+  nip?: string;
+  nis?: string;
   examData?: {
     id: string;
     subject: string;
@@ -103,6 +107,8 @@ export interface LoginResult {
   role?: UserRole;
   userID?: string;
   username?: string;
+  nip?: string;
+  nis?: string;
   examData?: SessionUser['examData'];
   viewResultsOnly?: boolean;
   responseId?: string;

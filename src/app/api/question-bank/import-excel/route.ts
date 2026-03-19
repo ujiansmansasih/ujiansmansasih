@@ -21,6 +21,7 @@ type RawRow = {
   content: string;
   opsi_a: string; opsi_b: string; opsi_c: string; opsi_d: string; opsi_e: string;
   kunci: string;
+  image_url: string;
   pernyataan_1: string; pernyataan_2: string; pernyataan_3: string;
   pernyataan_4: string; pernyataan_5: string;
   // Format lama JODOH
@@ -156,6 +157,7 @@ function parseRows(rows: RawRow[], sheetType: string) {
       correct_answer = '';
     }
 
+    const image_url = String(r.image_url || '').trim();
     results.push({
       subject, kelas, content,
       type: sheetType,
@@ -163,6 +165,7 @@ function parseRows(rows: RawRow[], sheetType: string) {
       correct_answer,
       is_required: sheetType !== 'Esai',
       point,
+      image_url,
       tags: [],
     });
   }
@@ -209,7 +212,7 @@ export async function POST(request: NextRequest) {
         kelas: q.kelas,
         type: q.type,
         content: q.content,
-        image_url: '',
+        image_url: (q as Record<string,unknown>).image_url as string || '',
         options: q.options,
         correct_answer: q.correct_answer,
         is_required: q.is_required,

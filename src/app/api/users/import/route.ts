@@ -19,18 +19,28 @@ export async function POST(request: NextRequest) {
     const errors: string[] = [];
 
     for (const u of users) {
-      if (!u.user_id || !u.nama || !u.password || !u.role) {
+      const autoPass = String(u.nip || u.nis || '').trim();
+      if (!u.user_id || !u.nama || !u.role || (!u.password && !autoPass)) {
         errors.push(`Baris tidak lengkap: ${u.user_id || '?'}`);
         skipped++;
         continue;
       }
+      // NIP/NIS otomatis jadi password jika password kosong
+      const nipVal = String(u.nip || '').trim();
+      const nisVal = String(u.nis || '').trim();
+      const role   = String(u.role).trim();
+      const autoPassword = role === 'Guru' ? nipVal : role === 'Siswa' ? nisVal : '';
+      const finalPassword = String(u.password || autoPassword).trim();
+
       const { error } = await supabaseAdmin.from('users').insert({
-        user_id: String(u.user_id).trim(),
-        nama: String(u.nama).trim(),
-        password: String(u.password).trim(),
-        role: String(u.role).trim(),
-        kelas: String(u.kelas || '-').trim(),
-        is_active: true,
+        user_id:    String(u.user_id).trim(),
+        nama:       String(u.nama).trim(),
+        password:   finalPassword,
+        role,
+        kelas:      String(u.kelas || '-').trim(),
+        nip:        nipVal,
+        nis:        nisVal,
+        is_active:  true,
       }).select();
 
       if (error) {

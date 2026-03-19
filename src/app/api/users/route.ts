@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
 
   const { data, error } = await supabaseAdmin
     .from('users')
-    .select('user_id, nama, role, kelas, is_active, created_at')
+    .select('user_id, nama, role, kelas, nip, nis, is_active, created_at')
     .order('created_at');
 
   if (error) return NextResponse.json({ error: 'Gagal memuat data.' }, { status: 500 });
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { adminID, token, userId, nama, password, role, kelas, isActive } = body;
+    const { adminID, token, userId, nama, password, role, kelas, nip, nis, isActive } = body;
 
     const isAdmin = await verifyAdmin(adminID, token);
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
@@ -57,6 +57,8 @@ export async function POST(request: NextRequest) {
       password,
       role,
       kelas: kelas || '-',
+      nip: nip || '',
+      nis: nis || '',
       is_active: isActive !== false,
     });
 
@@ -71,12 +73,17 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
-    const { adminID, token, userId, nama, password, role, kelas, isActive } = body;
+    const { adminID, token, userId, nama, password, role, kelas, nip, nis, isActive } = body;
 
     const isAdmin = await verifyAdmin(adminID, token);
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
 
-    const updates: Record<string, unknown> = { nama, role, kelas: kelas || '-', is_active: isActive !== false };
+    const updates: Record<string, unknown> = {
+      nama, role, kelas: kelas || '-',
+      nip: nip || '',
+      nis: nis || '',
+      is_active: isActive !== false,
+    };
     if (password) updates.password = password;
 
     const { error } = await supabaseAdmin.from('users').update(updates).eq('user_id', userId);

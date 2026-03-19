@@ -5,7 +5,8 @@ import { useEffect, useState, useRef } from 'react';
 import { SessionUser, User } from '@/types';
 
 const EMPTY_USER: Partial<User> & { password: string } = {
-  user_id: '', nama: '', password: '', role: 'Siswa', kelas: '-', is_active: true,
+  user_id: '', nama: '', password: '', role: 'Siswa', kelas: '-',
+  nip: '', nis: '', is_active: true,
 };
 
 export default function UsersPage() {
@@ -47,17 +48,22 @@ export default function UsersPage() {
 
   function openEdit(user: User) {
     setEditUser(user);
-    setForm({ ...user, password: '' });
+    setForm({ ...user, password: '', nip: user.nip || '', nis: user.nis || '' });
     setShowModal(true);
   }
 
   async function save() {
     if (!session) return;
     setSaving(true);
+    // NIP/NIS otomatis jadi password jika password kosong
+    const autoPassword = form.role === 'Guru' ? form.nip : form.role === 'Siswa' ? form.nis : '';
+    const finalPassword = form.password || autoPassword || '';
     const payload = {
       adminID: session.userID, token: session.token,
-      userId: form.user_id, nama: form.nama, password: form.password,
-      role: form.role, kelas: form.kelas, isActive: form.is_active,
+      userId: form.user_id, nama: form.nama, password: finalPassword,
+      role: form.role, kelas: form.kelas,
+      nip: form.nip || '', nis: form.nis || '',
+      isActive: form.is_active,
     };
     const method = editUser ? 'PUT' : 'POST';
     const res = await fetch('/api/users', {
@@ -94,11 +100,14 @@ export default function UsersPage() {
 
   function downloadTemplate() {
     const csv = [
-      'user_id,nama,password,role,kelas',
-      'SIS002,Budi Santoso,budi123,Siswa,X-A',
-      'SIS003,Ani Rahayu,ani123,Siswa,X-B',
-      'GUR002,Pak Budi,guru456,Guru,Matematika:X-A',
+      'user_id,nama,password,role,kelas,nip,nis',
+      '# Catatan: Untuk Guru, NIP otomatis jadi password jika kolom password dikosongkan',
+      '# Catatan: Untuk Siswa, NIS otomatis jadi password jika kolom password dikosongkan',
+      'SIS002,Budi Santoso,,Siswa,X-A,,1234567890',
+      'SIS003,Ani Rahayu,,Siswa,X-B,,9876543210',
+      'GUR002,Fatur Rakhman S.Pd,,Guru,Matematika:X-A,197702142010011013,',
     ].join('\n');
+    // update nama file
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -201,7 +210,8 @@ export default function UsersPage() {
         <i className="fas fa-info-circle text-blue-500 mt-0.5" />
         <div className="text-sm text-blue-700">
           <strong>Import massal:</strong> Download template CSV terlebih dahulu, isi data siswa/guru,
-          lalu upload kembali. Format kolom: <code className="bg-blue-100 px-1 rounded">user_id, nama, password, role, kelas</code>.
+          lalu upload kembali. Format kolom: <code className="bg-blue-100 px-1 rounded">user_id, nama, password, role, kelas, nip, nis</code>.
+          NIP (Guru) dan NIS (Siswa) otomatis menjadi password jika kolom password dikosongkan.
           Role harus: <code className="bg-blue-100 px-1 rounded">Siswa</code>, <code className="bg-blue-100 px-1 rounded">Guru</code>, atau <code className="bg-blue-100 px-1 rounded">Admin</code>.
         </div>
       </div>
@@ -238,7 +248,7 @@ export default function UsersPage() {
           ) : (
             <table className="table-modern">
               <thead>
-                <tr><th>User ID</th><th>Nama</th><th>Role</th><th>Kelas/Tugas</th><th>Status</th><th>Aksi</th></tr>
+                <tr><th>User ID</th><th>Nama</th><th>Role</th><th>NIP / NIS</th><th>Kelas/Tugas</th><th>Status</th><th>Aksi</th></tr>
               </thead>
               <tbody>
                 {filtered.map(user => (
@@ -246,6 +256,13 @@ export default function UsersPage() {
                     <td><code className="text-xs bg-slate-100 px-2 py-1 rounded">{user.user_id}</code></td>
                     <td className="font-semibold text-slate-800 text-sm">{user.nama}</td>
                     <td><span className={`badge ${roleBadge(user.role)}`}>{user.role}</span></td>
+                    <td className="text-sm text-slate-500">
+                      {user.role === 'Guru' && user.nip
+                        ? <span className="font-mono text-xs">{user.nip}</span>
+                        : user.role === 'Siswa' && user.nis
+                        ? <span className="font-mono text-xs">{user.nis}</span>
+                        : <span className="text-slate-300">—</span>}
+                    </td>
                     <td className="text-sm text-slate-500 max-w-xs truncate">{user.kelas || '-'}</td>
                     <td>
                       <button onClick={() => toggleActive(user)}
@@ -295,13 +312,44 @@ export default function UsersPage() {
                   className="input-modern" placeholder="Nama lengkap"
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
+              {/* NIP untuk Guru */}
+              {form.role === 'Guru' && (
+                <div>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">
+                    NIP <span className="text-blue-500 font-normal">(otomatis jadi password)</span>
+                  </label>
+                  <input type="text" value={form.nip || ''}
+                    onChange={e => setForm(f => ({ ...f, nip: e.target.value, password: e.target.value }))}
+                    className="input-modern" placeholder="Contoh: 197702142010011013"
+                    style={{ userSelect: 'text' } as React.CSSProperties} />
+                </div>
+              )}
+
+              {/* NIS untuk Siswa */}
+              {form.role === 'Siswa' && (
+                <div>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">
+                    NIS <span className="text-blue-500 font-normal">(otomatis jadi password)</span>
+                  </label>
+                  <input type="text" value={form.nis || ''}
+                    onChange={e => setForm(f => ({ ...f, nis: e.target.value, password: e.target.value }))}
+                    className="input-modern" placeholder="Contoh: 1234567890"
+                    style={{ userSelect: 'text' } as React.CSSProperties} />
+                </div>
+              )}
+
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">
-                  Password {editUser && <span className="text-slate-400 font-normal">(kosongkan jika tidak diubah)</span>}
+                  Password
+                  {form.role === 'Guru' && <span className="text-slate-400 font-normal ml-1">(terisi otomatis dari NIP)</span>}
+                  {form.role === 'Siswa' && <span className="text-slate-400 font-normal ml-1">(terisi otomatis dari NIS)</span>}
+                  {editUser && <span className="text-slate-400 font-normal ml-1">(kosongkan jika tidak diubah)</span>}
                 </label>
-                <input type="password" value={form.password || ''}
+                <input type="text" value={form.password || ''}
                   onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                  className="input-modern" />
+                  className="input-modern"
+                  placeholder={form.role === 'Guru' ? 'Otomatis dari NIP' : form.role === 'Siswa' ? 'Otomatis dari NIS' : 'Password'}
+                  style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Role</label>
