@@ -85,6 +85,11 @@ export default function BankSoalPage() {
   const [showModal, setShowModal] = useState(false);
   const [editQ, setEditQ] = useState<BankQuestion | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [jodohPairs, setJodohPairs] = useState<Array<{q: string; a: string}>>([
+    { q: '', a: '' },
+    { q: '', a: '' },
+    { q: '', a: '' },
+  ]);
   const [saving, setSaving] = useState(false);
 
   // Import ke ujian
@@ -139,14 +144,28 @@ export default function BankSoalPage() {
   function openNew() {
     setEditQ(null);
     setForm({ ...EMPTY_FORM, subject: filterSubject || 'Bahasa Indonesia', kelasList: filterKelas ? [filterKelas] : [] });
+    setJodohPairs([{ q: '', a: '' }, { q: '', a: '' }, { q: '', a: '' }]);
     setShowModal(true);
   }
 
   function openEdit(q: BankQuestion) {
     setEditQ(q);
-    const opts = Array.isArray(q.options) ? (q.options as string[]).join('\n') : String(q.options || '');
     const kelasList = String(q.kelas || '').split(',').map(k => k.trim()).filter(Boolean);
-    setForm({ subject: q.subject, kelasList, type: q.type, content: q.content, image: q.image_url || '', options: opts, correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
+    // Parse pasangan jodoh
+    if (q.type === 'JODOH') {
+      try {
+        const pairs = Array.isArray(q.options)
+          ? q.options as Array<{q: string; a: string}>
+          : JSON.parse(String(q.options || '[]'));
+        setJodohPairs(pairs.length > 0 ? pairs : [{ q: '', a: '' }, { q: '', a: '' }]);
+      } catch {
+        setJodohPairs([{ q: '', a: '' }, { q: '', a: '' }]);
+      }
+      setForm({ subject: q.subject, kelasList, type: q.type, content: q.content, image: q.image_url || '', options: '', correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
+    } else {
+      const opts = Array.isArray(q.options) ? (q.options as string[]).join('\n') : String(q.options || '');
+      setForm({ subject: q.subject, kelasList, type: q.type, content: q.content, image: q.image_url || '', options: opts, correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
+    }
     setShowModal(true);
   }
 
@@ -164,7 +183,12 @@ export default function BankSoalPage() {
     if (form.type === 'PG' || form.type === 'PG_KOMPLEKS' || form.type === 'BS') {
       parsedOptions = form.options.split('\n').map(o => o.trim()).filter(Boolean);
     } else if (form.type === 'JODOH') {
-      try { parsedOptions = JSON.parse(form.options); } catch { parsedOptions = []; }
+      parsedOptions = jodohPairs.filter(p => p.q.trim() && p.a.trim());
+      if ((parsedOptions as Array<{q:string;a:string}>).length < 2) {
+        alert('Minimal 2 pasangan harus diisi.');
+        setSaving(false);
+        return;
+      }
     }
 
     const tagsArr = form.tags.split(',').map(t => t.trim()).filter(Boolean);
@@ -379,6 +403,10 @@ export default function BankSoalPage() {
               <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
             </button>
           )}
+          <a href="/panduan_penulisan_soal.docx" download
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
+            <i className="fas fa-file-word text-blue-600" /> Panduan Word
+          </a>
           <a href="/template_import_soal.xlsx" download
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-green-200 text-green-700 font-semibold text-sm hover:bg-green-50 transition-all">
             <i className="fas fa-download" /> Template
@@ -590,13 +618,79 @@ export default function BankSoalPage() {
 
                   {form.type === 'JODOH' && (
                     <div>
-                      <label className="block text-sm font-semibold text-slate-600 mb-1">
-                        Pasangan JSON <span className="text-slate-400 font-normal">([{'{'}q:"...",a:"..."{'}'}, ...])</span>
-                      </label>
-                      <textarea value={form.options} onChange={e => setForm(f => ({ ...f, options: e.target.value }))}
-                        rows={4} className="w-full input-modern resize-y font-mono text-xs"
-                        placeholder={'[{"q":"Pertanyaan 1","a":"Jawaban 1"},{"q":"Pertanyaan 2","a":"Jawaban 2"}]'}
-                        style={{ userSelect: 'text' } as React.CSSProperties} />
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-sm font-semibold text-slate-600">
+                          Pasangan Soal
+                          <span className="text-slate-400 font-normal ml-1">(min. 2 pasangan)</span>
+                        </label>
+                        <button type="button"
+                          onClick={() => setJodohPairs(p => [...p, { q: '', a: '' }])}
+                          className="text-xs px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold flex items-center gap-1">
+                          <i className="fas fa-plus" /> Tambah Pasangan
+                        </button>
+                      </div>
+
+                      {/* Header kolom */}
+                      <div className="grid grid-cols-2 gap-2 mb-1 px-1">
+                        <div className="text-xs font-bold text-blue-600 flex items-center gap-1">
+                          <i className="fas fa-question-circle" /> Kolom Pertanyaan
+                        </div>
+                        <div className="text-xs font-bold text-green-600 flex items-center gap-1">
+                          <i className="fas fa-check-circle" /> Kolom Jawaban
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {jodohPairs.map((pair, idx) => (
+                          <div key={idx} className="grid grid-cols-2 gap-2 items-center group">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold text-slate-400 w-5 text-center flex-shrink-0">{idx + 1}</span>
+                              <input
+                                type="text"
+                                value={pair.q}
+                                onChange={e => setJodohPairs(p => p.map((x, i) => i === idx ? { ...x, q: e.target.value } : x))}
+                                className="input-modern text-sm flex-1"
+                                placeholder={`Pertanyaan ${idx + 1}`}
+                                style={{ userSelect: 'text' } as React.CSSProperties}
+                              />
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <i className="fas fa-arrow-right text-slate-300 flex-shrink-0 text-xs" />
+                              <input
+                                type="text"
+                                value={pair.a}
+                                onChange={e => setJodohPairs(p => p.map((x, i) => i === idx ? { ...x, a: e.target.value } : x))}
+                                className="input-modern text-sm flex-1"
+                                placeholder={`Jawaban ${idx + 1}`}
+                                style={{ userSelect: 'text' } as React.CSSProperties}
+                              />
+                              {jodohPairs.length > 2 && (
+                                <button type="button"
+                                  onClick={() => setJodohPairs(p => p.filter((_, i) => i !== idx))}
+                                  className="p-1.5 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-600 transition-all flex-shrink-0 opacity-0 group-hover:opacity-100">
+                                  <i className="fas fa-times text-xs" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Preview */}
+                      {jodohPairs.filter(p => p.q && p.a).length > 0 && (
+                        <div className="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                          <p className="text-xs font-semibold text-slate-500 mb-2">Preview pasangan:</p>
+                          <div className="flex flex-wrap gap-2">
+                            {jodohPairs.filter(p => p.q && p.a).map((p, i) => (
+                              <div key={i} className="flex items-center gap-1 text-xs">
+                                <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded-lg font-medium">{p.q}</span>
+                                <i className="fas fa-arrow-right text-slate-400" />
+                                <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded-lg font-medium">{p.a}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
