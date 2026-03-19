@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { adminID, token, userId, nama, password, role, kelas, nip, nis, isActive } = body;
+    const { adminID, token, userId, newUserId, nama, password, role, kelas, nip, nis, isActive } = body;
 
     const isAdmin = await verifyAdmin(adminID, token);
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
-    const { adminID, token, userId, nama, password, role, kelas, nip, nis, isActive } = body;
+    const { adminID, token, userId, newUserId, nama, password, role, kelas, nip, nis, isActive } = body;
 
     const isAdmin = await verifyAdmin(adminID, token);
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
@@ -85,6 +85,14 @@ export async function PUT(request: NextRequest) {
       is_active: isActive !== false,
     };
     if (password) updates.password = password;
+
+    // Jika user_id diubah, cek duplikasi dulu
+    if (newUserId && newUserId !== userId) {
+      const { data: existing } = await supabaseAdmin
+        .from('users').select('user_id').eq('user_id', newUserId).single();
+      if (existing) return NextResponse.json({ success: false, message: 'User ID baru sudah digunakan.' });
+      updates.user_id = newUserId;
+    }
 
     const { error } = await supabaseAdmin.from('users').update(updates).eq('user_id', userId);
     if (error) throw error;

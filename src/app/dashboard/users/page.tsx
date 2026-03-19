@@ -4,9 +4,9 @@
 import { useEffect, useState, useRef } from 'react';
 import { SessionUser, User } from '@/types';
 
-const EMPTY_USER: Partial<User> & { password: string } = {
+const EMPTY_USER: Partial<User> & { password: string; _oldUserId?: string } = {
   user_id: '', nama: '', password: '', role: 'Siswa', kelas: '-',
-  nip: '', nis: '', is_active: true,
+  nip: '', nis: '', is_active: true, _oldUserId: '',
 };
 
 export default function UsersPage() {
@@ -48,7 +48,7 @@ export default function UsersPage() {
 
   function openEdit(user: User) {
     setEditUser(user);
-    setForm({ ...user, password: '', nip: user.nip || '', nis: user.nis || '' });
+    setForm({ ...user, password: '', nip: user.nip || '', nis: user.nis || '', _oldUserId: user.user_id } as typeof EMPTY_USER & { _oldUserId?: string });
     setShowModal(true);
   }
 
@@ -58,9 +58,12 @@ export default function UsersPage() {
     // NIP/NIS otomatis jadi password jika password kosong
     const autoPassword = form.role === 'Guru' ? form.nip : form.role === 'Siswa' ? form.nis : '';
     const finalPassword = form.password || autoPassword || '';
+    const oldUserId = (form as typeof form & { _oldUserId?: string })._oldUserId;
     const payload = {
       adminID: session.userID, token: session.token,
-      userId: form.user_id, nama: form.nama, password: finalPassword,
+      userId: oldUserId || form.user_id,  // ID lama untuk WHERE clause
+      newUserId: form.user_id,             // ID baru jika diubah
+      nama: form.nama, password: finalPassword,
       role: form.role, kelas: form.kelas,
       nip: form.nip || '', nis: form.nis || '',
       isActive: form.is_active,
@@ -302,7 +305,6 @@ export default function UsersPage() {
                 <input type="text" value={form.user_id || ''}
                   onChange={e => setForm(f => ({ ...f, user_id: e.target.value }))}
                   className="input-modern" placeholder="Contoh: SIS002"
-                  disabled={!!editUser}
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
               <div>
