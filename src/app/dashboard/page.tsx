@@ -1,5 +1,5 @@
 'use client';
-// src/app/dashboard/page.tsx — Halaman Utama Dashboard
+// src/app/dashboard/page.tsx
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -9,13 +9,15 @@ interface Stats {
   totalExams: number;
   activeExams: number;
   totalUsers: number;
-  totalResponses: number;
+  totalSiswa: number;
+  totalGuru: number;
 }
 
 export default function DashboardPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
-  const [stats, setStats] = useState<Stats>({ totalExams: 0, activeExams: 0, totalUsers: 0, totalResponses: 0 });
+  const [stats, setStats]     = useState<Stats>({ totalExams: 0, activeExams: 0, totalUsers: 0, totalSiswa: 0, totalGuru: 0 });
   const [loading, setLoading] = useState(true);
+  const [activeExamList, setActiveExamList] = useState<Array<{ exam_id: string; subject: string; kelas: string; pin: string; end_date: string }>>([]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -23,110 +25,184 @@ export default function DashboardPage() {
     const s: SessionUser = JSON.parse(raw);
     setSession(s);
 
-    // Fetch stats
     Promise.all([
       fetch(`/api/exams?userID=${s.userID}&token=${s.token}`).then(r => r.json()),
       s.role === 'Admin' ? fetch(`/api/users?userID=${s.userID}&token=${s.token}`).then(r => r.json()) : Promise.resolve([]),
     ]).then(([exams, users]) => {
+      const examList = Array.isArray(exams) ? exams : [];
+      const userList = Array.isArray(users) ? users : [];
+      const active   = examList.filter((e: { status: string }) => e.status === 'Aktif');
+      setActiveExamList(active.slice(0, 3));
       setStats({
-        totalExams: exams.length || 0,
-        activeExams: (exams as { status: string }[]).filter(e => e.status === 'Aktif').length || 0,
-        totalUsers: users.length || 0,
-        totalResponses: 0,
+        totalExams:  examList.length,
+        activeExams: active.length,
+        totalUsers:  userList.length,
+        totalSiswa:  userList.filter((u: { role: string }) => u.role === 'Siswa').length,
+        totalGuru:   userList.filter((u: { role: string }) => u.role === 'Guru').length,
       });
       setLoading(false);
     });
   }, []);
 
-  const statCards = [
-    { label: 'Total Ujian', value: stats.totalExams, icon: 'fa-file-alt', gradient: 'bg-gradient-blue', link: '/dashboard/exams' },
-    { label: 'Ujian Aktif', value: stats.activeExams, icon: 'fa-play-circle', gradient: 'bg-gradient-emerald', link: '/dashboard/exams' },
-    { label: 'Total User', value: stats.totalUsers, icon: 'fa-users', gradient: 'bg-gradient-purple', link: '/dashboard/users' },
-    { label: 'Rekap Nilai', value: '—', icon: 'fa-chart-bar', gradient: 'bg-gradient-orange', link: '/dashboard/results' },
-  ];
+  const isAdmin = session?.role === 'Admin';
+  const now     = new Date();
+  const greeting = now.getHours() < 11 ? 'Selamat Pagi' : now.getHours() < 15 ? 'Selamat Siang' : now.getHours() < 18 ? 'Selamat Sore' : 'Selamat Malam';
 
   return (
-    <div className="space-y-6 fade-in">
-      {/* Welcome */}
-      <div className="bg-gradient-to-r from-brand to-brand-light rounded-2xl p-6 text-white">
-        <h1 className="text-2xl font-bold font-heading mb-1">
-          Selamat Datang, {session?.username}! 👋
-        </h1>
-        <p className="text-blue-100 text-sm">
-          {session?.role === 'Admin' ? 'Anda login sebagai Administrator' : 'Anda login sebagai Guru'}
-          &nbsp;— {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-        </p>
+    <div className="space-y-4 fade-in">
+
+      {/* ── Welcome Bar (kompak) ── */}
+      <div className="bg-gradient-to-r from-brand to-brand-light rounded-2xl px-5 py-4 text-white flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-lg font-bold font-heading leading-tight">
+            {greeting}, {session?.username}! 👋
+          </h1>
+          <p className="text-blue-100 text-xs mt-0.5">
+            {isAdmin ? 'Administrator' : 'Guru'} · {now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {activeExamList.length > 0 && (
+            <div className="flex items-center gap-1.5 bg-white/20 rounded-xl px-3 py-1.5">
+              <span className="w-2 h-2 bg-green-300 rounded-full animate-pulse" />
+              <span className="text-xs font-semibold text-white">{stats.activeExams} Ujian Aktif</span>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Stats grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map(card => (
-          <Link href={card.link} key={card.label}>
-            <div className="dash-card p-5 cursor-pointer">
-              <div className="flex items-start justify-between mb-3">
-                <div className={`stat-card-icon ${card.gradient}`}>
-                  <i className={`fas ${card.icon}`} />
-                </div>
+      {/* ── Stat Cards (kompak, 1 baris) ── */}
+      <div className={`grid gap-3 ${isAdmin ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        {[
+          { label: 'Total Ujian',  val: stats.totalExams,  icon: 'fa-file-alt',    grad: 'from-blue-500 to-blue-600',   link: '/dashboard/exams'   },
+          { label: 'Ujian Aktif',  val: stats.activeExams, icon: 'fa-play-circle', grad: 'from-green-500 to-emerald-600', link: '/dashboard/exams' },
+          { label: 'Rekap Nilai',  val: '→',               icon: 'fa-chart-bar',   grad: 'from-purple-500 to-purple-600', link: '/dashboard/results'},
+          ...(isAdmin ? [{ label: 'Total User', val: stats.totalUsers, icon: 'fa-users', grad: 'from-orange-500 to-orange-600', link: '/dashboard/users' }] : []),
+        ].map(c => (
+          <Link key={c.label} href={c.link}>
+            <div className="dash-card p-3.5 cursor-pointer hover:shadow-md transition-shadow">
+              <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${c.grad} flex items-center justify-center mb-2`}>
+                <i className={`fas ${c.icon} text-white text-sm`} />
               </div>
-              <div className="text-3xl font-bold text-slate-800 font-heading mb-1">
-                {loading ? <span className="text-lg text-slate-300">...</span> : card.value}
+              <div className="text-2xl font-bold text-slate-800 font-heading leading-tight">
+                {loading ? <span className="text-slate-300 text-base">...</span> : c.val}
               </div>
-              <div className="text-sm text-slate-500 font-medium">{card.label}</div>
+              <div className="text-xs text-slate-500 font-medium mt-0.5">{c.label}</div>
             </div>
           </Link>
         ))}
       </div>
 
-      {/* Quick actions */}
-      <div className="dash-card">
-        <div className="p-5 border-b border-slate-100">
-          <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
-            <i className="fas fa-bolt text-amber-500" /> Aksi Cepat
-          </h2>
-        </div>
-        <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { href: '/dashboard/exams', icon: 'fa-plus-circle', label: 'Buat Ujian Baru', color: 'text-blue-500 bg-blue-50' },
-            { href: '/dashboard/exams', icon: 'fa-list-alt', label: 'Daftar Ujian', color: 'text-green-500 bg-green-50' },
-            { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Lihat Nilai', color: 'text-purple-500 bg-purple-50' },
-            ...(session?.role === 'Admin' ? [{ href: '/dashboard/users', icon: 'fa-user-plus', label: 'Tambah User', color: 'text-orange-500 bg-orange-50' }] : []),
-          ].map(action => (
-            <Link key={action.href + action.label} href={action.href}>
-              <div className="flex flex-col items-center gap-2 p-4 rounded-xl hover:bg-slate-50 transition-all cursor-pointer group text-center">
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${action.color} group-hover:scale-110 transition-transform`}>
-                  <i className={`fas ${action.icon} text-xl`} />
-                </div>
-                <span className="text-xs font-semibold text-slate-600">{action.label}</span>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </div>
+      {/* ── Grid bawah: Aksi Cepat + Info ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
-      {/* Info card */}
-      <div className="dash-card p-5">
-        <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 mb-4">
-          <i className="fas fa-info-circle text-blue-500" /> Panduan Singkat
-        </h2>
-        <div className="grid sm:grid-cols-3 gap-4 text-sm text-slate-600">
-          <div className="flex gap-3">
-            <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0">
-              <span className="text-blue-600 font-bold">1</span>
-            </div>
-            <p>Buat ujian baru di menu <strong>Manajemen Ujian</strong>, isi data ujian dan tambahkan soal.</p>
+        {/* Aksi Cepat */}
+        <div className="dash-card">
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
+            <i className="fas fa-bolt text-amber-500 text-sm" />
+            <h2 className="font-bold text-slate-700 text-sm font-heading">Aksi Cepat</h2>
           </div>
-          <div className="flex gap-3">
-            <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center flex-shrink-0">
-              <span className="text-green-600 font-bold">2</span>
-            </div>
-            <p>Bagikan <strong>PIN Ujian</strong> kepada siswa. Siswa login dengan ID, password, dan PIN.</p>
+          <div className="p-3 grid grid-cols-2 gap-2">
+            {[
+              { href: '/dashboard/exams',    icon: 'fa-plus-circle', label: 'Buat Ujian',   color: 'text-blue-500   bg-blue-50'   },
+              { href: '/dashboard/bank-soal',icon: 'fa-database',    label: 'Bank Soal',    color: 'text-indigo-500 bg-indigo-50' },
+              { href: '/dashboard/results',  icon: 'fa-chart-bar',   label: 'Rekap Nilai',  color: 'text-purple-500 bg-purple-50' },
+              { href: '/dashboard/hasil',    icon: 'fa-clipboard-list', label: 'Hasil Ujian', color: 'text-green-500 bg-green-50' },
+              ...(isAdmin ? [
+                { href: '/dashboard/users',   icon: 'fa-user-plus',       label: 'Kelola User',  color: 'text-orange-500 bg-orange-50' },
+                { href: '/dashboard/monitor', icon: 'fa-satellite-dish',  label: 'Monitor',      color: 'text-teal-500   bg-teal-50'   },
+              ] : []),
+            ].map(a => (
+              <Link key={a.label} href={a.href}>
+                <div className="flex items-center gap-2.5 p-2.5 rounded-xl hover:bg-slate-50 transition-all cursor-pointer group">
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${a.color} group-hover:scale-105 transition-transform`}>
+                    <i className={`fas ${a.icon} text-sm`} />
+                  </div>
+                  <span className="text-xs font-semibold text-slate-600">{a.label}</span>
+                </div>
+              </Link>
+            ))}
           </div>
-          <div className="flex gap-3">
-            <div className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center flex-shrink-0">
-              <span className="text-purple-600 font-bold">3</span>
+        </div>
+
+        {/* Kanan: Ujian Aktif + Stats User (Admin) / Panduan (Guru) */}
+        <div className="space-y-3">
+
+          {/* Ujian Aktif */}
+          <div className="dash-card">
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <i className="fas fa-play-circle text-green-500 text-sm" />
+                <h2 className="font-bold text-slate-700 text-sm font-heading">Ujian Sedang Aktif</h2>
+              </div>
+              <Link href="/dashboard/exams" className="text-xs text-blue-500 hover:underline">Lihat semua</Link>
             </div>
-            <p>Pantau dan download rekap nilai di menu <strong>Rekap Nilai</strong>.</p>
+            <div className="p-3">
+              {loading ? (
+                <div className="text-center py-3 text-slate-300 text-xs">Memuat...</div>
+              ) : activeExamList.length === 0 ? (
+                <div className="text-center py-3 text-slate-400 text-xs">
+                  <i className="fas fa-inbox mb-1 block text-lg opacity-30" />Tidak ada ujian aktif
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {activeExamList.map(e => (
+                    <div key={e.exam_id} className="flex items-center justify-between p-2 bg-green-50 rounded-xl border border-green-100">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-700 truncate">{e.subject}</p>
+                        <p className="text-xs text-slate-400">Kelas {e.kelas}</p>
+                      </div>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <span className="font-mono text-xs font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-lg">PIN: {e.pin}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
+
+          {/* Admin: Statistik User / Guru: Panduan Singkat */}
+          {isAdmin ? (
+            <div className="dash-card">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
+                <i className="fas fa-users text-blue-500 text-sm" />
+                <h2 className="font-bold text-slate-700 text-sm font-heading">Statistik User</h2>
+              </div>
+              <div className="p-3 grid grid-cols-3 gap-2">
+                {[
+                  { label: 'Admin',  val: stats.totalUsers - stats.totalSiswa - stats.totalGuru, color: 'text-purple-600 bg-purple-50', icon: 'fa-user-shield' },
+                  { label: 'Guru',   val: stats.totalGuru,  color: 'text-blue-600   bg-blue-50',   icon: 'fa-chalkboard-teacher' },
+                  { label: 'Siswa',  val: stats.totalSiswa, color: 'text-green-600  bg-green-50',  icon: 'fa-user-graduate'     },
+                ].map(u => (
+                  <div key={u.label} className={`flex flex-col items-center p-2.5 rounded-xl ${u.color}`}>
+                    <i className={`fas ${u.icon} text-base mb-1`} />
+                    <span className="text-lg font-bold font-heading">{loading ? '...' : u.val}</span>
+                    <span className="text-xs font-medium">{u.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="dash-card">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
+                <i className="fas fa-info-circle text-blue-500 text-sm" />
+                <h2 className="font-bold text-slate-700 text-sm font-heading">Panduan Singkat</h2>
+              </div>
+              <div className="p-3 space-y-2">
+                {[
+                  { no: '1', color: 'bg-blue-100 text-blue-600',   text: 'Buat ujian di Manajemen Ujian, tambahkan soal dari Bank Soal.' },
+                  { no: '2', color: 'bg-green-100 text-green-600',  text: 'Bagikan PIN Ujian kepada siswa untuk mulai mengerjakan.'       },
+                  { no: '3', color: 'bg-purple-100 text-purple-600', text: 'Pantau dan download rekap nilai di menu Rekap Nilai.'          },
+                ].map(p => (
+                  <div key={p.no} className="flex gap-2 items-start">
+                    <div className={`w-5 h-5 rounded-lg flex items-center justify-center flex-shrink-0 text-xs font-bold ${p.color}`}>{p.no}</div>
+                    <p className="text-xs text-slate-600 leading-relaxed">{p.text}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

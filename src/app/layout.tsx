@@ -6,8 +6,9 @@ export const metadata: Metadata = {
   title: 'Ujian Online',
   description: 'Sistem Ujian Online Terintegrasi',
   icons: {
-    icon: '/favicon.png',
-    apple: '/favicon.png',
+    icon: '/favicon.ico',
+    shortcut: '/favicon.ico',
+    apple: '/favicon.ico',
   },
 };
 
