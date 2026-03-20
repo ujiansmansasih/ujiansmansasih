@@ -98,7 +98,7 @@ export default function ResultsPage() {
   const passed = results.filter(r => (r.score || 0) >= 60).length;
 
   return (
-    <div className="space-y-6 fade-in">
+    <div className="space-y-3 fade-in">
       <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-800 font-heading">Rekap Nilai</h1>
@@ -114,8 +114,8 @@ export default function ResultsPage() {
           )}
         </div>
         {/* Exam selector */}
-      <div className="dash-card p-5">
-        <div className="flex flex-col sm:flex-row gap-3">
+      <div className="dash-card p-3">
+        <div className="flex flex-col sm:flex-row gap-2">
           <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
             <option value="">-- Pilih Ujian --</option>
             {exams.map(e => (
@@ -145,11 +145,11 @@ export default function ResultsPage() {
             { label: 'Terendah', value: lowest, icon: 'fa-arrow-down', color: 'bg-red-50 text-red-600' },
             { label: 'Lulus (≥60)', value: `${passed}/${results.length}`, icon: 'fa-check-circle', color: 'bg-emerald-50 text-emerald-600' },
           ].map(s => (
-            <div key={s.label} className={`dash-card p-4 ${s.color}`}>
-              <div className="flex items-center gap-3">
-                <i className={`fas ${s.icon} text-xl`} />
+            <div key={s.label} className={`dash-card p-3 ${s.color}`}>
+              <div className="flex items-center gap-2">
+                <i className={`fas ${s.icon} text-base`} />
                 <div>
-                  <div className="text-2xl font-bold font-heading">{s.value}</div>
+                  <div className="text-xl font-bold font-heading">{s.value}</div>
                   <div className="text-xs font-medium opacity-70">{s.label}</div>
                 </div>
               </div>
@@ -160,13 +160,10 @@ export default function ResultsPage() {
 
       {/* Info hapus data */}
       {results.length > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
-          <i className="fas fa-info-circle text-amber-500 mt-0.5" />
-          <div className="text-sm text-amber-700">
-            <strong>Keterangan:</strong> Untuk mengizinkan siswa ujian ulang, hapus data ujian siswa tersebut
-            dengan klik ikon <i className="fas fa-trash" /> di kolom Aksi. Siswa dapat langsung login dan mengerjakan ujian dari awal.
-          </div>
-        </div>
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-amber-700">
+        <i className="fas fa-info-circle text-amber-500 flex-shrink-0" />
+        Hapus data ujian siswa <i className="fas fa-trash mx-1" /> agar siswa bisa mengerjakan ulang dari awal.
+      </div>
       )}
 
       {/* Table */}

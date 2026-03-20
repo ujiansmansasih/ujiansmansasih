@@ -68,7 +68,7 @@ export default function ImagesPage() {
   }
 
   return (
-    <div className="space-y-6 fade-in">
+    <div className="space-y-3 fade-in">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Link Gambar</h1>

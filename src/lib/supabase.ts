@@ -9,7 +9,9 @@ export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
   db: { schema: 'public' },
   global: {
     fetch: (url, options = {}) => {
-      return fetch(url, { ...options, signal: AbortSignal.timeout(30000) });
+      // Storage upload butuh timeout lebih panjang
+      const isStorage = String(url).includes('/storage/');
+      return fetch(url, { ...options, signal: AbortSignal.timeout(isStorage ? 60000 : 30000) });
     },
   },
 });

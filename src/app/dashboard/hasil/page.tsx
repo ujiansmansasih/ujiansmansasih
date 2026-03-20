@@ -281,7 +281,7 @@ export default function HasilUjianPage() {
   return (
     <>
       <div id="print-root" />
-      <div className="space-y-6 fade-in">
+      <div className="space-y-3 fade-in">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Hasil Ujian</h1>
           <p className="text-slate-500 text-sm">Lihat detail jawaban siswa, nilai esai, dan unduh laporan</p>

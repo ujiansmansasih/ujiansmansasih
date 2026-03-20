@@ -62,14 +62,14 @@ export default function ConfigPage() {
   );
 
   return (
-    <div className="space-y-6 fade-in max-w-3xl">
+    <div className="space-y-3 fade-in max-w-3xl">
       <div>
         <h1 className="text-2xl font-bold text-slate-800 font-heading">Konfigurasi Aplikasi</h1>
         <p className="text-slate-500 text-sm">Atur tampilan dan data master aplikasi ujian</p>
       </div>
 
       {/* App config */}
-      <div className="dash-card p-6 space-y-5">
+      <div className="dash-card p-4 space-y-3">
         <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 border-b border-slate-100 pb-3">
           <i className="fas fa-palette text-blue-500" /> Tampilan Aplikasi
         </h2>
@@ -109,7 +109,7 @@ export default function ConfigPage() {
       </div>
 
       {/* Master Data */}
-      <div className="dash-card p-6 space-y-5">
+      <div className="dash-card p-4 space-y-3">
         <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 border-b border-slate-100 pb-3">
           <i className="fas fa-database text-purple-500" /> Master Data
         </h2>

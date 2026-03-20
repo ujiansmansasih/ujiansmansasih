@@ -182,7 +182,7 @@ export default function UsersPage() {
   }[role] || 'bg-slate-100 text-slate-600');
 
   return (
-    <div className="space-y-6 fade-in">
+    <div className="space-y-3 fade-in">
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
@@ -209,24 +209,20 @@ export default function UsersPage() {
       </div>
 
       {/* Info template */}
-      <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
-        <i className="fas fa-info-circle text-blue-500 mt-0.5" />
-        <div className="text-sm text-blue-700">
-          <strong>Import massal:</strong> Download template CSV terlebih dahulu, isi data siswa/guru,
-          lalu upload kembali. Format kolom: <code className="bg-blue-100 px-1 rounded">user_id, nama, password, role, kelas, nip, nis</code>.
-          NIP (Guru) dan NIS (Siswa) otomatis menjadi password jika kolom password dikosongkan.
-          Role harus: <code className="bg-blue-100 px-1 rounded">Siswa</code>, <code className="bg-blue-100 px-1 rounded">Guru</code>, atau <code className="bg-blue-100 px-1 rounded">Admin</code>.
-        </div>
+      <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-blue-700">
+        <i className="fas fa-info-circle text-blue-500 flex-shrink-0" />
+        Format CSV: <code className="bg-blue-100 px-1 rounded mx-1">user_id, nama, password, role, kelas, nip, nis</code>
+        NIP/NIS otomatis jadi password jika kolom password kosong.
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-3">
         {['Admin', 'Guru', 'Siswa'].map(role => (
-          <div key={role} className="dash-card p-4">
-            <div className="text-2xl font-bold font-heading text-slate-800">
+          <div key={role} className="dash-card p-3 flex items-center gap-3">
+            <div className="text-xl font-bold font-heading text-slate-800">
               {users.filter(u => u.role === role).length}
             </div>
-            <div className={`text-sm font-semibold badge mt-1 ${roleBadge(role)}`}>{role}</div>
+            <div className={`text-xs font-semibold badge ${roleBadge(role)}`}>{role}</div>
           </div>
         ))}
       </div>
