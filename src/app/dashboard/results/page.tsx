@@ -13,6 +13,7 @@ export default function ResultsPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -29,6 +30,29 @@ export default function ResultsPage() {
     const data = await res.json();
     setResults(Array.isArray(data) ? data : []);
     setLoading(false);
+  }
+
+  async function exportExcel() {
+    if (!session || !selectedExam) return;
+    setExporting(true);
+    try {
+      const res = await fetch(
+        `/api/responses/export-excel?examID=${selectedExam}&userID=${session.userID}&token=${session.token}`
+      );
+      if (!res.ok) { alert('Gagal export Excel.'); return; }
+      const blob = await res.blob();
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href     = url;
+      const cd   = res.headers.get('Content-Disposition') || '';
+      const fn   = cd.match(/filename="(.+)"/)?.[1] || 'rekap_nilai.xlsx';
+      a.download = fn;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch { alert('Terjadi kesalahan saat export.'); }
+    setExporting(false);
   }
 
   async function deleteResult(responseId: string, studentName: string) {
@@ -59,22 +83,7 @@ export default function ResultsPage() {
     setDeleting(null);
   }
 
-  function exportExcel() {
-    if (!results.length) return;
-    const rows = [
-      ['No', 'Nama', 'Kelas', 'ID Siswa', 'Nilai', 'Waktu Mulai', 'Waktu Selesai', 'Status'],
-      ...results.map((r, i) => [i + 1, r.name, r.class, r.studentId, r.score, r.startTime, r.submitTime, r.status])
-    ];
-    const csvContent = rows.map(r => r.join(',')).join('\n');
-    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `rekap_${selectedExam}_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-  }
-
-  const filtered = results.filter(r =>
+    const filtered = results.filter(r =>
     r.name?.toLowerCase().includes(search.toLowerCase()) ||
     r.studentId?.toLowerCase().includes(search.toLowerCase()) ||
     r.class?.toLowerCase().includes(search.toLowerCase())
@@ -90,12 +99,21 @@ export default function ResultsPage() {
 
   return (
     <div className="space-y-6 fade-in">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800 font-heading">Rekap Nilai</h1>
-        <p className="text-slate-500 text-sm">Monitor dan unduh hasil ujian siswa</p>
-      </div>
-
-      {/* Exam selector */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800 font-heading">Rekap Nilai</h1>
+            <p className="text-slate-500 text-sm">Monitor dan unduh hasil ujian siswa</p>
+          </div>
+          {results.length > 0 && (
+            <button onClick={exportExcel} disabled={exporting}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-600 text-white font-semibold text-sm hover:bg-green-700 disabled:opacity-50 transition-all">
+              {exporting
+                ? <><i className="fas fa-circle-notch fa-spin" /> Mengexport...</>
+                : <><i className="fas fa-file-excel" /> Export Excel</>}
+            </button>
+          )}
+        </div>
+        {/* Exam selector */}
       <div className="dash-card p-5">
         <div className="flex flex-col sm:flex-row gap-3">
           <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">

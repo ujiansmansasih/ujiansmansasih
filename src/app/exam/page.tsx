@@ -57,9 +57,23 @@ export default function ExamPage() {
       .then(d => {
         if (d.error) { alert(d.error); router.replace('/login'); return; }
         setQuestions(d.questions || []);
-        if (d.savedAnswers && Object.keys(d.savedAnswers).length > 0) {
-          setAnswers(d.savedAnswers);
-          answersRef.current = d.savedAnswers;
+        let finalAnswers = d.savedAnswers || {};
+        try {
+          const offlineKey = `offline_answers_${s.examData!.id}_${s.userID}`;
+          const offlineRaw = localStorage.getItem(offlineKey);
+          if (offlineRaw) {
+            const offlineAnswers = JSON.parse(offlineRaw);
+            const onlineCount  = Object.keys(finalAnswers).length;
+            const offlineCount = Object.keys(offlineAnswers).length;
+            if (offlineCount > onlineCount) {
+              finalAnswers = offlineAnswers;
+              setTimeout(() => syncToServer(offlineAnswers, false), 2000);
+            }
+          }
+        } catch { /* abaikan */ }
+        if (Object.keys(finalAnswers).length > 0) {
+          setAnswers(finalAnswers);
+          answersRef.current = finalAnswers;
         }
         setLoading(false);
       });
@@ -167,6 +181,15 @@ export default function ExamPage() {
     const updated = { ...answersRef.current, [qid]: value };
     answersRef.current = updated;
     setAnswers(updated);
+    // Simpan ke localStorage sebagai backup offline
+    if (session?.examData) {
+      try {
+        localStorage.setItem(
+          `offline_answers_${session.examData.id}_${session.userID}`,
+          JSON.stringify(updated)
+        );
+      } catch { /* storage penuh, abaikan */ }
+    }
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
     syncTimeoutRef.current = setTimeout(() => {
       syncToServer(updated, true);
@@ -222,6 +245,7 @@ export default function ExamPage() {
     const data = await res.json();
     if (data.success) {
       sessionStorage.removeItem(`timer_${session.examData.id}`);
+      try { localStorage.removeItem(`offline_answers_${session.examData.id}_${session.userID}`); } catch { /* abaikan */ }
       const updSession = { ...session, viewResultsOnly: true, showExamResult: true };
       sessionStorage.setItem('ujianSession', JSON.stringify(updSession));
       sessionStorage.setItem('lastScore', String(data.score));
@@ -301,14 +325,41 @@ export default function ExamPage() {
         </div>
       </header>
 
-      <div className="bg-white border-b border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between text-xs text-slate-500">
+      {/* Progress + Grid Navigasi UNBK Style */}
+      <div className="bg-white border-b border-slate-200 sticky top-[57px] z-20">
+        <div className="max-w-7xl mx-auto px-4 pt-2 flex items-center justify-between text-xs text-slate-500">
           <span><span className="font-bold text-green-600">{answeredCount}</span>/{questions.length} terjawab</span>
-          <div className="flex-1 mx-4 bg-slate-100 rounded-full h-2 overflow-hidden">
-            <div className="bg-green-500 h-2 rounded-full transition-all"
+          <div className="flex-1 mx-4 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+            <div className="bg-green-500 h-1.5 rounded-full transition-all"
               style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }} />
           </div>
           <span>Soal {currentIdx + 1}/{questions.length}</span>
+        </div>
+        <div className="max-w-7xl mx-auto px-4 py-2 overflow-x-auto">
+          <div className="flex gap-1.5 min-w-max">
+            {questions.map((qs, idx) => {
+              const isAnswered = answersRef.current[qs.question_id] !== undefined && answersRef.current[qs.question_id] !== "";
+              const isFlagged  = flagged.has(qs.question_id);
+              const isCurrent  = idx === currentIdx;
+              return (
+                <button key={qs.question_id}
+                  onClick={() => setCurrentIdx(idx)}
+                  className={`w-8 h-8 rounded-lg text-xs font-bold flex-shrink-0 transition-all border-2
+                    ${isCurrent  ? "bg-blue-500 text-white border-blue-500 scale-110 shadow-md"
+                    : isFlagged  ? "bg-amber-400 text-white border-amber-400"
+                    : isAnswered ? "bg-green-500 text-white border-green-500"
+                    :              "bg-white text-slate-500 border-slate-200 hover:border-blue-300"}`}>
+                  {idx + 1}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="max-w-7xl mx-auto px-4 pb-1.5 flex items-center gap-4 text-xs text-slate-400">
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-green-500 inline-block" />Dijawab</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-amber-400 inline-block" />Ditandai</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-blue-500 inline-block" />Sekarang</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded border-2 border-slate-200 inline-block" />Belum</span>
         </div>
       </div>
 
