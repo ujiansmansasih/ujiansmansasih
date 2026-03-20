@@ -9,7 +9,7 @@ export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
   db: { schema: 'public' },
   global: {
     fetch: (url, options = {}) => {
-      return fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
+      return fetch(url, { ...options, signal: AbortSignal.timeout(30000) });
     },
   },
 });

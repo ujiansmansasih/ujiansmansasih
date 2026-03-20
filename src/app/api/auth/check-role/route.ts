@@ -8,13 +8,22 @@ export async function POST(request: NextRequest) {
   try {
     const { userId, password } = await request.json();
 
-    const { data: users } = await supabaseAdmin
-      .from('users')
-      .select('user_id, role, is_active, password')
-      .eq('user_id', userId.trim())
-      .limit(1);
+    // Retry hingga 3x jika koneksi gagal
+    let users = null;
+    let lastError = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const { data, error } = await supabaseAdmin
+        .from('users')
+        .select('user_id, role, is_active, password')
+        .eq('user_id', userId.trim())
+        .limit(1);
+      if (!error && data) { users = data; break; }
+      lastError = error;
+      if (attempt < 3) await new Promise(r => setTimeout(r, 500 * attempt));
+    }
 
     if (!users || users.length === 0) {
+      console.error('[check-role] Gagal query setelah 3x:', lastError);
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
 

@@ -77,10 +77,20 @@ export default function LoginPage() {
     if (!userId.trim() || !password.trim()) { setError('User ID dan Password wajib diisi.'); return; }
     setLoading(true);
     try {
-      const res  = await fetch('/api/auth/check-role', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      let res = await fetch('/api/auth/check-role', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: userId.trim(), password: password.trim() }),
       });
+      // Retry sekali jika gagal (network fluke)
+      if (!res.ok) {
+        await new Promise(r => setTimeout(r, 800));
+        res = await fetch('/api/auth/check-role', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: userId.trim(), password: password.trim() }),
+        });
+      }
       const data = await res.json();
       if (!data.success) { setError(data.message || 'User ID atau Password salah.'); setLoading(false); return; }
 

@@ -78,21 +78,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </button>
       </div>
 
-      {/* User info */}
-      <div className={`px-4 py-2 border-b border-white/10 ${collapsed ? 'flex justify-center' : ''}`}>
-        <div className={`flex items-center gap-3 ${collapsed ? 'justify-center' : ''}`}>
-          <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-purple-500 rounded-full flex items-center justify-center flex-shrink-0">
-            <span className="text-white font-bold text-sm">{session?.username?.charAt(0)}</span>
-          </div>
-          {!collapsed && (
-            <div className="user-info-text">
-              <p className="text-white font-semibold text-sm leading-tight">{session?.username}</p>
-              <span className="text-xs px-2 py-0.5 bg-blue-500/30 text-blue-200 rounded-full">{session?.role}</span>
-            </div>
-          )}
-        </div>
-      </div>
-
       {/* Navigation */}
       <nav className="flex-1 px-3 py-2 overflow-y-auto">
         {!collapsed && <p className="section-label text-xs text-indigo-400 font-semibold uppercase tracking-wider px-3 mb-1">Menu</p>}
