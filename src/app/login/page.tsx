@@ -142,9 +142,10 @@ export default function LoginPage() {
       <div className="absolute inset-0 bg-gradient-to-br from-blue-950/50 via-slate-900/40 to-blue-950/50" />
 
       {/* Card Login */}
-      <div className="relative z-10 w-full max-w-md fade-in">
-        <div className="rounded-3xl p-8 shadow-2xl" style={{
-          background: 'rgba(255,255,255,0.5)', backdropFilter: 'blur(20px)',
+      <div className="relative z-10 w-full max-w-sm fade-in">
+        <div className="rounded-3xl p-10 shadow-2xl" style={{
+          background: 'rgba(255, 255, 255, 0.5)',
+          backdropFilter: 'blur(20px)',
           border: '1px solid rgba(255,255,255,0.5)',
         }}>
           <div className="text-center mb-8">

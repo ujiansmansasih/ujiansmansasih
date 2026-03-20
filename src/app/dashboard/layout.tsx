@@ -58,7 +58,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const SidebarContent = () => (
     <>
       {/* Header */}
-      <div className={`flex items-center px-4 py-5 border-b border-white/10 ${collapsed ? 'justify-center' : 'justify-between'}`}>
+      <div className={`flex items-center px-4 py-3 border-b border-white/10 ${collapsed ? 'justify-center' : 'justify-between'}`}>
         {!collapsed && (
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 bg-blue-500 rounded-xl flex items-center justify-center">
@@ -79,7 +79,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
 
       {/* User info */}
-      <div className={`px-4 py-4 border-b border-white/10 ${collapsed ? 'flex justify-center' : ''}`}>
+      <div className={`px-4 py-2 border-b border-white/10 ${collapsed ? 'flex justify-center' : ''}`}>
         <div className={`flex items-center gap-3 ${collapsed ? 'justify-center' : ''}`}>
           <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-purple-500 rounded-full flex items-center justify-center flex-shrink-0">
             <span className="text-white font-bold text-sm">{session?.username?.charAt(0)}</span>
@@ -94,8 +94,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 overflow-y-auto">
-        {!collapsed && <p className="section-label text-xs text-indigo-400 font-semibold uppercase tracking-wider px-3 mb-2">Menu</p>}
+      <nav className="flex-1 px-3 py-2 overflow-y-auto">
+        {!collapsed && <p className="section-label text-xs text-indigo-400 font-semibold uppercase tracking-wider px-3 mb-1">Menu</p>}
         {menu.map(item => (
           <Link
             key={item.href}
@@ -110,7 +110,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </nav>
 
       {/* Logout */}
-      <div className="px-3 py-4 border-t border-white/10">
+      <div className="px-3 py-2 border-t border-white/10">
         <button onClick={handleLogout} className={`sidebar-item w-full text-left text-red-300 hover:text-red-200 hover:bg-red-500/10 ${collapsed ? 'justify-center' : ''}`}>
           <i className="fas fa-sign-out-alt" />
           <span className="sidebar-text">Keluar</span>
