@@ -32,6 +32,12 @@ export default function ExamPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'saved'>('idle');
+  const [confirmModal, setConfirmModal] = useState<{
+    show: boolean;
+    unansweredCount: number;
+    unansweredNums: number[];
+    firstUnanswered: number;
+  }>({ show: false, unansweredCount: 0, unansweredNums: [], firstUnanswered: 0 });
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const syncRef = useRef<NodeJS.Timeout | null>(null);
@@ -222,8 +228,7 @@ export default function ExamPage() {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
-  async function handleSubmit() {
-    // Cek soal yang belum dijawab
+  function handleSubmit() {
     const unansweredList = questions
       .map((q, idx) => ({ q, idx }))
       .filter(({ q }) =>
@@ -234,16 +239,17 @@ export default function ExamPage() {
       );
 
     if (unansweredList.length > 0) {
-      const nomorBelum = unansweredList.map(({ idx }) => idx + 1).join(', ');
-      alert(`⚠️ Masih ada ${unansweredList.length} soal yang belum dijawab:\nNomor: ${nomorBelum}\n\nSelesaikan semua soal terlebih dahulu sebelum mengumpulkan.`);
-      // Arahkan ke soal pertama yang belum dijawab
-      setCurrentIdx(unansweredList[0].idx);
-      setSidebarOpen(false);
+      setConfirmModal({
+        show: true,
+        unansweredCount: unansweredList.length,
+        unansweredNums: unansweredList.map(({ idx }) => idx + 1),
+        firstUnanswered: unansweredList[0].idx,
+      });
       return;
     }
 
-    if (!confirm('Semua soal sudah dijawab. Kumpulkan jawaban sekarang?')) return;
-    await doSubmit('Completed');
+    // Semua sudah dijawab — langsung kumpulkan
+    doSubmit('Completed');
   }
 
   async function handleAutoSubmit() {
@@ -488,6 +494,59 @@ export default function ExamPage() {
           </div>
         </aside>
       </div>
+      {/* ── Modal Konfirmasi Soal Belum Dijawab ── */}
+      {confirmModal.show && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}>
+          <div className="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-sm p-8 text-center fade-in">
+            <div className="flex justify-center mb-5">
+              <div className="w-20 h-20 rounded-full flex items-center justify-center"
+                style={{ background: 'rgba(220,38,38,0.2)' }}>
+                <div className="w-14 h-14 rounded-full bg-red-600 flex items-center justify-center">
+                  <i className="fas fa-exclamation-triangle text-white text-2xl" />
+                </div>
+              </div>
+            </div>
+            <h2 className="text-xl font-bold text-white mb-3">
+              Ada {confirmModal.unansweredCount} Soal Belum Dijawab
+            </h2>
+            <p className="text-slate-400 text-sm mb-4 leading-relaxed">
+              Anda masih memiliki soal yang belum terjawab.<br />
+              Yakin ingin mengakhiri ujian?
+            </p>
+            <div className="bg-slate-700/50 rounded-2xl p-3 mb-6">
+              <p className="text-xs text-slate-400 mb-2">Nomor soal belum dijawab:</p>
+              <div className="flex flex-wrap gap-1.5 justify-center">
+                {confirmModal.unansweredNums.slice(0, 15).map(n => (
+                  <button key={n}
+                    onClick={() => { setConfirmModal(m => ({ ...m, show: false })); setCurrentIdx(n - 1); }}
+                    className="w-8 h-8 rounded-lg bg-red-500/20 text-red-400 text-xs font-bold hover:bg-red-500/40 transition-all border border-red-500/30">
+                    {n}
+                  </button>
+                ))}
+                {confirmModal.unansweredNums.length > 15 && (
+                  <span className="text-xs text-slate-400 self-center">+{confirmModal.unansweredNums.length - 15} lagi</span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-2">Klik nomor untuk ke soal tersebut</p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => { setConfirmModal(m => ({ ...m, show: false })); setCurrentIdx(confirmModal.firstUnanswered); }}
+                className="flex-1 py-3 rounded-2xl font-semibold text-sm transition-all"
+                style={{ background: 'rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.8)' }}>
+                Batal
+              </button>
+              <button
+                onClick={() => { setConfirmModal(m => ({ ...m, show: false })); doSubmit('Completed'); }}
+                className="flex-1 py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition-all">
+                Ya, Akhiri
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
