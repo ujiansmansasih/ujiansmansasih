@@ -192,6 +192,7 @@ export default function BankSoalPage() {
     setBulkEditIds([]);
     setEditQ(q);
     const kelasList = String(q.kelas || '').split(',').map(k => k.trim()).filter(Boolean);
+    const singleKelas = kelasList.length > 0 ? [kelasList[0]] : [];
     if (q.type === 'JODOH') {
       try {
         const pairs = Array.isArray(q.options)
@@ -200,12 +201,12 @@ export default function BankSoalPage() {
         setJodohPairs(pairs.length > 0 ? pairs : [{ q: '', a: '' }, { q: '', a: '' }]);
       } catch { setJodohPairs([{ q: '', a: '' }, { q: '', a: '' }]); }
       setBsAnswerMap({});
-      setForm({ subject: q.subject, kelasList, type: q.type, content: q.content, image: q.image_url || '', options: '', correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
+      setForm({ subject: q.subject, kelasList: singleKelas, type: q.type, content: q.content, image: q.image_url || '', options: '', correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
     } else {
       const opts = Array.isArray(q.options) ? (q.options as string[]).join('\n') : String(q.options || '');
       if (q.type === 'BS') setBsAnswerMap(parseBSCorrectAnswer(String(q.correct_answer || '')));
       else setBsAnswerMap({});
-      setForm({ subject: q.subject, kelasList, type: q.type, content: q.content, image: q.image_url || '', options: opts, correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
+      setForm({ subject: q.subject, kelasList: singleKelas, type: q.type, content: q.content, image: q.image_url || '', options: opts, correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
     }
     setShowModal(true);
   }
@@ -230,6 +231,10 @@ export default function BankSoalPage() {
 
   function toggleKelas(k: string) {
     if (bulkEditIds.length > 0) return;
+    if (editQ) {
+      setForm(f => ({ ...f, kelasList: [k] }));
+      return;
+    }
     setForm(f => ({ ...f, kelasList: f.kelasList.includes(k) ? f.kelasList.filter(x => x !== k) : [...f.kelasList, k] }));
   }
 
@@ -258,7 +263,12 @@ export default function BankSoalPage() {
     if (!session) return;
     if (!form.content.trim()) { alert('Isi soal wajib diisi.'); return; }
     const isBulkMode = bulkEditIds.length > 0;
+    const isSingleEditMode = Boolean(editQ) && !isBulkMode;
     if (!isBulkMode && form.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
+    if (isSingleEditMode && form.kelasList.length !== 1) {
+      alert('Edit per soal hanya untuk 1 kelas. Untuk update beberapa kelas sekaligus, gunakan Edit Massal.');
+      return;
+    }
     setSaving(true);
 
     let parsedOptions: unknown = [];
@@ -321,7 +331,7 @@ export default function BankSoalPage() {
       if (!data.success) { alert(data.message); setSaving(false); return; }
       alert(`✅ Berhasil update massal ${bulkEditIds.length} soal.`);
     } else if (editQ) {
-      const payload = { userID: session.userID, token: session.token, bankId: editQ.bank_id, subject: form.subject, kelas: form.kelasList.join(','), type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: form.point, tags: tagsArr };
+      const payload = { userID: session.userID, token: session.token, bankId: editQ.bank_id, subject: form.subject, kelas: form.kelasList[0] || String(editQ.kelas || ''), type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: form.point, tags: tagsArr };
       const data = await saveToQuestionBankWithRetry(payload, 'PUT');
       if (!data.success) { alert(data.message); setSaving(false); return; }
     } else {
@@ -504,6 +514,21 @@ export default function BankSoalPage() {
   function stripHtml(str: string) {
     return String(str || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   }
+  function buildQuestionSignature(q: BankQuestion) {
+    const cleanContent = stripHtml(q.content).toLowerCase().replace(/\s+/g, ' ').trim();
+    const opt = typeof q.options === 'string' ? q.options : JSON.stringify(q.options || []);
+    const tags = Array.isArray(q.tags) ? q.tags.join('|') : String(q.tags || '');
+    return [
+      q.subject || '',
+      q.type || '',
+      cleanContent,
+      opt,
+      String(q.correct_answer || '').trim().toLowerCase(),
+      String(q.point || 0),
+      tags.toLowerCase(),
+      q.image_url || '',
+    ].join('||');
+  }
 
   // ── Download Soal sebagai Word per Mata Pelajaran ──
   async function downloadSoalWord(mapel: string, soalList: BankQuestion[]) {
@@ -573,6 +598,7 @@ export default function BankSoalPage() {
     search === '' || stripHtml(q.content).toLowerCase().includes(search.toLowerCase()) || q.type.toLowerCase().includes(search.toLowerCase())
   );
   const isBulkEdit = bulkEditIds.length > 0;
+  const isSingleEdit = Boolean(editQ) && !isBulkEdit;
   const bsStatements = form.options.split('\n').map(o => o.trim()).filter(Boolean);
 
   // FIX #3: Kelompokkan soal berdasarkan mata pelajaran, urutkan A-Z
@@ -583,12 +609,36 @@ export default function BankSoalPage() {
     return acc;
   }, {});
   const sortedMapelKeys = Object.keys(groupedByMapel).sort();
-  // Total poin per mata pelajaran
+  const dedupeAcrossClasses = !filterKelas;
+  const effectiveCountByMapel: Record<string, number> = {};
+  const duplicateRowsByMapel: Record<string, number> = {};
   const totalPoinByMapel: Record<string, number> = {};
+
   for (const mapel of sortedMapelKeys) {
-    totalPoinByMapel[mapel] = groupedByMapel[mapel].reduce((s, q) => s + (q.point || 0), 0);
+    const list = groupedByMapel[mapel];
+    if (!dedupeAcrossClasses) {
+      effectiveCountByMapel[mapel] = list.length;
+      duplicateRowsByMapel[mapel] = 0;
+      totalPoinByMapel[mapel] = list.reduce((s, q) => s + (q.point || 0), 0);
+      continue;
+    }
+
+    const seen = new Set<string>();
+    let uniqueCount = 0;
+    let uniquePoint = 0;
+    for (const q of list) {
+      const sig = buildQuestionSignature(q);
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      uniqueCount += 1;
+      uniquePoint += q.point || 0;
+    }
+
+    effectiveCountByMapel[mapel] = uniqueCount;
+    duplicateRowsByMapel[mapel] = Math.max(0, list.length - uniqueCount);
+    totalPoinByMapel[mapel] = uniquePoint;
   }
-  const totalPoinSemua = Object.values(totalPoinByMapel).reduce((s, v) => s + v, 0);
+  const totalDuplicateRows = Object.values(duplicateRowsByMapel).reduce((s, v) => s + v, 0);
 
   // Warna badge per mata pelajaran (cycling)
   const MAPEL_COLORS = [
@@ -787,6 +837,11 @@ export default function BankSoalPage() {
                 </div>
               );
             })}
+            {dedupeAcrossClasses && totalDuplicateRows > 0 && (
+              <div className="text-xs text-slate-500">
+                Mode semua kelas aktif: poin dihitung per soal unik, tidak mengulang soal yang sama antar kelas.
+              </div>
+            )}
           </div>
         )}
 
@@ -845,6 +900,11 @@ export default function BankSoalPage() {
                       <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${color.bg} text-white`}>
                         {soalList.length} soal
                       </span>
+                      {dedupeAcrossClasses && duplicateRowsByMapel[mapel] > 0 && (
+                        <span className="text-[11px] text-slate-500">
+                          ({effectiveCountByMapel[mapel]} unik)
+                        </span>
+                      )}
                       {someMapelSelected && (
                         <span className="text-xs text-slate-500">
                           ({soalList.filter(q => selectedIds.has(q.bank_id)).length} dipilih)
@@ -983,19 +1043,19 @@ export default function BankSoalPage() {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-semibold text-slate-600">
-                    Kelas <span className="text-blue-500 font-normal">(bisa pilih lebih dari satu)</span>
+                    Kelas <span className="text-blue-500 font-normal">{isSingleEdit ? '(edit per soal: 1 kelas)' : '(bisa pilih lebih dari satu)'}</span>
                   </label>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      disabled={isBulkEdit}
+                      disabled={isBulkEdit || isSingleEdit}
                       onClick={() => setForm(f => ({ ...f, kelasList: [...listKelas] }))}
                       className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
                       Pilih Semua
                     </button>
                     <button
                       type="button"
-                      disabled={isBulkEdit}
+                      disabled={isBulkEdit || isSingleEdit}
                       onClick={() => setForm(f => ({ ...f, kelasList: [] }))}
                       className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
                       Reset
@@ -1017,6 +1077,11 @@ export default function BankSoalPage() {
                 {isBulkEdit && (
                   <p className="text-xs text-amber-600 mt-1.5">
                     Edit massal sedang aktif: pilihan kelas dinonaktifkan untuk menjaga kelas tiap soal tetap sama.
+                  </p>
+                )}
+                {isSingleEdit && (
+                  <p className="text-xs text-amber-600 mt-1.5">
+                    Edit per-soal hanya 1 kelas. Untuk update soal yang sama di banyak kelas, gunakan Edit Massal.
                   </p>
                 )}
                 {form.kelasList.length > 0 && (

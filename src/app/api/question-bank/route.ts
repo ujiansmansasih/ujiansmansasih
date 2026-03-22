@@ -48,13 +48,24 @@ export async function GET(request: NextRequest) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let query = supabaseAdmin.from('question_bank').select('*').order('created_at') as any;
   if (subject) query = query.ilike('subject', `%${subject}%`);
-  if (kelas) query = query.eq('kelas', kelas);
   if (type) query = query.eq('type', type);
 
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  return NextResponse.json(data || []);
+  let rows = data || [];
+  if (kelas) {
+    const target = kelas.trim().toLowerCase();
+    rows = rows.filter((row: { kelas?: string }) => {
+      const kelasList = String(row.kelas || '')
+        .split(',')
+        .map(k => k.trim().toLowerCase())
+        .filter(Boolean);
+      return kelasList.includes(target);
+    });
+  }
+
+  return NextResponse.json(rows);
 }
 
 // POST: Tambah soal ke bank
