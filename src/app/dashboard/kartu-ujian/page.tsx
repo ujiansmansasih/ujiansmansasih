@@ -54,26 +54,33 @@ export default function KartuUjianPage() {
     const savedTtd = localStorage.getItem('kartu_ttd_url');
     if (savedTtd) setTtdUrl(savedTtd);
 
-    Promise.all([
-      fetch(`/api/users?userID=${s.userID}&token=${s.token}`).then(r => r.json()),
-      fetch('/api/config').then(r => r.json()),
-    ]).then(([users, cfg]) => {
-      const siswa = (Array.isArray(users) ? users : [])
-        .filter((u: Student) => u.role === 'Siswa' && u.is_active);
-      setStudents(siswa);
-      setListKelas(cfg.listKelas || []);
-      if (cfg.config) {
-        setConfig(c => ({
-          ...c,
-          nama_sekolah: cfg.config.app_name     || c.nama_sekolah,
-          nama_kepsek:  cfg.config.nama_kepsek  || c.nama_kepsek,
-          nip_kepsek:   cfg.config.nip_kepsek   || c.nip_kepsek,
-          nama_ujian:   cfg.config.nama_ujian    || c.nama_ujian,
-          tahun_ajaran: cfg.config.tahun_ajaran  || c.tahun_ajaran,
-        }));
+    async function loadInitialData() {
+      try {
+        const usersRes = await fetch(`/api/users?userID=${s.userID}&token=${s.token}`);
+        const users = await usersRes.json();
+        const cfgRes = await fetch('/api/config');
+        const cfg = await cfgRes.json();
+
+        const siswa = (Array.isArray(users) ? users : [])
+          .filter((u: Student) => u.role === 'Siswa' && u.is_active);
+        setStudents(siswa);
+        setListKelas(cfg.listKelas || []);
+        if (cfg.config) {
+          setConfig(c => ({
+            ...c,
+            nama_sekolah: cfg.config.app_name || c.nama_sekolah,
+            nama_kepsek: cfg.config.nama_kepsek || c.nama_kepsek,
+            nip_kepsek: cfg.config.nip_kepsek || c.nip_kepsek,
+            nama_ujian: cfg.config.nama_ujian || c.nama_ujian,
+            tahun_ajaran: cfg.config.tahun_ajaran || c.tahun_ajaran,
+          }));
+        }
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
-    });
+    }
+
+    void loadInitialData();
   }, []);
 
   async function handleUploadTtd(e: React.ChangeEvent<HTMLInputElement>) {

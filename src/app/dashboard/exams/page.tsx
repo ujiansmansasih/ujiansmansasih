@@ -10,6 +10,49 @@ const EMPTY_EXAM = {
   } as ShuffleConfig,
 };
 
+function ModalWrapper({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  if (!mounted) return null;
+  return createPortal(
+    <div style={{
+      position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
+      zIndex: 99999, overflowY: 'auto', overflowX: 'hidden',
+    }}>
+      <div style={{
+        position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
+        background: 'rgba(0,0,0,0.5)',
+      }} onClick={onClose} />
+      <div style={{
+        position: 'relative', zIndex: 1,
+        minHeight: '100%', display: 'flex',
+        alignItems: 'flex-start', justifyContent: 'center',
+        paddingTop: '32px',
+        paddingBottom: '40px',
+        paddingLeft: '16px',
+        paddingRight: '16px',
+      }}>
+        <div style={{
+          position: 'relative', background: 'white',
+          borderRadius: '16px', width: '100%', maxWidth: '540px',
+          boxShadow: '0 25px 50px rgba(0,0,0,0.3)',
+        }}>
+          {children}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function getSession(): SessionUser | null {
+  try {
+    const raw = sessionStorage.getItem('ujianSession');
+    if (!raw) return null;
+    return JSON.parse(raw) as SessionUser;
+  } catch { return null; }
+}
+
 export default function ExamsPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -33,11 +76,21 @@ export default function ExamsPage() {
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    loadExams(s);
-    fetch('/api/config').then(r => r.json()).then(d => {
-      setListKelas(d.listKelas || []);
-      setListMapel(d.listMapel || []);
-    });
+    void loadExams(s);
+
+    async function loadConfig() {
+      try {
+        const res = await fetch('/api/config');
+        const d = await res.json();
+        setListKelas(d.listKelas || []);
+        setListMapel(d.listMapel || []);
+      } catch {
+        setListKelas([]);
+        setListMapel([]);
+      }
+    }
+
+    void loadConfig();
   }, []);
 
   const loadExams = useCallback(async (s: SessionUser) => {
@@ -72,10 +125,16 @@ export default function ExamsPage() {
   function openEditExam(exam: Exam) {
     setEditExam(exam);
     const kelasList = String(exam.kelas || '').split(',').map(k => k.trim()).filter(Boolean);
+    const utcToWIBLocal = (d: string) => {    // ← di luar setExamForm
+      if (!d) return '';
+      const dt = new Date(d);
+      dt.setHours(dt.getHours() + 7);
+      return dt.toISOString().slice(0, 16);
+    };
     setExamForm({
       subject: exam.subject, kelasList,
-      date: exam.start_date?.slice(0, 16) || '',
-      endDate: exam.end_date?.slice(0, 16) || '',
+      date: utcToWIBLocal(exam.start_date),
+      endDate: utcToWIBLocal(exam.end_date),
       duration: exam.duration, pin: exam.pin,
       shuffleConfig: exam.shuffle_config || { PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false },
     });
@@ -83,16 +142,19 @@ export default function ExamsPage() {
   }
 
   async function saveExam() {
+    const session = getSession();
     if (!session) return;
     if (!examForm.subject) { alert('Mata pelajaran wajib dipilih.'); return; }
     if (examForm.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
     if (!examForm.date || !examForm.endDate) { alert('Waktu mulai dan selesai wajib diisi.'); return; }
     if (!examForm.pin) { alert('PIN ujian wajib diisi.'); return; }
     setSaving(true);
+    // Tambah offset WIB (+07:00) agar tersimpan dengan timezone yang benar
+    const toWIB = (dt: string) => dt ? dt + ':00+07:00' : dt;
     const payload = {
       userID: session.userID, token: session.token,
       subject: examForm.subject, kelas: examForm.kelasList.join(','),
-      date: examForm.date, endDate: examForm.endDate,
+      date: toWIB(examForm.date), endDate: toWIB(examForm.endDate),
       duration: examForm.duration, pin: examForm.pin,
       shuffleConfig: examForm.shuffleConfig,
       ...(editExam ? { examId: editExam.exam_id } : {}),
@@ -109,6 +171,7 @@ export default function ExamsPage() {
   }
 
   async function deleteExam(examId: string) {
+    const session = getSession();
     if (!session || !confirm('Hapus ujian ini?')) return;
     await fetch('/api/exams', {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
@@ -137,6 +200,7 @@ export default function ExamsPage() {
   }
 
   async function saveQuestion() {
+    const session = getSession();
     if (!session || !activeExamId) return;
     setSaving(true);
     const payload = {
@@ -156,6 +220,7 @@ export default function ExamsPage() {
   }
 
   async function deleteQuestion(questionId: string) {
+    const session = getSession();
     if (!session || !activeExamId || !confirm('Hapus soal ini?')) return;
     await fetch('/api/questions', {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
@@ -171,43 +236,6 @@ export default function ExamsPage() {
   }[s] || 'bg-slate-100 text-slate-600');
 
   const activeExam = exams.find(e => e.exam_id === activeExamId);
-
-  // ── Modal wrapper helper ──────────────────────────────────
-  const ModalWrapper = ({ onClose, children }: { onClose: () => void; children: React.ReactNode }) => {
-    const [mounted, setMounted] = useState(false);
-    useEffect(() => { setMounted(true); }, []);
-    if (!mounted) return null;
-
-    return createPortal(
-      <div style={{
-        position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-        zIndex: 99999, overflowY: 'auto', overflowX: 'hidden',
-      }}>
-        <div style={{
-          position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
-          background: 'rgba(0,0,0,0.5)',
-        }} onClick={onClose} />
-        <div style={{
-          position: 'relative', zIndex: 1,
-          minHeight: '100%', display: 'flex',
-          alignItems: 'flex-start', justifyContent: 'center',
-          paddingTop: '32px',
-          paddingBottom: '40px',
-          paddingLeft: '16px',
-          paddingRight: '16px',
-        }}>
-          <div style={{
-            position: 'relative', background: 'white',
-            borderRadius: '16px', width: '100%', maxWidth: '540px',
-            boxShadow: '0 25px 50px rgba(0,0,0,0.3)',
-          }}>
-            {children}
-          </div>
-        </div>
-      </div>,
-      document.body
-    );
-  };
 
   return (
     <div className="space-y-6 fade-in">

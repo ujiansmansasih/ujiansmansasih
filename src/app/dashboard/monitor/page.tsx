@@ -1,7 +1,7 @@
 'use client';
-// src/app/dashboard/monitor/page.tsx — Monitor Ujian Real-time
+// src/app/dashboard/monitor/page.tsx - Monitor Ujian Real-time
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { SessionUser } from '@/types';
 
 interface ExamMonitor {
@@ -48,7 +48,8 @@ export default function MonitorPage() {
   const [search, setSearch]               = useState('');
   const [filterStatus, setFilterStatus]   = useState('');
   const [lastRefresh, setLastRefresh]     = useState<Date | null>(null);
-  const [autoRefresh, setAutoRefresh]     = useState(true);
+  const requestSeqRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -56,39 +57,60 @@ export default function MonitorPage() {
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
     if (s.role !== 'Admin') return;
-    loadExams(s);
+    void loadExams(s);
   }, []);
 
   async function loadExams(s: SessionUser) {
     setLoadingExams(true);
-    const res  = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
-    const data = await res.json();
-    const active = (Array.isArray(data) ? data : [])
-      .filter((e: ExamMonitor) => ['Aktif','aktif','Non-Aktif','Completed'].includes(e.status))
-      .sort((a: ExamMonitor, b: ExamMonitor) => new Date(b.start_date).getTime() - new Date(a.start_date).getTime());
-    setExams(active);
-    setLoadingExams(false);
+    try {
+      const res  = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
+      const data = await res.json();
+      const active = (Array.isArray(data) ? data : [])
+        .filter((e: ExamMonitor) => ['Aktif','aktif','Non-Aktif','Completed'].includes(e.status))
+        .sort((a: ExamMonitor, b: ExamMonitor) => new Date(b.start_date).getTime() - new Date(a.start_date).getTime());
+      setExams(active);
+    } catch {
+      setExams([]);
+    } finally {
+      setLoadingExams(false);
+    }
   }
 
-  const loadStudents = useCallback(async (s: SessionUser, exam: ExamMonitor) => {
-    setLoadingStudents(true);
-    const res  = await fetch(`/api/monitor-students?userID=${s.userID}&token=${s.token}&examId=${exam.exam_id}`);
-    const data = await res.json();
-    setStudents(Array.isArray(data) ? data : []);
-    setLastRefresh(new Date());
-    setLoadingStudents(false);
-  }, []);
+  const loadStudents = useCallback(async (
+    s: SessionUser,
+    exam: ExamMonitor,
+    opts: { silent?: boolean } = {}
+  ) => {
+    const { silent = false } = opts;
 
-  useEffect(() => {
-    if (!session || !selectedExam || !autoRefresh) return;
-    const interval = setInterval(() => loadStudents(session, selectedExam), 15000);
-    return () => clearInterval(interval);
-  }, [session, selectedExam, autoRefresh, loadStudents]);
+    // Cegah request polling bertumpuk ketika koneksi lambat.
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    const reqId = ++requestSeqRef.current;
+
+    if (!silent) setLoadingStudents(true);
+    try {
+      const res = await fetch(`/api/monitor-students?userID=${s.userID}&token=${s.token}&examId=${exam.exam_id}`);
+      const data = await res.json();
+
+      // Abaikan response lawas jika sudah ada request baru.
+      if (reqId !== requestSeqRef.current) return;
+      setStudents(Array.isArray(data) ? data : []);
+      setLastRefresh(new Date());
+    } catch {
+      if (!silent) {
+        alert('Gagal memuat data monitor. Silakan coba refresh manual.');
+      }
+    } finally {
+      inFlightRef.current = false;
+      if (!silent) setLoadingStudents(false);
+    }
+  }, []);
 
   async function selectExam(exam: ExamMonitor) {
     setSelectedExam(exam);
     setStudents([]);
-    if (session) loadStudents(session, exam);
+    if (session) await loadStudents(session, exam);
   }
 
   async function resetStudent(student: StudentStatus) {
@@ -110,7 +132,7 @@ export default function MonitorPage() {
       });
       const data = await res.json();
       if (data.success) {
-        if (session && selectedExam) loadStudents(session, selectedExam);
+        if (session && selectedExam) await loadStudents(session, selectedExam);
       } else {
         alert('Gagal reset: ' + data.message);
       }
@@ -134,7 +156,7 @@ export default function MonitorPage() {
       });
       const data = await res.json();
       if (data.success) {
-        if (session && selectedExam) loadStudents(session, selectedExam);
+        if (session && selectedExam) await loadStudents(session, selectedExam);
       } else {
         alert('Gagal: ' + data.message);
       }
@@ -171,9 +193,9 @@ export default function MonitorPage() {
   };
 
   return (
-    <div className="space-y-5 fade-in">
+    <div className="space-y-4 sm:space-y-5 fade-in">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading flex items-center gap-2">
             <i className="fas fa-satellite-dish text-blue-500" /> Monitor Ujian
@@ -181,22 +203,19 @@ export default function MonitorPage() {
           <p className="text-slate-500 text-sm">Pantau jalannya ujian siswa secara real-time</p>
         </div>
         {selectedExam && (
-          <div className="flex items-center gap-2">
+          <div className="w-full md:w-auto flex flex-wrap items-center gap-2">
+            <span className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 bg-slate-50 border-slate-200 text-slate-500">
+              <i className="fas fa-hand-pointer" />
+              Refresh Manual
+            </span>
             <button
-              onClick={() => setAutoRefresh(v => !v)}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 transition-all
-                ${autoRefresh ? 'bg-green-50 border-green-300 text-green-700' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
-              <i className={`fas ${autoRefresh ? 'fa-sync fa-spin' : 'fa-sync'}`} />
-              {autoRefresh ? 'Auto Refresh (15 dtk)' : 'Auto Refresh Off'}
-            </button>
-            <button
-              onClick={() => session && loadStudents(session, selectedExam)}
+              onClick={() => { if (session) void loadStudents(session, selectedExam); }}
               disabled={loadingStudents}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
               <i className={`fas fa-sync ${loadingStudents ? 'fa-spin' : ''}`} /> Refresh
             </button>
             {lastRefresh && (
-              <span className="text-xs text-slate-400">
+              <span className="w-full sm:w-auto text-xs text-slate-400">
                 Update: {lastRefresh.toLocaleTimeString('id-ID')}
               </span>
             )}
@@ -236,7 +255,7 @@ export default function MonitorPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-sm text-slate-800 truncate">{exam.subject}</p>
-                        <p className="text-xs text-slate-500 mt-0.5">Kelas {exam.kelas} · {exam.duration} menit</p>
+                        <p className="text-xs text-slate-500 mt-0.5">Kelas {exam.kelas} - {exam.duration} menit</p>
                         <p className="text-xs text-slate-400 mt-0.5 font-mono">PIN: {exam.pin}</p>
                       </div>
                       <span className={`text-xs px-2 py-0.5 rounded-full font-semibold flex-shrink-0 ${statusColor}`}>
@@ -263,7 +282,7 @@ export default function MonitorPage() {
           ) : (
             <>
               {/* Stats */}
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
                 {[
                   { label: 'Total Siswa', val: stats.total,      color: 'bg-slate-50  border-slate-200',  text: 'text-slate-700', icon: 'fa-users'               },
                   { label: 'Sedang Ujian',val: stats.inProgress, color: 'bg-blue-50   border-blue-200',   text: 'text-blue-700',  icon: 'fa-clock'               },
@@ -280,10 +299,10 @@ export default function MonitorPage() {
               </div>
 
               {/* Info ujian */}
-              <div className="dash-card p-4 flex items-center justify-between flex-wrap gap-3">
+              <div className="dash-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <span className="font-bold text-slate-800">{selectedExam.subject}</span>
-                  <span className="text-slate-500 text-sm ml-2">· Kelas {selectedExam.kelas} · {selectedExam.duration} menit</span>
+                  <span className="text-slate-500 text-sm ml-2">- Kelas {selectedExam.kelas} - {selectedExam.duration} menit</span>
                 </div>
                 {stats.inProgress > 0 && (
                   <div className="flex items-center gap-2 text-xs text-blue-600 font-semibold">
@@ -294,12 +313,12 @@ export default function MonitorPage() {
               </div>
 
               {/* Filter & Search */}
-              <div className="flex items-center gap-3 flex-wrap">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 <input type="text" placeholder="Cari nama / NIS / kelas..."
                   value={search} onChange={e => setSearch(e.target.value)}
-                  className="input-modern text-sm flex-1 min-w-48" />
+                  className="input-modern text-sm w-full sm:flex-1 sm:min-w-48" />
                 <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-                  className="input-modern text-sm w-44">
+                  className="input-modern text-sm w-full sm:w-44">
                   <option value="">Semua Status</option>
                   <option value="In Progress">Sedang Ujian</option>
                   <option value="Completed">Selesai</option>
@@ -319,108 +338,194 @@ export default function MonitorPage() {
                     {students.length === 0 ? 'Belum ada siswa yang masuk ujian' : 'Tidak ada siswa yang sesuai filter'}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="table-modern">
-                      <thead>
-                        <tr>
-                          <th>Siswa</th>
-                          <th>Kelas</th>
-                          <th>Status</th>
-                          <th>Progress</th>
-                          <th>Mulai</th>
-                          <th>Pelanggaran</th>
-                          <th>Aksi</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filtered.map(student => {
-                          const cfg       = STATUS_CONFIG[student.status] || STATUS_CONFIG['Belum Mulai'];
-                          const pct       = student.total_questions
-                            ? Math.round(((student.answers_count || 0) / student.total_questions) * 100)
-                            : 0;
-                          const isResetting = resetting === student.response_id ||
-                                              resetting === student.response_id + '-submit';
-                          return (
-                            <tr key={student.response_id || student.user_id}>
-                              <td>
-                                <div>
-                                  <p className="font-semibold text-sm text-slate-800">{student.nama}</p>
-                                  <p className="text-xs text-slate-400 font-mono">{student.user_id}</p>
-                                </div>
-                              </td>
-                              <td className="text-sm text-slate-600">{student.kelas}</td>
-                              <td>
-                                <span className={`text-xs px-2 py-1 rounded-full font-semibold border ${cfg.color}`}>
-                                  <i className={`fas ${cfg.icon} mr-1`} />{cfg.label}
-                                </span>
-                              </td>
-                              <td>
+                  <>
+                    <div className="md:hidden p-3 space-y-3">
+                      {filtered.map(student => {
+                        const cfg = STATUS_CONFIG[student.status] || STATUS_CONFIG['Belum Mulai'];
+                        const pct = student.total_questions
+                          ? Math.round(((student.answers_count || 0) / student.total_questions) * 100)
+                          : 0;
+                        const isResetting = resetting === student.response_id ||
+                                            resetting === student.response_id + '-submit';
+
+                        return (
+                          <div key={student.response_id || student.user_id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-semibold text-sm text-slate-800 truncate">{student.nama}</p>
+                                <p className="text-xs text-slate-400 font-mono truncate">{student.user_id}</p>
+                              </div>
+                              <span className={`text-xs px-2 py-1 rounded-full font-semibold border ${cfg.color}`}>
+                                <i className={`fas ${cfg.icon} mr-1`} />{cfg.label}
+                              </span>
+                            </div>
+
+                            <div className="text-xs text-slate-600">Kelas <span className="font-semibold">{student.kelas}</span></div>
+
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                              <div className="rounded-lg bg-slate-50 p-2">
+                                <p className="text-slate-400">Progress</p>
                                 {student.status === 'In Progress' && student.total_questions ? (
-                                  <div className="flex items-center gap-2">
-                                    <div className="flex-1 bg-slate-100 rounded-full h-1.5 w-20">
-                                      <div className="bg-blue-500 h-1.5 rounded-full transition-all"
-                                        style={{ width: `${pct}%` }} />
+                                  <div className="mt-1.5 space-y-1.5">
+                                    <div className="bg-slate-100 rounded-full h-1.5 w-full">
+                                      <div className="bg-blue-500 h-1.5 rounded-full transition-all" style={{ width: `${pct}%` }} />
                                     </div>
-                                    <span className="text-xs text-slate-500 flex-shrink-0">
-                                      {student.answers_count}/{student.total_questions}
-                                    </span>
+                                    <p className="text-slate-500">{student.answers_count}/{student.total_questions}</p>
                                   </div>
                                 ) : student.status === 'Completed' ? (
-                                  <span className="text-xs font-bold text-green-600">{student.score} poin</span>
+                                  <p className="mt-1 text-green-600 font-semibold">{student.score} poin</p>
                                 ) : (
-                                  <span className="text-xs text-slate-300">—</span>
+                                  <p className="mt-1 text-slate-300">-</p>
                                 )}
-                              </td>
-                              <td className="text-xs text-slate-500">
-                                {student.start_time
-                                  ? new Date(student.start_time).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'})
-                                  : '—'}
-                              </td>
-                              <td>
+                              </div>
+                              <div className="rounded-lg bg-slate-50 p-2">
+                                <p className="text-slate-400">Mulai</p>
+                                <p className="mt-1 text-slate-600">
+                                  {student.start_time
+                                    ? new Date(student.start_time).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'})
+                                    : '-'}
+                                </p>
+                                <p className="mt-1 text-slate-400">Pelanggaran</p>
                                 {(student.violation_count || 0) > 0 ? (
-                                  <span className="text-xs font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
-                                    {student.violation_count}×
-                                  </span>
+                                  <p className="text-red-600 font-semibold">{student.violation_count}x</p>
                                 ) : (
-                                  <span className="text-xs text-slate-300">0</span>
+                                  <p className="text-slate-300">0</p>
                                 )}
-                              </td>
-                              <td>
-                                <div className="flex items-center gap-1">
-                                  {/* Reset — untuk siswa In Progress atau terkendala */}
-                                  {(student.status === 'In Progress' || student.status === 'Curang') && (
-                                    <button
-                                      onClick={() => resetStudent(student)}
-                                      disabled={!!isResetting}
-                                      title="Reset ujian siswa (hapus jawaban, siswa bisa masuk kembali)"
-                                      className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition-all disabled:opacity-50">
-                                      {isResetting && resetting === student.response_id
-                                        ? <i className="fas fa-circle-notch fa-spin" />
-                                        : <i className="fas fa-redo" />}
-                                      Reset
-                                    </button>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              {(student.status === 'In Progress' || student.status === 'Curang') && (
+                                <button
+                                  onClick={() => resetStudent(student)}
+                                  disabled={!!isResetting}
+                                  title="Reset ujian siswa (hapus jawaban, siswa bisa masuk kembali)"
+                                  className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition-all disabled:opacity-50">
+                                  {isResetting && resetting === student.response_id
+                                    ? <i className="fas fa-circle-notch fa-spin" />
+                                    : <i className="fas fa-redo" />}
+                                  Reset
+                                </button>
+                              )}
+                              {student.status === 'In Progress' && (
+                                <button
+                                  onClick={() => forceSubmit(student)}
+                                  disabled={!!isResetting}
+                                  title="Paksa selesaikan ujian siswa ini"
+                                  className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 text-xs font-semibold transition-all disabled:opacity-50">
+                                  {isResetting && resetting === student.response_id + '-submit'
+                                    ? <i className="fas fa-circle-notch fa-spin" />
+                                    : <i className="fas fa-stop-circle" />}
+                                  Paksa Selesai
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="table-modern min-w-[980px]">
+                        <thead>
+                          <tr>
+                            <th>Siswa</th>
+                            <th>Kelas</th>
+                            <th>Status</th>
+                            <th>Progress</th>
+                            <th>Mulai</th>
+                            <th>Pelanggaran</th>
+                            <th>Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filtered.map(student => {
+                            const cfg       = STATUS_CONFIG[student.status] || STATUS_CONFIG['Belum Mulai'];
+                            const pct       = student.total_questions
+                              ? Math.round(((student.answers_count || 0) / student.total_questions) * 100)
+                              : 0;
+                            const isResetting = resetting === student.response_id ||
+                                                resetting === student.response_id + '-submit';
+                            return (
+                              <tr key={student.response_id || student.user_id}>
+                                <td>
+                                  <div>
+                                    <p className="font-semibold text-sm text-slate-800">{student.nama}</p>
+                                    <p className="text-xs text-slate-400 font-mono">{student.user_id}</p>
+                                  </div>
+                                </td>
+                                <td className="text-sm text-slate-600">{student.kelas}</td>
+                                <td>
+                                  <span className={`text-xs px-2 py-1 rounded-full font-semibold border ${cfg.color}`}>
+                                    <i className={`fas ${cfg.icon} mr-1`} />{cfg.label}
+                                  </span>
+                                </td>
+                                <td>
+                                  {student.status === 'In Progress' && student.total_questions ? (
+                                    <div className="flex items-center gap-2">
+                                      <div className="flex-1 bg-slate-100 rounded-full h-1.5 w-20">
+                                        <div className="bg-blue-500 h-1.5 rounded-full transition-all"
+                                          style={{ width: `${pct}%` }} />
+                                      </div>
+                                      <span className="text-xs text-slate-500 flex-shrink-0">
+                                        {student.answers_count}/{student.total_questions}
+                                      </span>
+                                    </div>
+                                  ) : student.status === 'Completed' ? (
+                                    <span className="text-xs font-bold text-green-600">{student.score} poin</span>
+                                  ) : (
+                                    <span className="text-xs text-slate-300">-</span>
                                   )}
-                                  {/* Force Submit — untuk siswa In Progress */}
-                                  {student.status === 'In Progress' && (
-                                    <button
-                                      onClick={() => forceSubmit(student)}
-                                      disabled={!!isResetting}
-                                      title="Paksa selesaikan ujian siswa ini"
-                                      className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 text-xs font-semibold transition-all disabled:opacity-50">
-                                      {isResetting && resetting === student.response_id + '-submit'
-                                        ? <i className="fas fa-circle-notch fa-spin" />
-                                        : <i className="fas fa-stop-circle" />}
-                                      Paksa Selesai
-                                    </button>
+                                </td>
+                                <td className="text-xs text-slate-500">
+                                  {student.start_time
+                                    ? new Date(student.start_time).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'})
+                                    : '-'}
+                                </td>
+                                <td>
+                                  {(student.violation_count || 0) > 0 ? (
+                                    <span className="text-xs font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
+                                      {student.violation_count}x
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-slate-300">0</span>
                                   )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                                </td>
+                                <td>
+                                  <div className="flex items-center gap-1">
+                                    {(student.status === 'In Progress' || student.status === 'Curang') && (
+                                      <button
+                                        onClick={() => resetStudent(student)}
+                                        disabled={!!isResetting}
+                                        title="Reset ujian siswa (hapus jawaban, siswa bisa masuk kembali)"
+                                        className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition-all disabled:opacity-50">
+                                        {isResetting && resetting === student.response_id
+                                          ? <i className="fas fa-circle-notch fa-spin" />
+                                          : <i className="fas fa-redo" />}
+                                        Reset
+                                      </button>
+                                    )}
+                                    {student.status === 'In Progress' && (
+                                      <button
+                                        onClick={() => forceSubmit(student)}
+                                        disabled={!!isResetting}
+                                        title="Paksa selesaikan ujian siswa ini"
+                                        className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 text-xs font-semibold transition-all disabled:opacity-50">
+                                        {isResetting && resetting === student.response_id + '-submit'
+                                          ? <i className="fas fa-circle-notch fa-spin" />
+                                          : <i className="fas fa-stop-circle" />}
+                                        Paksa Selesai
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             </>

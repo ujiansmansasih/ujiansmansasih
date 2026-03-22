@@ -3,7 +3,7 @@
 // Body: { userID, token, subject, kelas, questions[], userName, kegiatan }
 
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'fs';
+import fs from 'fs/promises';
 import path from 'path';
 
 export async function POST(req: NextRequest) {
@@ -108,8 +108,13 @@ export async function POST(req: NextRequest) {
 
     // FIX #6: Logo sekolah paling atas
     const logoPath = path.join(process.cwd(), 'public', 'logosekolah.png');
-    if (fs.existsSync(logoPath)) {
-      const logoData = fs.readFileSync(logoPath);
+    let logoData: Buffer | null = null;
+    try {
+      logoData = await fs.readFile(logoPath);
+    } catch {
+      logoData = null;
+    }
+    if (logoData) {
       children.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,

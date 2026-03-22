@@ -28,8 +28,19 @@ export default function UsersPage() {
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
     if (s.role !== 'Admin') return;
-    loadUsers(s);
-    fetch('/api/config').then(r => r.json()).then(d => setListKelas(d.listKelas || []));
+    void loadUsers(s);
+
+    async function loadConfig() {
+      try {
+        const res = await fetch('/api/config');
+        const d = await res.json();
+        setListKelas(d.listKelas || []);
+      } catch {
+        setListKelas([]);
+      }
+    }
+
+    void loadConfig();
   }, []);
 
   async function loadUsers(s: SessionUser) {
@@ -182,19 +193,19 @@ export default function UsersPage() {
   }[role] || 'bg-slate-100 text-slate-600');
 
   return (
-    <div className="space-y-3 fade-in">
+    <div className="space-y-4 sm:space-y-5 fade-in">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 font-heading">Manajemen User</h1>
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Manajemen User</h1>
           <p className="text-slate-500 text-sm">Kelola akun Admin, Guru, dan Siswa</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex items-stretch sm:items-center gap-2 w-full xl:w-auto">
           <button onClick={downloadTemplate}
-            className="px-4 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center gap-2 text-sm transition-all">
+            className="px-4 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center justify-center gap-2 text-sm transition-all w-full xl:w-auto">
             <i className="fas fa-download text-green-500" /> Template CSV
           </button>
-          <label className={`px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold hover:bg-blue-50 flex items-center gap-2 text-sm transition-all cursor-pointer ${importing ? 'opacity-50' : ''}`}>
+          <label className={`px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold hover:bg-blue-50 flex items-center justify-center gap-2 text-sm transition-all cursor-pointer w-full xl:w-auto ${importing ? 'opacity-50' : ''}`}>
             {importing
               ? <><i className="fas fa-circle-notch fa-spin" /> Mengimpor...</>
               : <><i className="fas fa-file-import" /> Import CSV</>
@@ -202,25 +213,31 @@ export default function UsersPage() {
             <input ref={fileImportRef} type="file" accept=".csv" className="hidden"
               onChange={handleImportCSV} disabled={importing} />
           </label>
-          <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
+          <button onClick={openNew} className="btn-primary flex items-center justify-center gap-2 px-5 w-full sm:col-span-2 xl:w-auto xl:col-span-1">
             <i className="fas fa-user-plus" /> Tambah User
           </button>
         </div>
       </div>
 
       {/* Info template */}
-      <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-blue-700">
-        <i className="fas fa-info-circle text-blue-500 flex-shrink-0" />
-        Format CSV: <code className="bg-blue-100 px-1 rounded mx-1">user_id, nama, password, role, kelas, nip, nis</code>
-        NIP/NIS otomatis jadi password jika kolom password kosong.
+      <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 flex gap-2 text-xs sm:text-sm text-blue-700">
+        <i className="fas fa-info-circle text-blue-500 flex-shrink-0 mt-0.5" />
+        <div className="leading-relaxed">
+          <span>Format CSV:</span>{' '}
+          <code className="bg-blue-100 px-1.5 py-0.5 rounded break-all">user_id, nama, password, role, kelas, nip, nis</code>{' '}
+          <span>NIP/NIS otomatis jadi password jika kolom password kosong.</span>
+        </div>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {['Admin', 'Guru', 'Siswa'].map(role => (
-          <div key={role} className="dash-card p-3 flex items-center gap-3">
-            <div className="text-xl font-bold font-heading text-slate-800">
-              {users.filter(u => u.role === role).length}
+          <div key={role} className="dash-card p-3 sm:p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-slate-500 uppercase tracking-wide">Jumlah</p>
+              <div className="text-2xl font-bold font-heading text-slate-800">
+                {users.filter(u => u.role === role).length}
+              </div>
             </div>
             <div className={`text-xs font-semibold badge ${roleBadge(role)}`}>{role}</div>
           </div>
@@ -229,73 +246,126 @@ export default function UsersPage() {
 
       {/* Table */}
       <div className="dash-card">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
+        <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 flex-wrap">
             <i className="fas fa-users text-blue-500" /> Daftar User
             <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
           </h2>
           <input type="text" placeholder="Cari user..."
             value={search} onChange={e => setSearch(e.target.value)}
-            className="input-modern w-48 text-sm"
+            className="input-modern w-full md:w-64 text-sm"
             style={{ userSelect: 'text' } as React.CSSProperties}
           />
         </div>
 
-        <div className="overflow-x-auto">
-          {loading ? (
-            <div className="p-8 text-center text-slate-400"><i className="fas fa-circle-notch fa-spin text-2xl" /></div>
-          ) : (
-            <table className="table-modern">
-              <thead>
-                <tr><th>User ID</th><th>Nama</th><th>Role</th><th>NIP / NIS</th><th>Kelas/Tugas</th><th>Status</th><th>Aksi</th></tr>
-              </thead>
-              <tbody>
-                {filtered.map(user => (
-                  <tr key={user.user_id}>
-                    <td><code className="text-xs bg-slate-100 px-2 py-1 rounded">{user.user_id}</code></td>
-                    <td className="font-semibold text-slate-800 text-sm">{user.nama}</td>
-                    <td><span className={`badge ${roleBadge(user.role)}`}>{user.role}</span></td>
-                    <td className="text-sm text-slate-500">
-                      {user.role === 'Guru' && user.nip
-                        ? <span className="font-mono text-xs">{user.nip}</span>
-                        : user.role === 'Siswa' && user.nis
-                        ? <span className="font-mono text-xs">{user.nis}</span>
-                        : <span className="text-slate-300">—</span>}
-                    </td>
-                    <td className="text-sm text-slate-500 max-w-xs truncate">{user.kelas || '-'}</td>
-                    <td>
-                      <button onClick={() => toggleActive(user)}
-                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
-                        {user.is_active ? 'Aktif' : 'Non-Aktif'}
+        {loading ? (
+          <div className="p-8 text-center text-slate-400"><i className="fas fa-circle-notch fa-spin text-2xl" /></div>
+        ) : filtered.length === 0 ? (
+          <div className="p-8 text-center text-slate-400 text-sm">
+            <i className="fas fa-search text-xl mb-2 block" />
+            User tidak ditemukan.
+          </div>
+        ) : (
+          <>
+            <div className="md:hidden divide-y divide-slate-100">
+              {filtered.map(user => (
+                <div key={user.user_id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-800 text-sm break-words">{user.nama}</p>
+                      <code className="inline-block mt-1 text-[11px] bg-slate-100 px-2 py-1 rounded break-all">{user.user_id}</code>
+                    </div>
+                    <span className={`badge ${roleBadge(user.role)}`}>{user.role}</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-lg bg-slate-50 p-2.5">
+                      <p className="text-slate-400 mb-1">NIP / NIS</p>
+                      <p className="font-mono text-slate-600 break-all">
+                        {user.role === 'Guru' && user.nip
+                          ? user.nip
+                          : user.role === 'Siswa' && user.nis
+                            ? user.nis
+                            : '-'}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-2.5">
+                      <p className="text-slate-400 mb-1">Kelas / Tugas</p>
+                      <p className="text-slate-600 break-words">{user.kelas || '-'}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <button onClick={() => toggleActive(user)}
+                      className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
+                      {user.is_active ? 'Aktif' : 'Non-Aktif'}
+                    </button>
+                    <div className="flex items-center gap-2 flex-wrap sm:justify-end">
+                      <button onClick={() => openEdit(user)} className="px-2.5 py-1.5 rounded-lg border border-amber-200 text-amber-600 hover:bg-amber-50 text-xs font-semibold transition-all">
+                        <i className="fas fa-edit mr-1" /> Edit
                       </button>
-                    </td>
-                    <td>
-                      <div className="flex items-center gap-1">
-                        <button onClick={() => openEdit(user)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 transition-all">
-                          <i className="fas fa-edit" />
+                      <button onClick={() => deleteUser(user.user_id)} className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-all">
+                        <i className="fas fa-trash mr-1" /> Hapus
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="table-modern min-w-[860px]">
+                <thead>
+                  <tr><th>User ID</th><th>Nama</th><th>Role</th><th>NIP / NIS</th><th>Kelas/Tugas</th><th>Status</th><th>Aksi</th></tr>
+                </thead>
+                <tbody>
+                  {filtered.map(user => (
+                    <tr key={user.user_id}>
+                      <td><code className="text-xs bg-slate-100 px-2 py-1 rounded">{user.user_id}</code></td>
+                      <td className="font-semibold text-slate-800 text-sm">{user.nama}</td>
+                      <td><span className={`badge ${roleBadge(user.role)}`}>{user.role}</span></td>
+                      <td className="text-sm text-slate-500">
+                        {user.role === 'Guru' && user.nip
+                          ? <span className="font-mono text-xs">{user.nip}</span>
+                          : user.role === 'Siswa' && user.nis
+                            ? <span className="font-mono text-xs">{user.nis}</span>
+                            : <span className="text-slate-300">-</span>}
+                      </td>
+                      <td className="text-sm text-slate-500 max-w-[220px] truncate">{user.kelas || '-'}</td>
+                      <td>
+                        <button onClick={() => toggleActive(user)}
+                          className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
+                          {user.is_active ? 'Aktif' : 'Non-Aktif'}
                         </button>
-                        <button onClick={() => deleteUser(user.user_id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 transition-all">
-                          <i className="fas fa-trash" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-1">
+                          <button onClick={() => openEdit(user)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 transition-all">
+                            <i className="fas fa-edit" />
+                          </button>
+                          <button onClick={() => deleteUser(user.user_id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 transition-all">
+                            <i className="fas fa-trash" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Modal Tambah/Edit User */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowModal(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
-            <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
+          <div className="relative bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl p-4 sm:p-6 max-h-[92vh] overflow-y-auto">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-800 font-heading mb-4 sm:mb-5">
               {editUser ? 'Edit User' : 'Tambah User Baru'}
             </h3>
-            <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">User ID</label>
                 <input type="text" value={form.user_id || ''}
@@ -310,9 +380,8 @@ export default function UsersPage() {
                   className="input-modern" placeholder="Nama lengkap"
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
-              {/* NIP untuk Guru */}
               {form.role === 'Guru' && (
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-sm font-semibold text-slate-600 mb-1">
                     NIP <span className="text-blue-500 font-normal">(otomatis jadi password)</span>
                   </label>
@@ -323,9 +392,8 @@ export default function UsersPage() {
                 </div>
               )}
 
-              {/* NIS untuk Siswa */}
               {form.role === 'Siswa' && (
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-sm font-semibold text-slate-600 mb-1">
                     NIS <span className="text-blue-500 font-normal">(otomatis jadi password)</span>
                   </label>
@@ -336,7 +404,7 @@ export default function UsersPage() {
                 </div>
               )}
 
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-sm font-semibold text-slate-600 mb-1">
                   Password
                   {form.role === 'Guru' && <span className="text-slate-400 font-normal ml-1">(terisi otomatis dari NIP)</span>}
@@ -377,13 +445,13 @@ export default function UsersPage() {
                     style={{ userSelect: 'text' } as React.CSSProperties} />
                 )}
               </div>
-              <label className="flex items-center gap-2 cursor-pointer">
+              <label className="sm:col-span-2 flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={form.is_active !== false}
                   onChange={e => setForm(f => ({ ...f, is_active: e.target.checked }))} />
                 <span className="text-sm text-slate-600 font-medium">Akun aktif</span>
               </label>
             </div>
-            <div className="flex gap-3 mt-6">
+            <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 mt-5 sm:mt-6">
               <button onClick={() => setShowModal(false)}
                 className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">
                 Batal
@@ -399,3 +467,4 @@ export default function UsersPage() {
     </div>
   );
 }
+

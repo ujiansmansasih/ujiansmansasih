@@ -43,15 +43,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     setSession(s);
   }, [router]);
 
-  function handleLogout() {
+  async function handleLogout() {
     if (!session) return;
-    fetch('/api/auth/logout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userID: session.userID }),
-    });
-    sessionStorage.clear();
-    router.replace('/login');
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userID: session.userID }),
+      });
+    } finally {
+      sessionStorage.clear();
+      router.replace('/login');
+    }
   }
 
   const menu = session?.role === 'Admin' ? menuAdmin : menuGuru;
@@ -124,7 +127,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="absolute inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="relative sidebar-bg w-72 flex flex-col">
+          <aside className="relative sidebar-bg w-80 max-w-[85vw] flex flex-col">
             <SidebarContent />
           </aside>
         </div>
@@ -133,11 +136,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top bar */}
-        <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between flex-shrink-0 shadow-sm">
-          <button onClick={() => setMobileOpen(true)} className="lg:hidden text-slate-500 hover:text-slate-700">
+        <header className="bg-white border-b border-slate-200 px-3 sm:px-4 lg:px-6 py-3 sm:py-4 flex items-center justify-between flex-shrink-0 shadow-sm">
+          <button onClick={() => setMobileOpen(true)} className="lg:hidden text-slate-500 hover:text-slate-700 p-1.5 -ml-1">
             <i className="fas fa-bars text-xl" />
           </button>
-          <div className="flex items-center gap-3 ml-auto">
+          <div className="flex items-center gap-2 sm:gap-3 ml-auto min-w-0">
+            <span className="text-xs text-slate-400 hidden md:block truncate max-w-[180px]">
+              {session.username}
+            </span>
             <span className="text-sm text-slate-500 hidden sm:block">
               {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </span>
@@ -148,7 +154,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6">
           {children}
         </main>
       </div>

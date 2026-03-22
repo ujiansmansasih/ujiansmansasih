@@ -111,15 +111,22 @@ export default function BankSoalPage() {
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    loadQuestions(s, 'Bahasa Indonesia', '', '');
-    fetch('/api/config').then(r => r.json()).then(d => {
-      setListMapel(d.listMapel || []);
-      setListKelas(d.listKelas || []);
-    });
-    fetch(`/api/exams?userID=${s.userID}&token=${s.token}`)
-      .then(r => r.json())
-      .then(d => setExams(Array.isArray(d) ? d : []))
-      .catch(() => setExams([]));
+    void loadQuestions(s, 'Bahasa Indonesia', '', '');
+
+    async function loadInitialData() {
+      try {
+        const cfgRes = await fetch('/api/config');
+        const cfg = await cfgRes.json();
+        setListMapel(cfg.listMapel || []);
+        setListKelas(cfg.listKelas || []);
+      } catch {
+        setListMapel([]);
+        setListKelas([]);
+      }
+      await reloadExams(s);
+    }
+
+    void loadInitialData();
   }, []);
 
   const loadQuestions = useCallback(async (s: SessionUser, subject: string, kelas: string, type: string) => {
@@ -129,6 +136,16 @@ export default function BankSoalPage() {
     const data = await res.json();
     setQuestions(Array.isArray(data) ? data : []);
     setLoading(false);
+  }, []);
+
+  const reloadExams = useCallback(async (s: SessionUser) => {
+    try {
+      const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
+      const data = await res.json();
+      setExams(Array.isArray(data) ? data : []);
+    } catch {
+      setExams([]);
+    }
   }, []);
 
   function applyFilter() {
@@ -393,7 +410,12 @@ export default function BankSoalPage() {
       });
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: 'Gagal generate dokumen.' }));
+        let err: { message?: string } = { message: 'Gagal generate dokumen.' };
+        try {
+          err = await res.json();
+        } catch {
+          err = { message: 'Gagal generate dokumen.' };
+        }
         alert('Download gagal: ' + err.message);
         return;
       }
@@ -474,7 +496,7 @@ export default function BankSoalPage() {
         <div className="flex items-center gap-2 flex-wrap">
           {selectedIds.size > 0 && (
             <button onClick={() => {
-              if (session) fetch(`/api/exams?userID=${session.userID}&token=${session.token}`).then(r => r.json()).then(d => setExams(Array.isArray(d) ? d : [])).catch(() => {});
+              if (session) void reloadExams(session);
               setShowImport(true);
             }} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-500 text-white font-semibold text-sm hover:bg-green-600 transition-all">
               <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
@@ -1012,7 +1034,7 @@ export default function BankSoalPage() {
                 {exams.length === 0 && (
                   <div className="mt-2 flex items-center justify-between">
                     <p className="text-xs text-amber-600"><i className="fas fa-exclamation-triangle mr-1" />Belum ada ujian.</p>
-                    <button onClick={() => { if (session) fetch(`/api/exams?userID=${session.userID}&token=${session.token}`).then(r => r.json()).then(d => setExams(Array.isArray(d) ? d : [])); }}
+                    <button onClick={() => { if (session) void reloadExams(session); }}
                       className="text-xs px-2 py-1 bg-blue-50 text-blue-600 rounded-lg font-semibold">
                       <i className="fas fa-sync mr-1" />Muat Ulang
                     </button>

@@ -5,7 +5,8 @@ import { v4 as uuidv4 } from 'uuid';
 
 // Fungsi validasi PIN ujian (migrasi dari validateExamPIN)
 async function validateExamPIN(pin: string, userKelas: string) {
-  const now = new Date();
+  // Gunakan waktu WIB (UTC+7) agar konsisten dengan input guru
+  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
 
   const { data: exams, error } = await supabaseAdmin
     .from('exams')
@@ -20,8 +21,10 @@ async function validateExamPIN(pin: string, userKelas: string) {
     const allowedKelas = String(exam.kelas).split(',').map((c: string) => c.trim());
     if (!allowedKelas.includes(userKelas)) continue;
 
-    const startDate = new Date(exam.start_date);
-    const endDate = new Date(exam.end_date);
+    // Parse tanggal dari database lalu konversi ke WIB
+    const toWIB = (d: string) => new Date(new Date(d).toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+    const startDate = toWIB(exam.start_date);
+    const endDate   = toWIB(exam.end_date);
     const status = String(exam.status).toLowerCase();
 
     if (status === 'completed') {

@@ -60,15 +60,24 @@ export default function LoginPage() {
       else router.replace('/dashboard');
       return;
     }
-    fetch('/api/config').then(r => r.json()).then(d => {
-      if (d.config) {
-        setConfig(c => ({
-          ...c,
-          app_name:     d.config.app_name     || c.app_name,
-          app_subtitle: d.config.app_subtitle || c.app_subtitle,
-        }));
+
+    async function loadConfig() {
+      try {
+        const res = await fetch('/api/config');
+        const d = await res.json();
+        if (d.config) {
+          setConfig(c => ({
+            ...c,
+            app_name: d.config.app_name || c.app_name,
+            app_subtitle: d.config.app_subtitle || c.app_subtitle,
+          }));
+        }
+      } catch {
+        // Abaikan kegagalan config agar form login tetap bisa dipakai.
       }
-    }).catch(() => {});
+    }
+
+    void loadConfig();
   }, [router]);
 
   async function handleLogin(e: React.FormEvent) {

@@ -13,46 +13,137 @@ export default function ResultsPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
-
+  
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    fetch(`/api/exams?userID=${s.userID}&token=${s.token}`).then(r => r.json()).then(setExams);
+
+    async function loadExams() {
+      try {
+        const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
+        const data = await res.json();
+        setExams(Array.isArray(data) ? data : []);
+      } catch {
+        setExams([]);
+      }
+    }
+
+    void loadExams();
   }, []);
 
+  useEffect(() => {
+    if (!selectedExam) return;
+    const s = (() => {
+      try {
+        const raw = sessionStorage.getItem('ujianSession');
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    })();
+    if (!s) return;
+
+    async function loadSelectedResults() {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${s.userID}&token=${s.token}`);
+        const data = await res.json();
+        setResults(Array.isArray(data) ? data : []);
+      } catch {
+        setResults([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    void loadSelectedResults();
+  }, [selectedExam]);
+
   async function loadResults() {
-    if (!session || !selectedExam) return;
+    const s = (() => {
+      try {
+        const raw = sessionStorage.getItem('ujianSession');
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    })();
+    if (!s || !selectedExam) return;
     setLoading(true);
-    const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${session.userID}&token=${session.token}`);
+    const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${s.userID}&token=${s.token}`);
     const data = await res.json();
     setResults(Array.isArray(data) ? data : []);
     setLoading(false);
   }
 
-  async function exportExcel() {
-    if (!session || !selectedExam) return;
-    setExporting(true);
-    try {
-      const res = await fetch(
-        `/api/responses/export-excel?examID=${selectedExam}&userID=${session.userID}&token=${session.token}`
-      );
-      if (!res.ok) { alert('Gagal export Excel.'); return; }
-      const blob = await res.blob();
-      const url  = URL.createObjectURL(blob);
-      const a    = document.createElement('a');
-      a.href     = url;
-      const cd   = res.headers.get('Content-Disposition') || '';
-      const fn   = cd.match(/filename="(.+)"/)?.[1] || 'rekap_nilai.xlsx';
-      a.download = fn;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch { alert('Terjadi kesalahan saat export.'); }
-    setExporting(false);
+  function exportExcel() {
+    if (!results.length) return;
+
+    // Cari nama ujian dari daftar exams
+    const exam = exams.find(e => e.exam_id === selectedExam);
+    const examLabel = exam ? `${exam.subject}_${exam.kelas}` : selectedExam;
+
+    // Header CSV
+    const headers = ['No','Nama Siswa','Kelas','ID Siswa','Nilai','Predikat','Mulai','Selesai','Status'];
+
+    // Fungsi predikat lokal
+    const predikat = (score: number) =>
+      score >= 90 ? 'A - Sangat Baik'
+      : score >= 80 ? 'B - Baik'
+      : score >= 75 ? 'C - Cukup'
+      : score >= 60 ? 'D - Kurang'
+      : 'E - Sangat Kurang';
+
+    // Data rows
+    const rows = filtered.map((r, i) => [
+      i + 1,
+      r.name,
+      r.class,
+      r.studentId,
+      r.score,
+      predikat(r.score),
+      r.startTime,
+      r.submitTime || '-',
+      r.status,
+    ]);
+
+    // Statistik di bawah
+    const completedScores = filtered.filter(r => r.status === 'Completed').map(r => r.score);
+    const avg = completedScores.length
+      ? Math.round(completedScores.reduce((a, b) => a + b, 0) / completedScores.length) : 0;
+    const highest = completedScores.length ? Math.max(...completedScores) : 0;
+    const lowest  = completedScores.length ? Math.min(...completedScores) : 0;
+    const lulus   = completedScores.filter(s => s >= 75).length;
+
+    const allRows = [
+      [`REKAP NILAI UJIAN - ${examLabel.toUpperCase()}`],
+      [],
+      headers,
+      ...rows,
+      [],
+      ['STATISTIK'],
+      ['Total Peserta', filtered.length],
+      ['Rata-rata Nilai', avg],
+      ['Nilai Tertinggi', highest],
+      ['Nilai Terendah', lowest],
+      ['Lulus (>=75)', `${lulus} / ${completedScores.length}`],
+      [`Tidak Lulus`, `${completedScores.length - lulus} / ${completedScores.length}`],
+      [`Persentase Lulus`, completedScores.length
+        ? `${Math.round((lulus / completedScores.length) * 100)}%` : '0%'],
+    ];
+
+    // Build CSV dengan BOM agar Excel baca UTF-8 dengan benar
+    const csv = '\uFEFF' + allRows
+      .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = `rekap_nilai_${examLabel.toLowerCase().replace(/\s+/g,'_')}_${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   async function deleteResult(responseId: string, studentName: string) {
@@ -73,7 +164,7 @@ export default function ResultsPage() {
       const data = await res.json();
       if (data.success) {
         setResults(prev => prev.filter(r => r.responseId !== responseId));
-        alert(`✅ Data ujian "${studentName}" berhasil dihapus. Siswa dapat mengerjakan ujian ulang.`);
+        alert(`Data ujian "${studentName}" berhasil dihapus. Siswa dapat mengerjakan ujian ulang.`);
       } else {
         alert('Gagal menghapus: ' + data.message);
       }
@@ -98,38 +189,31 @@ export default function ResultsPage() {
   const passed = results.filter(r => (r.score || 0) >= 60).length;
 
   return (
-    <div className="space-y-3 fade-in">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="space-y-4 sm:space-y-5 fade-in">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-800 font-heading">Rekap Nilai</h1>
             <p className="text-slate-500 text-sm">Monitor dan unduh hasil ujian siswa</p>
           </div>
           {results.length > 0 && (
-            <button onClick={exportExcel} disabled={exporting}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-600 text-white font-semibold text-sm hover:bg-green-700 disabled:opacity-50 transition-all">
-              {exporting
-                ? <><i className="fas fa-circle-notch fa-spin" /> Mengexport...</>
-                : <><i className="fas fa-file-excel" /> Export Excel</>}
+            <button onClick={exportExcel}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-green-600 text-white font-semibold text-sm hover:bg-green-700 transition-all w-full sm:w-auto">
+              <i className="fas fa-file-excel" /> Export Excel
             </button>
           )}
         </div>
         {/* Exam selector */}
-      <div className="dash-card p-3">
+      <div className="dash-card p-3 sm:p-4">
         <div className="flex flex-col sm:flex-row gap-2">
           <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
             <option value="">-- Pilih Ujian --</option>
             {exams.map(e => (
-              <option key={e.exam_id} value={e.exam_id}>{e.subject} – {e.kelas}</option>
+              <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>
             ))}
           </select>
-          <button onClick={loadResults} disabled={!selectedExam || loading}
-            className="btn-primary px-6 flex items-center gap-2 disabled:opacity-50">
-            <i className={`fas ${loading ? 'fa-circle-notch fa-spin' : 'fa-search'}`} />
-            Tampilkan
-          </button>
           {results.length > 0 && (
             <button onClick={exportExcel}
-              className="px-6 py-2.5 rounded-xl border-2 border-green-200 text-green-700 font-semibold hover:bg-green-50 flex items-center gap-2 transition-all">
+              className="px-6 py-2.5 rounded-xl border-2 border-green-200 text-green-700 font-semibold hover:bg-green-50 flex items-center justify-center gap-2 transition-all w-full sm:w-auto">
               <i className="fas fa-file-excel" /> Export CSV
             </button>
           )}
@@ -143,7 +227,7 @@ export default function ResultsPage() {
             { label: 'Rata-rata', value: avg, icon: 'fa-chart-line', color: 'bg-blue-50 text-blue-600' },
             { label: 'Tertinggi', value: highest, icon: 'fa-arrow-up', color: 'bg-green-50 text-green-600' },
             { label: 'Terendah', value: lowest, icon: 'fa-arrow-down', color: 'bg-red-50 text-red-600' },
-            { label: 'Lulus (≥60)', value: `${passed}/${results.length}`, icon: 'fa-check-circle', color: 'bg-emerald-50 text-emerald-600' },
+            { label: 'Lulus (>=60)', value: `${passed}/${results.length}`, icon: 'fa-check-circle', color: 'bg-emerald-50 text-emerald-600' },
           ].map(s => (
             <div key={s.label} className={`dash-card p-3 ${s.color}`}>
               <div className="flex items-center gap-2">
@@ -169,7 +253,7 @@ export default function ResultsPage() {
       {/* Table */}
       {results.length > 0 && (
         <div className="dash-card">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
               <i className="fas fa-table text-purple-500" /> Daftar Nilai
               <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
@@ -177,47 +261,40 @@ export default function ResultsPage() {
             <input
               type="text" placeholder="Cari nama / kelas..."
               value={search} onChange={e => setSearch(e.target.value)}
-              className="input-modern w-48 text-sm"
+              className="input-modern w-full md:w-64 text-sm"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
           </div>
-          <div className="overflow-x-auto">
-            <table className="table-modern">
-              <thead>
-                <tr>
-                  <th>No</th>
-                  <th>Nama Siswa</th>
-                  <th>Kelas</th>
-                  <th>Nilai</th>
-                  <th>Mulai</th>
-                  <th>Selesai</th>
-                  <th>Status</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((r, i) => (
-                  <tr key={r.responseId}>
-                    <td className="text-slate-400 text-sm">{i + 1}</td>
-                    <td>
-                      <div className="font-semibold text-slate-800 text-sm">{r.name}</div>
-                      <div className="text-xs text-slate-400">{r.studentId}</div>
-                    </td>
-                    <td className="text-sm text-slate-600">{r.class}</td>
-                    <td>
-                      <div className={`inline-flex items-center gap-1 font-bold text-lg font-heading ${
-                        r.score >= 80 ? 'text-green-600' : r.score >= 60 ? 'text-blue-600' : 'text-red-500'
-                      }`}>
-                        {r.score}
-                        <span className="text-xs text-slate-400 font-normal">/ 100</span>
-                      </div>
-                    </td>
-                    <td className="text-xs text-slate-500">{r.startTime}</td>
-                    <td className="text-xs text-slate-500">{r.submitTime || '-'}</td>
+          {filtered.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 text-sm">
+              Tidak ada data yang sesuai pencarian.
+            </div>
+          ) : (
+            <>
+              <div className="md:hidden p-3 space-y-3">
+                {filtered.map((r) => {
+                  const predikat = getPredikat(r.score);
+                  const scoreColor =
+                    r.score >= 80 ? 'text-green-600' : r.score >= 60 ? 'text-blue-600' : 'text-red-500';
 
-                    {/* ✅ FIX: td Status — pisah dari td Aksi */}
-                    <td>
-                      <div className="space-y-1">
+                  return (
+                    <div key={r.responseId} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800 text-sm truncate">{r.name}</p>
+                          <p className="text-xs text-slate-400 truncate">{r.studentId}</p>
+                        </div>
+                        <div className={`font-bold text-xl font-heading ${scoreColor}`}>
+                          {r.score}
+                          <span className="text-[11px] text-slate-400 font-normal">/100</span>
+                        </div>
+                      </div>
+
+                      <div className="text-xs text-slate-500">
+                        Kelas: <span className="font-semibold text-slate-700">{r.class}</span>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className={`badge ${
                           r.status === 'Completed' ? 'bg-green-100 text-green-700' :
                           r.status === 'Curang' ? 'bg-red-100 text-red-700' :
@@ -226,35 +303,110 @@ export default function ResultsPage() {
                           {r.status}
                         </span>
                         {r.status === 'Completed' && (
-                          <div className="text-xs font-semibold" style={{ color: getPredikat(r.score).color }}>
-                            {getPredikat(r.score).label}
-                          </div>
+                          <span className="text-xs font-semibold" style={{ color: predikat.color }}>
+                            {predikat.label}
+                          </span>
                         )}
                       </div>
-                    </td>
 
-                    {/* ✅ FIX: td Aksi — berdiri sendiri */}
-                    <td>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="rounded-lg bg-slate-50 p-2">
+                          <p className="text-slate-400">Mulai</p>
+                          <p className="text-slate-600 mt-0.5">{r.startTime}</p>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 p-2">
+                          <p className="text-slate-400">Selesai</p>
+                          <p className="text-slate-600 mt-0.5">{r.submitTime || '-'}</p>
+                        </div>
+                      </div>
+
                       <button
                         onClick={() => deleteResult(r.responseId, r.name)}
                         disabled={deleting === r.responseId}
                         title={`Hapus data ujian ${r.name} agar bisa ujian ulang`}
-                        className="p-2 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-600 transition-all disabled:opacity-50 flex items-center gap-1.5 text-xs font-semibold"
+                        className="w-full px-3 py-2 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 text-xs font-semibold"
                       >
                         {deleting === r.responseId
                           ? <i className="fas fa-circle-notch fa-spin" />
                           : <i className="fas fa-trash" />
                         }
-                        <span className="hidden sm:inline">
-                          {deleting === r.responseId ? 'Menghapus...' : 'Hapus'}
-                        </span>
+                        {deleting === r.responseId ? 'Menghapus...' : 'Hapus Data'}
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="table-modern min-w-[900px]">
+                  <thead>
+                    <tr>
+                      <th>No</th>
+                      <th>Nama Siswa</th>
+                      <th>Kelas</th>
+                      <th>Nilai</th>
+                      <th>Mulai</th>
+                      <th>Selesai</th>
+                      <th>Status</th>
+                      <th>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((r, i) => (
+                      <tr key={r.responseId}>
+                        <td className="text-slate-400 text-sm">{i + 1}</td>
+                        <td>
+                          <div className="font-semibold text-slate-800 text-sm">{r.name}</div>
+                          <div className="text-xs text-slate-400">{r.studentId}</div>
+                        </td>
+                        <td className="text-sm text-slate-600">{r.class}</td>
+                        <td>
+                          <div className={`inline-flex items-center gap-1 font-bold text-lg font-heading ${
+                            r.score >= 80 ? 'text-green-600' : r.score >= 60 ? 'text-blue-600' : 'text-red-500'
+                          }`}>
+                            {r.score}
+                            <span className="text-xs text-slate-400 font-normal">/ 100</span>
+                          </div>
+                        </td>
+                        <td className="text-xs text-slate-500">{r.startTime}</td>
+                        <td className="text-xs text-slate-500">{r.submitTime || '-'}</td>
+                        <td>
+                          <div className="space-y-1">
+                            <span className={`badge ${
+                              r.status === 'Completed' ? 'bg-green-100 text-green-700' :
+                              r.status === 'Curang' ? 'bg-red-100 text-red-700' :
+                              'bg-amber-100 text-amber-700'
+                            }`}>
+                              {r.status}
+                            </span>
+                            {r.status === 'Completed' && (
+                              <div className="text-xs font-semibold" style={{ color: getPredikat(r.score).color }}>
+                                {getPredikat(r.score).label}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <button
+                            onClick={() => deleteResult(r.responseId, r.name)}
+                            disabled={deleting === r.responseId}
+                            title={`Hapus data ujian ${r.name} agar bisa ujian ulang`}
+                            className="p-2 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-600 transition-all disabled:opacity-50 flex items-center gap-1.5 text-xs font-semibold"
+                          >
+                            {deleting === r.responseId
+                              ? <i className="fas fa-circle-notch fa-spin" />
+                              : <i className="fas fa-trash" />
+                            }
+                            <span>{deleting === r.responseId ? 'Menghapus...' : 'Hapus'}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       )}
 

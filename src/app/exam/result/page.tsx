@@ -22,15 +22,18 @@ export default function ResultPage() {
     if (sc !== null) setScore(parseInt(sc));
   }, [router]);
 
-  function handleLogout() {
+  async function handleLogout() {
     if (!session) return;
-    fetch('/api/auth/logout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userID: session.userID }),
-    });
-    sessionStorage.clear();
-    router.replace('/login');
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userID: session.userID }),
+      });
+    } finally {
+      sessionStorage.clear();
+      router.replace('/login');
+    }
   }
 
   const predikat = score !== null ? getPredikat(score) : null;

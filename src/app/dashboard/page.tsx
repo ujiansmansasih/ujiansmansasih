@@ -25,23 +25,34 @@ export default function DashboardPage() {
     const s: SessionUser = JSON.parse(raw);
     setSession(s);
 
-    Promise.all([
-      fetch(`/api/exams?userID=${s.userID}&token=${s.token}`).then(r => r.json()),
-      s.role === 'Admin' ? fetch(`/api/users?userID=${s.userID}&token=${s.token}`).then(r => r.json()) : Promise.resolve([]),
-    ]).then(([exams, users]) => {
-      const examList = Array.isArray(exams) ? exams : [];
-      const userList = Array.isArray(users) ? users : [];
-      const active   = examList.filter((e: { status: string }) => e.status === 'Aktif');
-      setActiveExamList(active.slice(0, 3));
-      setStats({
-        totalExams:  examList.length,
-        activeExams: active.length,
-        totalUsers:  userList.length,
-        totalSiswa:  userList.filter((u: { role: string }) => u.role === 'Siswa').length,
-        totalGuru:   userList.filter((u: { role: string }) => u.role === 'Guru').length,
-      });
-      setLoading(false);
-    });
+    async function loadDashboardData() {
+      try {
+        const examsRes = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
+        const exams = await examsRes.json();
+        let users: unknown = [];
+
+        if (s.role === 'Admin') {
+          const usersRes = await fetch(`/api/users?userID=${s.userID}&token=${s.token}`);
+          users = await usersRes.json();
+        }
+
+        const examList = Array.isArray(exams) ? exams : [];
+        const userList = (Array.isArray(users) ? users : []) as Array<{ role?: string }>;
+        const active = examList.filter((e: { status: string }) => e.status === 'Aktif');
+        setActiveExamList(active.slice(0, 3));
+        setStats({
+          totalExams: examList.length,
+          activeExams: active.length,
+          totalUsers: userList.length,
+          totalSiswa: userList.filter(u => u.role === 'Siswa').length,
+          totalGuru: userList.filter(u => u.role === 'Guru').length,
+        });
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    void loadDashboardData();
   }, []);
 
   const isAdmin = session?.role === 'Admin';
@@ -49,30 +60,30 @@ export default function DashboardPage() {
   const greeting = now.getHours() < 11 ? 'Selamat Pagi' : now.getHours() < 15 ? 'Selamat Siang' : now.getHours() < 18 ? 'Selamat Sore' : 'Selamat Malam';
 
   return (
-    <div className="space-y-4 fade-in">
+    <div className="space-y-4 sm:space-y-5 fade-in">
 
       {/* ── Welcome Bar (kompak) ── */}
-      <div className="bg-gradient-to-r from-brand to-brand-light rounded-2xl px-5 py-4 text-white flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-lg font-bold font-heading leading-tight">
+      <div className="bg-gradient-to-r from-brand to-brand-light rounded-2xl px-4 sm:px-5 py-4 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-lg font-bold font-heading leading-tight truncate">
             {greeting}, {session?.username}! 👋
           </h1>
-          <p className="text-blue-100 text-xs mt-0.5">
+          <p className="text-blue-100 text-xs mt-0.5 leading-relaxed">
             {isAdmin ? 'Administrator' : 'Guru'} · {now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
           {activeExamList.length > 0 && (
             <div className="flex items-center gap-1.5 bg-white/20 rounded-xl px-3 py-1.5">
               <span className="w-2 h-2 bg-green-300 rounded-full animate-pulse" />
-              <span className="text-xs font-semibold text-white">{stats.activeExams} Ujian Aktif</span>
+              <span className="text-xs font-semibold text-white whitespace-nowrap">{stats.activeExams} Ujian Aktif</span>
             </div>
           )}
         </div>
       </div>
 
       {/* ── Stat Cards (kompak, 1 baris) ── */}
-      <div className={`grid gap-3 ${isAdmin ? 'grid-cols-4' : 'grid-cols-3'}`}>
+      <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3'}`}>
         {[
           { label: 'Total Ujian',  val: stats.totalExams,  icon: 'fa-file-alt',    grad: 'from-blue-500 to-blue-600',   link: '/dashboard/exams'   },
           { label: 'Ujian Aktif',  val: stats.activeExams, icon: 'fa-play-circle', grad: 'from-green-500 to-emerald-600', link: '/dashboard/exams' },
@@ -80,11 +91,11 @@ export default function DashboardPage() {
           ...(isAdmin ? [{ label: 'Total User', val: stats.totalUsers, icon: 'fa-users', grad: 'from-orange-500 to-orange-600', link: '/dashboard/users' }] : []),
         ].map(c => (
           <Link key={c.label} href={c.link}>
-            <div className="dash-card p-3.5 cursor-pointer hover:shadow-md transition-shadow">
+            <div className="dash-card p-3 sm:p-3.5 cursor-pointer hover:shadow-md transition-shadow">
               <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${c.grad} flex items-center justify-center mb-2`}>
                 <i className={`fas ${c.icon} text-white text-sm`} />
               </div>
-              <div className="text-2xl font-bold text-slate-800 font-heading leading-tight">
+              <div className="text-xl sm:text-2xl font-bold text-slate-800 font-heading leading-tight">
                 {loading ? <span className="text-slate-300 text-base">...</span> : c.val}
               </div>
               <div className="text-xs text-slate-500 font-medium mt-0.5">{c.label}</div>
@@ -102,7 +113,7 @@ export default function DashboardPage() {
             <i className="fas fa-bolt text-amber-500 text-sm" />
             <h2 className="font-bold text-slate-700 text-sm font-heading">Aksi Cepat</h2>
           </div>
-          <div className="p-3 grid grid-cols-2 gap-2">
+          <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
             {[
               { href: '/dashboard/exams',    icon: 'fa-plus-circle', label: 'Buat Ujian',   color: 'text-blue-500   bg-blue-50'   },
               { href: '/dashboard/bank-soal',icon: 'fa-database',    label: 'Bank Soal',    color: 'text-indigo-500 bg-indigo-50' },
@@ -114,7 +125,7 @@ export default function DashboardPage() {
               ] : []),
             ].map(a => (
               <Link key={a.label} href={a.href}>
-                <div className="flex items-center gap-2.5 p-2.5 rounded-xl hover:bg-slate-50 transition-all cursor-pointer group">
+                <div className="flex items-center gap-2.5 p-3 rounded-xl hover:bg-slate-50 transition-all cursor-pointer group">
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${a.color} group-hover:scale-105 transition-transform`}>
                     <i className={`fas ${a.icon} text-sm`} />
                   </div>
@@ -147,12 +158,12 @@ export default function DashboardPage() {
               ) : (
                 <div className="space-y-2">
                   {activeExamList.map(e => (
-                    <div key={e.exam_id} className="flex items-center justify-between p-2 bg-green-50 rounded-xl border border-green-100">
+                    <div key={e.exam_id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2.5 bg-green-50 rounded-xl border border-green-100">
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-slate-700 truncate">{e.subject}</p>
                         <p className="text-xs text-slate-400">Kelas {e.kelas}</p>
                       </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
+                      <div className="flex items-center gap-2 flex-wrap sm:justify-end">
                         <span className="font-mono text-xs font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-lg">PIN: {e.pin}</span>
                       </div>
                     </div>
@@ -169,7 +180,7 @@ export default function DashboardPage() {
                 <i className="fas fa-users text-blue-500 text-sm" />
                 <h2 className="font-bold text-slate-700 text-sm font-heading">Statistik User</h2>
               </div>
-              <div className="p-3 grid grid-cols-3 gap-2">
+              <div className="p-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {[
                   { label: 'Admin',  val: stats.totalUsers - stats.totalSiswa - stats.totalGuru, color: 'text-purple-600 bg-purple-50', icon: 'fa-user-shield' },
                   { label: 'Guru',   val: stats.totalGuru,  color: 'text-blue-600   bg-blue-50',   icon: 'fa-chalkboard-teacher' },

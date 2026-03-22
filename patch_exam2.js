@@ -1,17 +1,18 @@
-const fs = require('fs');
+const fs = require('fs/promises');
 const path = require('path');
 
-const filePath = path.join('src', 'app', 'exam', 'page.tsx');
-let content = fs.readFileSync(filePath, 'utf8');
+async function main() {
+  const filePath = path.join('src', 'app', 'exam', 'page.tsx');
+  const content = await fs.readFile(filePath, 'utf8');
 
-// Normalize line endings
-const normalized = content.replace(/\r\n/g, '\n');
+  // Normalize line endings
+  const normalized = content.replace(/\r\n/g, '\n');
 
-// Cari dengan regex yang fleksibel terhadap whitespace
-const searchPattern = /<div className="bg-white border-b border-slate-100">\s*<div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between text-xs text-slate-500">\s*<span><span className="font-bold text-green-600">\{answeredCount\}<\/span>\/{questions\.length} terjawab<\/span>\s*<div className="flex-1 mx-4 bg-slate-100 rounded-full h-2 overflow-hidden">\s*<div className="bg-green-500 h-2 rounded-full transition-all"\s*style=\{\{ width: `\$\{questions\.length \? \(answeredCount \/ questions\.length\) \* 100 : 0\}%` \}\} \/>\s*<\/div>\s*<span>Soal \{currentIdx \+ 1\}\/{questions\.length}<\/span>\s*<\/div>\s*<\/div>/;
+  // Cari dengan regex yang fleksibel terhadap whitespace
+  const searchPattern = /<div className="bg-white border-b border-slate-100">\s*<div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between text-xs text-slate-500">\s*<span><span className="font-bold text-green-600">\{answeredCount\}<\/span>\/{questions\.length} terjawab<\/span>\s*<div className="flex-1 mx-4 bg-slate-100 rounded-full h-2 overflow-hidden">\s*<div className="bg-green-500 h-2 rounded-full transition-all"\s*style=\{\{ width: `\$\{questions\.length \? \(answeredCount \/ questions\.length\) \* 100 : 0\}%` \}\} \/>\s*<\/div>\s*<span>Soal \{currentIdx \+ 1\}\/{questions\.length}<\/span>\s*<\/div>\s*<\/div>/;
 
-if (searchPattern.test(normalized)) {
-  const replacement = `      {/* Progress + Grid Navigasi UNBK Style */}
+  if (searchPattern.test(normalized)) {
+    const replacement = `      {/* Progress + Grid Navigasi UNBK Style */}
       <div className="bg-white border-b border-slate-200 sticky top-[57px] z-20">
         <div className="max-w-7xl mx-auto px-4 pt-2 flex items-center justify-between text-xs text-slate-500">
           <span><span className="font-bold text-green-600">{answeredCount}</span>/{questions.length} terjawab</span>
@@ -49,13 +50,19 @@ if (searchPattern.test(normalized)) {
         </div>
       </div>`;
 
-  const result = normalized.replace(searchPattern, replacement);
-  fs.writeFileSync(filePath, result, 'utf8');
-  console.log('BERHASIL — grid navigasi UNBK ditambahkan!');
-} else {
-  // Debug: tampilkan baris sekitar kata kunci
-  const lines = normalized.split('\n');
-  const idx = lines.findIndex(l => l.includes('border-slate-100') && l.includes('bg-white'));
-  console.log('GAGAL. Baris ditemukan di index:', idx);
-  if (idx >= 0) console.log('Isi baris:', JSON.stringify(lines[idx]));
+    const result = normalized.replace(searchPattern, replacement);
+    await fs.writeFile(filePath, result, 'utf8');
+    console.log('BERHASIL - grid navigasi UNBK ditambahkan!');
+  } else {
+    // Debug: tampilkan baris sekitar kata kunci
+    const lines = normalized.split('\n');
+    const idx = lines.findIndex((l) => l.includes('border-slate-100') && l.includes('bg-white'));
+    console.log('GAGAL. Baris ditemukan di index:', idx);
+    if (idx >= 0) console.log('Isi baris:', JSON.stringify(lines[idx]));
+  }
 }
+
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

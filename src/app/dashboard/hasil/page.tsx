@@ -48,13 +48,26 @@ export default function HasilUjianPage() {
   const [savingEssay, setSavingEssay] = useState(false);
   const [essaySaved, setEssaySaved] = useState(false);
   const [activeResponseId, setActiveResponseId] = useState<string>('');
+  const [selectedResponses, setSelectedResponses] = useState<Set<string>>(new Set());
+  const [printingBatch, setPrintingBatch] = useState(false);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    fetch(`/api/exams?userID=${s.userID}&token=${s.token}`).then(r => r.json()).then(setExams);
+
+    async function loadExams() {
+      try {
+        const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
+        const data = await res.json();
+        setExams(Array.isArray(data) ? data : []);
+      } catch {
+        setExams([]);
+      }
+    }
+
+    void loadExams();
   }, []);
 
   useEffect(() => {
@@ -63,10 +76,25 @@ export default function HasilUjianPage() {
     style.innerHTML = `
       @media print {
         @page { size: A4 portrait; margin: 10mm 12mm; }
-        body > * { display: none !important; }
-        #print-root { display: block !important; position: fixed; inset: 0; z-index: 99999; background: white; }
-        #print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        .no-print { display: none !important; }
+        body * { display: none !important; }
+        #print-root,
+        #print-root * { display: block !important; }
+        #print-root {
+          position: fixed !important;
+          top: 0 !important; left: 0 !important;
+          width: 100% !important; height: auto !important;
+          z-index: 999999 !important;
+          background: white !important;
+        }
+        #print-root table { display: table !important; }
+        #print-root thead { display: table-header-group !important; }
+        #print-root tbody { display: table-row-group !important; }
+        #print-root tr { display: table-row !important; }
+        #print-root td, #print-root th { display: table-cell !important; }
+        #print-root span, #print-root strong, #print-root em { display: inline !important; }
+        #print-root img { display: inline-block !important; }
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
       }
       #print-root { display: none; }
     `;
@@ -74,10 +102,42 @@ export default function HasilUjianPage() {
     return () => { document.getElementById('print-style')?.remove(); };
   }, []);
 
+  useEffect(() => {
+    if (!selectedExam) return;
+    const s = (() => {
+      try {
+        const raw = sessionStorage.getItem('ujianSession');
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    })();
+    if (!s) return;
+
+    async function loadSelectedResults() {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${s.userID}&token=${s.token}`);
+        const data = await res.json();
+        setResults(Array.isArray(data) ? data : []);
+      } catch {
+        setResults([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    void loadSelectedResults();
+  }, [selectedExam]);
+
   async function loadResults() {
-    if (!session || !selectedExam) return;
+    const s = (() => {
+      try {
+        const raw = sessionStorage.getItem('ujianSession');
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    })();
+    if (!s || !selectedExam) return;
     setLoading(true);
-    const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${session.userID}&token=${session.token}`);
+    const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${s.userID}&token=${s.token}`);
     const data = await res.json();
     setResults(Array.isArray(data) ? data : []);
     setLoading(false);
@@ -148,14 +208,49 @@ export default function HasilUjianPage() {
   function printDetail() {
     if (!detailData) return;
     const el = document.getElementById('print-content');
-    const root = document.getElementById('print-root');
-    if (!el || !root) return;
-    root.innerHTML = el.innerHTML;
-    root.style.display = 'block';
-    setTimeout(() => {
+    if (!el) { alert('Konten belum siap. Tunggu sebentar lalu coba lagi.'); return; }
+
+    const htmlContent = el.innerHTML;
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+    if (!printWindow) { alert('Popup diblokir browser. Izinkan popup untuk halaman ini.'); return; }
+
+    printWindow.document.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Laporan Hasil Ujian</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; font-size: 10px; color: #1e293b; background: white; padding: 12px 16px; }
+    @page { size: A4 portrait; margin: 10mm 12mm; }
+    @media print {
+      body { padding: 0; }
+      button { display: none !important; }
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 9px; }
+    thead { background: #1e3a8a; color: white; }
+    th { padding: 4px 5px; text-align: left; border-right: 1px solid #3b5998; }
+    td { padding: 4px 5px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; vertical-align: top; }
+    tr:nth-child(even) { background: #f8fafc; }
+    div { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  </style>
+</head>
+<body>
+${htmlContent}
+<script>
+  window.onload = function() {
+    setTimeout(function() {
       window.print();
-      setTimeout(() => { root.style.display = 'none'; root.innerHTML = ''; }, 500);
-    }, 300);
+      setTimeout(function() { window.close(); }, 1000);
+    }, 500);
+  };
+</script>
+</body>
+</html>`);
+    printWindow.document.close();
   }
 
   function stripHtml(str: string) {
@@ -185,6 +280,205 @@ export default function HasilUjianPage() {
     r.name?.toLowerCase().includes(search.toLowerCase()) ||
     r.studentId?.toLowerCase().includes(search.toLowerCase())
   );
+
+  async function printBatch(responseIds: string[]) {
+    if (!session || responseIds.length === 0) return;
+    setPrintingBatch(true);
+
+    try {
+      // Fetch semua detail siswa yang dipilih
+      const allDetails = await Promise.all(
+        responseIds.map(async (id) => {
+          const res = await fetch(`/api/responses/detail?responseId=${id}&userID=${session.userID}&token=${session.token}`);
+          return res.json();
+        })
+      );
+
+      // Render HTML setiap siswa menggunakan hidden div
+      const container = document.createElement('div');
+      container.style.display = 'none';
+      document.body.appendChild(container);
+
+      // Render setiap siswa ke dalam container tersembunyi
+      const htmlParts: string[] = [];
+      for (let i = 0; i < allDetails.length; i++) {
+        const data = allDetails[i];
+        if (!data?.response || !data?.student) continue;
+
+        const p = getPredikat(data.response.score);
+        const answers = data.response.answers_json as Record<string, unknown>;
+        const pgBenar = (data.questions || []).filter((q: { question_id: string; type: string; options: unknown; correct_answer: string }) => {
+          const a = answers[q.question_id];
+          if (!a || q.type !== 'PG') return false;
+          const cleanAns = stripHtml(String(a)).toLowerCase();
+          const cleanKey = stripHtml(q.correct_answer).toLowerCase();
+          const letters = ['A', 'B', 'C', 'D', 'E'];
+          const keyIdx = letters.indexOf(cleanKey.toUpperCase());
+          if (keyIdx >= 0) {
+            const arr = Array.isArray(q.options) ? q.options as string[] : [];
+            return arr[keyIdx] ? cleanAns === stripHtml(String(arr[keyIdx])).toLowerCase() : false;
+          }
+          return cleanAns === cleanKey;
+        }).length;
+        const pgTotal = (data.questions || []).filter((q: { type: string }) => q.type === 'PG').length;
+
+        const isLast = i === allDetails.length - 1;
+        htmlParts.push(`
+          <div style="font-family:Arial,sans-serif;page-break-after:${isLast ? 'auto' : 'always'};padding:16px 20px;">
+            <div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:8px;margin-bottom:10px;">
+              <div style="font-size:14px;font-weight:bold;color:#1e3a8a;">LAPORAN HASIL UJIAN</div>
+              <div style="font-size:12px;font-weight:bold;color:#1e293b;margin-top:2px;">
+                ${data.exam?.subject || ''} – Kelas ${data.exam?.kelas || ''}
+              </div>
+            </div>
+            <table style="width:100%;margin-bottom:8px;font-size:10px;border-collapse:collapse;">
+              <tbody>
+                <tr>
+                  <td style="width:22%;color:#64748b;padding-bottom:2px;">Nama Siswa</td>
+                  <td style="width:2%;">:</td>
+                  <td style="font-weight:bold;color:#1e293b;">${data.student?.nama || ''}</td>
+                  <td style="width:18%;color:#64748b;">Kelas</td>
+                  <td style="width:2%;">:</td>
+                  <td style="font-weight:bold;color:#1e293b;">${data.student?.kelas || ''}</td>
+                </tr>
+                <tr>
+                  <td style="color:#64748b;">Waktu Selesai</td>
+                  <td>:</td>
+                  <td style="color:#1e293b;">${data.response.submit_time ? new Date(data.response.submit_time).toLocaleString('id-ID') : '-'}</td>
+                  <td style="color:#64748b;">Status</td>
+                  <td>:</td>
+                  <td style="font-weight:bold;color:${p.color};">${data.response.status}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+              <div style="flex:1;background:${p.bg};border:2px solid ${p.border};border-radius:8px;padding:8px;text-align:center;">
+                <div style="font-size:26px;font-weight:bold;color:${p.color};line-height:1;">${data.response.score}</div>
+                <div style="font-size:9px;color:#64748b;margin-top:2px;">NILAI AKHIR</div>
+              </div>
+              <div style="flex:2.5;background:${p.bg};border:2px solid ${p.border};border-radius:8px;padding:8px 12px;">
+                <div style="font-size:13px;font-weight:bold;color:${p.color};">${p.label}</div>
+                <div style="font-size:10px;color:#64748b;margin-top:1px;">${p.keterangan}</div>
+                <div style="margin-top:5px;background:#e2e8f0;border-radius:4px;height:5px;overflow:hidden;">
+                  <div style="width:${data.response.score}%;background:${p.color};height:5px;border-radius:4px;"></div>
+                </div>
+              </div>
+              <div style="flex:1;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px;text-align:center;">
+                <div style="font-size:13px;font-weight:bold;color:#16a34a;">${pgBenar}/${pgTotal}</div>
+                <div style="font-size:9px;color:#64748b;">PG BENAR</div>
+              </div>
+              <div style="flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px;text-align:center;">
+                <div style="font-size:13px;font-weight:bold;color:#475569;">${(data.questions || []).length}</div>
+                <div style="font-size:9px;color:#64748b;">TOTAL SOAL</div>
+              </div>
+            </div>
+            <div style="font-size:10px;font-weight:bold;color:#1e3a8a;margin-bottom:5px;border-bottom:1px solid #1e3a8a;padding-bottom:3px;">
+              DETAIL JAWABAN PER SOAL
+            </div>
+            <table style="width:100%;border-collapse:collapse;font-size:9px;">
+              <thead>
+                <tr style="background:#1e3a8a;color:white;">
+                  <th style="padding:4px 5px;text-align:center;width:4%;border-right:1px solid #3b5998;">No</th>
+                  <th style="padding:4px 5px;text-align:left;width:9%;border-right:1px solid #3b5998;">Tipe</th>
+                  <th style="padding:4px 5px;text-align:left;width:30%;border-right:1px solid #3b5998;">Pertanyaan</th>
+                  <th style="padding:4px 5px;text-align:left;width:28%;border-right:1px solid #3b5998;">Jawaban Siswa</th>
+                  <th style="padding:4px 5px;text-align:left;width:23%;border-right:1px solid #3b5998;">Kunci / Ket.</th>
+                  <th style="padding:4px 5px;text-align:center;width:6%;">Poin</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(data.questions || []).map((q: { question_id: string; type: string; content: string; options: unknown; correct_answer: string; point: number }, idx: number) => {
+          const rawAns = answers[q.question_id];
+          const isEven = idx % 2 === 1;
+          const bg = isEven ? '#f8fafc' : 'white';
+          const typeBg: Record<string, string> = { PG: '#dbeafe', PG_KOMPLEKS: '#f3e8ff', BS: '#dcfce7', JODOH: '#ede9fe', Esai: '#fef9c3' };
+          const typeColor: Record<string, string> = { PG: '#1d4ed8', PG_KOMPLEKS: '#7c3aed', BS: '#15803d', JODOH: '#6d28d9', Esai: '#92400e' };
+          let ansText = '—', keyText = '—', ansColor = '#94a3b8';
+
+          if (q.type === 'PG') {
+            const opts = Array.isArray(q.options) ? q.options as string[] : [];
+            const letters = ['A', 'B', 'C', 'D', 'E'];
+            if (rawAns) {
+              const cleanAns = stripHtml(String(rawAns)).toLowerCase();
+              const cleanKey = stripHtml(q.correct_answer).toLowerCase();
+              const keyIdx = letters.indexOf(cleanKey.toUpperCase());
+              const correct = keyIdx >= 0 && opts[keyIdx]
+                ? cleanAns === stripHtml(String(opts[keyIdx])).toLowerCase()
+                : cleanAns === cleanKey;
+              const letter = opts.findIndex(o => stripHtml(String(o)).toLowerCase() === cleanAns);
+              ansText = `${letter >= 0 ? letters[letter] + '.' : ''} ${stripHtml(String(rawAns)).slice(0, 35)} ${correct ? '✓' : '✗'}`;
+              ansColor = correct ? '#16a34a' : '#dc2626';
+            } else { ansText = 'Tidak dijawab'; }
+            const ki = letters.indexOf(q.correct_answer.trim().toUpperCase());
+            keyText = ki >= 0 && opts[ki] ? `${q.correct_answer}. ${stripHtml(String(opts[ki])).slice(0, 30)}` : q.correct_answer;
+          } else if (q.type === 'Esai') {
+            ansText = rawAns ? String(rawAns).slice(0, 90) + (String(rawAns).length > 90 ? '...' : '') : 'Tidak dijawab';
+            keyText = 'Dinilai manual';
+          } else {
+            ansText = rawAns ? String(rawAns).slice(0, 60) : 'Tidak dijawab';
+            keyText = '(Lihat detail)';
+          }
+
+          return `<tr style="background:${bg};vertical-align:top;">
+                    <td style="padding:4px 5px;text-align:center;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#64748b;font-size:9px;">${idx + 1}</td>
+                    <td style="padding:4px 5px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">
+                      <span style="background:${typeBg[q.type] || '#f1f5f9'};color:${typeColor[q.type] || '#475569'};padding:1px 4px;border-radius:3px;font-size:8px;font-weight:bold;">${q.type}</span>
+                    </td>
+                    <td style="padding:4px 5px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;color:#334155;font-size:9px;">${stripHtml(q.content).slice(0, 70)}${stripHtml(q.content).length > 70 ? '...' : ''}</td>
+                    <td style="padding:4px 5px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:9px;color:${ansColor};">${ansText}</td>
+                    <td style="padding:4px 5px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:9px;color:#16a34a;">${keyText}</td>
+                    <td style="padding:4px 5px;text-align:center;border-bottom:1px solid #e2e8f0;font-size:9px;color:#64748b;">${q.point}</td>
+                  </tr>`;
+        }).join('')}
+              </tbody>
+            </table>
+            <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:flex-end;">
+              <div style="font-size:8px;color:#94a3b8;">Dicetak: ${new Date().toLocaleString('id-ID')} · PSAJ SMANSASIH</div>
+              <div style="text-align:center;">
+                <div style="font-size:9px;color:#64748b;margin-bottom:28px;">Tanda Tangan Guru</div>
+                <div style="border-top:1px solid #334155;width:120px;font-size:8px;color:#64748b;padding-top:2px;">(________________)</div>
+              </div>
+            </div>
+          </div>
+        `);
+      }
+
+      document.body.removeChild(container);
+
+      if (htmlParts.length === 0) {
+        alert('Tidak ada data yang bisa dicetak.');
+        setPrintingBatch(false);
+        return;
+      }
+
+      const printWindow = window.open('', '_blank', 'width=900,height=700');
+      if (!printWindow) { alert('Popup diblokir browser. Izinkan popup untuk halaman ini.'); setPrintingBatch(false); return; }
+
+      printWindow.document.write(`<!DOCTYPE html>
+<html lang="id"><head>
+  <meta charset="UTF-8"/>
+  <title>Laporan Hasil Ujian - ${allDetails.length} Siswa</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:Arial,sans-serif; background:white; }
+    @page { size:A4 portrait; margin:10mm 12mm; }
+    @media print { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  </style>
+</head><body>
+${htmlParts.join('')}
+<script>
+  window.onload = function() {
+    setTimeout(function() { window.print(); setTimeout(function() { window.close(); }, 1000); }, 600);
+  };
+</script>
+</body></html>`);
+      printWindow.document.close();
+
+    } catch (err) {
+      alert('Gagal memuat data: ' + String(err));
+    }
+    setPrintingBatch(false);
+  }
 
   // Cek apakah ujian punya soal esai
   const hasEssay = detailData?.questions.some(q => q.type === 'Esai') ?? false;
@@ -280,76 +574,168 @@ export default function HasilUjianPage() {
 
   return (
     <>
-      <div id="print-root" />
-      <div className="space-y-3 fade-in">
+        <div className="space-y-4 sm:space-y-5 fade-in">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Hasil Ujian</h1>
           <p className="text-slate-500 text-sm">Lihat detail jawaban siswa, nilai esai, dan unduh laporan</p>
         </div>
 
-        <div className="dash-card p-5">
+        <div className="dash-card p-3 sm:p-4">
           <div className="flex flex-col sm:flex-row gap-3">
             <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
               <option value="">-- Pilih Ujian --</option>
               {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} – {e.kelas}</option>)}
             </select>
-            <button onClick={loadResults} disabled={!selectedExam || loading}
-              className="btn-primary px-6 flex items-center gap-2 disabled:opacity-50">
-              <i className={`fas ${loading ? 'fa-circle-notch fa-spin' : 'fa-search'}`} /> Tampilkan
-            </button>
-          </div>
+            </div>
         </div>
 
         {results.length > 0 && (
           <div className="dash-card">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
-                <i className="fas fa-users text-blue-500" /> Daftar Siswa
-                <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
-              </h2>
+            <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+                <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
+                  <i className="fas fa-users text-blue-500" /> Daftar Siswa
+                  <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
+                </h2>
+                {/* Tombol pilih semua */}
+                <button
+                  onClick={() => {
+                    if (selectedResponses.size === filtered.length) {
+                      setSelectedResponses(new Set());
+                    } else {
+                      setSelectedResponses(new Set(filtered.map(r => r.responseId)));
+                    }
+                  }}
+                  className="w-full sm:w-auto text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all">
+                  {selectedResponses.size === filtered.length && filtered.length > 0 ? 'Batal Semua' : 'Pilih Semua'}
+                </button>
+                {/* Tombol cetak yang dipilih */}
+                {selectedResponses.size > 0 && (
+                  <button
+                    onClick={() => printBatch(Array.from(selectedResponses))}
+                    disabled={printingBatch}
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-1.5 rounded-lg bg-blue-500 text-white text-xs font-semibold hover:bg-blue-600 disabled:opacity-50 transition-all">
+                    {printingBatch
+                      ? <><i className="fas fa-circle-notch fa-spin" /> Memproses...</>
+                      : <><i className="fas fa-print" /> Cetak {selectedResponses.size} Siswa</>
+                    }
+                  </button>
+                )}
+              </div>
               <input type="text" placeholder="Cari siswa..." value={search}
-                onChange={e => setSearch(e.target.value)} className="input-modern w-48 text-sm"
+                onChange={e => setSearch(e.target.value)}
+                className="input-modern w-full lg:w-56 text-sm"
                 style={{ userSelect: 'text' } as React.CSSProperties} />
             </div>
-            <div className="overflow-x-auto">
-              <table className="table-modern">
-                <thead>
-                  <tr><th>Nama Siswa</th><th>Kelas</th><th>Nilai</th><th>Predikat</th><th>Selesai</th><th>Aksi</th></tr>
-                </thead>
-                <tbody>
+            {filtered.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 text-sm">
+                Tidak ada siswa yang sesuai pencarian.
+              </div>
+            ) : (
+              <>
+                <div className="md:hidden p-3 space-y-3">
                   {filtered.map(r => {
                     const p = getPredikat(r.score);
+                    const selected = selectedResponses.has(r.responseId);
+
                     return (
-                      <tr key={r.responseId}>
-                        <td>
-                          <div className="font-semibold text-slate-800 text-sm">{r.name}</div>
-                          <div className="text-xs text-slate-400">{r.studentId}</div>
-                        </td>
-                        <td className="text-sm">{r.class}</td>
-                        <td>
-                          <span className="font-bold text-lg font-heading" style={{ color: p.color }}>
-                            {r.score}<span className="text-xs text-slate-400 font-normal">/100</span>
+                      <div key={r.responseId} className={`rounded-xl border p-3 space-y-2.5 ${selected ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200 bg-white'}`}>
+                        <div className="flex items-start gap-3">
+                          <input type="checkbox"
+                            checked={selected}
+                            onChange={() => {
+                              setSelectedResponses(prev => {
+                                const next = new Set(prev);
+                                if (next.has(r.responseId)) next.delete(r.responseId);
+                                else next.add(r.responseId);
+                                return next;
+                              });
+                            }}
+                            className="w-4 h-4 accent-blue-500 cursor-pointer mt-1"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-slate-800 text-sm truncate">{r.name}</p>
+                            <p className="text-xs text-slate-400 truncate">{r.studentId}</p>
+                          </div>
+                          <span className="font-bold text-xl font-heading" style={{ color: p.color }}>
+                            {r.score}<span className="text-[11px] text-slate-400 font-normal">/100</span>
                           </span>
-                        </td>
-                        <td>
-                          <span className="text-xs font-bold px-2 py-1 rounded-lg"
-                            style={{ background: p.bg, color: p.color, border: `1px solid ${p.border}` }}>
-                            {p.label}
-                          </span>
-                        </td>
-                        <td className="text-xs text-slate-500">{r.submitTime}</td>
-                        <td>
-                          <button onClick={() => loadDetail(r.responseId)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
-                            <i className="fas fa-eye" /> Detail & Nilai
-                          </button>
-                        </td>
-                      </tr>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="text-slate-600">Kelas <span className="font-semibold">{r.class}</span></span>
+                          <span className="text-slate-400 truncate">{r.submitTime}</span>
+                        </div>
+
+                        <span className="inline-flex text-xs font-bold px-2 py-1 rounded-lg"
+                          style={{ background: p.bg, color: p.color, border: `1px solid ${p.border}` }}>
+                          {p.label}
+                        </span>
+
+                        <button onClick={() => loadDetail(r.responseId)}
+                          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
+                          <i className="fas fa-eye" /> Detail & Nilai
+                        </button>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="table-modern min-w-[840px]">
+                    <thead>
+                      <tr><th></th><th>Nama Siswa</th><th>Kelas</th><th>Nilai</th><th>Predikat</th><th>Selesai</th><th>Aksi</th></tr>
+                    </thead>
+                    <tbody>
+                      {filtered.map(r => {
+                        const p = getPredikat(r.score);
+                        return (
+                          <tr key={r.responseId} className={selectedResponses.has(r.responseId) ? 'bg-blue-50' : ''}>
+                            <td>
+                              <input type="checkbox"
+                                checked={selectedResponses.has(r.responseId)}
+                                onChange={() => {
+                                  setSelectedResponses(prev => {
+                                    const next = new Set(prev);
+                                    if (next.has(r.responseId)) next.delete(r.responseId);
+                                    else next.add(r.responseId);
+                                    return next;
+                                  });
+                                }}
+                                className="w-4 h-4 accent-blue-500 cursor-pointer"
+                              />
+                            </td>
+                            <td>
+                              <div className="font-semibold text-slate-800 text-sm">{r.name}</div>
+                              <div className="text-xs text-slate-400">{r.studentId}</div>
+                            </td>
+                            <td className="text-sm">{r.class}</td>
+                            <td>
+                              <span className="font-bold text-lg font-heading" style={{ color: p.color }}>
+                                {r.score}<span className="text-xs text-slate-400 font-normal">/100</span>
+                              </span>
+                            </td>
+                            <td>
+                              <span className="text-xs font-bold px-2 py-1 rounded-lg"
+                                style={{ background: p.bg, color: p.color, border: `1px solid ${p.border}` }}>
+                                {p.label}
+                              </span>
+                            </td>
+                            <td className="text-xs text-slate-500">{r.submitTime}</td>
+                            <td>
+                              <button onClick={() => loadDetail(r.responseId)}
+                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
+                                <i className="fas fa-eye" /> Detail & Nilai
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -368,13 +754,13 @@ export default function HasilUjianPage() {
           <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-3xl mb-6">
 
             {/* Toolbar */}
-            <div className="no-print flex items-center justify-between p-4 border-b border-slate-100 sticky top-0 bg-white rounded-t-2xl z-10">
+            <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border-b border-slate-100 sticky top-0 bg-white rounded-t-2xl z-10">
               <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
                 <i className="fas fa-file-alt text-blue-500" /> Detail Jawaban Siswa
               </h3>
-              <div className="flex items-center gap-2">
+              <div className="w-full sm:w-auto flex items-center justify-end gap-2">
                 <button onClick={printDetail}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-500 text-white text-sm font-semibold hover:bg-blue-600 transition-all">
+                  className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-500 text-white text-sm font-semibold hover:bg-blue-600 transition-all">
                   <i className="fas fa-print" /> Cetak / PDF
                 </button>
                 <button onClick={() => setShowDetail(false)}

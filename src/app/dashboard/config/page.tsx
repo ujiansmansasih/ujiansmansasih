@@ -28,11 +28,21 @@ export default function ConfigPage() {
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) return;
     setSession(JSON.parse(raw));
-    fetch('/api/config').then(r => r.json()).then(d => {
-      if (d.config) setConfig(c => ({ ...c, ...d.config }));
-      setListKelas(d.listKelas || []);
-      setListMapel(d.listMapel || []);
-    });
+
+    async function loadConfig() {
+      try {
+        const res = await fetch('/api/config');
+        const d = await res.json();
+        if (d.config) setConfig(c => ({ ...c, ...d.config }));
+        setListKelas(d.listKelas || []);
+        setListMapel(d.listMapel || []);
+      } catch {
+        setListKelas([]);
+        setListMapel([]);
+      }
+    }
+
+    void loadConfig();
   }, []);
 
   async function save() {

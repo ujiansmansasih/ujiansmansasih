@@ -1,10 +1,11 @@
-const fs = require('fs');
+const fs = require('fs/promises');
 const path = require('path');
 
-const filePath = path.join('src', 'app', 'exam', 'page.tsx');
-let content = fs.readFileSync(filePath, 'utf8');
+async function main() {
+  const filePath = path.join('src', 'app', 'exam', 'page.tsx');
+  let content = await fs.readFile(filePath, 'utf8');
 
-const old = `      <div className="bg-white border-b border-slate-100">
+  const old = `      <div className="bg-white border-b border-slate-100">
         <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between text-xs text-slate-500">
           <span><span className="font-bold text-green-600">{answeredCount}</span>/{questions.length} terjawab</span>
           <div className="flex-1 mx-4 bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -15,7 +16,7 @@ const old = `      <div className="bg-white border-b border-slate-100">
         </div>
       </div>`;
 
-const nuevo = `      {/* Progress + Grid Navigasi UNBK Style */}
+  const nuevo = `      {/* Progress + Grid Navigasi UNBK Style */}
       <div className="bg-white border-b border-slate-200 sticky top-[57px] z-20">
         <div className="max-w-7xl mx-auto px-4 pt-2 flex items-center justify-between text-xs text-slate-500">
           <span><span className="font-bold text-green-600">{answeredCount}</span>/{questions.length} terjawab</span>
@@ -53,10 +54,16 @@ const nuevo = `      {/* Progress + Grid Navigasi UNBK Style */}
         </div>
       </div>`;
 
-if (content.includes(old)) {
-  content = content.replace(old, nuevo);
-  fs.writeFileSync(filePath, content, 'utf8');
-  console.log('BERHASIL — grid navigasi UNBK ditambahkan');
-} else {
-  console.log('GAGAL — teks tidak ditemukan, cek whitespace file');
+  if (content.includes(old)) {
+    content = content.replace(old, nuevo);
+    await fs.writeFile(filePath, content, 'utf8');
+    console.log('BERHASIL - grid navigasi UNBK ditambahkan');
+  } else {
+    console.log('GAGAL - teks tidak ditemukan, cek whitespace file');
+  }
 }
+
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
