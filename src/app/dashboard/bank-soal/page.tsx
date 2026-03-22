@@ -34,7 +34,7 @@ const TYPE_COLORS: Record<string, string> = {
 interface FormState {
   subject: string; kelasList: string[]; type: string;
   content: string; image: string; options: string;
-  correct: string; isRequired: boolean; point: number; tags: string;
+  correct: string; isRequired: boolean; point: string; tags: string;
 }
 
 function parseBSCorrectAnswer(raw: string): Record<number, 'Benar' | 'Salah'> {
@@ -57,7 +57,7 @@ function parseBSCorrectAnswer(raw: string): Record<number, 'Benar' | 'Salah'> {
 const EMPTY_FORM: FormState = {
   subject: 'Bahasa Indonesia', kelasList: [], type: 'PG',
   content: '', image: '', options: '', correct: '',
-  isRequired: true, point: 10, tags: '',
+  isRequired: true, point: '', tags: '',
 };
 
 // ── Modal wrapper — selalu muncul dari atas ───────────────
@@ -106,17 +106,12 @@ export default function BankSoalPage() {
 
   const [previewQ, setPreviewQ] = useState<BankQuestion | null>(null);
 
-  const [showImportExcel, setShowImportExcel] = useState(false);
-  const [importingExcel, setImportingExcel] = useState(false);
-  const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
-  const excelFileRef = useRef<HTMLInputElement>(null);
-  const wordFileRef = useRef<HTMLInputElement>(null);
-  const [showImportWord, setShowImportWord] = useState(false);
-  const [importingWord, setImportingWord] = useState(false);
-  const [wordSubject, setWordSubject] = useState('');
-  const [wordKelas, setWordKelas] = useState('');
-  const [wordResult, setWordResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
-  const [excelSheetTypes, setExcelSheetTypes] = useState<string[]>(['PG']);
+  const importSoalFileRef = useRef<HTMLInputElement>(null);
+  const [showImportSoal, setShowImportSoal] = useState(false);
+  const [importingSoal, setImportingSoal] = useState(false);
+  const [importSoalSubject, setImportSoalSubject] = useState('');
+  const [importSoalKelas, setImportSoalKelas] = useState('');
+  const [importSoalResult, setImportSoalResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadImageInfo, setUploadImageInfo] = useState<{
     originalKB: number;
@@ -201,12 +196,12 @@ export default function BankSoalPage() {
         setJodohPairs(pairs.length > 0 ? pairs : [{ q: '', a: '' }, { q: '', a: '' }]);
       } catch { setJodohPairs([{ q: '', a: '' }, { q: '', a: '' }]); }
       setBsAnswerMap({});
-      setForm({ subject: q.subject, kelasList: singleKelas, type: q.type, content: q.content, image: q.image_url || '', options: '', correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
+      setForm({ subject: q.subject, kelasList: singleKelas, type: q.type, content: q.content, image: q.image_url || '', options: '', correct: q.correct_answer, isRequired: q.is_required, point: String(q.point ?? ''), tags: (q.tags || []).join(', ') });
     } else {
       const opts = Array.isArray(q.options) ? (q.options as string[]).join('\n') : String(q.options || '');
       if (q.type === 'BS') setBsAnswerMap(parseBSCorrectAnswer(String(q.correct_answer || '')));
       else setBsAnswerMap({});
-      setForm({ subject: q.subject, kelasList: singleKelas, type: q.type, content: q.content, image: q.image_url || '', options: opts, correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
+      setForm({ subject: q.subject, kelasList: singleKelas, type: q.type, content: q.content, image: q.image_url || '', options: opts, correct: q.correct_answer, isRequired: q.is_required, point: String(q.point ?? ''), tags: (q.tags || []).join(', ') });
     }
     setShowModal(true);
   }
@@ -262,6 +257,11 @@ export default function BankSoalPage() {
   async function save() {
     if (!session) return;
     if (!form.content.trim()) { alert('Isi soal wajib diisi.'); return; }
+    const parsedPoint = parseFloat(String(form.point || '').replace(',', '.'));
+    if (!Number.isFinite(parsedPoint) || parsedPoint <= 0) {
+      alert('Bobot nilai wajib diisi dan harus lebih dari 0.');
+      return;
+    }
     const isBulkMode = bulkEditIds.length > 0;
     const isSingleEditMode = Boolean(editQ) && !isBulkMode;
     if (!isBulkMode && form.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
@@ -324,19 +324,19 @@ export default function BankSoalPage() {
         options: parsedOptions,
         correct: correctValue,
         isRequired: form.isRequired,
-        point: form.point,
+        point: parsedPoint,
         tags: tagsArr,
       };
       const data = await saveToQuestionBankWithRetry(payload, 'PUT');
       if (!data.success) { alert(data.message); setSaving(false); return; }
       alert(`✅ Berhasil update massal ${bulkEditIds.length} soal.`);
     } else if (editQ) {
-      const payload = { userID: session.userID, token: session.token, bankId: editQ.bank_id, subject: form.subject, kelas: form.kelasList[0] || String(editQ.kelas || ''), type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: form.point, tags: tagsArr };
+      const payload = { userID: session.userID, token: session.token, bankId: editQ.bank_id, subject: form.subject, kelas: form.kelasList[0] || String(editQ.kelas || ''), type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: parsedPoint, tags: tagsArr };
       const data = await saveToQuestionBankWithRetry(payload, 'PUT');
       if (!data.success) { alert(data.message); setSaving(false); return; }
     } else {
       for (const kelas of form.kelasList) {
-        const payload = { userID: session.userID, token: session.token, subject: form.subject, kelas, type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: form.point, tags: tagsArr };
+        const payload = { userID: session.userID, token: session.token, subject: form.subject, kelas, type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: parsedPoint, tags: tagsArr };
         const data = await saveToQuestionBankWithRetry(payload, 'POST');
         if (!data.success) { alert(`Gagal simpan kelas ${kelas}: ${data.message}`); setSaving(false); return; }
         await new Promise(r => setTimeout(r, 15));
@@ -365,117 +365,31 @@ export default function BankSoalPage() {
     setImporting(false);
   }
 
-  async function handleImportExcel(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleImportSoal(e: React.ChangeEvent<HTMLInputElement>) {
     if (!session || !e.target.files?.length) return;
-    if (excelSheetTypes.length === 0) { alert('Pilih minimal satu tipe soal.'); return; }
-    const s = session;
-    setImportingExcel(true);
-    setImportResult(null);
-    const file = e.target.files[0];
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      try {
-        const data = evt.target?.result;
-        if (!data) return;
-        const XLSX = await import('xlsx');
-        const wb = XLSX.read(data, { type: 'array' });
-        const sheetMap: Record<string, string[]> = {
-          PG: ['📝 PG', 'PG'], PG_KOMPLEKS: ['📝 PG_KOMPLEKS', 'PG_KOMPLEKS', 'PG KOMPLEKS'],
-          BS: ['✅ BS', 'BS'], JODOH: ['🔗 JODOH', 'JODOH'],
-          Esai: ['✍️ ESAI', 'ESAI', 'Esai'],
-        };
-
-        let totalImported = 0, totalSkipped = 0;
-        const allErrors: string[] = [];
-
-        for (const sheetType of excelSheetTypes) {
-          const targetNames = sheetMap[sheetType] || [sheetType];
-          const sheetName = wb.SheetNames.find(n => {
-            const nClean = n.toLowerCase().replace(/[^a-z]/g, '');
-            return targetNames.some(t => {
-              const tClean = t.toLowerCase().replace(/[^a-z]/g, '');
-              return nClean === tClean || nClean.includes(tClean) || tClean.includes(nClean);
-            });
-          });
-
-          if (!sheetName) { allErrors.push(`Sheet ${sheetType} tidak ditemukan`); continue; }
-
-          const ws = wb.Sheets[sheetName];
-          const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '', range: 3 }) as Record<string, unknown>[];
-
-          const normalizeKey = (k: string) => k.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
-          const normalizedRaw = rawRows.map(r => {
-            const obj: Record<string, unknown> = {};
-            for (const k of Object.keys(r)) obj[normalizeKey(k)] = r[k];
-            return obj;
-          });
-
-          const rows = normalizedRaw
-            .filter(r => String(r['content'] || '').trim().length > 0 && String(r['content'] || '').trim() !== 'CONTENT')
-            .map(r => ({
-              subject: r['subject'] || r['mata_pelajaran'] || '',
-              kelas: r['kelas'] || '',
-              content: r['content'] || '',
-              opsi_a: r['opsi_a'] || '', opsi_b: r['opsi_b'] || '',
-              opsi_c: r['opsi_c'] || '', opsi_d: r['opsi_d'] || '', opsi_e: r['opsi_e'] || '',
-              kunci: r['kunci'] || '',
-              pernyataan_1: r['pernyataan_1'] || '', pernyataan_2: r['pernyataan_2'] || '',
-              pernyataan_3: r['pernyataan_3'] || '', pernyataan_4: r['pernyataan_4'] || '',
-              pernyataan_5: r['pernyataan_5'] || '',
-              pasangan: r['pasangan_json_array'] || r['pasangan'] || '',
-              point: r['point'] || r['poin'] || 10,
-            }));
-
-          if (rows.length === 0) { allErrors.push(`${sheetType}: tidak ada data soal`); continue; }
-
-          const res = await fetch('/api/question-bank/import-excel', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userID: s.userID, token: s.token, rows, sheetType }),
-          });
-          const result = await res.json();
-          if (result.success) {
-            totalImported += result.imported || 0;
-            totalSkipped += result.skipped || 0;
-            allErrors.push(...(result.errors || []));
-          } else {
-            allErrors.push(`${sheetType}: ${result.message}`);
-          }
-        }
-
-        setImportResult({ imported: totalImported, skipped: totalSkipped, errors: allErrors });
-        if (totalImported > 0) loadQuestions(s, filterSubject, filterKelas, filterType);
-      } catch (err) { alert('Gagal membaca file Excel: ' + String(err)); }
-      setImportingExcel(false);
-    };
-    reader.readAsArrayBuffer(file);
-    if (excelFileRef.current) excelFileRef.current.value = '';
-  }
-
-  async function handleImportWord(e: React.ChangeEvent<HTMLInputElement>) {
-    if (!session || !e.target.files?.length) return;
-    if (!wordSubject) { alert('Pilih mata pelajaran terlebih dahulu.'); return; }
-    if (!wordKelas) { alert('Pilih kelas terlebih dahulu.'); return; }
-    setImportingWord(true);
-    setWordResult(null);
+    if (!importSoalSubject) { alert('Pilih mata pelajaran terlebih dahulu.'); return; }
+    if (!importSoalKelas) { alert('Pilih kelas terlebih dahulu.'); return; }
+    setImportingSoal(true);
+    setImportSoalResult(null);
     const file = e.target.files[0];
     const formData = new FormData();
     formData.append('userID', session.userID);
     formData.append('token', session.token);
-    formData.append('subject', wordSubject);
-    formData.append('kelas', wordKelas);
+    formData.append('subject', importSoalSubject);
+    formData.append('kelas', importSoalKelas);
     formData.append('file', file);
     try {
-      const res = await fetch('/api/question-bank/import-word', { method: 'POST', body: formData });
+      const res = await fetch('/api/question-bank/import-soal', { method: 'POST', body: formData });
       const data = await res.json();
       if (data.success) {
-        setWordResult({ imported: data.imported, skipped: data.skipped, errors: data.errors || [] });
+        setImportSoalResult({ imported: data.imported, skipped: data.skipped, errors: data.errors || [] });
         if (data.imported > 0) loadQuestions(session, filterSubject, filterKelas, filterType);
       } else {
         alert('Import gagal: ' + data.message);
       }
     } catch { alert('Terjadi kesalahan saat mengupload file.'); }
-    setImportingWord(false);
-    if (wordFileRef.current) wordFileRef.current.value = '';
+    setImportingSoal(false);
+    if (importSoalFileRef.current) importSoalFileRef.current.value = '';
   }
 
   // ── Upload gambar soal ke Supabase Storage ──
@@ -654,11 +568,7 @@ export default function BankSoalPage() {
 
   return (
     <div className="space-y-6 fade-in">
-      {/* ══════════════════════════════════════════
-          HEADER
-          FIX #1 & #2: Tambah template Word untuk eksak & non-eksak,
-          susun dalam grid 2 kolom (Excel | Word) per kategori
-          ══════════════════════════════════════════ */}
+      {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Bank Soal</h1>
@@ -681,55 +591,13 @@ export default function BankSoalPage() {
             </button>
           )}
 
-          {/* ── Template Download: grid 2x2 (Eksak & Non-Eksak × Excel & Word) ── */}
-          <div className="flex flex-col gap-1">
-            {/* Baris 1: Eksak — Excel & Word */}
-            <div className="flex gap-1">
-              <a href="/template_soal_eksak.xlsx" download
-                className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-xs hover:bg-blue-50 transition-all">
-                <i className="fas fa-file-excel text-green-600" />
-                <div className="leading-tight">
-                  <div>Template Excel Eksak</div>
-                  <div className="font-normal text-blue-400">Mat · Fis · Kim · Bio (25 soal)</div>
-                </div>
-              </a>
-              <a href="/template_soal_eksak.docx" download
-                className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-xs hover:bg-blue-50 transition-all">
-                <i className="fas fa-file-word text-blue-600" />
-                <div className="leading-tight">
-                  <div>Template Word Eksak</div>
-                  <div className="font-normal text-blue-400">Mat · Fis · Kim · Bio (25 soal)</div>
-                </div>
-              </a>
-            </div>
-            {/* Baris 2: Non-Eksak — Excel & Word */}
-            <div className="flex gap-1">
-              <a href="/template_soal_non_eksak.xlsx" download
-                className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-green-200 text-green-700 font-semibold text-xs hover:bg-green-50 transition-all">
-                <i className="fas fa-file-excel text-green-600" />
-                <div className="leading-tight">
-                  <div>Template Excel Non-Eksak</div>
-                  <div className="font-normal text-green-400">Semua mapel lainnya (30 soal)</div>
-                </div>
-              </a>
-              <a href="/template_soal_non_eksak.docx" download
-                className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-green-200 text-green-700 font-semibold text-xs hover:bg-green-50 transition-all">
-                <i className="fas fa-file-word text-blue-600" />
-                <div className="leading-tight">
-                  <div>Template Word Non-Eksak</div>
-                  <div className="font-normal text-green-400">Semua mapel lainnya (30 soal)</div>
-                </div>
-              </a>
-            </div>
-          </div>
-
-          <button onClick={() => { setImportResult(null); setShowImportExcel(true); }}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-purple-200 text-purple-700 font-semibold text-sm hover:bg-purple-50 transition-all">
-            <i className="fas fa-file-excel text-green-600" /> Import Excel
-          </button>
-          <button onClick={() => { setWordResult(null); setShowImportWord(true); }}
+          <a href="/api/question-bank/template-soal"
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
-            <i className="fas fa-file-word text-blue-600" /> Import Word
+            <i className="fas fa-file-word text-blue-600" /> Template Soal
+          </a>
+          <button onClick={() => { setImportSoalResult(null); setShowImportSoal(true); }}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
+            <i className="fas fa-file-import text-blue-600" /> Impor Soal
           </button>
           <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
             <i className="fas fa-plus" /> Tulis Soal
@@ -741,8 +609,8 @@ export default function BankSoalPage() {
       <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
         <i className="fas fa-lightbulb text-blue-500 mt-0.5" />
         <div className="text-sm text-blue-700">
-          <strong>Bank Soal</strong> — Tambah soal manual, import dari Excel atau Word, atau centang soal lalu <strong>Import ke Ujian</strong>.
-          Download <strong>Template Excel/Word</strong> (Eksak 25 soal · Non-Eksak 30 soal) untuk panduan format import massal.
+          <strong>Bank Soal</strong> - Tambah soal manual atau gunakan <strong>Impor Soal</strong> dari file Word template universal.
+          Download <strong>Template Soal Universal</strong> agar format impor konsisten dan lebih mudah diisi guru.
         </div>
       </div>
 
@@ -853,7 +721,7 @@ export default function BankSoalPage() {
           <div className="p-12 text-center text-slate-400">
             <i className="fas fa-database text-5xl mb-3 block opacity-30" />
             <p className="font-medium">Belum ada soal</p>
-            <p className="text-sm mt-1">Tambah soal manual, import Excel, atau ubah filter</p>
+            <p className="text-sm mt-1">Tambah soal manual, impor soal, atau ubah filter</p>
           </div>
         ) : (
           // ── Render per Mata Pelajaran ──
@@ -1284,7 +1152,14 @@ export default function BankSoalPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Bobot Nilai</label>
-                  <input type="number" value={form.point} onChange={e => setForm(f => ({ ...f, point: parseFloat(e.target.value) }))} className="input-modern" min={1} />
+                  <input
+                    type="number"
+                    value={form.point}
+                    onChange={e => setForm(f => ({ ...f, point: e.target.value }))}
+                    className="input-modern"
+                    min={1}
+                    placeholder="Isi bobot nilai"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Tags <span className="text-slate-400 font-normal">(pisah koma)</span></label>
@@ -1355,136 +1230,42 @@ export default function BankSoalPage() {
         </ModalBox>
       )}
 
-      {/* ── Modal Import Excel ── */}
-      {showImportExcel && (
-        <ModalBox onClose={() => setShowImportExcel(false)} maxWidth="max-w-md">
+      {/* ── Modal Impor Soal ── */}
+      {showImportSoal && (
+        <ModalBox onClose={() => setShowImportSoal(false)} maxWidth="max-w-md">
           <div className="p-6">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-2 flex items-center gap-2">
-              <i className="fas fa-file-excel text-green-600" /> Import Soal dari Excel
+              <i className="fas fa-file-word text-blue-600" /> Impor Soal
             </h3>
-            <p className="text-slate-500 text-sm mb-4">Upload file Excel template yang sudah diisi.</p>
+            <p className="text-slate-500 text-sm mb-4">Upload file Word (.docx) sesuai template universal.</p>
 
-            {!importResult ? (
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-2">Tipe Soal (Sheet)</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { v: 'PG', label: 'PG', color: 'bg-blue-500' },
-                      { v: 'PG_KOMPLEKS', label: 'PG Kompleks', color: 'bg-purple-500' },
-                      { v: 'BS', label: 'Benar/Salah', color: 'bg-green-500' },
-                      { v: 'JODOH', label: 'Menjodohkan', color: 'bg-teal-600' },
-                      { v: 'Esai', label: 'Esai', color: 'bg-amber-500' },
-                    ].map(t => {
-                      const checked = excelSheetTypes.includes(t.v);
-                      return (
-                        <button key={t.v} type="button"
-                          onClick={() => setExcelSheetTypes(prev => checked ? prev.filter(x => x !== t.v) : [...prev, t.v])}
-                          className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border-2 flex items-center justify-center gap-1 ${checked ? `${t.color} text-white border-transparent` : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
-                          {checked && <i className="fas fa-check text-xs" />}
-                          {t.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex gap-2 mt-2">
-                    <button type="button" onClick={() => setExcelSheetTypes(['PG','PG_KOMPLEKS','BS','JODOH','Esai'])}
-                      className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 font-semibold">Pilih Semua</button>
-                    <button type="button" onClick={() => setExcelSheetTypes([])}
-                      className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 font-semibold">Reset</button>
-                  </div>
-                </div>
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
-                  <i className="fas fa-info-circle text-amber-500 mt-0.5 flex-shrink-0" />
-                  <div className="text-xs text-amber-700">
-                    Belum punya template?{' '}
-                    <a href="/template_soal_eksak.xlsx" download className="font-bold underline text-blue-600">Excel Eksak</a>
-                    {' · '}
-                    <a href="/template_soal_non_eksak.xlsx" download className="font-bold underline text-green-600">Excel Non-Eksak</a>
-                  </div>
-                </div>
-                <label className={`flex flex-col items-center justify-center gap-3 p-8 border-2 border-dashed rounded-xl cursor-pointer transition-all ${importingExcel ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
-                  {importingExcel ? (
-                    <><i className="fas fa-circle-notch fa-spin text-3xl text-blue-500" /><span className="text-sm font-semibold text-blue-600">Memproses...</span></>
-                  ) : (
-                    <><i className="fas fa-cloud-upload-alt text-4xl text-slate-300" />
-                      <div className="text-center">
-                        <p className="text-sm font-semibold text-slate-600">Klik untuk upload file Excel</p>
-                        <p className="text-xs text-slate-400 mt-1">Sheet: <strong>{excelSheetTypes.length > 0 ? excelSheetTypes.join(', ') : 'Belum dipilih'}</strong></p>
-                      </div>
-                    </>
-                  )}
-                  <input ref={excelFileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImportExcel} disabled={importingExcel} />
-                </label>
-                <button onClick={() => setShowImportExcel(false)} className="w-full py-2 text-slate-400 hover:text-slate-600 text-sm">Batal</button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className={`p-4 rounded-xl border-2 ${importResult.imported > 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
-                  <div className="flex items-center gap-3 mb-2">
-                    <i className={`fas ${importResult.imported > 0 ? 'fa-check-circle text-green-600' : 'fa-exclamation-circle text-red-500'} text-3xl`} />
-                    <div>
-                      <p className={`font-bold ${importResult.imported > 0 ? 'text-green-700' : 'text-red-700'}`}>
-                        {importResult.imported > 0 ? 'Import Berhasil!' : 'Import Gagal'}
-                      </p>
-                      <p className="text-xs text-slate-500">✅ {importResult.imported} soal · ⚠️ {importResult.skipped} dilewati</p>
-                    </div>
-                  </div>
-                  {importResult.errors.length > 0 && (
-                    <div className="bg-white rounded-lg p-2 max-h-24 overflow-y-auto">
-                      {importResult.errors.slice(0, 5).map((e, i) => <p key={i} className="text-xs text-red-600">• {e}</p>)}
-                    </div>
-                  )}
-                </div>
-                <div className="flex gap-3">
-                  <button onClick={() => setImportResult(null)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-sm">Import Lagi</button>
-                  <button onClick={() => { setShowImportExcel(false); setImportResult(null); }} className="flex-1 btn-primary py-2.5 rounded-xl text-sm">Selesai</button>
-                </div>
-              </div>
-            )}
-          </div>
-        </ModalBox>
-      )}
-
-      {/* ── Modal Import Word ── */}
-      {showImportWord && (
-        <ModalBox onClose={() => setShowImportWord(false)} maxWidth="max-w-md">
-          <div className="p-6">
-            <h3 className="text-lg font-bold text-slate-800 font-heading mb-2 flex items-center gap-2">
-              <i className="fas fa-file-word text-blue-600" /> Import Soal dari Word
-            </h3>
-            <p className="text-slate-500 text-sm mb-4">Upload file Word (.docx) template yang sudah diisi.</p>
-
-            {!wordResult ? (
+            {!importSoalResult ? (
               <div className="space-y-4">
                 {/* Download template Word */}
                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-start gap-2">
                   <i className="fas fa-info-circle text-blue-500 mt-0.5 flex-shrink-0" />
                   <div className="text-xs text-blue-700">
-                    Belum punya template?{' '}
-                    <a href="/template_soal_eksak.docx" download className="font-bold underline text-blue-600">Word Eksak</a>
-                    {' · '}
-                    <a href="/template_soal_non_eksak.docx" download className="font-bold underline text-green-600">Word Non-Eksak</a>
+                    Belum punya template?{' '}<a href="/api/question-bank/template-soal" className="font-bold underline text-blue-600">Download Template Soal Universal</a>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-sm font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
-                    <select value={wordSubject} onChange={e => setWordSubject(e.target.value)} className="input-modern text-sm">
+                    <select value={importSoalSubject} onChange={e => setImportSoalSubject(e.target.value)} className="input-modern text-sm">
                       <option value="">-- Pilih Mapel --</option>
                       {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
                     </select>
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-600 mb-1">Kelas</label>
-                    <select value={wordKelas} onChange={e => setWordKelas(e.target.value)} className="input-modern text-sm">
+                    <select value={importSoalKelas} onChange={e => setImportSoalKelas(e.target.value)} className="input-modern text-sm">
                       <option value="">-- Pilih Kelas --</option>
                       {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </div>
                 </div>
-                <label className={`flex flex-col items-center justify-center gap-3 p-8 border-2 border-dashed rounded-xl cursor-pointer transition-all ${importingWord ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
-                  {importingWord ? (
+                <label className={`flex flex-col items-center justify-center gap-3 p-8 border-2 border-dashed rounded-xl cursor-pointer transition-all ${importingSoal ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
+                  {importingSoal ? (
                     <><i className="fas fa-circle-notch fa-spin text-3xl text-blue-500" /><span className="text-sm font-semibold text-blue-600">Memproses...</span></>
                   ) : (
                     <><i className="fas fa-cloud-upload-alt text-4xl text-slate-300" />
@@ -1494,31 +1275,31 @@ export default function BankSoalPage() {
                       </div>
                     </>
                   )}
-                  <input ref={wordFileRef} type="file" accept=".docx" className="hidden" onChange={handleImportWord} disabled={importingWord} />
+                  <input ref={importSoalFileRef} type="file" accept=".docx" className="hidden" onChange={handleImportSoal} disabled={importingSoal} />
                 </label>
-                <button onClick={() => setShowImportWord(false)} className="w-full py-2 text-slate-400 hover:text-slate-600 text-sm">Batal</button>
+                <button onClick={() => setShowImportSoal(false)} className="w-full py-2 text-slate-400 hover:text-slate-600 text-sm">Batal</button>
               </div>
             ) : (
               <div className="space-y-4">
-                <div className={`p-4 rounded-xl border-2 ${wordResult.imported > 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                <div className={`p-4 rounded-xl border-2 ${importSoalResult.imported > 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
                   <div className="flex items-center gap-3 mb-2">
-                    <i className={`fas ${wordResult.imported > 0 ? 'fa-check-circle text-green-600' : 'fa-exclamation-circle text-red-500'} text-3xl`} />
+                    <i className={`fas ${importSoalResult.imported > 0 ? 'fa-check-circle text-green-600' : 'fa-exclamation-circle text-red-500'} text-3xl`} />
                     <div>
-                      <p className={`font-bold ${wordResult.imported > 0 ? 'text-green-700' : 'text-red-700'}`}>
-                        {wordResult.imported > 0 ? 'Import Berhasil!' : 'Import Gagal'}
+                      <p className={`font-bold ${importSoalResult.imported > 0 ? 'text-green-700' : 'text-red-700'}`}>
+                        {importSoalResult.imported > 0 ? 'Import Berhasil!' : 'Import Gagal'}
                       </p>
-                      <p className="text-xs text-slate-500">✅ {wordResult.imported} soal · ⚠️ {wordResult.skipped} dilewati</p>
+                      <p className="text-xs text-slate-500">✅ {importSoalResult.imported} soal · ⚠️ {importSoalResult.skipped} dilewati</p>
                     </div>
                   </div>
-                  {wordResult.errors.length > 0 && (
+                  {importSoalResult.errors.length > 0 && (
                     <div className="bg-white rounded-lg p-2 max-h-24 overflow-y-auto">
-                      {wordResult.errors.slice(0, 5).map((e, i) => <p key={i} className="text-xs text-red-600">• {e}</p>)}
+                      {importSoalResult.errors.slice(0, 5).map((e, i) => <p key={i} className="text-xs text-red-600">• {e}</p>)}
                     </div>
                   )}
                 </div>
                 <div className="flex gap-3">
-                  <button onClick={() => setWordResult(null)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-sm">Import Lagi</button>
-                  <button onClick={() => { setShowImportWord(false); setWordResult(null); }} className="flex-1 btn-primary py-2.5 rounded-xl text-sm">Selesai</button>
+                  <button onClick={() => setImportSoalResult(null)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-sm">Import Lagi</button>
+                  <button onClick={() => { setShowImportSoal(false); setImportSoalResult(null); }} className="flex-1 btn-primary py-2.5 rounded-xl text-sm">Selesai</button>
                 </div>
               </div>
             )}
