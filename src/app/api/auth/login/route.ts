@@ -28,7 +28,7 @@ async function validateExamPIN(pin: string, userKelas: string) {
     const status = String(exam.status).toLowerCase();
 
     if (status === 'completed') {
-      return { valid: true, data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration }, viewResultsOnly: true };
+      return { valid: true, data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration, kelas: exam.kelas }, viewResultsOnly: true };
     }
     if (status !== 'aktif') continue;
 
@@ -38,7 +38,7 @@ async function validateExamPIN(pin: string, userKelas: string) {
       return { valid: false, message: 'Waktu ujian telah berakhir.' };
     }
 
-    return { valid: true, data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration } };
+    return { valid: true, data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration, kelas: exam.kelas } };
   }
 
   return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };

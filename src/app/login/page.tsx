@@ -153,7 +153,7 @@ export default function LoginPage() {
                 subject: data.examData?.subject || '',
                 duration: data.examData?.duration || 0,
                 totalSoal: (d.questions || []).length,
-                kelas: data.kelas || '-',
+                kelas: data.examData?.kelas || data.kelas || '-',
               });
               setPopup('examinfo');
             })
