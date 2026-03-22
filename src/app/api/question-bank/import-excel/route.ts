@@ -1,30 +1,16 @@
 // src/app/api/question-bank/import-excel/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
 
 async function verifySession(userID: string, token: string) {
-  if (!userID || !token) return null;
-  const uid = userID.trim();
-  const tkn = token.trim();
-
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const { data: users } = await supabaseAdmin
-      .from('users')
-      .select('role, session_token, is_active')
-      .eq('user_id', uid)
-      .limit(1);
-
-    if (users && users.length > 0) {
-      const u = users[0];
-      if (u.session_token === tkn && u.is_active && u.role !== 'Siswa') {
-        return u.role as string;
-      }
-    }
-
-    if (attempt < 3) await new Promise(r => setTimeout(r, 180 * attempt));
-  }
-
-  return null;
+  const user = await verifySessionUser(userID, token, {
+    requireActive: true,
+    denyRoles: ['Siswa'],
+    attempts: 6,
+    baseDelayMs: 220,
+  });
+  return user?.role || null;
 }
 
 type RawRow = {

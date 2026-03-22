@@ -3,6 +3,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 
+function normalizeGuruMapel(value: string | undefined) {
+  const items = String(value || '')
+    .split(',')
+    .map(v => v.trim())
+    .filter(Boolean)
+    .map(v => v.split(':')[0]?.trim() || '')
+    .filter(Boolean);
+  return Array.from(new Set(items)).join(',');
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -32,13 +42,16 @@ export async function POST(request: NextRequest) {
       const role   = String(u.role).trim();
       const autoPassword = role === 'Guru' ? nipVal : role === 'Siswa' ? nisVal : '';
       const finalPassword = String(u.password || autoPassword).trim();
+      const normalizedKelas = role === 'Guru'
+        ? (normalizeGuruMapel(String(u.kelas || '')) || '-')
+        : (String(u.kelas || '-').trim() || '-');
 
       const { error } = await supabaseAdmin.from('users').insert({
         user_id:    String(u.user_id).trim(),
         nama:       String(u.nama).trim(),
         password:   finalPassword,
         role,
-        kelas:      String(u.kelas || '-').trim(),
+        kelas:      normalizedKelas,
         nip:        nipVal,
         nis:        nisVal,
         is_active:  true,

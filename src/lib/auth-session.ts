@@ -29,11 +29,33 @@ export async function verifySessionUser(
 
   if (!uid || !tkn) return null;
 
-  const attempts = Math.max(1, options.attempts ?? 3);
-  const baseDelayMs = Math.max(50, options.baseDelayMs ?? 180);
+  const attempts = Math.max(1, options.attempts ?? 6);
+  const baseDelayMs = Math.max(80, options.baseDelayMs ?? 220);
   const requireActive = options.requireActive ?? false;
 
+  const isAllowed = (user: SessionUser): boolean => {
+    if (requireActive && !user.is_active) return false;
+    if (options.requiredRole && user.role !== options.requiredRole) return false;
+    if (options.allowRoles && !options.allowRoles.includes(user.role)) return false;
+    if (options.denyRoles && options.denyRoles.includes(user.role)) return false;
+    return true;
+  };
+
   for (let attempt = 1; attempt <= attempts; attempt++) {
+    // Coba cocokkan langsung user_id + session_token untuk mempercepat validasi token aktif.
+    const { data: exactData } = await supabaseAdmin
+      .from('users')
+      .select('user_id, role, kelas, session_token, is_active')
+      .eq('user_id', uid)
+      .eq('session_token', tkn)
+      .limit(1);
+
+    const exactUser = (exactData?.[0] || null) as SessionUser | null;
+    if (exactUser && isAllowed(exactUser)) {
+      return exactUser;
+    }
+
+    // Fallback: cek berdasarkan user_id jika replika belum langsung sinkron.
     const { data } = await supabaseAdmin
       .from('users')
       .select('user_id, role, kelas, session_token, is_active')
@@ -43,11 +65,8 @@ export async function verifySessionUser(
     const user = (data?.[0] || null) as SessionUser | null;
 
     if (user && String(user.session_token || '') === tkn) {
-      if (requireActive && !user.is_active) return null;
-      if (options.requiredRole && user.role !== options.requiredRole) return null;
-      if (options.allowRoles && !options.allowRoles.includes(user.role)) return null;
-      if (options.denyRoles && options.denyRoles.includes(user.role)) return null;
-      return user;
+      if (isAllowed(user)) return user;
+      return null;
     }
 
     if (attempt < attempts) {

@@ -9,11 +9,58 @@ const EMPTY_USER: Partial<User> & { password: string; _oldUserId?: string } = {
   nip: '', nis: '', is_active: true, _oldUserId: '',
 };
 
+function normalizeStringList(raw: unknown): string[] {
+  const toUnique = (arr: string[]) =>
+    Array.from(new Set(arr.map(v => v.trim()).filter(Boolean)));
+
+  if (Array.isArray(raw)) {
+    return toUnique(raw.map(v => String(v || '')));
+  }
+
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return [];
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) {
+        return toUnique(parsed.map(v => String(v || '')));
+      }
+    } catch {
+      // fallback ke split biasa
+    }
+    return toUnique(text.split(',').map(v => v.trim()));
+  }
+
+  return [];
+}
+
+function sortUsersAlphabet(data: User[]) {
+  const norm = (v: string | undefined) => String(v || '').trim();
+  const normKelas = (v: string | undefined) => {
+    const kelas = norm(v);
+    return kelas === '-' ? 'zzzz' : kelas.toLowerCase();
+  };
+
+  return [...data].sort((a, b) => {
+    const roleCmp = norm(a.role).localeCompare(norm(b.role), 'id', { sensitivity: 'base' });
+    if (roleCmp !== 0) return roleCmp;
+
+    const kelasCmp = normKelas(a.kelas).localeCompare(normKelas(b.kelas), 'id', { sensitivity: 'base' });
+    if (kelasCmp !== 0) return kelasCmp;
+
+    const namaCmp = norm(a.nama).localeCompare(norm(b.nama), 'id', { sensitivity: 'base' });
+    if (namaCmp !== 0) return namaCmp;
+
+    return norm(a.user_id).localeCompare(norm(b.user_id), 'id', { sensitivity: 'base' });
+  });
+}
+
 export default function UsersPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [listKelas, setListKelas] = useState<string[]>([]);
+  const [listMapel, setListMapel] = useState<string[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editUser, setEditUser] = useState<User | null>(null);
   const [form, setForm] = useState(EMPTY_USER);
@@ -34,9 +81,11 @@ export default function UsersPage() {
       try {
         const res = await fetch('/api/config');
         const d = await res.json();
-        setListKelas(d.listKelas || []);
+        setListKelas(normalizeStringList(d.listKelas));
+        setListMapel(normalizeStringList(d.listMapel));
       } catch {
         setListKelas([]);
+        setListMapel([]);
       }
     }
 
@@ -47,8 +96,23 @@ export default function UsersPage() {
     setLoading(true);
     const res = await fetch(`/api/users?userID=${s.userID}&token=${s.token}`);
     const data = await res.json();
-    setUsers(Array.isArray(data) ? data : []);
+    setUsers(Array.isArray(data) ? sortUsersAlphabet(data) : []);
     setLoading(false);
+  }
+
+  function extractGuruMapel(raw: string | undefined) {
+    if (!raw) return [] as string[];
+    const subjects = String(raw)
+      .split(',')
+      .map(x => x.trim())
+      .filter(Boolean)
+      .map(item => item.split(':')[0]?.trim() || '')
+      .filter(Boolean);
+    return Array.from(new Set(subjects));
+  }
+
+  function formatGuruMapel(subjects: string[]) {
+    return subjects.map(s => s.trim()).filter(Boolean).join(',');
   }
 
   function openNew() {
@@ -59,23 +123,34 @@ export default function UsersPage() {
 
   function openEdit(user: User) {
     setEditUser(user);
-    setForm({ ...user, password: '', nip: user.nip || '', nis: user.nis || '', _oldUserId: user.user_id } as typeof EMPTY_USER & { _oldUserId?: string });
+    const normalizedKelas = user.role === 'Guru'
+      ? formatGuruMapel(extractGuruMapel(user.kelas))
+      : (user.kelas || '-');
+    setForm({ ...user, kelas: normalizedKelas, password: '', nip: user.nip || '', nis: user.nis || '', _oldUserId: user.user_id } as typeof EMPTY_USER & { _oldUserId?: string });
     setShowModal(true);
   }
 
   async function save() {
     if (!session) return;
     setSaving(true);
+    if (form.role === 'Guru' && extractGuruMapel(form.kelas).length === 0) {
+      alert('Pilih minimal satu mata pelajaran untuk Guru.');
+      setSaving(false);
+      return;
+    }
     // NIP/NIS otomatis jadi password jika password kosong
     const autoPassword = form.role === 'Guru' ? form.nip : form.role === 'Siswa' ? form.nis : '';
     const finalPassword = form.password || autoPassword || '';
+    const normalizedKelas = form.role === 'Guru'
+      ? formatGuruMapel(extractGuruMapel(form.kelas))
+      : (form.kelas || '-');
     const oldUserId = (form as typeof form & { _oldUserId?: string })._oldUserId;
     const payload = {
       adminID: session.userID, token: session.token,
       userId: oldUserId || form.user_id,  // ID lama untuk WHERE clause
       newUserId: form.user_id,             // ID baru jika diubah
       nama: form.nama, password: finalPassword,
-      role: form.role, kelas: form.kelas,
+      role: form.role, kelas: normalizedKelas,
       nip: form.nip || '', nis: form.nis || '',
       isActive: form.is_active,
     };
@@ -112,22 +187,36 @@ export default function UsersPage() {
     loadUsers(session);
   }
 
-  function downloadTemplate() {
-    const csv = [
-      'user_id,nama,password,role,kelas,nip,nis',
-      '# Catatan: Untuk Guru, NIP otomatis jadi password jika kolom password dikosongkan',
-      '# Catatan: Untuk Siswa, NIS otomatis jadi password jika kolom password dikosongkan',
-      'SIS002,Budi Santoso,,Siswa,X-A,,1234567890',
-      'SIS003,Ani Rahayu,,Siswa,X-B,,9876543210',
-      'GUR002,Fatur Rakhman S.Pd,,Guru,Matematika:X-A,197702142010011013,',
-    ].join('\n');
-    // update nama file
+  function downloadTemplate(filename: string, rows: string[]) {
+    const csv = rows.join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'template_import_user.csv';
+    a.download = filename;
     a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function downloadTemplateGuru() {
+    downloadTemplate('template_import_user_guru.csv', [
+      'user_id,nama,password,role,kelas,nip,nis',
+      '# Template khusus Guru',
+      '# Kolom kelas diisi MAPEL (tanpa kelas), contoh: Matematika',
+      '# NIP otomatis jadi password jika kolom password dikosongkan',
+      'GUR001,Siti Lestari S.Pd,,Guru,Matematika,197702142010011013,',
+      "GUR002,Ahmad Rifa'i S.Pd,,Guru,Bahasa Indonesia,198305092011011004,",
+    ]);
+  }
+
+  function downloadTemplateSiswa() {
+    downloadTemplate('template_import_user_siswa.csv', [
+      'user_id,nama,password,role,kelas,nip,nis',
+      '# Template khusus Siswa',
+      '# NIS otomatis jadi password jika kolom password dikosongkan',
+      'SIS001,Budi Santoso,,Siswa,X-A,,1234567890',
+      'SIS002,Ani Rahayu,,Siswa,X-B,,1234567891',
+    ]);
   }
 
   async function handleImportCSV(e: React.ChangeEvent<HTMLInputElement>) {
@@ -180,17 +269,31 @@ export default function UsersPage() {
     );
   }
 
-  const filtered = users.filter(u =>
+  const filtered = sortUsersAlphabet(users.filter(u =>
     u.nama?.toLowerCase().includes(search.toLowerCase()) ||
     u.user_id?.toLowerCase().includes(search.toLowerCase()) ||
     u.role?.toLowerCase().includes(search.toLowerCase())
-  );
+  ));
 
   const roleBadge = (role: string) => ({
     Admin: 'bg-purple-100 text-purple-700',
     Guru: 'bg-blue-100 text-blue-700',
     Siswa: 'bg-green-100 text-green-700',
   }[role] || 'bg-slate-100 text-slate-600');
+
+  const guruMapelSelected = extractGuruMapel(form.kelas);
+  const guruMapelOptions = Array.from(new Set([...listMapel, ...guruMapelSelected]));
+  const kelasFromUsers = Array.from(new Set(
+    users
+      .filter(u => u.role === 'Siswa')
+      .flatMap(u => String(u.kelas || '').split(',').map(v => v.trim()))
+      .filter(v => v && v !== '-')
+  ));
+  const kelasOptions = Array.from(new Set([
+    ...listKelas,
+    ...kelasFromUsers,
+    ...(form.role === 'Siswa' && form.kelas && String(form.kelas).trim() !== '-' ? [String(form.kelas).trim()] : []),
+  ])).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
 
   return (
     <div className="space-y-4 sm:space-y-5 fade-in">
@@ -201,9 +304,13 @@ export default function UsersPage() {
           <p className="text-slate-500 text-sm">Kelola akun Admin, Guru, dan Siswa</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex items-stretch sm:items-center gap-2 w-full xl:w-auto">
-          <button onClick={downloadTemplate}
+          <button onClick={downloadTemplateGuru}
             className="px-4 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center justify-center gap-2 text-sm transition-all w-full xl:w-auto">
-            <i className="fas fa-download text-green-500" /> Template CSV
+            <i className="fas fa-download text-blue-500" /> Template Guru
+          </button>
+          <button onClick={downloadTemplateSiswa}
+            className="px-4 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center justify-center gap-2 text-sm transition-all w-full xl:w-auto">
+            <i className="fas fa-download text-green-500" /> Template Siswa
           </button>
           <label className={`px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold hover:bg-blue-50 flex items-center justify-center gap-2 text-sm transition-all cursor-pointer w-full xl:w-auto ${importing ? 'opacity-50' : ''}`}>
             {importing
@@ -225,7 +332,7 @@ export default function UsersPage() {
         <div className="leading-relaxed">
           <span>Format CSV:</span>{' '}
           <code className="bg-blue-100 px-1.5 py-0.5 rounded break-all">user_id, nama, password, role, kelas, nip, nis</code>{' '}
-          <span>NIP/NIS otomatis jadi password jika kolom password kosong.</span>
+          <span>Gunakan template terpisah (Guru/Siswa). Untuk Guru, kolom kelas diisi mapel (tanpa kelas).</span>
         </div>
       </div>
 
@@ -290,7 +397,7 @@ export default function UsersPage() {
                       </p>
                     </div>
                     <div className="rounded-lg bg-slate-50 p-2.5">
-                      <p className="text-slate-400 mb-1">Kelas / Tugas</p>
+                      <p className="text-slate-400 mb-1">Kelas / Mapel</p>
                       <p className="text-slate-600 break-words">{user.kelas || '-'}</p>
                     </div>
                   </div>
@@ -316,7 +423,7 @@ export default function UsersPage() {
             <div className="hidden md:block overflow-x-auto">
               <table className="table-modern min-w-[860px]">
                 <thead>
-                  <tr><th>User ID</th><th>Nama</th><th>Role</th><th>NIP / NIS</th><th>Kelas/Tugas</th><th>Status</th><th>Aksi</th></tr>
+                  <tr><th>User ID</th><th>Nama</th><th>Role</th><th>NIP / NIS</th><th>Kelas/Mapel</th><th>Status</th><th>Aksi</th></tr>
                 </thead>
                 <tbody>
                   {filtered.map(user => (
@@ -359,9 +466,10 @@ export default function UsersPage() {
 
       {/* Modal Tambah/Edit User */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowModal(false)} />
-          <div className="relative bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl p-4 sm:p-6 max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 overflow-y-auto">
+          <div className="fixed inset-0 bg-black/50" onClick={() => setShowModal(false)} />
+          <div className="relative min-h-full flex items-start justify-center px-0 sm:px-4 pt-3 sm:pt-6 pb-4">
+            <div className="relative bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl p-4 sm:p-6 max-h-[calc(100dvh-0.75rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto">
             <h3 className="text-lg sm:text-xl font-bold text-slate-800 font-heading mb-4 sm:mb-5">
               {editUser ? 'Edit User' : 'Tambah User Baru'}
             </h3>
@@ -420,28 +528,85 @@ export default function UsersPage() {
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Role</label>
                 <select value={form.role}
-                  onChange={e => setForm(f => ({ ...f, role: e.target.value as User['role'] }))}
+                  onChange={e => {
+                    const nextRole = e.target.value as User['role'];
+                    setForm(f => {
+                      if (nextRole === 'Guru') {
+                        return { ...f, role: nextRole, kelas: formatGuruMapel(extractGuruMapel(f.kelas)) };
+                      }
+                      if (nextRole === 'Siswa') {
+                        const nextKelas = String(f.kelas || '').trim();
+                        return { ...f, role: nextRole, kelas: kelasOptions.includes(nextKelas) ? nextKelas : '-' };
+                      }
+                      return { ...f, role: nextRole, kelas: '-' };
+                    });
+                  }}
                   className="input-modern">
                   <option value="Siswa">Siswa</option>
                   <option value="Guru">Guru</option>
                   <option value="Admin">Admin</option>
                 </select>
               </div>
-              <div>
+              <div className={form.role === 'Guru' ? 'sm:col-span-2' : ''}>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">
-                  {form.role === 'Siswa' ? 'Kelas' : 'Tugas Mengajar (Mapel:Kelas,Mapel:Kelas)'}
+                  {form.role === 'Siswa' ? 'Kelas' : form.role === 'Guru' ? 'Tugas Mengajar (Pilih Mapel)' : 'Keterangan'}
                 </label>
                 {form.role === 'Siswa' ? (
-                  <select value={form.kelas || '-'}
-                    onChange={e => setForm(f => ({ ...f, kelas: e.target.value }))}
-                    className="input-modern">
-                    <option value="-">-</option>
-                    {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
-                  </select>
+                  kelasOptions.length > 0 ? (
+                    <select value={form.kelas || '-'}
+                      onChange={e => setForm(f => ({ ...f, kelas: e.target.value }))}
+                      className="input-modern">
+                      <option value="-">-</option>
+                      {kelasOptions.map(k => <option key={k} value={k}>{k}</option>)}
+                    </select>
+                  ) : (
+                    <input type="text" value={form.kelas === '-' ? '' : (form.kelas || '')}
+                      onChange={e => setForm(f => ({ ...f, kelas: e.target.value || '-' }))}
+                      className="input-modern" placeholder="Contoh: X-A"
+                      style={{ userSelect: 'text' } as React.CSSProperties} />
+                  )
+                ) : form.role === 'Guru' ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 min-h-[48px]">
+                      {guruMapelOptions.length === 0 ? (
+                        <span className="text-xs text-slate-400">Belum ada mapel di Pengaturan.</span>
+                      ) : (
+                        guruMapelOptions.map(mapel => {
+                          const selected = guruMapelSelected.includes(mapel);
+                          return (
+                            <button
+                              key={mapel}
+                              type="button"
+                              onClick={() => {
+                                setForm(f => {
+                                  const current = extractGuruMapel(f.kelas);
+                                  const next = current.includes(mapel)
+                                    ? current.filter(m => m !== mapel)
+                                    : [...current, mapel];
+                                  return { ...f, kelas: formatGuruMapel(next) };
+                                });
+                              }}
+                              className={`px-3 py-1.5 rounded-lg border-2 text-xs font-semibold transition-all ${
+                                selected
+                                  ? 'bg-blue-500 border-blue-500 text-white'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
+                              }`}
+                            >
+                              {selected && <i className="fas fa-check mr-1 text-[10px]" />}
+                              {mapel}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      Guru mapel berlaku untuk seluruh kelas.
+                    </p>
+                  </div>
                 ) : (
                   <input type="text" value={form.kelas || ''}
                     onChange={e => setForm(f => ({ ...f, kelas: e.target.value }))}
-                    className="input-modern" placeholder="Matematika:X-A,Fisika:XI-B"
+                    className="input-modern" placeholder="-"
                     style={{ userSelect: 'text' } as React.CSSProperties} />
                 )}
               </div>
@@ -460,6 +625,7 @@ export default function UsersPage() {
                 className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50">
                 {saving ? <i className="fas fa-circle-notch fa-spin" /> : 'Simpan'}
               </button>
+            </div>
             </div>
           </div>
         </div>

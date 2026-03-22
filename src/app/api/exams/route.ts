@@ -18,18 +18,18 @@ async function checkUserAccess(userID: string, token: string, subject?: string, 
   const role = user.role;
   if (role === 'Admin') return { allowed: true, role };
 
-  if (role === 'Guru' && subject && kelas) {
-    const assignments = String(user.kelas || '').split(',');
-    const tSub = subject.toLowerCase().trim();
-    const tCls = kelas.toLowerCase().trim();
-    const isMatch = assignments.some((rule: string) => {
-      const parts = rule.split(':');
-      if (parts.length < 2) return false;
-      const rSub = parts[0].toLowerCase().trim();
-      const rCls = parts[1].toLowerCase().trim();
-      return tSub.includes(rSub) && tCls.includes(rCls);
-    });
-    return { allowed: isMatch, message: isMatch ? '' : 'Anda tidak memiliki akses ke Mata Pelajaran/Kelas ini.', role };
+  if (role === 'Guru' && subject) {
+    const subjects = Array.from(new Set(
+      String(user.kelas || '')
+        .split(',')
+        .map((rule: string) => rule.trim())
+        .filter(Boolean)
+        .map((rule: string) => rule.split(':')[0]?.trim().toLowerCase() || '')
+        .filter((value: string) => Boolean(value) && value !== '-')
+    ));
+    const tSub = String(subject).toLowerCase().trim();
+    const isMatch = subjects.some((s: string) => tSub.includes(s));
+    return { allowed: isMatch, message: isMatch ? '' : 'Anda tidak memiliki akses ke Mata Pelajaran ini.', role };
   }
 
   return { allowed: false, message: 'Role tidak dikenali.', role };
@@ -70,7 +70,10 @@ export async function GET(request: NextRequest) {
   let query = supabaseAdmin.from('exams').select('*').order('created_at', { ascending: false });
 
   if (user.role === 'Guru') {
-    const assignments = String(user.kelas || '').split(',').map((a: string) => a.split(':')[0]?.trim().toLowerCase()).filter(Boolean);
+    const assignments = String(user.kelas || '')
+      .split(',')
+      .map((a: string) => a.split(':')[0]?.trim().toLowerCase())
+      .filter((value: string | undefined) => Boolean(value) && value !== '-');
     // Guru lihat ujian mapelnya — filter sisi server sederhana
     const { data: exams } = await query;
     const filtered = (exams || []).filter(e =>

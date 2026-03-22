@@ -44,6 +44,40 @@ async function validateExamPIN(pin: string, userKelas: string) {
   return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
 }
 
+const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+// Simpan token sesi dengan retry + verifikasi baca balik
+async function persistSessionToken(userID: string, token: string): Promise<boolean> {
+  const uid = String(userID || '').trim();
+  const tkn = String(token || '').trim();
+  if (!uid || !tkn) return false;
+
+  for (let writeAttempt = 1; writeAttempt <= 3; writeAttempt++) {
+    const { error: writeError } = await supabaseAdmin
+      .from('users')
+      .update({ session_token: tkn })
+      .eq('user_id', uid);
+
+    if (!writeError) {
+      for (let readAttempt = 1; readAttempt <= 6; readAttempt++) {
+        const { data } = await supabaseAdmin
+          .from('users')
+          .select('session_token')
+          .eq('user_id', uid)
+          .limit(1);
+
+        const currentToken = String(data?.[0]?.session_token || '');
+        if (currentToken === tkn) return true;
+        await delay(120 * readAttempt);
+      }
+    }
+
+    await delay(160 * writeAttempt);
+  }
+
+  return false;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const { userId, password, pin, isAdminLogin } = await request.json();
@@ -113,7 +147,10 @@ export async function POST(request: NextRequest) {
         if (st === 'completed' || st === 'selesai') {
           // Buat token baru
           const token = uuidv4();
-          await supabaseAdmin.from('users').update({ session_token: token }).eq('user_id', user.user_id);
+          const tokenSaved = await persistSessionToken(user.user_id, token);
+          if (!tokenSaved) {
+            return NextResponse.json({ success: false, message: 'Gagal menyimpan sesi login. Silakan coba lagi.' });
+          }
 
           // Ambil config show_exam_result
           const { data: cfg } = await supabaseAdmin.from('config').select('value').eq('key', 'show_exam_result').single();
@@ -139,7 +176,10 @@ export async function POST(request: NextRequest) {
 
     // Generate token sesi
     const token = uuidv4();
-    await supabaseAdmin.from('users').update({ session_token: token }).eq('user_id', user.user_id);
+    const tokenSaved = await persistSessionToken(user.user_id, token);
+    if (!tokenSaved) {
+      return NextResponse.json({ success: false, message: 'Gagal menyimpan sesi login. Silakan coba lagi.' });
+    }
 
     return NextResponse.json({
       success: true,

@@ -13,6 +13,23 @@ async function verifyAdmin(userID: string, token: string) {
   return Boolean(user);
 }
 
+function normalizeGuruMapel(value: string | undefined) {
+  const items = String(value || '')
+    .split(',')
+    .map(v => v.trim())
+    .filter(Boolean)
+    .map(v => v.split(':')[0]?.trim() || '')
+    .filter(Boolean);
+  return Array.from(new Set(items)).join(',');
+}
+
+function normalizeKelasByRole(role: string, kelas: string | undefined) {
+  if (role === 'Guru') {
+    return normalizeGuruMapel(kelas) || '-';
+  }
+  return String(kelas || '-').trim() || '-';
+}
+
 // GET: Daftar semua user
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -27,7 +44,9 @@ export async function GET(request: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from('users')
     .select('user_id, nama, role, kelas, nip, nis, is_active, created_at')
-    .order('created_at');
+    .order('role', { ascending: true })
+    .order('kelas', { ascending: true })
+    .order('nama', { ascending: true });
 
   if (error) return NextResponse.json({ error: 'Gagal memuat data.' }, { status: 500 });
   return NextResponse.json(data || []);
@@ -56,7 +75,7 @@ export async function POST(request: NextRequest) {
       nama,
       password,
       role,
-      kelas: kelas || '-',
+      kelas: normalizeKelasByRole(role, kelas),
       nip: nip || '',
       nis: nis || '',
       is_active: isActive !== false,
@@ -79,7 +98,9 @@ export async function PUT(request: NextRequest) {
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
 
     const updates: Record<string, unknown> = {
-      nama, role, kelas: kelas || '-',
+      nama,
+      role,
+      kelas: normalizeKelasByRole(role, kelas),
       nip: nip || '',
       nis: nis || '',
       is_active: isActive !== false,

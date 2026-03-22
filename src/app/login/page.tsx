@@ -11,6 +11,11 @@ interface AppConfig {
   app_background: string;
 }
 
+interface LoginCredentials {
+  userId: string;
+  password: string;
+}
+
 // ── Konten Tata Tertib & Tata Cara ──────────────────────────────
 const TATA_TERTIB = [
   { icon: 'fa-mobile-alt',        color: 'text-red-500',    bg: 'bg-red-50',    text: 'Dilarang membuka buku, catatan, atau referensi lain selama ujian berlangsung.' },
@@ -44,6 +49,7 @@ export default function LoginPage() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState('');
+  const [resolvedCreds, setResolvedCreds] = useState<LoginCredentials | null>(null);
 
   // State popup: 'none' | 'tatatertib' | 'pin'
   const [popup, setPopup] = useState<'none' | 'tatatertib' | 'pin' | 'examinfo'>('none');
@@ -73,6 +79,8 @@ export default function LoginPage() {
             ...c,
             app_name: d.config.app_name || c.app_name,
             app_subtitle: d.config.app_subtitle || c.app_subtitle,
+            app_logo: d.config.app_logo || c.app_logo,
+            app_background: d.config.app_background || c.app_background,
           }));
         }
       } catch {
@@ -83,16 +91,31 @@ export default function LoginPage() {
     void loadConfig();
   }, [router]);
 
-  async function handleLogin(e: React.FormEvent) {
+  async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
-    if (!userId.trim() || !password.trim()) { setError('User ID dan Password wajib diisi.'); return; }
+
+    const formData = new FormData(e.currentTarget);
+    const normalizedUserId = String(formData.get('userId') ?? userId).trim();
+    const normalizedPassword = String(formData.get('password') ?? password).trim();
+
+    if (!normalizedUserId || !normalizedPassword) {
+      setError('User ID dan Password wajib diisi.');
+      return;
+    }
+
+    // Sinkronkan state dari nilai form terbaru agar submit pertama tidak pakai nilai lama.
+    setUserId(normalizedUserId);
+    setPassword(normalizedPassword);
+    const creds: LoginCredentials = { userId: normalizedUserId, password: normalizedPassword };
+    setResolvedCreds(creds);
+
     setLoading(true);
     try {
       let res = await fetch('/api/auth/check-role', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: userId.trim(), password: password.trim() }),
+        body: JSON.stringify(creds),
       });
       // Retry sekali jika gagal (network fluke)
       if (!res.ok) {
@@ -100,7 +123,7 @@ export default function LoginPage() {
         res = await fetch('/api/auth/check-role', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId: userId.trim(), password: password.trim() }),
+          body: JSON.stringify(creds),
         });
       }
       const data = await res.json();
@@ -113,7 +136,7 @@ export default function LoginPage() {
         setActiveTab('tertib');
         setPopup('tatatertib');
       } else {
-        await doLogin(false, '');
+        await doLogin(false, '', creds);
       }
     } catch { setError('Terjadi kesalahan koneksi.'); setLoading(false); }
   }
@@ -122,16 +145,22 @@ export default function LoginPage() {
     e.preventDefault();
     setPinError('');
     if (!pin.trim()) { setPinError('PIN wajib diisi.'); return; }
+    const creds = resolvedCreds ?? { userId: userId.trim(), password: password.trim() };
+    if (!creds.userId || !creds.password) {
+      setPinError('Sesi login tidak valid. Ulangi login dari awal.');
+      return;
+    }
     setPinLoading(true);
-    await doLogin(false, pin.trim());
+    await doLogin(false, pin.trim(), creds);
     setPinLoading(false);
   }
 
-  async function doLogin(isAdminLogin: boolean, pinValue: string) {
+  async function doLogin(isAdminLogin: boolean, pinValue: string, creds?: LoginCredentials) {
+    const finalCreds = creds ?? { userId: userId.trim(), password: password.trim() };
     try {
       const res  = await fetch('/api/auth/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: userId.trim(), password: password.trim(), pin: pinValue, isAdminLogin }),
+        body: JSON.stringify({ ...finalCreds, pin: pinValue, isAdminLogin }),
       });
       const data = await res.json();
       if (!data.success) {
@@ -208,7 +237,7 @@ export default function LoginPage() {
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 <i className="fas fa-id-card mr-2 text-blue-500" />ID Pengguna
               </label>
-              <input type="text" value={userId} onChange={e => setUserId(e.target.value)}
+              <input type="text" name="userId" value={userId} onChange={e => setUserId(e.target.value)}
                 placeholder="Masukkan ID Pengguna" className="input-modern" required
                 autoComplete="username" style={{ userSelect: 'text' } as React.CSSProperties} />
             </div>
@@ -217,7 +246,7 @@ export default function LoginPage() {
                 <i className="fas fa-lock mr-2 text-blue-500" />Password
               </label>
               <div className="relative">
-                <input type={showPass ? 'text' : 'password'} value={password}
+                <input type={showPass ? 'text' : 'password'} name="password" value={password}
                   onChange={e => setPassword(e.target.value)} placeholder="Masukkan Password"
                   className="input-modern pr-10" required autoComplete="current-password"
                   style={{ userSelect: 'text' } as React.CSSProperties} />

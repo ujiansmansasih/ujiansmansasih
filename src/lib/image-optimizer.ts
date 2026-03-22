@@ -1,10 +1,48 @@
 import sharp from 'sharp';
 
 export const MAX_UPLOAD_SIZE_MB = 5;
-const MAX_HEIGHT = 1280;
-const TARGET_OUTPUT_KB = 350;
-const WIDTH_STEPS = [1280, 1120, 960, 840];
-const QUALITY_STEPS = [78, 72, 66, 60, 56];
+
+type OutputFormat = 'webp' | 'png';
+export type OptimizeProfile = 'question' | 'logo' | 'background' | 'favicon';
+
+type OptimizePreset = {
+  maxHeight: number;
+  targetKB: number;
+  widthSteps: number[];
+  qualitySteps: number[];
+  format: OutputFormat;
+};
+
+const PRESETS: Record<OptimizeProfile, OptimizePreset> = {
+  question: {
+    maxHeight: 1280,
+    targetKB: 350,
+    widthSteps: [1280, 1120, 960, 840],
+    qualitySteps: [78, 72, 66, 60, 56],
+    format: 'webp',
+  },
+  logo: {
+    maxHeight: 512,
+    targetKB: 140,
+    widthSteps: [512, 420, 360, 280, 220],
+    qualitySteps: [82, 76, 70, 64],
+    format: 'webp',
+  },
+  background: {
+    maxHeight: 1200,
+    targetKB: 450,
+    widthSteps: [1920, 1600, 1366, 1200, 1024],
+    qualitySteps: [80, 74, 68, 62, 56],
+    format: 'webp',
+  },
+  favicon: {
+    maxHeight: 256,
+    targetKB: 64,
+    widthSteps: [256, 192, 160, 128, 96],
+    qualitySteps: [90, 82, 74],
+    format: 'png',
+  },
+};
 
 const ALLOWED_MIME = new Set([
   'image/jpeg',
@@ -16,8 +54,8 @@ const ALLOWED_MIME = new Set([
 type OptimizeSuccess = {
   ok: true;
   buffer: Buffer;
-  contentType: 'image/webp';
-  extension: 'webp';
+  contentType: 'image/webp' | 'image/png';
+  extension: 'webp' | 'png';
   info: {
     originalKB: number;
     compressedKB: number;
@@ -37,7 +75,10 @@ type OptimizeFailure = {
 
 export type OptimizeImageResult = OptimizeSuccess | OptimizeFailure;
 
-export async function optimizeUploadedImage(file: File): Promise<OptimizeImageResult> {
+export async function optimizeUploadedImage(
+  file: File,
+  profile: OptimizeProfile = 'question'
+): Promise<OptimizeImageResult> {
   if (!file) {
     return { ok: false, status: 400, message: 'File tidak ditemukan.' };
   }
@@ -61,30 +102,42 @@ export async function optimizeUploadedImage(file: File): Promise<OptimizeImageRe
   const inputBuffer = Buffer.from(await file.arrayBuffer());
   const originalKB = Math.max(1, Math.round(inputBuffer.length / 1024));
   const isAnimated = file.type === 'image/gif' || file.type === 'image/webp';
+  const preset = PRESETS[profile];
 
   const base = sharp(inputBuffer, { animated: isAnimated }).rotate();
 
   let bestBuffer: Buffer | null = null;
   let bestSize = Number.MAX_SAFE_INTEGER;
-  let bestQuality = QUALITY_STEPS[0];
+  let bestQuality = preset.qualitySteps[0];
 
   let reachedTarget = false;
 
-  for (const width of WIDTH_STEPS) {
-    for (const quality of QUALITY_STEPS) {
-      const output = await base
+  for (const width of preset.widthSteps) {
+    for (const quality of preset.qualitySteps) {
+      const resized = base
         .clone()
         .resize({
           width,
-          height: MAX_HEIGHT,
+          height: preset.maxHeight,
           fit: 'inside',
           withoutEnlargement: true,
-        })
-        .webp({
-          quality,
-          effort: 5,
-        })
-        .toBuffer();
+        });
+
+      const output = preset.format === 'png'
+        ? await resized
+            .png({
+              compressionLevel: 9,
+              palette: true,
+              quality,
+              effort: 10,
+            })
+            .toBuffer()
+        : await resized
+            .webp({
+              quality,
+              effort: 5,
+            })
+            .toBuffer();
 
       if (output.length < bestSize) {
         bestBuffer = output;
@@ -93,7 +146,7 @@ export async function optimizeUploadedImage(file: File): Promise<OptimizeImageRe
       }
 
       const outKB = Math.round(output.length / 1024);
-      if (outKB <= TARGET_OUTPUT_KB) {
+      if (outKB <= preset.targetKB) {
         reachedTarget = true;
         break;
       }
@@ -107,14 +160,18 @@ export async function optimizeUploadedImage(file: File): Promise<OptimizeImageRe
   }
 
   const compressedKB = Math.max(1, Math.round(bestBuffer.length / 1024));
-  const savingPct = Math.round((1 - bestBuffer.length / inputBuffer.length) * 100);
+  const savingPct = inputBuffer.length > 0
+    ? Math.round((1 - bestBuffer.length / inputBuffer.length) * 100)
+    : 0;
   const meta = await sharp(bestBuffer, { animated: true }).metadata();
+  const contentType = preset.format === 'png' ? 'image/png' : 'image/webp';
+  const extension = preset.format === 'png' ? 'png' : 'webp';
 
   return {
     ok: true,
     buffer: bestBuffer,
-    contentType: 'image/webp',
-    extension: 'webp',
+    contentType,
+    extension,
     info: {
       originalKB,
       compressedKB,
@@ -122,7 +179,7 @@ export async function optimizeUploadedImage(file: File): Promise<OptimizeImageRe
       width: meta.width || 0,
       height: meta.height || 0,
       quality: bestQuality,
-      targetKB: TARGET_OUTPUT_KB,
+      targetKB: preset.targetKB,
     },
   };
 }

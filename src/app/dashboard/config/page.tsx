@@ -1,28 +1,83 @@
 'use client';
-// src/app/dashboard/config/page.tsx — Konfigurasi Aplikasi (Admin only)
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
+
+type AssetType = 'logo' | 'background' | 'favicon';
+type ConfigKey = 'app_logo' | 'app_background' | 'app_favicon';
 
 interface ConfigForm {
   app_name: string;
   app_subtitle: string;
   app_logo: string;
   app_background: string;
+  app_favicon: string;
   show_exam_result: string;
+}
+
+const DEFAULT_CONFIG: ConfigForm = {
+  app_name: '',
+  app_subtitle: '',
+  app_logo: '/logosekolah.png',
+  app_background: '/fotosekolah.png',
+  app_favicon: '/favicon.ico',
+  show_exam_result: 'true',
+};
+
+function normalizeStringList(raw: unknown): string[] {
+  const uniq = (arr: string[]) => Array.from(new Set(arr.map(v => v.trim()).filter(Boolean)));
+  if (Array.isArray(raw)) return uniq(raw.map(v => String(v || '')));
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return [];
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) return uniq(parsed.map(v => String(v || '')));
+    } catch {
+      // fallback split biasa
+    }
+    return uniq(text.split(','));
+  }
+  return [];
+}
+
+function updateFaviconNow(url: string) {
+  if (typeof document === 'undefined' || !url) return;
+  const clean = url.split('?')[0].toLowerCase();
+  const mime = clean.endsWith('.ico')
+    ? 'image/x-icon'
+    : clean.endsWith('.webp')
+      ? 'image/webp'
+      : clean.endsWith('.svg')
+        ? 'image/svg+xml'
+        : 'image/png';
+  const rels = ['icon', 'shortcut icon', 'apple-touch-icon'];
+  for (const rel of rels) {
+    let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+    if (!el) {
+      el = document.createElement('link');
+      el.rel = rel;
+      document.head.appendChild(el);
+    }
+    el.href = url;
+    el.type = mime;
+  }
 }
 
 export default function ConfigPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
-  const [config, setConfig] = useState<ConfigForm>({
-    app_name: '', app_subtitle: '', app_logo: '', app_background: '', show_exam_result: 'true',
-  });
+  const [config, setConfig] = useState<ConfigForm>(DEFAULT_CONFIG);
   const [listKelas, setListKelas] = useState<string[]>([]);
   const [listMapel, setListMapel] = useState<string[]>([]);
   const [newKelas, setNewKelas] = useState('');
   const [newMapel, setNewMapel] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [uploading, setUploading] = useState<Record<ConfigKey, boolean>>({
+    app_logo: false,
+    app_background: false,
+    app_favicon: false,
+  });
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -33,9 +88,19 @@ export default function ConfigPage() {
       try {
         const res = await fetch('/api/config');
         const d = await res.json();
-        if (d.config) setConfig(c => ({ ...c, ...d.config }));
-        setListKelas(d.listKelas || []);
-        setListMapel(d.listMapel || []);
+        if (d.config) {
+          setConfig(c => ({
+            ...c,
+            app_name: d.config.app_name || c.app_name,
+            app_subtitle: d.config.app_subtitle || c.app_subtitle,
+            app_logo: d.config.app_logo || c.app_logo,
+            app_background: d.config.app_background || c.app_background,
+            app_favicon: d.config.app_favicon || c.app_favicon,
+            show_exam_result: d.config.show_exam_result ?? c.show_exam_result,
+          }));
+        }
+        setListKelas(normalizeStringList(d.listKelas));
+        setListMapel(normalizeStringList(d.listMapel));
       } catch {
         setListKelas([]);
         setListMapel([]);
@@ -45,6 +110,15 @@ export default function ConfigPage() {
     void loadConfig();
   }, []);
 
+  const sortedKelas = useMemo(
+    () => [...listKelas].sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' })),
+    [listKelas]
+  );
+  const sortedMapel = useMemo(
+    () => [...listMapel].sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' })),
+    [listMapel]
+  );
+
   async function save() {
     if (!session) return;
     setSaving(true);
@@ -52,146 +126,341 @@ export default function ConfigPage() {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        adminID: session.userID, token: session.token,
+        adminID: session.userID,
+        token: session.token,
         updates: config,
-        listKelas, listMapel,
+        listKelas: sortedKelas,
+        listMapel: sortedMapel,
       }),
     });
     const data = await res.json();
-    if (data.success) { setSaved(true); setTimeout(() => setSaved(false), 3000); }
-    else alert(data.message);
+    if (data.success) {
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } else {
+      alert(data.message);
+    }
     setSaving(false);
   }
 
-  if (session?.role !== 'Admin') return (
-    <div className="flex items-center justify-center h-64">
-      <div className="text-center text-slate-400">
-        <i className="fas fa-lock text-5xl mb-3 block" />Halaman ini hanya untuk Admin.
+  function addListItem(kind: 'kelas' | 'mapel') {
+    if (kind === 'kelas') {
+      const v = newKelas.trim();
+      if (!v) return;
+      setListKelas(prev => Array.from(new Set([...prev, v])));
+      setNewKelas('');
+      return;
+    }
+    const v = newMapel.trim();
+    if (!v) return;
+    setListMapel(prev => Array.from(new Set([...prev, v])));
+    setNewMapel('');
+  }
+
+  async function uploadAsset(assetType: AssetType, key: ConfigKey, file: File | null) {
+    if (!session || !file) return;
+    setUploading(prev => ({ ...prev, [key]: true }));
+
+    const fd = new FormData();
+    fd.append('adminID', session.userID);
+    fd.append('token', session.token);
+    fd.append('assetType', assetType);
+    fd.append('file', file);
+
+    try {
+      const res = await fetch('/api/config/upload-asset', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!data.success) {
+        alert(data.message || 'Upload gagal.');
+        return;
+      }
+
+      const nextUrl = String(data.url || '');
+      if (!nextUrl) return;
+      setConfig(prev => ({ ...prev, [key]: nextUrl }));
+
+      if (key === 'app_favicon') {
+        updateFaviconNow(nextUrl);
+      }
+
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch {
+      alert('Upload gagal. Periksa koneksi lalu coba lagi.');
+    } finally {
+      setUploading(prev => ({ ...prev, [key]: false }));
+    }
+  }
+
+  if (session?.role !== 'Admin') {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center text-slate-400">
+          <i className="fas fa-lock text-5xl mb-3 block" />
+          Halaman ini hanya untuk Admin.
+        </div>
       </div>
-    </div>
-  );
+    );
+  }
 
   return (
-    <div className="space-y-3 fade-in max-w-3xl">
+    <div className="space-y-4 sm:space-y-5 fade-in max-w-5xl">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800 font-heading">Konfigurasi Aplikasi</h1>
-        <p className="text-slate-500 text-sm">Atur tampilan dan data master aplikasi ujian</p>
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Pengaturan Aplikasi</h1>
+        <p className="text-slate-500 text-sm">Kelola identitas sekolah, background login, favicon, dan data master.</p>
       </div>
 
-      {/* App config */}
-      <div className="dash-card p-4 space-y-3">
+      <div className="dash-card p-4 sm:p-5 space-y-4">
         <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 border-b border-slate-100 pb-3">
-          <i className="fas fa-palette text-blue-500" /> Tampilan Aplikasi
+          <i className="fas fa-sliders-h text-blue-500" /> Identitas & Tampilan
         </h2>
 
-        {[
-          { key: 'app_name', label: 'Nama Aplikasi', placeholder: 'Contoh: PSAJ SMANSASIH' },
-          { key: 'app_subtitle', label: 'Subtitle', placeholder: 'Contoh: Sistem Ujian Online Terintegrasi' },
-          { key: 'app_logo', label: 'URL Logo', placeholder: 'https://...' },
-          { key: 'app_background', label: 'URL Background Login', placeholder: 'https://...' },
-        ].map(field => (
-          <div key={field.key}>
-            <label className="block text-sm font-semibold text-slate-600 mb-1">{field.label}</label>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Aplikasi</label>
             <input
               type="text"
-              value={config[field.key as keyof ConfigForm]}
-              onChange={e => setConfig(c => ({ ...c, [field.key]: e.target.value }))}
+              value={config.app_name}
+              onChange={e => setConfig(c => ({ ...c, app_name: e.target.value }))}
               className="input-modern"
-              placeholder={field.placeholder}
+              placeholder="Contoh: PSAJ SMANSASIH"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
           </div>
-        ))}
+
+          <div>
+            <label className="block text-sm font-semibold text-slate-600 mb-1">Subtitle</label>
+            <input
+              type="text"
+              value={config.app_subtitle}
+              onChange={e => setConfig(c => ({ ...c, app_subtitle: e.target.value }))}
+              className="input-modern"
+              placeholder="Contoh: Sistem Ujian Online Terintegrasi"
+              style={{ userSelect: 'text' } as React.CSSProperties}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <AssetUploader
+            title="Logo Sekolah"
+            hint="Rekomendasi PNG/JPG rasio 1:1, otomatis dikompres WebP"
+            previewUrl={config.app_logo}
+            fallbackUrl="/logosekolah.png"
+            uploading={uploading.app_logo}
+            onFile={file => uploadAsset('logo', 'app_logo', file)}
+            previewClassName="h-28 object-contain bg-slate-50"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+          />
+
+          <AssetUploader
+            title="Background Login"
+            hint="Rekomendasi foto landscape. Otomatis dikompres agar stabil di mobile/laptop"
+            previewUrl={config.app_background}
+            fallbackUrl="/fotosekolah.png"
+            uploading={uploading.app_background}
+            onFile={file => uploadAsset('background', 'app_background', file)}
+            previewClassName="h-28 object-cover bg-slate-100"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+          />
+
+          <AssetUploader
+            title="Favicon"
+            hint="Ukuran kecil, otomatis dikonversi PNG agar kompatibel browser"
+            previewUrl={config.app_favicon}
+            fallbackUrl="/favicon.ico"
+            uploading={uploading.app_favicon}
+            onFile={file => uploadAsset('favicon', 'app_favicon', file)}
+            previewClassName="h-28 object-contain bg-slate-50 p-6"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+          />
+        </div>
+
+        <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700">
+          Gambar upload otomatis dikompres agar ringan, stabil saat load, dan lebih hemat storage Supabase.
+        </div>
 
         <div>
           <label className="block text-sm font-semibold text-slate-600 mb-2">Tampilkan Nilai ke Siswa</label>
-          <div className="flex gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {[{ val: 'true', label: 'Ya, tampilkan nilai' }, { val: 'false', label: 'Tidak, sembunyikan nilai' }].map(opt => (
-              <label key={opt.val} className="flex items-center gap-2 cursor-pointer">
-                <input type="radio" name="show_result" value={opt.val}
+              <label
+                key={opt.val}
+                className={`flex items-center gap-2 cursor-pointer border rounded-xl px-3 py-2 text-sm transition-all ${
+                  config.show_exam_result === opt.val
+                    ? 'border-blue-300 bg-blue-50 text-blue-700'
+                    : 'border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="show_result"
+                  value={opt.val}
                   checked={config.show_exam_result === opt.val}
-                  onChange={() => setConfig(c => ({ ...c, show_exam_result: opt.val }))} />
-                <span className="text-sm text-slate-600">{opt.label}</span>
+                  onChange={() => setConfig(c => ({ ...c, show_exam_result: opt.val }))}
+                />
+                <span>{opt.label}</span>
               </label>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Master Data */}
-      <div className="dash-card p-4 space-y-3">
+      <div className="dash-card p-4 sm:p-5 space-y-4">
         <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 border-b border-slate-100 pb-3">
           <i className="fas fa-database text-purple-500" /> Master Data
         </h2>
 
-        <div className="grid sm:grid-cols-2 gap-6">
-          {/* Kelas */}
-          <div>
-            <label className="block text-sm font-semibold text-slate-600 mb-2">Daftar Kelas</label>
-            <div className="flex flex-wrap gap-2 mb-3 min-h-[40px] p-2 bg-slate-50 rounded-xl border border-slate-200">
-              {listKelas.map(k => (
-                <span key={k} className="inline-flex items-center gap-1 bg-blue-100 text-blue-700 text-xs font-semibold px-2 py-1 rounded-lg">
-                  {k}
-                  <button onClick={() => setListKelas(l => l.filter(x => x !== k))} className="hover:text-red-500 ml-1">×</button>
-                </span>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text" value={newKelas} onChange={e => setNewKelas(e.target.value)}
-                placeholder="Tambah kelas baru..."
-                className="input-modern flex-1 text-sm"
-                style={{ userSelect: 'text' } as React.CSSProperties}
-                onKeyDown={e => { if (e.key === 'Enter' && newKelas.trim()) { setListKelas(l => [...l, newKelas.trim()]); setNewKelas(''); }}}
-              />
-              <button
-                onClick={() => { if (newKelas.trim()) { setListKelas(l => [...l, newKelas.trim()]); setNewKelas(''); }}}
-                className="btn-primary px-3 text-sm">
-                <i className="fas fa-plus" />
-              </button>
-            </div>
-          </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <ListEditor
+            title="Daftar Kelas"
+            values={sortedKelas}
+            value={newKelas}
+            onChange={setNewKelas}
+            onAdd={() => addListItem('kelas')}
+            onRemove={item => setListKelas(prev => prev.filter(v => v !== item))}
+            placeholder="Tambah kelas baru..."
+            badgeClass="bg-blue-100 text-blue-700"
+          />
 
-          {/* Mapel */}
-          <div>
-            <label className="block text-sm font-semibold text-slate-600 mb-2">Daftar Mata Pelajaran</label>
-            <div className="flex flex-wrap gap-2 mb-3 min-h-[40px] p-2 bg-slate-50 rounded-xl border border-slate-200">
-              {listMapel.map(m => (
-                <span key={m} className="inline-flex items-center gap-1 bg-purple-100 text-purple-700 text-xs font-semibold px-2 py-1 rounded-lg">
-                  {m}
-                  <button onClick={() => setListMapel(l => l.filter(x => x !== m))} className="hover:text-red-500 ml-1">×</button>
-                </span>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text" value={newMapel} onChange={e => setNewMapel(e.target.value)}
-                placeholder="Tambah mapel baru..."
-                className="input-modern flex-1 text-sm"
-                style={{ userSelect: 'text' } as React.CSSProperties}
-                onKeyDown={e => { if (e.key === 'Enter' && newMapel.trim()) { setListMapel(l => [...l, newMapel.trim()]); setNewMapel(''); }}}
-              />
-              <button
-                onClick={() => { if (newMapel.trim()) { setListMapel(l => [...l, newMapel.trim()]); setNewMapel(''); }}}
-                className="btn-primary px-3 text-sm">
-                <i className="fas fa-plus" />
-              </button>
-            </div>
-          </div>
+          <ListEditor
+            title="Daftar Mata Pelajaran"
+            values={sortedMapel}
+            value={newMapel}
+            onChange={setNewMapel}
+            onAdd={() => addListItem('mapel')}
+            onRemove={item => setListMapel(prev => prev.filter(v => v !== item))}
+            placeholder="Tambah mapel baru..."
+            badgeClass="bg-purple-100 text-purple-700"
+          />
         </div>
       </div>
 
-      {/* Save button */}
-      <div className="flex items-center gap-4">
-        <button onClick={save} disabled={saving}
-          className="btn-primary px-8 py-3 rounded-xl flex items-center gap-2 disabled:opacity-50 text-base">
-          {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> Simpan Konfigurasi</>}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <button
+          onClick={save}
+          disabled={saving}
+          className="btn-primary px-6 py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> Simpan Pengaturan</>}
         </button>
         {saved && (
-          <span className="text-green-600 font-semibold flex items-center gap-2 fade-in">
-            <i className="fas fa-check-circle" /> Tersimpan!
+          <span className="text-green-600 font-semibold flex items-center gap-2 fade-in text-sm">
+            <i className="fas fa-check-circle" /> Tersimpan
           </span>
         )}
+      </div>
+    </div>
+  );
+}
+
+function AssetUploader({
+  title,
+  hint,
+  previewUrl,
+  fallbackUrl,
+  uploading,
+  onFile,
+  previewClassName,
+  accept,
+}: {
+  title: string;
+  hint: string;
+  previewUrl: string;
+  fallbackUrl: string;
+  uploading: boolean;
+  onFile: (file: File | null) => void;
+  previewClassName: string;
+  accept: string;
+}) {
+  return (
+    <div className="border border-slate-200 rounded-2xl p-3 space-y-3 bg-white">
+      <div>
+        <p className="text-sm font-semibold text-slate-700">{title}</p>
+        <p className="text-xs text-slate-500">{hint}</p>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={previewUrl || fallbackUrl} alt={title} className={`w-full ${previewClassName}`} />
+      </div>
+
+      <label className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border-2 border-dashed text-sm font-semibold cursor-pointer transition-all ${
+        uploading
+          ? 'border-blue-300 bg-blue-50 text-blue-700'
+          : 'border-slate-300 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
+      }`}>
+        {uploading ? <><i className="fas fa-circle-notch fa-spin" /> Mengupload...</> : <><i className="fas fa-upload" /> Upload Gambar</>}
+        <input
+          type="file"
+          accept={accept}
+          className="hidden"
+          onChange={e => onFile(e.target.files?.[0] || null)}
+          disabled={uploading}
+        />
+      </label>
+    </div>
+  );
+}
+
+function ListEditor({
+  title,
+  values,
+  value,
+  onChange,
+  onAdd,
+  onRemove,
+  placeholder,
+  badgeClass,
+}: {
+  title: string;
+  values: string[];
+  value: string;
+  onChange: (v: string) => void;
+  onAdd: () => void;
+  onRemove: (v: string) => void;
+  placeholder: string;
+  badgeClass: string;
+}) {
+  return (
+    <div>
+      <label className="block text-sm font-semibold text-slate-600 mb-2">{title}</label>
+
+      <div className="flex flex-wrap gap-2 mb-3 min-h-[52px] max-h-40 overflow-y-auto p-2 bg-slate-50 rounded-xl border border-slate-200">
+        {values.length === 0 && <span className="text-xs text-slate-400">Belum ada data.</span>}
+        {values.map(item => (
+          <span key={item} className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-lg ${badgeClass}`}>
+            {item}
+            <button
+              onClick={() => onRemove(item)}
+              className="ml-1 hover:text-red-600"
+              type="button"
+              aria-label={`Hapus ${item}`}
+            >
+              <i className="fas fa-times text-[10px]" />
+            </button>
+          </span>
+        ))}
+      </div>
+
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              onAdd();
+            }
+          }}
+          placeholder={placeholder}
+          className="input-modern flex-1 text-sm"
+          style={{ userSelect: 'text' } as React.CSSProperties}
+        />
+        <button onClick={onAdd} type="button" className="btn-primary px-3 text-sm">
+          <i className="fas fa-plus" />
+        </button>
       </div>
     </div>
   );

@@ -15,8 +15,7 @@ const menuAdmin = [
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
-  { href: '/dashboard/images', icon: 'fa-link', label: 'Link Gambar' },
-  { href: '/dashboard/config', icon: 'fa-cog', label: 'Konfigurasi' },
+  { href: '/dashboard/config', icon: 'fa-cog', label: 'Pengaturan' },
 ];
 
 const menuGuru = [
@@ -25,7 +24,6 @@ const menuGuru = [
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
-  { href: '/dashboard/images', icon: 'fa-link', label: 'Link Gambar' },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
