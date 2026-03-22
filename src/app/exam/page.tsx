@@ -317,12 +317,16 @@ export default function ExamPage() {
   // Soal yang belum dijawab (semua soal wajib)
   const unansweredNums = questions
     .map((q, idx) => ({ q, idx }))
-    .filter(({ q }) =>
-      answersRef.current[q.question_id] === undefined ||
-      answersRef.current[q.question_id] === '' ||
-      (Array.isArray(answersRef.current[q.question_id]) &&
-        (answersRef.current[q.question_id] as unknown[]).length === 0)
-    )
+    .filter(({ q }) => {
+      const ans = answersRef.current[q.question_id];
+      if (ans === undefined || ans === '') return true;
+      // PG_KOMPLEKS wajib minimal 2 jawaban
+      if (q.type === 'PG_KOMPLEKS') {
+        return !Array.isArray(ans) || (ans as unknown[]).length < 2;
+      }
+      if (Array.isArray(ans)) return (ans as unknown[]).length === 0;
+      return false;
+    })
     .map(({ idx }) => idx + 1);
 
   const allAnswered = unansweredNums.length === 0;
@@ -580,9 +584,22 @@ function QuestionInput({ q, answers, setAnswer }: {
   if (q.type === 'PG_KOMPLEKS') {
     const letters = ['A', 'B', 'C', 'D', 'E'];
     const selected: string[] = Array.isArray(answers[q.question_id]) ? answers[q.question_id] as string[] : [];
+    const kurang = selected.length < 2;
     return (
       <div className="space-y-3">
-        <p className="text-xs text-slate-500 italic mb-2">*Pilih semua jawaban yang benar</p>
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-xs text-slate-500 italic">*Pilih minimal 2 jawaban yang benar</p>
+          {kurang && selected.length > 0 && (
+            <span className="text-xs font-semibold text-amber-600 flex items-center gap-1">
+              <i className="fas fa-exclamation-circle" /> Belum memenuhi minimal 2 jawaban
+            </span>
+          )}
+          {!kurang && (
+            <span className="text-xs font-semibold text-green-600 flex items-center gap-1">
+              <i className="fas fa-check-circle" /> {selected.length} dipilih
+            </span>
+          )}
+        </div>
         {opts.map((opt, i) => {
           const text = String(opt);
           const isChecked = selected.includes(text);
@@ -590,8 +607,15 @@ function QuestionInput({ q, answers, setAnswer }: {
             <label key={i} className={`option-label ${isChecked ? 'checked' : ''}`}>
               <input type="checkbox" checked={isChecked} className="sr-only"
                 onChange={() => {
-                  const next = isChecked ? selected.filter(x => x !== text) : [...selected, text];
-                  setAnswer(q.question_id, next);
+                  if (isChecked) {
+                    // Boleh uncheck kapanpun
+                    const next = selected.filter(x => x !== text);
+                    setAnswer(q.question_id, next);
+                  } else {
+                    // Centang baru — selalu boleh, tapi tandai jika kurang dari 2
+                    const next = [...selected, text];
+                    setAnswer(q.question_id, next);
+                  }
                 }} />
               <div className="custom-radio rounded-md"><div className="custom-radio-dot rounded-sm" /></div>
               <span className="font-bold text-purple-500 mr-3 flex-shrink-0">{letters[i]}</span>
@@ -599,6 +623,19 @@ function QuestionInput({ q, answers, setAnswer }: {
             </label>
           );
         })}
+        {/* ← TARUH DI SINI — setelah opts.map, sebelum </div> penutup */}
+      {kurang && selected.length > 0 && (
+        <div className="mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-xs text-amber-700">
+          <i className="fas fa-info-circle flex-shrink-0" />
+            Soal ini membutuhkan minimal 2 jawaban. Periksa kembali apakah ada jawaban lain yang benar.
+        </div>
+      )}
+      {selected.length === 0 && (
+        <div className="mt-2 p-2.5 bg-blue-50 border border-blue-200 rounded-xl flex items-center gap-2 text-xs text-blue-700">
+          <i className="fas fa-info-circle flex-shrink-0" />
+          Pilih minimal 2 jawaban yang benar untuk soal ini.
+        </div>
+      )}
       </div>
     );
   }
@@ -630,21 +667,62 @@ function QuestionInput({ q, answers, setAnswer }: {
   if (q.type === 'JODOH') {
     const pairs = opts as Array<{ q: string; a: string }>;
     const jodohAns = (answers[q.question_id] as Record<string, string>) || {};
-    const shuffled = [...new Set(pairs.map(p => p.a))].sort();
+    const allAnswers = [...new Set(pairs.map(p => p.a))].sort();
+
+    // Kumpulkan jawaban yang sudah dipilih oleh pasangan LAIN
+    const usedAnswers = Object.entries(jodohAns)
+      .filter(([key]) => key !== '') // semua pasangan
+      .map(([, val]) => val)
+      .filter(Boolean);
+
     return (
       <div className="space-y-3">
-        {pairs.map((pair, i) => (
-          <div key={i} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-            <div className="w-full sm:flex-1 p-3 bg-blue-50 rounded-xl border border-blue-100 text-sm font-medium text-blue-800">{pair.q}</div>
-            <i className="fas fa-arrow-right text-slate-400 hidden sm:block" />
-            <select value={jodohAns[pair.q] || ''}
-              onChange={e => setAnswer(q.question_id, { ...jodohAns, [pair.q]: e.target.value })}
-              className="w-full sm:flex-1 input-modern text-sm">
-              <option value="">-- Pilih --</option>
-              {shuffled.map(a => <option key={a} value={a}>{a}</option>)}
-            </select>
-          </div>
-        ))}
+        <p className="text-xs text-slate-500 italic mb-1">
+          *Pasangkan setiap item dengan jawaban yang tepat — setiap jawaban hanya bisa dipilih sekali
+        </p>
+        {pairs.map((pair, i) => {
+          const currentVal = jodohAns[pair.q] || '';
+          // Jawaban yang sudah dipakai pasangan LAIN (bukan pasangan ini sendiri)
+          const usedByOthers = Object.entries(jodohAns)
+            .filter(([key, val]) => key !== pair.q && val)
+            .map(([, val]) => val);
+
+          return (
+            <div key={i} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              {/* Kolom pertanyaan */}
+              <div className="w-full sm:flex-1 p-3 bg-blue-50 rounded-xl border border-blue-100 text-sm font-medium text-blue-800">
+                {pair.q}
+              </div>
+              <i className="fas fa-arrow-right text-slate-400 hidden sm:block flex-shrink-0" />
+              {/* Dropdown jawaban — filter yang sudah dipakai pasangan lain */}
+              <select
+                value={currentVal}
+                onChange={e => setAnswer(q.question_id, { ...jodohAns, [pair.q]: e.target.value })}
+                className={`w-full sm:flex-1 input-modern text-sm ${currentVal ? 'border-green-300 bg-green-50' : ''}`}>
+                <option value="">-- Pilih jawaban --</option>
+                {allAnswers.map(a => (
+                  <option
+                    key={a}
+                    value={a}
+                    disabled={usedByOthers.includes(a)}
+                    style={{ color: usedByOthers.includes(a) ? '#94a3b8' : undefined }}
+                  >
+                    {usedByOthers.includes(a) ? `✓ ${a} (sudah dipilih)` : a}
+                  </option>
+                ))}
+              </select>
+            </div>
+          );
+        })}
+        {/* Progress pasangan */}
+        <div className="flex items-center justify-between mt-1 text-xs text-slate-400">
+          <span>{Object.values(jodohAns).filter(Boolean).length} / {pairs.length} pasangan dijodohkan</span>
+          {Object.values(jodohAns).filter(Boolean).length === pairs.length && (
+            <span className="text-green-600 font-semibold flex items-center gap-1">
+              <i className="fas fa-check-circle" /> Semua terjodohkan
+            </span>
+          )}
+        </div>
       </div>
     );
   }
@@ -661,4 +739,3 @@ function QuestionInput({ q, answers, setAnswer }: {
 
   return null;
 }
-

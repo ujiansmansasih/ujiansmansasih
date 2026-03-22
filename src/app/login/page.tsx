@@ -46,7 +46,10 @@ export default function LoginPage() {
   const [error, setError]       = useState('');
 
   // State popup: 'none' | 'tatatertib' | 'pin'
-  const [popup, setPopup]         = useState<'none' | 'tatatertib' | 'pin'>('none');
+  const [popup, setPopup] = useState<'none' | 'tatatertib' | 'pin' | 'examinfo'>('none');
+  const [examPreview, setExamPreview] = useState<{
+    subject: string; duration: number; totalSoal: number; kelas: string;
+  } | null>(null);
   const [activeTab, setActiveTab] = useState<'tertib' | 'cara'>('tertib');
   const [pin, setPin]             = useState('');
   const [pinLoading, setPinLoading] = useState(false);
@@ -140,8 +143,24 @@ export default function LoginPage() {
       sessionStorage.setItem('ujianSession', JSON.stringify(data));
       if (data.role === 'Siswa') {
         setPopup('none');
-        if (data.viewResultsOnly) router.replace('/exam/result');
-        else router.replace('/exam');
+        if (data.viewResultsOnly) { router.replace('/exam/result'); return; }
+        // Fetch jumlah soal lalu tampilkan info ujian
+        if (data.examData?.id) {
+          fetch(`/api/exams/questions?examID=${data.examData.id}&userID=${data.userID}&token=${data.token}`)
+            .then(r => r.json())
+            .then(d => {
+              setExamPreview({
+                subject: data.examData?.subject || '',
+                duration: data.examData?.duration || 0,
+                totalSoal: (d.questions || []).length,
+                kelas: data.kelas || '-',
+              });
+              setPopup('examinfo');
+            })
+            .catch(() => router.replace('/exam'));
+        } else {
+          router.replace('/exam');
+        }
       } else {
         router.replace('/dashboard');
       }
@@ -226,10 +245,61 @@ export default function LoginPage() {
       {/* ══════════════════════════════════════════
           POPUP 1 — TATA TERTIB & TATA CARA UJIAN
           ══════════════════════════════════════════ */}
+      {/* ── Modal Info Ujian ── */}
+      {popup === 'examinfo' && examPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)' }}>
+          <div className="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-sm p-6 fade-in">
+
+            <p className="text-slate-400 text-xs text-center mb-1">Anda akan memulai ujian</p>
+            <h2 className="text-2xl font-bold text-white text-center mb-5 font-heading">
+              {examPreview.subject}
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <div className="bg-slate-700/60 rounded-2xl p-4 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/30 flex items-center justify-center flex-shrink-0">
+                  <i className="fas fa-list-ol text-indigo-400" />
+                </div>
+                <div>
+                  <p className="text-slate-400 text-xs">Jumlah Soal</p>
+                  <p className="text-white font-bold text-lg leading-tight">{examPreview.totalSoal} Soal</p>
+                </div>
+              </div>
+              <div className="bg-slate-700/60 rounded-2xl p-4 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/30 flex items-center justify-center flex-shrink-0">
+                  <i className="fas fa-clock text-indigo-400" />
+                </div>
+                <div>
+                  <p className="text-slate-400 text-xs">Durasi</p>
+                  <p className="text-white font-bold text-lg leading-tight">{examPreview.duration} Menit</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-700/40 rounded-xl px-4 py-2.5 flex items-center justify-between mb-6">
+              <span className="text-slate-400 text-sm">Kelas</span>
+              <span className="text-white font-semibold text-sm">{examPreview.kelas}</span>
+            </div>
+
+            <button
+              onClick={() => { setPopup('none'); router.replace('/exam'); }}
+              className="w-full py-4 rounded-2xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-base transition-all shadow-lg">
+              Mulai Sekarang
+            </button>
+            <button
+              onClick={() => { setPopup('none'); sessionStorage.clear(); }}
+              className="w-full mt-2 py-2 text-slate-400 hover:text-slate-300 text-sm transition-all">
+              Batal
+            </button>
+          </div>
+        </div>
+      )}
+
       {popup === 'tatatertib' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-          <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg fade-in overflow-hidden flex flex-col h-[100dvh] sm:h-auto sm:max-h-[90vh] sm:rounded-3xl rounded-none">
+          <div className="relative bg-white shadow-2xl w-full max-w-lg fade-in overflow-hidden flex flex-col h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-3xl">
 
             {/* Header */}
             <div className="bg-gradient-to-r from-blue-600 to-indigo-700 px-4 pt-4 pb-3 flex-shrink-0">

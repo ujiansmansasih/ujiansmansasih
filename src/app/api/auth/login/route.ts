@@ -127,6 +127,7 @@ export async function POST(request: NextRequest) {
             username: user.nama,
             nip: user.nip || '',
             nis: user.nis || '',
+            kelas: user.kelas || '',
             examData,
             viewResultsOnly: true,
             responseId: resp.response_id,

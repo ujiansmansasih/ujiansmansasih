@@ -78,18 +78,21 @@ export async function GET(request: NextRequest) {
     if (groups[t]) groups[t].push(q);
   }
 
-  // Acak jika diaktifkan
-  for (const [type, arr] of Object.entries(groups)) {
-    if ((shuffleCfg as Record<string, boolean>)[type]) shuffleArray(arr);
-  }
-
-  const finalQuestions = [
+  // Gabung semua soal dulu
+  const allQuestions = [
     ...groups.PG,
     ...groups.PG_KOMPLEKS,
     ...groups.BS,
     ...groups.JODOH,
     ...groups.Esai,
   ];
+
+  // Cek apakah ada minimal 1 tipe yang diaktifkan shuffle
+  const anyShuffleOn = Object.values(shuffleCfg as Record<string, boolean>).some(v => v);
+
+  // Jika shuffle aktif → acak semua soal sekaligus (tidak berurutan per tipe)
+  // Jika shuffle off → tampilkan berurutan per tipe seperti biasa
+  const finalQuestions = anyShuffleOn ? shuffleArray([...allQuestions]) : allQuestions;
 
   return NextResponse.json({ questions: finalQuestions, savedAnswers });
 }

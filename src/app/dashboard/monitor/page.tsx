@@ -115,7 +115,7 @@ export default function MonitorPage() {
 
   async function resetStudent(student: StudentStatus) {
     if (!session || !confirm(
-      `Reset ujian untuk ${student.nama}?\n\nJawaban yang sudah dikerjakan akan dihapus dan siswa dapat masuk kembali.`
+      `Reset sesi ujian untuk ${student.nama}?\n\n✅ Jawaban yang sudah dikerjakan TETAP TERSIMPAN\n🔄 Siswa dapat login ulang untuk melanjutkan dari jawaban terakhir\n\nLakukan reset?`
     )) return;
 
     setResetting(student.response_id);
