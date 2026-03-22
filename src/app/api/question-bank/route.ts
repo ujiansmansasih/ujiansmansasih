@@ -14,6 +14,12 @@ async function verifySession(userID: string, token: string) {
   return user?.role || null;
 }
 
+function parseRequiredPoint(raw: unknown): number | null {
+  const parsed = parseFloat(String(raw ?? '').replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
 // GET: Ambil daftar soal dari bank
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -65,6 +71,10 @@ export async function POST(request: NextRequest) {
     if (!subject || !kelas || !type || !content) {
       return NextResponse.json({ success: false, message: 'Data tidak lengkap. Subject, kelas, tipe, dan konten wajib diisi.' });
     }
+    const parsedPoint = parseRequiredPoint(point);
+    if (parsedPoint === null) {
+      return NextResponse.json({ success: false, message: 'Bobot nilai wajib diisi dan harus lebih dari 0.' });
+    }
 
     const bankId = 'BNK-' + Date.now() + '-' + Math.floor(Math.random() * 9999);
 
@@ -84,7 +94,7 @@ export async function POST(request: NextRequest) {
       options: parsedOptions,
       correct_answer: correct || '',
       is_required: isRequired !== false,
-      point: parseFloat(String(point || 10)),
+      point: parsedPoint,
       tags: Array.isArray(tags) ? tags : [],
       created_by: userID,
     });
@@ -133,6 +143,10 @@ export async function PUT(request: NextRequest) {
       try { parsedOptions = JSON.parse(options); } catch { parsedOptions = []; }
     }
     if (!Array.isArray(parsedOptions)) parsedOptions = [];
+    const parsedPoint = parseRequiredPoint(point);
+    if (parsedPoint === null) {
+      return NextResponse.json({ success: false, message: 'Bobot nilai wajib diisi dan harus lebih dari 0.' });
+    }
 
     const baseUpdate = {
       subject,
@@ -142,7 +156,7 @@ export async function PUT(request: NextRequest) {
       options: parsedOptions,
       correct_answer: correct || '',
       is_required: isRequired !== false,
-      point: parseFloat(String(point || 10)),
+      point: parsedPoint,
       tags: Array.isArray(tags) ? tags : [],
     };
 

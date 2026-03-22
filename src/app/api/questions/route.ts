@@ -11,6 +11,12 @@ async function verifyStaff(userID: string, token: string) {
   });
 }
 
+function parseRequiredPoint(raw: unknown): number | null {
+  const parsed = parseFloat(String(raw ?? '').replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
 // GET: Ambil soal untuk admin/guru (DENGAN kunci jawaban)
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -51,7 +57,10 @@ export async function POST(request: NextRequest) {
     }
 
     const questionId = 'Q-' + Date.now();
-    const parsedPoint = point ? parseFloat(String(point).replace(',', '.')) : 10;
+    const parsedPoint = parseRequiredPoint(point);
+    if (parsedPoint === null) {
+      return NextResponse.json({ success: false, message: 'Bobot nilai wajib diisi dan harus lebih dari 0.' });
+    }
 
     let parsedOptions = options;
     if (typeof options === 'string') {
@@ -93,7 +102,10 @@ export async function PUT(request: NextRequest) {
       try { parsedOptions = JSON.parse(options); } catch { parsedOptions = []; }
     }
 
-    const parsedPoint = point ? parseFloat(String(point).replace(',', '.')) : 10;
+    const parsedPoint = parseRequiredPoint(point);
+    if (parsedPoint === null) {
+      return NextResponse.json({ success: false, message: 'Bobot nilai wajib diisi dan harus lebih dari 0.' });
+    }
 
     const { error } = await supabaseAdmin.from('questions').update({
       type,

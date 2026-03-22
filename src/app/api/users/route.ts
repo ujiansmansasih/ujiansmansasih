@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
 
   const { data, error } = await supabaseAdmin
     .from('users')
-    .select('user_id, nama, role, kelas, nip, nis, is_active, created_at')
+    .select('user_id, nama, password, role, kelas, nip, nis, is_active, created_at')
     .order('role', { ascending: true })
     .order('kelas', { ascending: true })
     .order('nama', { ascending: true });

@@ -11,7 +11,7 @@ const menuAdmin = [
   { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Manajemen Ujian' },
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
   { href: '/dashboard/users', icon: 'fa-users', label: 'Manajemen User' },
-  { href: '/dashboard/kartu-ujian', icon: 'fa-id-card', label: 'Kartu Ujian' },
+  { href: '/dashboard/kartu-ujian', icon: 'fa-id-card', label: 'Kartu Login' },
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },

@@ -3,6 +3,8 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SessionUser, Exam, Question, ShuffleConfig } from '@/types';
 
+type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
+
 const EMPTY_EXAM = {
   subject: '', kelasList: [] as string[], date: '', endDate: '',
   duration: 60, pin: '', shuffleConfig: {
@@ -67,8 +69,8 @@ export default function ExamsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [showQModal, setShowQModal] = useState(false);
   const [editQ, setEditQ] = useState<Partial<Question> | null>(null);
-  const [qForm, setQForm] = useState<Partial<Question>>({
-    type: 'PG', content: '', options: [], correct_answer: '', is_required: true, point: 10
+  const [qForm, setQForm] = useState<QuestionForm>({
+    type: 'PG', content: '', options: [], correct_answer: '', is_required: true, point: ''
   });
 
   useEffect(() => {
@@ -189,23 +191,29 @@ export default function ExamsPage() {
 
   function openNewQuestion() {
     setEditQ(null);
-    setQForm({ type: 'PG', content: '', options: [], correct_answer: '', is_required: true, point: 10 });
+    setQForm({ type: 'PG', content: '', options: [], correct_answer: '', is_required: true, point: '' });
     setShowQModal(true);
   }
 
   function openEditQuestion(q: Question) {
     setEditQ(q);
-    setQForm({ ...q });
+    setQForm({ ...q, point: String(q.point ?? '') });
     setShowQModal(true);
   }
 
   async function saveQuestion() {
     const session = getSession();
     if (!session || !activeExamId) return;
+    const parsedPoint = parseFloat(String(qForm.point || '').replace(',', '.'));
+    if (!Number.isFinite(parsedPoint) || parsedPoint <= 0) {
+      alert('Bobot nilai wajib diisi dan harus lebih dari 0.');
+      return;
+    }
     setSaving(true);
     const payload = {
       userID: session.userID, token: session.token, examId: activeExamId,
       ...qForm,
+      point: parsedPoint,
       questionId: editQ ? (editQ as Question).question_id : undefined,
     };
     const res = await fetch('/api/questions', {
@@ -520,8 +528,8 @@ export default function ExamsPage() {
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Bobot Nilai</label>
                   <input type="number" value={qForm.point}
-                    onChange={e => setQForm(f => ({ ...f, point: parseFloat(e.target.value) }))}
-                    className="input-modern" min={1} />
+                    onChange={e => setQForm(f => ({ ...f, point: e.target.value }))}
+                    className="input-modern" min={1} placeholder="Isi bobot nilai" />
                 </div>
               </div>
               <div>
