@@ -346,7 +346,7 @@ export default function ExamPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="min-h-screen bg-slate-50 flex flex-col pb-20 sm:pb-0">
       <header className="exam-header sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
           <div className="flex items-start sm:items-center gap-2 sm:gap-3 min-w-0">
@@ -371,7 +371,7 @@ export default function ExamPage() {
               onClick={handleSubmit}
               disabled={submitting || !allAnswered}
               title={!allAnswered ? `${unansweredNums.length} soal belum dijawab` : 'Kumpulkan jawaban'}
-              className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all border flex items-center gap-1.5 sm:gap-2 flex-shrink-0 ${allAnswered
+              className={`hidden sm:flex px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all border items-center gap-1.5 sm:gap-2 flex-shrink-0 ${allAnswered
                   ? 'bg-white/20 hover:bg-white/30 text-white border-white/30'
                   : 'bg-white/10 text-white/40 border-white/20 cursor-not-allowed'
                 }`}
@@ -388,7 +388,7 @@ export default function ExamPage() {
       </header>
 
       {/* Progress bar kompak */}
-      <div className="bg-white border-b border-slate-200 sticky top-[84px] sm:top-[57px] z-20">
+      <div className="bg-white border-b border-slate-200 sticky top-[76px] sm:top-[57px] z-20">
         <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2 flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs text-slate-500">
           <span className="font-bold text-green-600 whitespace-nowrap">{answeredCount}/{questions.length}</span>
           <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
@@ -435,14 +435,14 @@ export default function ExamPage() {
                     alt="Gambar soal"
                     loading="lazy"
                     decoding="async"
-                    className="w-full h-auto max-w-full max-h-[70vh] object-contain rounded-xl border border-slate-200 bg-white"
+                    className="w-full h-auto max-w-full max-h-[52vh] sm:max-h-[70vh] object-contain rounded-xl border border-slate-200 bg-white"
                   />
                 </div>
               )}
               <QuestionInput q={q} answers={answers} setAnswer={setAnswer} />
             </div>
           )}
-          <div className="flex gap-3 mt-4">
+          <div className="hidden sm:flex gap-3 mt-4">
             <button onClick={() => setCurrentIdx(i => Math.max(0, i - 1))} disabled={currentIdx === 0}
               className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 text-sm sm:text-base font-semibold hover:border-blue-300 hover:text-blue-600 disabled:opacity-30 disabled:cursor-not-allowed transition-all">
               <i className="fas fa-arrow-left" /> Sebelumnya
@@ -456,7 +456,7 @@ export default function ExamPage() {
 
         <aside className={`${sidebarOpen ? 'fixed inset-0 z-40 flex items-end justify-center sm:items-stretch sm:justify-end' : 'hidden'} lg:block lg:static lg:z-auto lg:w-64 flex-shrink-0`}>
           {sidebarOpen && <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />}
-          <div className={`${sidebarOpen ? 'relative w-full sm:w-80 max-h-[90vh] sm:max-h-screen overflow-y-auto' : 'w-full'} bg-white rounded-2xl border border-slate-200 shadow-lg p-4 h-fit`}>
+          <div className={`${sidebarOpen ? 'relative w-full sm:w-80 h-[82dvh] sm:max-h-screen overflow-y-auto rounded-t-2xl sm:rounded-2xl' : 'w-full h-fit'} bg-white border border-slate-200 shadow-lg p-4`}>
             <h3 className="font-bold text-slate-700 mb-3 flex items-center gap-2 font-heading">
               <i className="fas fa-th text-blue-500" /> Navigasi Soal
             </h3>
@@ -465,7 +465,7 @@ export default function ExamPage() {
               <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-500 inline-block" /> Ditandai</span>
               <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-blue-500 inline-block" /> Sekarang</span>
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-5 gap-1.5 max-h-[42dvh] sm:max-h-none overflow-y-auto pr-1">
               {questions.map((qs, idx) => (
                 <button key={qs.question_id} className={getNavClass(qs, idx)}
                   onClick={() => { setCurrentIdx(idx); setSidebarOpen(false); }}>
@@ -556,6 +556,52 @@ export default function ExamPage() {
           </div>
         </div>
       )}
+
+      {/* Mobile action bar */}
+      <div className="fixed bottom-0 inset-x-0 z-30 sm:hidden border-t border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
+        <div className="max-w-7xl mx-auto px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
+          <div className="grid grid-cols-4 gap-2">
+            <button
+              onClick={() => setCurrentIdx(i => Math.max(0, i - 1))}
+              disabled={currentIdx === 0}
+              className="h-10 rounded-xl border-2 border-slate-200 text-slate-600 text-xs font-semibold disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              <i className="fas fa-arrow-left mr-1" />
+              Prev
+            </button>
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="h-10 rounded-xl border-2 border-slate-200 text-slate-600 text-xs font-semibold"
+            >
+              <i className="fas fa-th mr-1" />
+              Soal
+            </button>
+            <button
+              onClick={() => setCurrentIdx(i => Math.min(questions.length - 1, i + 1))}
+              disabled={currentIdx === questions.length - 1}
+              className="h-10 rounded-xl border-2 border-blue-200 text-blue-700 text-xs font-semibold disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              Next
+              <i className="fas fa-arrow-right ml-1" />
+            </button>
+            <button
+              onClick={handleSubmit}
+              disabled={submitting || !allAnswered}
+              className={`h-10 rounded-xl text-xs font-semibold text-white ${
+                allAnswered ? 'bg-blue-600 active:bg-blue-700' : 'bg-slate-300 cursor-not-allowed'
+              }`}
+            >
+              {submitting ? (
+                <><i className="fas fa-circle-notch fa-spin mr-1" />Kirim</>
+              ) : allAnswered ? (
+                <><i className="fas fa-paper-plane mr-1" />Kirim</>
+              ) : (
+                <><i className="fas fa-lock mr-1" />{unansweredNums.length}</>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
 
     </div>
   );

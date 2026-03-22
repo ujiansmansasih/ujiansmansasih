@@ -223,6 +223,7 @@ export default function HasilUjianPage() {
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: Arial, sans-serif; font-size: 10px; color: #1e293b; background: white; padding: 12px 16px; }
+    #print-content { max-height: 267mm; overflow: hidden; }
     @page { size: A4 portrait; margin: 10mm 12mm; }
     @media print {
       body { padding: 0; }
@@ -257,11 +258,171 @@ ${htmlContent}
     return String(str || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
   }
 
+  function truncateText(text: string, max = 60) {
+    const clean = stripHtml(text);
+    return clean.length > max ? `${clean.slice(0, max)}...` : clean;
+  }
+
   function getOptionLetter(opts: unknown, answer: string): string {
     const arr = Array.isArray(opts) ? opts as string[] : [];
     const letters = ['A', 'B', 'C', 'D', 'E'];
     const idx = arr.findIndex(o => stripHtml(String(o)).toLowerCase() === stripHtml(answer).toLowerCase());
     return idx >= 0 ? letters[idx] : '';
+  }
+
+  function normalizeText(v: unknown): string {
+    return stripHtml(String(v || '')).toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function normalizeBSValue(v: unknown): 'benar' | 'salah' | '' {
+    const t = normalizeText(v);
+    if (!t) return '';
+    if (t.includes('salah')) return 'salah';
+    if (t.includes('tidak') && t.includes('sesuai')) return 'salah';
+    if (t.includes('benar')) return 'benar';
+    if (t.includes('sesuai')) return 'benar';
+    return '';
+  }
+
+  function resolveOptionToken(opts: unknown, token: string): string {
+    const arr = Array.isArray(opts) ? opts as string[] : [];
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+    const t = String(token || '').trim();
+    const letterIdx = letters.indexOf(t.toUpperCase());
+    if (letterIdx >= 0 && arr[letterIdx]) return normalizeText(arr[letterIdx]);
+    return normalizeText(t);
+  }
+
+  function getEssayPassThreshold(point: number): number {
+    if (!Number.isFinite(point) || point <= 0) return 1;
+    return Math.max(1, Math.ceil(point * (2 / 3)));
+  }
+
+  function getAnswerPreview(
+    q: DetailData['questions'][0],
+    rawAns: unknown,
+    allAnswers: Record<string, unknown> = {}
+  ): { text: string; color: string } {
+    if (rawAns === undefined || rawAns === null || rawAns === '') {
+      return { text: 'Tidak dijawab', color: '#94a3b8' };
+    }
+
+    if (q.type === 'PG') {
+      const answer = String(rawAns);
+      const letter = getOptionLetter(q.options, answer);
+      const ok = isCorrectPG(q, answer);
+      return {
+        text: `${letter ? `${letter}. ` : ''}${truncateText(answer, 44)}`,
+        color: ok ? '#16a34a' : '#dc2626',
+      };
+    }
+
+    if (q.type === 'PG_KOMPLEKS') {
+      const arr = Array.isArray(rawAns) ? rawAns as string[] : [];
+      if (arr.length === 0) return { text: 'Tidak dijawab', color: '#94a3b8' };
+      const labels = arr.map(a => getOptionLetter(q.options, String(a)) || truncateText(String(a), 8));
+      let keyTokens: string[] = [];
+      try {
+        const parsed = JSON.parse(String(q.correct_answer || ''));
+        if (Array.isArray(parsed)) keyTokens = parsed.map(v => String(v || ''));
+      } catch {
+        keyTokens = String(q.correct_answer || '').split(',').map(v => v.trim()).filter(Boolean);
+      }
+      const ansNorm = Array.from(new Set(arr.map(v => resolveOptionToken(q.options, String(v)))));
+      const keyNorm = Array.from(new Set(keyTokens.map(v => resolveOptionToken(q.options, String(v)))));
+      const ok = keyNorm.length > 0 && ansNorm.length === keyNorm.length && keyNorm.every(v => ansNorm.includes(v));
+      return { text: labels.join(', '), color: ok ? '#16a34a' : '#dc2626' };
+    }
+
+    if (q.type === 'BS') {
+      const ansObj = typeof rawAns === 'object' && rawAns ? rawAns as Record<string, string> : {};
+      let keyObj: Record<string, string> = {};
+      try {
+        const parsed = JSON.parse(String(q.correct_answer || '{}'));
+        if (parsed && typeof parsed === 'object') keyObj = parsed as Record<string, string>;
+      } catch {
+        keyObj = {};
+      }
+      const totalRows = Math.max(
+        Array.isArray(q.options) ? (q.options as unknown[]).length : 0,
+        Object.keys(keyObj).length
+      );
+      const ok = totalRows > 0 && Array.from({ length: totalRows }).every((_, i) => {
+        const a = normalizeBSValue(ansObj[i]);
+        const k = normalizeBSValue(keyObj[i]);
+        return !!a && !!k && a === k;
+      });
+      const parts = Object.entries(ansObj).map(([idx, val]) => `${Number(idx) + 1}:${val}`);
+      return {
+        text: parts.length ? truncateText(parts.join(' | '), 56) : 'Tidak dijawab',
+        color: ok ? '#16a34a' : '#dc2626',
+      };
+    }
+
+    if (q.type === 'JODOH') {
+      const ansObj = typeof rawAns === 'object' && rawAns ? rawAns as Record<string, string> : {};
+      const pairs = Array.isArray(q.options) ? q.options as Array<{ q: string; a: string }> : [];
+      const ok = pairs.length > 0 && pairs.every(p => normalizeText(ansObj[p.q]) === normalizeText(p.a));
+      const parts = Object.entries(ansObj).map(([k, v]) => `${truncateText(k, 8)}->${truncateText(String(v), 8)}`);
+      return {
+        text: parts.length ? truncateText(parts.join(', '), 56) : 'Tidak dijawab',
+        color: ok ? '#16a34a' : '#dc2626',
+      };
+    }
+
+    const ansText = truncateText(String(rawAns), 82);
+    const scoreKey = `__essay_score__${q.question_id}`;
+    const manualScoreRaw = allAnswers[scoreKey];
+    const manualScore = Number(manualScoreRaw);
+
+    let ok: boolean;
+    if (Number.isFinite(manualScore)) {
+      ok = manualScore >= getEssayPassThreshold(q.point);
+    } else if (String(q.correct_answer || '').trim()) {
+      ok = normalizeText(rawAns) === normalizeText(q.correct_answer);
+    } else {
+      return { text: ansText, color: '#94a3b8' };
+    }
+
+    return { text: ansText, color: ok ? '#16a34a' : '#dc2626' };
+  }
+
+  function hasAnswerValue(v: unknown): boolean {
+    if (v === undefined || v === null) return false;
+    if (typeof v === 'string') return v.trim().length > 0;
+    if (Array.isArray(v)) return v.length > 0;
+    if (typeof v === 'object') return Object.keys(v as Record<string, unknown>).length > 0;
+    return true;
+  }
+
+  function typeLabel(type: string): string {
+    return ({
+      PG: 'Pilihan Ganda',
+      PG_KOMPLEKS: 'PG Kompleks',
+      BS: 'Benar/Salah',
+      JODOH: 'Menjodohkan',
+      Esai: 'Esai',
+    } as Record<string, string>)[type] || type;
+  }
+
+  const interpretasiNilaiRows = [
+    { range: '85 - 100', kategori: 'Sangat Baik' },
+    { range: '76 - 84', kategori: 'Baik' },
+    { range: '55 - 75', kategori: 'Cukup' },
+    { range: '< 55', kategori: 'Kurang' },
+  ];
+
+  function buildAnswerSummary(
+    questions: Array<{ question_id: string; type: string }>,
+    answers: Record<string, unknown>
+  ) {
+    const total = questions.length;
+    const answered = questions.filter(q => hasAnswerValue(answers[q.question_id])).length;
+    const byType = questions.reduce((acc, q) => {
+      acc[q.type] = (acc[q.type] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    return { total, answered, unanswered: Math.max(0, total - answered), byType };
   }
 
   function isCorrectPG(q: DetailData['questions'][0], answer: string): boolean {
@@ -321,15 +482,47 @@ ${htmlContent}
           return cleanAns === cleanKey;
         }).length;
         const pgTotal = (data.questions || []).filter((q: { type: string }) => q.type === 'PG').length;
+        const answerSummary = buildAnswerSummary(data.questions || [], answers);
+        const typeSummaryRows = Object.entries(answerSummary.byType)
+          .map(([t, count]) => `
+            <tr>
+              <td style="padding:4px 6px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:9px;color:#334155;">${typeLabel(t)}</td>
+              <td style="padding:4px 6px;text-align:center;border-bottom:1px solid #e2e8f0;font-size:9px;color:#475569;font-weight:bold;">${count}</td>
+            </tr>
+          `)
+          .join('');
+        const interpretasiRows = interpretasiNilaiRows
+          .map((row, idx) => `
+            <tr style="background:${idx % 2 ? '#f8fafc' : 'white'};">
+              <td style="padding:4px 6px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:9px;color:#334155;">${row.range}</td>
+              <td style="padding:4px 6px;border-bottom:1px solid #e2e8f0;font-size:9px;color:#334155;">${row.kategori}</td>
+            </tr>
+          `)
+          .join('');
+        const detailRows = (data.questions || []).map((q: DetailData['questions'][0], idx: number) => {
+          const answerCell = getAnswerPreview(q, answers[q.question_id], answers);
+          return `
+            <tr style="background:${idx % 2 ? '#f8fafc' : 'white'};">
+              <td style="padding:2px 4px;text-align:center;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:8px;color:#64748b;width:6%;">${idx + 1}</td>
+              <td style="padding:2px 4px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:8px;color:#334155;width:12%;white-space:nowrap;">${typeLabel(q.type)}</td>
+              <td style="padding:2px 4px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:8px;color:#334155;width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${truncateText(q.content, 68)}</td>
+              <td style="padding:2px 4px;border-bottom:1px solid #e2e8f0;font-size:8px;color:${answerCell.color};width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${answerCell.text}</td>
+            </tr>
+          `;
+        }).join('');
 
         const isLast = i === allDetails.length - 1;
         htmlParts.push(`
-          <div style="font-family:Arial,sans-serif;page-break-after:${isLast ? 'auto' : 'always'};padding:16px 20px;">
+          <div class="student-sheet" style="font-family:Arial,sans-serif;page-break-after:${isLast ? 'auto' : 'always'};padding:14px 18px;">
             <div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:8px;margin-bottom:10px;">
               <div style="font-size:14px;font-weight:bold;color:#1e3a8a;">LAPORAN HASIL UJIAN</div>
+              <div style="font-size:14px;font-weight:bold;color:#1e3a8a;margin-top:1px;">SMA NEGERI 1 SUMBERASIH</div>
               <div style="font-size:12px;font-weight:bold;color:#1e293b;margin-top:2px;">
                 ${data.exam?.subject || ''} – Kelas ${data.exam?.kelas || ''}
               </div>
+            </div>
+            <div style="font-size:10px;font-weight:bold;color:#1e3a8a;margin-bottom:5px;border-bottom:1px solid #1e3a8a;padding-bottom:3px;">
+              IDENTITAS PESERTA UJIAN
             </div>
             <table style="width:100%;margin-bottom:8px;font-size:10px;border-collapse:collapse;">
               <tbody>
@@ -342,12 +535,12 @@ ${htmlContent}
                   <td style="font-weight:bold;color:#1e293b;">${data.student?.kelas || ''}</td>
                 </tr>
                 <tr>
+                  <td style="color:#64748b;">Waktu Mulai</td>
+                  <td>:</td>
+                  <td style="color:#1e293b;">${data.response.start_time ? new Date(data.response.start_time).toLocaleString('id-ID') : '-'}</td>
                   <td style="color:#64748b;">Waktu Selesai</td>
                   <td>:</td>
                   <td style="color:#1e293b;">${data.response.submit_time ? new Date(data.response.submit_time).toLocaleString('id-ID') : '-'}</td>
-                  <td style="color:#64748b;">Status</td>
-                  <td>:</td>
-                  <td style="font-weight:bold;color:${p.color};">${data.response.status}</td>
                 </tr>
               </tbody>
             </table>
@@ -372,65 +565,67 @@ ${htmlContent}
                 <div style="font-size:9px;color:#64748b;">TOTAL SOAL</div>
               </div>
             </div>
-            <div style="font-size:10px;font-weight:bold;color:#1e3a8a;margin-bottom:5px;border-bottom:1px solid #1e3a8a;padding-bottom:3px;">
-              DETAIL JAWABAN PER SOAL
+            <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:8px;align-items:start;">
+              <div>
+                <div style="font-size:10px;font-weight:bold;color:#1e3a8a;margin-bottom:5px;border-bottom:1px solid #1e3a8a;padding-bottom:3px;">
+                  SEBARAN SOAL
+                </div>
+                <table style="width:100%;border-collapse:collapse;font-size:9px;">
+                  <thead>
+                    <tr style="background:#1e3a8a;color:white;">
+                      <th style="padding:4px 6px;text-align:left;width:78%;border-right:1px solid #3b5998;">Tipe Soal</th>
+                      <th style="padding:4px 6px;text-align:center;width:22%;">Jumlah</th>
+                    </tr>
+                  </thead>
+                  <tbody>${typeSummaryRows}</tbody>
+                </table>
+              </div>
+              <div>
+                <div style="font-size:10px;font-weight:bold;color:#1e3a8a;margin-bottom:5px;border-bottom:1px solid #1e3a8a;padding-bottom:3px;">
+                  INTERPRETASI NILAI
+                </div>
+                <table style="width:100%;border-collapse:collapse;font-size:9px;">
+                  <thead>
+                    <tr style="background:#1e3a8a;color:white;">
+                      <th style="padding:4px 6px;text-align:left;width:50%;border-right:1px solid #3b5998;">Rentang Nilai</th>
+                      <th style="padding:4px 6px;text-align:left;width:50%;">Kategori</th>
+                    </tr>
+                  </thead>
+                  <tbody>${interpretasiRows}</tbody>
+                </table>
+              </div>
             </div>
-            <table style="width:100%;border-collapse:collapse;font-size:9px;">
+            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px;">
+              <div style="border:1px solid #e2e8f0;border-radius:7px;padding:6px;text-align:center;background:#f8fafc;">
+                <div style="font-size:13px;font-weight:bold;color:#334155;">${answerSummary.total}</div>
+                <div style="font-size:8px;color:#64748b;">Total Soal</div>
+              </div>
+              <div style="border:1px solid #bbf7d0;border-radius:7px;padding:6px;text-align:center;background:#f0fdf4;">
+                <div style="font-size:13px;font-weight:bold;color:#16a34a;">${answerSummary.answered}</div>
+                <div style="font-size:8px;color:#64748b;">Terjawab</div>
+              </div>
+              <div style="border:1px solid #fecaca;border-radius:7px;padding:6px;text-align:center;background:#fef2f2;">
+                <div style="font-size:13px;font-weight:bold;color:#dc2626;">${answerSummary.unanswered}</div>
+                <div style="font-size:8px;color:#64748b;">Belum</div>
+              </div>
+              <div style="border:1px solid #bfdbfe;border-radius:7px;padding:6px;text-align:center;background:#eff6ff;">
+                <div style="font-size:13px;font-weight:bold;color:#2563eb;">${pgBenar}/${pgTotal}</div>
+                <div style="font-size:8px;color:#64748b;">PG Benar</div>
+              </div>
+            </div>
+            <div style="font-size:10px;font-weight:bold;color:#1e3a8a;margin-top:8px;margin-bottom:5px;border-bottom:1px solid #1e3a8a;padding-bottom:3px;">
+              REKAM JAWABAN SISWA
+            </div>
+            <table style="width:100%;border-collapse:collapse;font-size:8px;table-layout:fixed;">
               <thead>
                 <tr style="background:#1e3a8a;color:white;">
-                  <th style="padding:4px 5px;text-align:center;width:4%;border-right:1px solid #3b5998;">No</th>
-                  <th style="padding:4px 5px;text-align:left;width:9%;border-right:1px solid #3b5998;">Tipe</th>
-                  <th style="padding:4px 5px;text-align:left;width:30%;border-right:1px solid #3b5998;">Pertanyaan</th>
-                  <th style="padding:4px 5px;text-align:left;width:28%;border-right:1px solid #3b5998;">Jawaban Siswa</th>
-                  <th style="padding:4px 5px;text-align:left;width:23%;border-right:1px solid #3b5998;">Kunci / Ket.</th>
-                  <th style="padding:4px 5px;text-align:center;width:6%;">Poin</th>
+                  <th style="padding:3px 4px;text-align:center;width:6%;border-right:1px solid #3b5998;">No</th>
+                  <th style="padding:3px 4px;text-align:left;width:12%;border-right:1px solid #3b5998;">Tipe</th>
+                  <th style="padding:3px 4px;text-align:left;width:42%;border-right:1px solid #3b5998;">Pertanyaan</th>
+                  <th style="padding:3px 4px;text-align:left;width:40%;">Jawaban Siswa</th>
                 </tr>
               </thead>
-              <tbody>
-                ${(data.questions || []).map((q: { question_id: string; type: string; content: string; options: unknown; correct_answer: string; point: number }, idx: number) => {
-          const rawAns = answers[q.question_id];
-          const isEven = idx % 2 === 1;
-          const bg = isEven ? '#f8fafc' : 'white';
-          const typeBg: Record<string, string> = { PG: '#dbeafe', PG_KOMPLEKS: '#f3e8ff', BS: '#dcfce7', JODOH: '#ede9fe', Esai: '#fef9c3' };
-          const typeColor: Record<string, string> = { PG: '#1d4ed8', PG_KOMPLEKS: '#7c3aed', BS: '#15803d', JODOH: '#6d28d9', Esai: '#92400e' };
-          let ansText = '—', keyText = '—', ansColor = '#94a3b8';
-
-          if (q.type === 'PG') {
-            const opts = Array.isArray(q.options) ? q.options as string[] : [];
-            const letters = ['A', 'B', 'C', 'D', 'E'];
-            if (rawAns) {
-              const cleanAns = stripHtml(String(rawAns)).toLowerCase();
-              const cleanKey = stripHtml(q.correct_answer).toLowerCase();
-              const keyIdx = letters.indexOf(cleanKey.toUpperCase());
-              const correct = keyIdx >= 0 && opts[keyIdx]
-                ? cleanAns === stripHtml(String(opts[keyIdx])).toLowerCase()
-                : cleanAns === cleanKey;
-              const letter = opts.findIndex(o => stripHtml(String(o)).toLowerCase() === cleanAns);
-              ansText = `${letter >= 0 ? letters[letter] + '.' : ''} ${stripHtml(String(rawAns)).slice(0, 35)} ${correct ? '✓' : '✗'}`;
-              ansColor = correct ? '#16a34a' : '#dc2626';
-            } else { ansText = 'Tidak dijawab'; }
-            const ki = letters.indexOf(q.correct_answer.trim().toUpperCase());
-            keyText = ki >= 0 && opts[ki] ? `${q.correct_answer}. ${stripHtml(String(opts[ki])).slice(0, 30)}` : q.correct_answer;
-          } else if (q.type === 'Esai') {
-            ansText = rawAns ? String(rawAns).slice(0, 90) + (String(rawAns).length > 90 ? '...' : '') : 'Tidak dijawab';
-            keyText = 'Dinilai manual';
-          } else {
-            ansText = rawAns ? String(rawAns).slice(0, 60) : 'Tidak dijawab';
-            keyText = '(Lihat detail)';
-          }
-
-          return `<tr style="background:${bg};vertical-align:top;">
-                    <td style="padding:4px 5px;text-align:center;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#64748b;font-size:9px;">${idx + 1}</td>
-                    <td style="padding:4px 5px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">
-                      <span style="background:${typeBg[q.type] || '#f1f5f9'};color:${typeColor[q.type] || '#475569'};padding:1px 4px;border-radius:3px;font-size:8px;font-weight:bold;">${q.type}</span>
-                    </td>
-                    <td style="padding:4px 5px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;color:#334155;font-size:9px;">${stripHtml(q.content).slice(0, 70)}${stripHtml(q.content).length > 70 ? '...' : ''}</td>
-                    <td style="padding:4px 5px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:9px;color:${ansColor};">${ansText}</td>
-                    <td style="padding:4px 5px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:9px;color:#16a34a;">${keyText}</td>
-                    <td style="padding:4px 5px;text-align:center;border-bottom:1px solid #e2e8f0;font-size:9px;color:#64748b;">${q.point}</td>
-                  </tr>`;
-        }).join('')}
-              </tbody>
+              <tbody>${detailRows}</tbody>
             </table>
             <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:flex-end;">
               <div style="font-size:8px;color:#94a3b8;">Dicetak: ${new Date().toLocaleString('id-ID')} · PSAJ SMANSASIH</div>
@@ -461,6 +656,7 @@ ${htmlContent}
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:Arial,sans-serif; background:white; }
+    .student-sheet { page-break-inside: avoid; break-inside: avoid; overflow: hidden; max-height: 267mm; }
     @page { size:A4 portrait; margin:10mm 12mm; }
     @media print { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   </style>
@@ -485,92 +681,6 @@ ${htmlParts.join('')}
   const esaiQuestions = detailData?.questions.filter(q => q.type === 'Esai') ?? [];
   const allEssayScored = esaiQuestions.length > 0 &&
     esaiQuestions.every(q => essayScores[q.question_id] !== undefined);
-
-  function renderRow(q: DetailData['questions'][0], idx: number, answers: Record<string, unknown>) {
-    const rawAns = answers[q.question_id];
-    const opts = Array.isArray(q.options) ? q.options as string[] : [];
-    const letters = ['A', 'B', 'C', 'D', 'E'];
-    const isEven = idx % 2 === 1;
-    let answerText = '—';
-    let keyText = '—';
-    let isCorrect: boolean | null = null;
-    let ansColor = '#94a3b8';
-    let bgColor = isEven ? '#f8fafc' : 'white';
-
-    if (q.type === 'PG') {
-      if (rawAns) {
-        const letter = getOptionLetter(q.options, String(rawAns));
-        const correct = isCorrectPG(q, String(rawAns));
-        isCorrect = correct;
-        answerText = `${letter}. ${stripHtml(String(rawAns)).slice(0, 35)}`;
-        ansColor = correct ? '#16a34a' : '#dc2626';
-        bgColor = correct ? '#f0fdf4' : '#fef2f2';
-      } else { answerText = 'Tidak dijawab'; }
-      const keyIdx = letters.indexOf(q.correct_answer.trim().toUpperCase());
-      const keyOpt = keyIdx >= 0 && opts[keyIdx]
-        ? `${q.correct_answer}. ${stripHtml(String(opts[keyIdx])).slice(0, 30)}`
-        : q.correct_answer;
-      keyText = keyOpt;
-    }
-    else if (q.type === 'PG_KOMPLEKS') {
-      const arr = Array.isArray(rawAns) ? rawAns as string[] : [];
-      answerText = arr.length > 0
-        ? arr.map(a => { const l = getOptionLetter(q.options, String(a)); return l ? l : stripHtml(String(a)).slice(0, 10); }).join(', ')
-        : 'Tidak dijawab';
-      keyText = '(Parsial)';
-      ansColor = '#7c3aed';
-    }
-    else if (q.type === 'BS') {
-      const ansObj = typeof rawAns === 'object' && rawAns ? rawAns as Record<string, string> : {};
-      let keyObj: Record<string, string> = {};
-      try { keyObj = JSON.parse(q.correct_answer); } catch { /* empty */ }
-      const total = opts.length;
-      const benar = opts.filter((_, i) => {
-        const uv = (ansObj[i] || '').toLowerCase();
-        const kv = (keyObj[i] || '').toLowerCase();
-        return uv && (uv === kv || (kv === 'benar' && uv === 'sesuai') || (kv === 'salah' && uv === 'tidak sesuai'));
-      }).length;
-      answerText = opts.map((_, i) => ansObj[i] || '—').join(' | ');
-      keyText = `${benar}/${total} benar`;
-      isCorrect = benar === total;
-      ansColor = benar === total ? '#16a34a' : benar > 0 ? '#d97706' : '#dc2626';
-    }
-    else if (q.type === 'JODOH') {
-      const ansObj = typeof rawAns === 'object' && rawAns ? rawAns as Record<string, string> : {};
-      const pairs = opts as unknown as Array<{ q: string; a: string }>;
-      const benar = pairs.filter(p => ansObj[p.q] === p.a).length;
-      answerText = Object.entries(ansObj).map(([k, v]) => `${k.slice(0, 8)}→${v}`).join(', ') || 'Tidak dijawab';
-      keyText = `${benar}/${pairs.length} pasang`;
-      isCorrect = benar === pairs.length;
-      ansColor = benar === pairs.length ? '#16a34a' : '#d97706';
-    }
-    else if (q.type === 'Esai') {
-      answerText = rawAns ? `${String(rawAns).slice(0, 90)}${String(rawAns).length > 90 ? '...' : ''}` : 'Tidak dijawab';
-      const savedScore = essayScores[q.question_id];
-      keyText = savedScore !== undefined ? `Nilai: ${savedScore}/${q.point}` : 'Belum dinilai';
-      ansColor = savedScore !== undefined ? '#2563eb' : '#94a3b8';
-    }
-
-    const typeBg: Record<string, string> = { PG: '#dbeafe', PG_KOMPLEKS: '#f3e8ff', BS: '#dcfce7', JODOH: '#ede9fe', Esai: '#fef9c3' };
-    const typeColor: Record<string, string> = { PG: '#1d4ed8', PG_KOMPLEKS: '#7c3aed', BS: '#15803d', JODOH: '#6d28d9', Esai: '#92400e' };
-
-    return (
-      <tr key={q.question_id} style={{ background: bgColor, verticalAlign: 'top' }}>
-        <td style={{ padding: '4px 5px', textAlign: 'center', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontWeight: 'bold', color: '#64748b', fontSize: '9px' }}>{idx + 1}</td>
-        <td style={{ padding: '4px 5px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0' }}>
-          <span style={{ background: typeBg[q.type] || '#f1f5f9', color: typeColor[q.type] || '#475569', padding: '1px 4px', borderRadius: '3px', fontSize: '8px', fontWeight: 'bold' }}>{q.type}</span>
-        </td>
-        <td style={{ padding: '4px 5px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', color: '#334155', fontSize: '9px', lineHeight: '1.4' }}>
-          {stripHtml(q.content).slice(0, 70)}{stripHtml(q.content).length > 70 ? '...' : ''}
-        </td>
-        <td style={{ padding: '4px 5px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '9px', color: ansColor, fontWeight: isCorrect !== null ? 'bold' : 'normal' }}>
-          {answerText} {isCorrect === true ? '✓' : isCorrect === false ? '✗' : ''}
-        </td>
-        <td style={{ padding: '4px 5px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '9px', color: '#16a34a' }}>{keyText}</td>
-        <td style={{ padding: '4px 5px', textAlign: 'center', borderBottom: '1px solid #e2e8f0', fontSize: '9px', color: '#64748b' }}>{q.point}</td>
-      </tr>
-    );
-  }
 
   return (
     <>
@@ -783,6 +893,8 @@ ${htmlParts.join('')}
                 return a && q.type === 'PG' && isCorrectPG(q, String(a));
               }).length;
               const pgTotal = detailData.questions.filter(q => q.type === 'PG').length;
+              const answerSummary = buildAnswerSummary(detailData.questions, answers);
+              const typeEntries = Object.entries(answerSummary.byType);
 
               return (
                 <div>
@@ -896,11 +1008,15 @@ ${htmlParts.join('')}
                     <div style={{ padding: '16px 20px' }}>
                       <div style={{ textAlign: 'center', borderBottom: '2px solid #1e3a8a', paddingBottom: '8px', marginBottom: '10px' }}>
                         <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1e3a8a' }}>LAPORAN HASIL UJIAN</div>
+                        <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1e3a8a', marginTop: '1px' }}>SMA NEGERI 1 SUMBERASIH</div>
                         <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#1e293b', marginTop: '2px' }}>
                           {detailData.exam?.subject} – Kelas {detailData.exam?.kelas}
                         </div>
                       </div>
 
+                      <div style={{ fontSize: '10px', fontWeight: 'bold', color: '#1e3a8a', marginBottom: '5px', borderBottom: '1px solid #1e3a8a', paddingBottom: '3px' }}>
+                        IDENTITAS PESERTA UJIAN
+                      </div>
                       <table style={{ width: '100%', marginBottom: '8px', fontSize: '10px', borderCollapse: 'collapse' }}>
                         <tbody>
                           <tr>
@@ -912,14 +1028,16 @@ ${htmlParts.join('')}
                             <td style={{ fontWeight: 'bold', color: '#1e293b' }}>{detailData.student?.kelas}</td>
                           </tr>
                           <tr>
+                            <td style={{ color: '#64748b' }}>Waktu Mulai</td>
+                            <td>:</td>
+                            <td style={{ color: '#1e293b' }}>
+                              {detailData.response.start_time ? new Date(detailData.response.start_time).toLocaleString('id-ID') : '-'}
+                            </td>
                             <td style={{ color: '#64748b' }}>Waktu Selesai</td>
                             <td>:</td>
                             <td style={{ color: '#1e293b' }}>
                               {detailData.response.submit_time ? new Date(detailData.response.submit_time).toLocaleString('id-ID') : '-'}
                             </td>
-                            <td style={{ color: '#64748b' }}>Status</td>
-                            <td>:</td>
-                            <td style={{ fontWeight: 'bold', color: p.color }}>{detailData.response.status}</td>
                           </tr>
                         </tbody>
                       </table>
@@ -946,23 +1064,112 @@ ${htmlParts.join('')}
                         </div>
                       </div>
 
-                      <div style={{ fontSize: '10px', fontWeight: 'bold', color: '#1e3a8a', marginBottom: '5px', borderBottom: '1px solid #1e3a8a', paddingBottom: '3px' }}>
-                        DETAIL JAWABAN PER SOAL
+                      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '8px', alignItems: 'start' }}>
+                        <div>
+                          <div style={{ fontSize: '10px', fontWeight: 'bold', color: '#1e3a8a', marginBottom: '5px', borderBottom: '1px solid #1e3a8a', paddingBottom: '3px' }}>
+                            SEBARAN SOAL
+                          </div>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9px' }}>
+                            <thead>
+                              <tr style={{ background: '#1e3a8a', color: 'white' }}>
+                                <th style={{ padding: '4px 6px', textAlign: 'left', width: '78%', borderRight: '1px solid #3b5998' }}>Tipe Soal</th>
+                                <th style={{ padding: '4px 6px', textAlign: 'center', width: '22%' }}>Jumlah</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {typeEntries.map(([type, count], idx) => (
+                                <tr key={`${type}-${idx}`} style={{ background: idx % 2 ? '#f8fafc' : 'white', verticalAlign: 'top' }}>
+                                  <td style={{ padding: '4px 6px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', color: '#334155', fontSize: '9px' }}>
+                                    {typeLabel(type)}
+                                  </td>
+                                  <td style={{ padding: '4px 6px', textAlign: 'center', borderBottom: '1px solid #e2e8f0', fontSize: '9px', color: '#475569', fontWeight: 'bold' }}>
+                                    {count}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <div>
+                          <div style={{ fontSize: '10px', fontWeight: 'bold', color: '#1e3a8a', marginBottom: '5px', borderBottom: '1px solid #1e3a8a', paddingBottom: '3px' }}>
+                            INTERPRETASI NILAI
+                          </div>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9px' }}>
+                            <thead>
+                              <tr style={{ background: '#1e3a8a', color: 'white' }}>
+                                <th style={{ padding: '4px 6px', textAlign: 'left', width: '50%', borderRight: '1px solid #3b5998' }}>Rentang Nilai</th>
+                                <th style={{ padding: '4px 6px', textAlign: 'left', width: '50%' }}>Kategori</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {interpretasiNilaiRows.map((row, idx) => (
+                                <tr key={`${row.range}-${idx}`} style={{ background: idx % 2 ? '#f8fafc' : 'white', verticalAlign: 'top' }}>
+                                  <td style={{ padding: '4px 6px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', color: '#334155', fontSize: '9px' }}>
+                                    {row.range}
+                                  </td>
+                                  <td style={{ padding: '4px 6px', borderBottom: '1px solid #e2e8f0', color: '#334155', fontSize: '9px' }}>
+                                    {row.kategori}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
 
-                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9px' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: '6px', marginTop: '8px' }}>
+                        <div style={{ border: '1px solid #e2e8f0', borderRadius: '7px', padding: '6px', textAlign: 'center', background: '#f8fafc' }}>
+                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#334155' }}>{answerSummary.total}</div>
+                          <div style={{ fontSize: '8px', color: '#64748b' }}>Total Soal</div>
+                        </div>
+                        <div style={{ border: '1px solid #bbf7d0', borderRadius: '7px', padding: '6px', textAlign: 'center', background: '#f0fdf4' }}>
+                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#16a34a' }}>{answerSummary.answered}</div>
+                          <div style={{ fontSize: '8px', color: '#64748b' }}>Terjawab</div>
+                        </div>
+                        <div style={{ border: '1px solid #fecaca', borderRadius: '7px', padding: '6px', textAlign: 'center', background: '#fef2f2' }}>
+                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#dc2626' }}>{answerSummary.unanswered}</div>
+                          <div style={{ fontSize: '8px', color: '#64748b' }}>Belum</div>
+                        </div>
+                        <div style={{ border: '1px solid #bfdbfe', borderRadius: '7px', padding: '6px', textAlign: 'center', background: '#eff6ff' }}>
+                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#2563eb' }}>{pgBenar}/{pgTotal}</div>
+                          <div style={{ fontSize: '8px', color: '#64748b' }}>PG Benar</div>
+                        </div>
+                      </div>
+
+                      <div style={{ fontSize: '10px', fontWeight: 'bold', color: '#1e3a8a', marginTop: '8px', marginBottom: '5px', borderBottom: '1px solid #1e3a8a', paddingBottom: '3px' }}>
+                        REKAM JAWABAN SISWA
+                      </div>
+
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '8px', tableLayout: 'fixed' }}>
                         <thead>
                           <tr style={{ background: '#1e3a8a', color: 'white' }}>
-                            <th style={{ padding: '4px 5px', textAlign: 'center', width: '4%', borderRight: '1px solid #3b5998' }}>No</th>
-                            <th style={{ padding: '4px 5px', textAlign: 'left', width: '9%', borderRight: '1px solid #3b5998' }}>Tipe</th>
-                            <th style={{ padding: '4px 5px', textAlign: 'left', width: '30%', borderRight: '1px solid #3b5998' }}>Pertanyaan</th>
-                            <th style={{ padding: '4px 5px', textAlign: 'left', width: '28%', borderRight: '1px solid #3b5998' }}>Jawaban Siswa</th>
-                            <th style={{ padding: '4px 5px', textAlign: 'left', width: '23%', borderRight: '1px solid #3b5998' }}>Kunci / Ket.</th>
-                            <th style={{ padding: '4px 5px', textAlign: 'center', width: '6%' }}>Poin</th>
+                            <th style={{ padding: '3px 4px', textAlign: 'center', width: '6%', borderRight: '1px solid #3b5998' }}>No</th>
+                            <th style={{ padding: '3px 4px', textAlign: 'left', width: '12%', borderRight: '1px solid #3b5998' }}>Tipe</th>
+                            <th style={{ padding: '3px 4px', textAlign: 'left', width: '42%', borderRight: '1px solid #3b5998' }}>Pertanyaan</th>
+                            <th style={{ padding: '3px 4px', textAlign: 'left', width: '40%' }}>Jawaban Siswa</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {detailData.questions.map((q, idx) => renderRow(q, idx, answers))}
+                          {detailData.questions.map((q, idx) => {
+                            const ans = getAnswerPreview(q, answers[q.question_id], answers);
+                            return (
+                              <tr key={q.question_id} style={{ background: idx % 2 ? '#f8fafc' : 'white' }}>
+                                <td style={{ padding: '2px 4px', textAlign: 'center', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '8px', color: '#64748b' }}>
+                                  {idx + 1}
+                                </td>
+                                <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '8px', color: '#334155', whiteSpace: 'nowrap' }}>
+                                  {typeLabel(q.type)}
+                                </td>
+                                <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '8px', color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {truncateText(q.content, 68)}
+                                </td>
+                                <td style={{ padding: '2px 4px', borderBottom: '1px solid #e2e8f0', fontSize: '8px', color: ans.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {ans.text}
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
 
@@ -986,3 +1193,4 @@ ${htmlParts.join('')}
     </>
   );
 }
+
