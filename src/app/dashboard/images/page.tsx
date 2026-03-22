@@ -18,6 +18,13 @@ export default function ImagesPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [copied, setCopied] = useState('');
+  const [lastUploadInfo, setLastUploadInfo] = useState<{
+    originalKB: number;
+    compressedKB: number;
+    savingPct: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -46,7 +53,10 @@ export default function ImagesPage() {
 
     const res = await fetch('/api/images', { method: 'POST', body: formData });
     const data = await res.json();
-    if (data.success) loadImages(session);
+    if (data.success) {
+      setLastUploadInfo(data.info || null);
+      loadImages(session);
+    }
     else alert('Upload gagal: ' + data.message);
     setUploading(false);
     if (fileRef.current) fileRef.current.value = '';
@@ -86,6 +96,14 @@ export default function ImagesPage() {
         <div className="text-sm text-blue-700">
           <strong>Cara menggunakan:</strong> Upload gambar, lalu klik ikon salin di bawah gambar untuk mendapatkan URL-nya.
           Masukkan URL tersebut ke kolom "URL Gambar" saat membuat soal.
+          <div className="mt-1 text-xs text-blue-600">
+            Sistem akan otomatis kompres ke WebP agar lebih ringan untuk mobile/laptop dan hemat storage.
+          </div>
+          {lastUploadInfo && (
+            <div className="mt-2 text-xs text-blue-700">
+              Upload terakhir: {lastUploadInfo.originalKB}KB -&gt; {lastUploadInfo.compressedKB}KB (hemat {lastUploadInfo.savingPct}%), resolusi {lastUploadInfo.width}x{lastUploadInfo.height}.
+            </div>
+          )}
         </div>
       </div>
 
@@ -107,6 +125,8 @@ export default function ImagesPage() {
                 <img
                   src={img.public_url} alt={img.file_name}
                   className="w-full h-full object-cover"
+                  loading="lazy"
+                  decoding="async"
                   onError={e => { (e.target as HTMLImageElement).src = '/placeholder.png'; }}
                 />
                 {/* Overlay */}

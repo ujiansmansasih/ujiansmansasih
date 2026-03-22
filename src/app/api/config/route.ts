@@ -1,6 +1,7 @@
 // src/app/api/config/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
 
 // GET: Ambil semua config + master data
 export async function GET() {
@@ -29,13 +30,10 @@ export async function PUT(request: NextRequest) {
     const { adminID, token, updates, listKelas, listMapel } = await request.json();
 
     // Verifikasi admin
-    const { data: user } = await supabaseAdmin
-      .from('users')
-      .select('role, session_token')
-      .eq('user_id', adminID)
-      .single();
-
-    if (!user || user.session_token !== token || user.role !== 'Admin') {
+    const user = await verifySessionUser(adminID, token, {
+      requiredRole: 'Admin',
+    });
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 

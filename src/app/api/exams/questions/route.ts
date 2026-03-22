@@ -3,6 +3,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
 
 function shuffleArray<T>(arr: T[]): T[] {
   for (let i = arr.length - 1; i > 0; i--) {
@@ -23,13 +24,8 @@ export async function GET(request: NextRequest) {
   }
 
   // Validasi sesi
-  const { data: user } = await supabaseAdmin
-    .from('users')
-    .select('session_token')
-    .eq('user_id', userID)
-    .single();
-
-  if (!user || user.session_token !== token) {
+  const user = await verifySessionUser(userID, token);
+  if (!user) {
     return NextResponse.json({ error: 'Sesi habis. Login di perangkat lain terdeteksi.' });
   }
 

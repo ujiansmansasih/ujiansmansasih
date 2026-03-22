@@ -1,19 +1,17 @@
 // src/app/api/responses/delete/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
 
 export async function DELETE(request: NextRequest) {
   try {
     const { userID, token, responseId } = await request.json();
 
     // Verifikasi session Admin/Guru
-    const { data: user } = await supabaseAdmin
-      .from('users')
-      .select('role, session_token')
-      .eq('user_id', userID)
-      .single();
-
-    if (!user || user.session_token !== token || user.role === 'Siswa') {
+    const user = await verifySessionUser(userID, token, {
+      denyRoles: ['Siswa'],
+    });
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 

@@ -2,11 +2,14 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
 
 async function verifyAdmin(userID: string, token: string) {
-  const { data } = await supabaseAdmin
-    .from('users').select('role, session_token, is_active').eq('user_id', userID).single();
-  return data && data.session_token === token && data.is_active && data.role === 'Admin';
+  const user = await verifySessionUser(userID, token, {
+    requireActive: true,
+    requiredRole: 'Admin',
+  });
+  return Boolean(user);
 }
 
 export async function POST(request: NextRequest) {

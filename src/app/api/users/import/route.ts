@@ -1,16 +1,17 @@
 // src/app/api/users/import/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { adminID, token, users } = body;
 
-    const { data: admin } = await supabaseAdmin
-      .from('users').select('role, session_token').eq('user_id', adminID).single();
-
-    if (!admin || admin.session_token !== token || admin.role !== 'Admin') {
+    const admin = await verifySessionUser(adminID, token, {
+      requiredRole: 'Admin',
+    });
+    if (!admin) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 

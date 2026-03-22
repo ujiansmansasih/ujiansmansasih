@@ -3,16 +3,15 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
 
 // Helper: cek akses user ke ujian tertentu
 async function checkUserAccess(userID: string, token: string, subject?: string, kelas?: string) {
-  const { data: user } = await supabaseAdmin
-    .from('users')
-    .select('role, kelas, session_token, is_active')
-    .eq('user_id', userID)
-    .single();
+  const user = await verifySessionUser(userID, token, {
+    requireActive: true,
+  });
 
-  if (!user || user.session_token !== token || !user.is_active) {
+  if (!user) {
     return { allowed: false, message: 'Sesi tidak valid.', role: null };
   }
 
@@ -44,15 +43,8 @@ export async function GET(request: NextRequest) {
 
   if (!userID || !token) return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
 
-  const { data: users } = await supabaseAdmin
-    .from('users')
-    .select('role, kelas, session_token')
-    .eq('user_id', userID)
-    .limit(1);
-
-  const user = users?.[0];
-
-  if (!user || user.session_token !== token) {
+  const user = await verifySessionUser(userID, token);
+  if (!user) {
     return NextResponse.json([], { status: 200 }); // Kembalikan array kosong bukan 401
   }
 
@@ -189,14 +181,10 @@ export async function DELETE(request: NextRequest) {
     const { userID, token, examId } = await request.json();
 
     // Verifikasi session
-    const { data: users } = await supabaseAdmin
-      .from('users')
-      .select('role, session_token, is_active')
-      .eq('user_id', userID)
-      .limit(1);
-
-    const user = users?.[0];
-    if (!user || user.session_token !== token || !user.is_active) {
+    const user = await verifySessionUser(userID, token, {
+      requireActive: true,
+    });
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Sesi tidak valid.' });
     }
 

@@ -5,19 +5,30 @@ import { supabaseAdmin } from '@/lib/supabase';
 // Helper verifikasi session
 async function verifySession(userID: string, token: string) {
   if (!userID || !token) return null;
-  
-  const { data: users } = await supabaseAdmin
-    .from('users')
-    .select('role, session_token, is_active')
-    .eq('user_id', userID)
-    .limit(1);
+  const uid = userID.trim();
+  const tkn = token.trim();
 
-  if (!users || users.length === 0) return null;
-  const user = users[0];
-  if (user.session_token !== token) return null;
-  if (!user.is_active) return null;
-  if (user.role === 'Siswa') return null;
-  return user.role as string;
+  // Retry kecil untuk menghindari false negative saat token baru saja diperbarui.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const { data: users } = await supabaseAdmin
+      .from('users')
+      .select('role, session_token, is_active')
+      .eq('user_id', uid)
+      .limit(1);
+
+    if (users && users.length > 0) {
+      const user = users[0];
+      if (user.session_token === tkn && user.is_active && user.role !== 'Siswa') {
+        return user.role as string;
+      }
+    }
+
+    if (attempt < 3) {
+      await new Promise(r => setTimeout(r, 180 * attempt));
+    }
+  }
+
+  return null;
 }
 
 // GET: Ambil daftar soal dari bank
@@ -100,7 +111,23 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
-    const { userID, token, bankId, subject, kelas, type, content, image, options, correct, isRequired, point, tags } = body;
+    const {
+      userID,
+      token,
+      bankId,
+      bankIds,
+      preserveKelas,
+      subject,
+      kelas,
+      type,
+      content,
+      image,
+      options,
+      correct,
+      isRequired,
+      point,
+      tags,
+    } = body;
 
     const role = await verifySession(userID, token);
     if (!role) {
@@ -113,9 +140,8 @@ export async function PUT(request: NextRequest) {
     }
     if (!Array.isArray(parsedOptions)) parsedOptions = [];
 
-    const { error } = await supabaseAdmin.from('question_bank').update({
+    const baseUpdate = {
       subject,
-      kelas,
       type,
       content,
       image_url: image || '',
@@ -124,7 +150,43 @@ export async function PUT(request: NextRequest) {
       is_required: isRequired !== false,
       point: parseFloat(String(point || 10)),
       tags: Array.isArray(tags) ? tags : [],
-    }).eq('bank_id', bankId);
+    };
+
+    const targetBankIds = Array.isArray(bankIds)
+      ? Array.from(new Set(bankIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)))
+      : [];
+
+    if (targetBankIds.length > 0) {
+      // Bulk edit: default pertahankan kelas asli tiap soal agar aman lintas kelas.
+      if (preserveKelas === false && !kelas) {
+        return NextResponse.json({ success: false, message: 'Kelas tujuan wajib dipilih untuk update massal.' });
+      }
+
+      const updatePayload = preserveKelas === false
+        ? { ...baseUpdate, kelas }
+        : baseUpdate;
+
+      const { error } = await supabaseAdmin
+        .from('question_bank')
+        .update(updatePayload)
+        .in('bank_id', targetBankIds);
+
+      if (error) {
+        console.error('Bulk update error:', error);
+        return NextResponse.json({ success: false, message: 'Gagal update massal: ' + error.message });
+      }
+
+      return NextResponse.json({ success: true, updated: targetBankIds.length, bulk: true });
+    }
+
+    if (!bankId) {
+      return NextResponse.json({ success: false, message: 'bankId tidak ditemukan.' });
+    }
+
+    const { error } = await supabaseAdmin
+      .from('question_bank')
+      .update({ ...baseUpdate, kelas })
+      .eq('bank_id', bankId);
 
     if (error) {
       console.error('Update error:', error);

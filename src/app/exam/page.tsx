@@ -430,7 +430,13 @@ export default function ExamPage() {
               {q.image_url && (
                 <div className="mb-5 sm:mb-6">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={q.image_url} alt="Gambar soal" className="w-full h-auto max-w-full rounded-xl border border-slate-200" />
+                  <img
+                    src={q.image_url}
+                    alt="Gambar soal"
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-auto max-w-full max-h-[70vh] object-contain rounded-xl border border-slate-200 bg-white"
+                  />
                 </div>
               )}
               <QuestionInput q={q} answers={answers} setAnswer={setAnswer} />

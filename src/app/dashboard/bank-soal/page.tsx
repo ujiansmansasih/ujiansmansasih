@@ -36,6 +36,24 @@ interface FormState {
   content: string; image: string; options: string;
   correct: string; isRequired: boolean; point: number; tags: string;
 }
+
+function parseBSCorrectAnswer(raw: string): Record<number, 'Benar' | 'Salah'> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const result: Record<number, 'Benar' | 'Salah'> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const idx = Number(k);
+      if (!Number.isInteger(idx) || idx < 0) continue;
+      if (v === 'Benar' || v === 'Salah') result[idx] = v;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
 const EMPTY_FORM: FormState = {
   subject: 'Bahasa Indonesia', kelasList: [], type: 'PG',
   content: '', image: '', options: '', correct: '',
@@ -78,9 +96,11 @@ export default function BankSoalPage() {
   const [jodohPairs, setJodohPairs] = useState<Array<{ q: string; a: string }>>([
     { q: '', a: '' }, { q: '', a: '' }, { q: '', a: '' },
   ]);
+  const [bsAnswerMap, setBsAnswerMap] = useState<Record<number, 'Benar' | 'Salah'>>({});
 
   const [showImport, setShowImport] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkEditIds, setBulkEditIds] = useState<string[]>([]);
   const [selectedExam, setSelectedExam] = useState('');
   const [importing, setImporting] = useState(false);
 
@@ -98,6 +118,13 @@ export default function BankSoalPage() {
   const [wordResult, setWordResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
   const [excelSheetTypes, setExcelSheetTypes] = useState<string[]>(['PG']);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadImageInfo, setUploadImageInfo] = useState<{
+    originalKB: number;
+    compressedKB: number;
+    savingPct: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const imageFileRef = useRef<HTMLInputElement>(null);
 
   // FIX #3: State untuk toggle collapse per mata pelajaran
@@ -154,12 +181,15 @@ export default function BankSoalPage() {
 
   function openNew() {
     setEditQ(null);
+    setBulkEditIds([]);
     setForm({ ...EMPTY_FORM, subject: filterSubject || 'Tryout', kelasList: filterKelas ? [filterKelas] : [] });
     setJodohPairs([{ q: '', a: '' }, { q: '', a: '' }, { q: '', a: '' }]);
+    setBsAnswerMap({});
     setShowModal(true);
   }
 
   function openEdit(q: BankQuestion) {
+    setBulkEditIds([]);
     setEditQ(q);
     const kelasList = String(q.kelas || '').split(',').map(k => k.trim()).filter(Boolean);
     if (q.type === 'JODOH') {
@@ -169,27 +199,96 @@ export default function BankSoalPage() {
           : JSON.parse(String(q.options || '[]'));
         setJodohPairs(pairs.length > 0 ? pairs : [{ q: '', a: '' }, { q: '', a: '' }]);
       } catch { setJodohPairs([{ q: '', a: '' }, { q: '', a: '' }]); }
+      setBsAnswerMap({});
       setForm({ subject: q.subject, kelasList, type: q.type, content: q.content, image: q.image_url || '', options: '', correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
     } else {
       const opts = Array.isArray(q.options) ? (q.options as string[]).join('\n') : String(q.options || '');
+      if (q.type === 'BS') setBsAnswerMap(parseBSCorrectAnswer(String(q.correct_answer || '')));
+      else setBsAnswerMap({});
       setForm({ subject: q.subject, kelasList, type: q.type, content: q.content, image: q.image_url || '', options: opts, correct: q.correct_answer, isRequired: q.is_required, point: q.point, tags: (q.tags || []).join(', ') });
     }
     setShowModal(true);
   }
 
+  function openBulkEdit() {
+    const ids = Array.from(selectedIds);
+    if (ids.length < 2) {
+      alert('Pilih minimal 2 soal untuk edit massal.');
+      return;
+    }
+    if (!confirm(`Edit massal ${ids.length} soal terpilih?\nSemua field (isi, opsi, kunci, gambar, bobot, tags) akan disamakan.`)) {
+      return;
+    }
+    const first = questions.find(q => selectedIds.has(q.bank_id));
+    if (!first) {
+      alert('Soal terpilih tidak ditemukan.');
+      return;
+    }
+    openEdit(first);
+    setBulkEditIds(ids);
+  }
+
   function toggleKelas(k: string) {
+    if (bulkEditIds.length > 0) return;
     setForm(f => ({ ...f, kelasList: f.kelasList.includes(k) ? f.kelasList.filter(x => x !== k) : [...f.kelasList, k] }));
+  }
+
+  async function saveToQuestionBankWithRetry(payload: Record<string, unknown>, method: 'POST' | 'PUT') {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const res = await fetch('/api/question-bank', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.success) return data;
+
+      const msg = String(data.message || '').toLowerCase();
+      const shouldRetry = msg.includes('sesi tidak valid') || msg.includes('akses ditolak');
+      if (attempt < 2 && shouldRetry) {
+        await new Promise(r => setTimeout(r, 260));
+        continue;
+      }
+      return data;
+    }
+    return { success: false, message: 'Gagal menyimpan. Coba ulangi lagi.' };
   }
 
   async function save() {
     if (!session) return;
     if (!form.content.trim()) { alert('Isi soal wajib diisi.'); return; }
-    if (form.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
+    const isBulkMode = bulkEditIds.length > 0;
+    if (!isBulkMode && form.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
     setSaving(true);
 
     let parsedOptions: unknown = [];
+    let correctValue = form.correct;
     if (form.type === 'PG' || form.type === 'PG_KOMPLEKS' || form.type === 'BS') {
       parsedOptions = form.options.split('\n').map(o => o.trim()).filter(Boolean);
+      if (form.type === 'BS') {
+        const statements = parsedOptions as string[];
+        if (statements.length < 2) {
+          alert('Soal Benar/Salah minimal berisi 2 pernyataan.');
+          setSaving(false);
+          return;
+        }
+
+        const missing = statements
+          .map((_, idx) => idx)
+          .filter(idx => !bsAnswerMap[idx]);
+        if (missing.length > 0) {
+          const nomor = missing.map(i => i + 1).join(', ');
+          alert(`Pilih kunci Benar/Salah untuk pernyataan nomor: ${nomor}`);
+          setSaving(false);
+          return;
+        }
+
+        const keyObj: Record<string, 'Benar' | 'Salah'> = {};
+        statements.forEach((_, idx) => {
+          keyObj[String(idx)] = bsAnswerMap[idx];
+        });
+        correctValue = JSON.stringify(keyObj);
+      }
     } else if (form.type === 'JODOH') {
       parsedOptions = jodohPairs.filter(p => p.q.trim() && p.a.trim());
       if ((parsedOptions as Array<{ q: string; a: string }>).length < 2) {
@@ -201,21 +300,41 @@ export default function BankSoalPage() {
 
     const tagsArr = form.tags.split(',').map(t => t.trim()).filter(Boolean);
 
-    if (editQ) {
-      const payload = { userID: session.userID, token: session.token, bankId: editQ.bank_id, subject: form.subject, kelas: form.kelasList.join(','), type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: form.correct, isRequired: form.isRequired, point: form.point, tags: tagsArr };
-      const res = await fetch('/api/question-bank', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      const data = await res.json();
+    if (isBulkMode) {
+      const payload = {
+        userID: session.userID,
+        token: session.token,
+        bankIds: bulkEditIds,
+        preserveKelas: true,
+        subject: form.subject,
+        kelas: form.kelasList.join(','),
+        type: form.type,
+        content: form.content,
+        image: form.image,
+        options: parsedOptions,
+        correct: correctValue,
+        isRequired: form.isRequired,
+        point: form.point,
+        tags: tagsArr,
+      };
+      const data = await saveToQuestionBankWithRetry(payload, 'PUT');
+      if (!data.success) { alert(data.message); setSaving(false); return; }
+      alert(`✅ Berhasil update massal ${bulkEditIds.length} soal.`);
+    } else if (editQ) {
+      const payload = { userID: session.userID, token: session.token, bankId: editQ.bank_id, subject: form.subject, kelas: form.kelasList.join(','), type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: form.point, tags: tagsArr };
+      const data = await saveToQuestionBankWithRetry(payload, 'PUT');
       if (!data.success) { alert(data.message); setSaving(false); return; }
     } else {
       for (const kelas of form.kelasList) {
-        const payload = { userID: session.userID, token: session.token, subject: form.subject, kelas, type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: form.correct, isRequired: form.isRequired, point: form.point, tags: tagsArr };
-        const res = await fetch('/api/question-bank', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        const data = await res.json();
+        const payload = { userID: session.userID, token: session.token, subject: form.subject, kelas, type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: form.point, tags: tagsArr };
+        const data = await saveToQuestionBankWithRetry(payload, 'POST');
         if (!data.success) { alert(`Gagal simpan kelas ${kelas}: ${data.message}`); setSaving(false); return; }
         await new Promise(r => setTimeout(r, 15));
       }
     }
     setShowModal(false);
+    setBulkEditIds([]);
+    setSelectedIds(new Set());
     loadQuestions(session, filterSubject, filterKelas, filterType);
     setSaving(false);
   }
@@ -364,8 +483,8 @@ export default function BankSoalPage() {
       if (data.success) {
         setForm(f => ({ ...f, image: data.url }));
         if (data.info) {
-          const { originalKB, compressedKB, savingPct } = data.info;
-          console.info(`[Upload] ${originalKB}KB → ${compressedKB}KB (hemat ${savingPct}%)`);
+          const { originalKB, compressedKB, savingPct, width, height } = data.info;
+          setUploadImageInfo({ originalKB, compressedKB, savingPct, width, height });
         }
       } else {
         alert('Gagal upload gambar: ' + data.message);
@@ -453,6 +572,8 @@ export default function BankSoalPage() {
   const filtered = questions.filter(q =>
     search === '' || stripHtml(q.content).toLowerCase().includes(search.toLowerCase()) || q.type.toLowerCase().includes(search.toLowerCase())
   );
+  const isBulkEdit = bulkEditIds.length > 0;
+  const bsStatements = form.options.split('\n').map(o => o.trim()).filter(Boolean);
 
   // FIX #3: Kelompokkan soal berdasarkan mata pelajaran, urutkan A-Z
   const groupedByMapel = filtered.reduce((acc: Record<string, BankQuestion[]>, q) => {
@@ -494,6 +615,13 @@ export default function BankSoalPage() {
           <p className="text-slate-500 text-sm">Kelola dan gunakan kembali soal untuk berbagai ujian</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {selectedIds.size > 1 && (
+            <button
+              onClick={openBulkEdit}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white font-semibold text-sm hover:bg-amber-600 transition-all">
+              <i className="fas fa-layer-group" /> Edit Massal {selectedIds.size} Soal
+            </button>
+          )}
           {selectedIds.size > 0 && (
             <button onClick={() => {
               if (session) void reloadExams(session);
@@ -817,9 +945,16 @@ export default function BankSoalPage() {
 
       {/* ── Modal Tambah/Edit Soal ── */}
       {showModal && (
-        <ModalBox onClose={() => setShowModal(false)}>
+        <ModalBox onClose={() => { setShowModal(false); setBulkEditIds([]); }}>
           <div className="p-6">
-            <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">{editQ ? 'Edit Soal Bank' : 'Tambah Soal ke Bank'}</h3>
+            <h3 className="text-lg font-bold text-slate-800 font-heading mb-2">
+              {isBulkEdit ? `Edit Massal ${bulkEditIds.length} Soal` : editQ ? 'Edit Soal Bank' : 'Tambah Soal ke Bank'}
+            </h3>
+            {isBulkEdit && (
+              <p className="text-xs text-blue-600 mb-3">
+                Perubahan akan diterapkan ke semua soal terpilih lintas kelas. Kelas asli setiap soal tetap dipertahankan.
+              </p>
+            )}
             <div className="space-y-4">
               {/* Mapel & Tipe */}
               <div className="grid grid-cols-2 gap-3">
@@ -831,7 +966,14 @@ export default function BankSoalPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Tipe Soal</label>
-                  <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))} className="input-modern">
+                  <select
+                    value={form.type}
+                    onChange={e => {
+                      const nextType = e.target.value;
+                      setForm(f => ({ ...f, type: nextType, correct: nextType === 'BS' ? '' : f.correct }));
+                      setBsAnswerMap({});
+                    }}
+                    className="input-modern">
                     {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </div>
@@ -844,24 +986,39 @@ export default function BankSoalPage() {
                     Kelas <span className="text-blue-500 font-normal">(bisa pilih lebih dari satu)</span>
                   </label>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => setForm(f => ({ ...f, kelasList: [...listKelas] }))}
-                      className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold">Pilih Semua</button>
-                    <button type="button" onClick={() => setForm(f => ({ ...f, kelasList: [] }))}
-                      className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold">Reset</button>
+                    <button
+                      type="button"
+                      disabled={isBulkEdit}
+                      onClick={() => setForm(f => ({ ...f, kelasList: [...listKelas] }))}
+                      className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
+                      Pilih Semua
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBulkEdit}
+                      onClick={() => setForm(f => ({ ...f, kelasList: [] }))}
+                      className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
+                      Reset
+                    </button>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
                   {listKelas.map(k => {
                     const checked = form.kelasList.includes(k);
                     return (
-                      <label key={k} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-2 transition-all text-sm font-semibold select-none ${checked ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300'}`}>
-                        <input type="checkbox" checked={checked} className="sr-only" onChange={() => toggleKelas(k)} />
+                      <label key={k} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 transition-all text-sm font-semibold select-none ${isBulkEdit ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${checked ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300'}`}>
+                        <input type="checkbox" checked={checked} disabled={isBulkEdit} className="sr-only" onChange={() => toggleKelas(k)} />
                         {checked && <i className="fas fa-check text-xs" />}
                         {k}
                       </label>
                     );
                   })}
                 </div>
+                {isBulkEdit && (
+                  <p className="text-xs text-amber-600 mt-1.5">
+                    Edit massal sedang aktif: pilihan kelas dinonaktifkan untuk menjaga kelas tiap soal tetap sama.
+                  </p>
+                )}
                 {form.kelasList.length > 0 && (
                   <p className="text-xs text-blue-600 mt-1.5">
                     <i className="fas fa-info-circle mr-1" />
@@ -901,10 +1058,18 @@ export default function BankSoalPage() {
                     ${uploadingImage ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
                     {uploadingImage
                       ? <><i className="fas fa-circle-notch fa-spin text-blue-500" /><span className="text-sm text-blue-600 font-semibold">Mengupload...</span></>
-                      : <><i className="fas fa-image text-slate-400 text-lg" /><span className="text-sm text-slate-600 font-semibold">Klik untuk upload gambar</span><span className="text-xs text-slate-400">JPG, PNG, GIF, WEBP — maks 5 MB</span></>
+                      : <><i className="fas fa-image text-slate-400 text-lg" /><span className="text-sm text-slate-600 font-semibold">Klik untuk upload gambar</span><span className="text-xs text-slate-400">JPG, PNG, GIF, WEBP - maks 5 MB</span></>
                     }
                     <input ref={imageFileRef} type="file" accept="image/*" className="hidden" onChange={handleUploadImage} disabled={uploadingImage} />
                   </label>
+                )}
+                <p className="text-xs text-slate-500 mt-1.5">
+                  Gambar otomatis dioptimasi ke WebP supaya loading lebih ringan di mobile/laptop.
+                </p>
+                {uploadImageInfo && (
+                  <p className="text-xs text-blue-600 mt-1">
+                    Upload terakhir: {uploadImageInfo.originalKB}KB -&gt; {uploadImageInfo.compressedKB}KB (hemat {uploadImageInfo.savingPct}%), resolusi {uploadImageInfo.width}x{uploadImageInfo.height}.
+                  </p>
                 )}
               </div>
 
@@ -914,21 +1079,80 @@ export default function BankSoalPage() {
                   <label className="block text-sm font-semibold text-slate-600 mb-1">
                     Opsi Jawaban <span className="text-slate-400 font-normal">(satu per baris)</span>
                   </label>
-                  <textarea value={form.options} onChange={e => setForm(f => ({ ...f, options: e.target.value }))}
+                  <textarea value={form.options} onChange={e => {
+                    const nextOptions = e.target.value;
+                    setForm(f => ({ ...f, options: nextOptions }));
+                    if (form.type === 'BS') {
+                      const count = nextOptions.split('\n').map(o => o.trim()).filter(Boolean).length;
+                      setBsAnswerMap(prev => {
+                        const next: Record<number, 'Benar' | 'Salah'> = {};
+                        for (let i = 0; i < count; i++) {
+                          if (prev[i]) next[i] = prev[i];
+                        }
+                        return next;
+                      });
+                    }
+                  }}
                     rows={5} className="w-full input-modern resize-y"
                     placeholder={form.type === 'BS' ? 'Pernyataan 1\nPernyataan 2\nPernyataan 3' : 'Opsi A\nOpsi B\nOpsi C\nOpsi D\nOpsi E'}
                     style={{ userSelect: 'text' } as React.CSSProperties} />
                 </div>
               )}
 
-              {/* Kunci PG / PG_KOMPLEKS / BS */}
-              {(form.type === 'PG' || form.type === 'PG_KOMPLEKS' || form.type === 'BS') && (
+              {/* Kunci PG / PG_KOMPLEKS */}
+              {(form.type === 'PG' || form.type === 'PG_KOMPLEKS') && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Jawaban</label>
                   <input type="text" value={form.correct} onChange={e => setForm(f => ({ ...f, correct: e.target.value }))}
                     className="input-modern"
-                    placeholder={form.type === 'BS' ? '{"0":"Benar","1":"Salah","2":"Benar"}' : 'Teks opsi yang benar / huruf A-E'}
+                    placeholder="Teks opsi yang benar / huruf A-E"
                     style={{ userSelect: 'text' } as React.CSSProperties} />
+                </div>
+              )}
+
+              {/* Kunci BS - klik Benar/Salah, tanpa format JSON */}
+              {form.type === 'BS' && (
+                <div>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Benar/Salah</label>
+                  <p className="text-xs text-slate-500 mb-2">Klik pilihan untuk setiap pernyataan. Tidak perlu menulis format array/JSON.</p>
+                  {bsStatements.length === 0 ? (
+                    <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                      Isi dulu pernyataan pada kolom Opsi Jawaban.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {bsStatements.map((stmt, idx) => (
+                        <div key={idx} className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+                          <div className="text-sm text-slate-700 mb-2">
+                            <span className="font-semibold text-slate-500 mr-2">#{idx + 1}</span>
+                            {stmt}
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setBsAnswerMap(prev => ({ ...prev, [idx]: 'Benar' }))}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-all ${
+                                bsAnswerMap[idx] === 'Benar'
+                                  ? 'bg-green-500 border-green-500 text-white'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-green-300'
+                              }`}>
+                              Benar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setBsAnswerMap(prev => ({ ...prev, [idx]: 'Salah' }))}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-all ${
+                                bsAnswerMap[idx] === 'Salah'
+                                  ? 'bg-red-500 border-red-500 text-white'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-red-300'
+                              }`}>
+                              Salah
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1007,9 +1231,9 @@ export default function BankSoalPage() {
             </div>
 
             <div className="flex gap-3 mt-6">
-              <button onClick={() => setShowModal(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
+              <button onClick={() => { setShowModal(false); setBulkEditIds([]); }} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
               <button onClick={save} disabled={saving} className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
-                {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> Simpan ke Bank</>}
+                {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> {isBulkEdit ? 'Simpan Perubahan Massal' : 'Simpan ke Bank'}</>}
               </button>
             </div>
           </div>

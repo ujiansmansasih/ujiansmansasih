@@ -2,12 +2,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { calculateScore } from '@/lib/scoring';
+import { verifySessionUser } from '@/lib/auth-session';
 
 async function verifySession(userID: string, token: string) {
-  const { data } = await supabaseAdmin
-    .from('users').select('role, session_token, is_active').eq('user_id', userID).single();
-  if (!data || data.session_token !== token || !data.is_active || data.role === 'Siswa') return null;
-  return data.role;
+  const user = await verifySessionUser(userID, token, {
+    requireActive: true,
+    denyRoles: ['Siswa'],
+  });
+  return user?.role || null;
 }
 
 // GET: Ambil detail jawaban siswa
@@ -20,9 +22,10 @@ export async function GET(request: NextRequest) {
   if (!responseId || !userID || !token)
     return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
 
-  const { data: user } = await supabaseAdmin
-    .from('users').select('role, session_token').eq('user_id', userID).single();
-  if (!user || user.session_token !== token || user.role === 'Siswa')
+  const user = await verifySessionUser(userID, token, {
+    denyRoles: ['Siswa'],
+  });
+  if (!user)
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
 
   const { data: response } = await supabaseAdmin

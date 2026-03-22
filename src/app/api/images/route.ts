@@ -3,6 +3,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
+import { optimizeUploadedImage } from '@/lib/image-optimizer';
 
 // GET: Daftar gambar
 export async function GET(request: NextRequest) {
@@ -10,13 +12,11 @@ export async function GET(request: NextRequest) {
   const userID = searchParams.get('userID');
   const token = searchParams.get('token');
 
-  const { data: user } = await supabaseAdmin
-    .from('users')
-    .select('session_token, role')
-    .eq('user_id', userID || '')
-    .single();
-
-  if (!user || user.session_token !== token || user.role === 'Siswa') {
+  const user = await verifySessionUser(userID || '', token || '', {
+    requireActive: true,
+    denyRoles: ['Siswa'],
+  });
+  if (!user) {
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
   }
 
@@ -36,29 +36,26 @@ export async function POST(request: NextRequest) {
     const userID = formData.get('userID') as string;
     const token = formData.get('token') as string;
 
-    const { data: user } = await supabaseAdmin
-      .from('users')
-      .select('session_token, role')
-      .eq('user_id', userID)
-      .single();
-
-    if (!user || user.session_token !== token || user.role === 'Siswa') {
+    const user = await verifySessionUser(userID, token, {
+      requireActive: true,
+      denyRoles: ['Siswa'],
+    });
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 
-    if (!file) return NextResponse.json({ success: false, message: 'File tidak ada.' });
+    const optimized = await optimizeUploadedImage(file);
+    if (!optimized.ok) {
+      return NextResponse.json({ success: false, message: optimized.message }, { status: optimized.status });
+    }
 
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
+    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${optimized.extension}`;
     const storagePath = `uploads/${fileName}`;
-
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
 
     const { error: uploadError } = await supabaseAdmin.storage
       .from('exam-images')
-      .upload(storagePath, buffer, {
-        contentType: file.type,
+      .upload(storagePath, optimized.buffer, {
+        contentType: optimized.contentType,
         upsert: false,
       });
 
@@ -72,12 +69,16 @@ export async function POST(request: NextRequest) {
 
     // Simpan ke tabel images
     await supabaseAdmin.from('images').insert({
-      file_name: file.name,
+      file_name: file.name || fileName,
       storage_path: storagePath,
       public_url: publicUrl,
     });
 
-    return NextResponse.json({ success: true, url: publicUrl });
+    return NextResponse.json({
+      success: true,
+      url: publicUrl,
+      info: { ...optimized.info, format: optimized.extension },
+    });
   } catch (err) {
     console.error('Upload error:', err);
     return NextResponse.json({ success: false, message: 'Upload gagal: ' + String(err) });
@@ -89,13 +90,11 @@ export async function DELETE(request: NextRequest) {
   try {
     const { userID, token, imageId, storagePath } = await request.json();
 
-    const { data: user } = await supabaseAdmin
-      .from('users')
-      .select('session_token, role')
-      .eq('user_id', userID)
-      .single();
-
-    if (!user || user.session_token !== token || user.role !== 'Admin') {
+    const user = await verifySessionUser(userID, token, {
+      requireActive: true,
+      requiredRole: 'Admin',
+    });
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 

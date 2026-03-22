@@ -3,6 +3,13 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
+
+async function verifyStaff(userID: string, token: string) {
+  return verifySessionUser(userID, token, {
+    denyRoles: ['Siswa'],
+  });
+}
 
 // GET: Ambil soal untuk admin/guru (DENGAN kunci jawaban)
 export async function GET(request: NextRequest) {
@@ -16,13 +23,8 @@ export async function GET(request: NextRequest) {
   }
 
   // Verifikasi session (admin/guru saja)
-  const { data: user } = await supabaseAdmin
-    .from('users')
-    .select('role, session_token')
-    .eq('user_id', userID)
-    .single();
-
-  if (!user || user.session_token !== token || user.role === 'Siswa') {
+  const user = await verifyStaff(userID, token);
+  if (!user) {
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
   }
 
@@ -43,13 +45,8 @@ export async function POST(request: NextRequest) {
     const { userID, token, examId, type, content, image, options, correct, isRequired, point } = body;
 
     // Verifikasi session
-    const { data: user } = await supabaseAdmin
-      .from('users')
-      .select('role, session_token')
-      .eq('user_id', userID)
-      .single();
-
-    if (!user || user.session_token !== token || user.role === 'Siswa') {
+    const user = await verifyStaff(userID, token);
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 
@@ -86,13 +83,8 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const { userID, token, questionId, type, content, image, options, correct, isRequired, point } = body;
 
-    const { data: user } = await supabaseAdmin
-      .from('users')
-      .select('role, session_token')
-      .eq('user_id', userID)
-      .single();
-
-    if (!user || user.session_token !== token || user.role === 'Siswa') {
+    const user = await verifyStaff(userID, token);
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 
@@ -125,13 +117,8 @@ export async function DELETE(request: NextRequest) {
   try {
     const { userID, token, questionId } = await request.json();
 
-    const { data: user } = await supabaseAdmin
-      .from('users')
-      .select('role, session_token')
-      .eq('user_id', userID)
-      .single();
-
-    if (!user || user.session_token !== token || user.role === 'Siswa') {
+    const user = await verifyStaff(userID, token);
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 

@@ -3,12 +3,14 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
 
 async function verifySession(userID: string, token: string) {
-  const { data } = await supabaseAdmin
-    .from('users').select('role, session_token, is_active').eq('user_id', userID).single();
-  return data && data.session_token === token && data.is_active && data.role !== 'Siswa'
-    ? data.role : null;
+  const user = await verifySessionUser(userID, token, {
+    requireActive: true,
+    denyRoles: ['Siswa'],
+  });
+  return user?.role || null;
 }
 
 export async function GET(request: NextRequest) {

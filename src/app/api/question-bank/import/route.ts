@@ -4,15 +4,27 @@ import { supabaseAdmin } from '@/lib/supabase';
 
 async function verifySession(userID: string, token: string) {
   if (!userID || !token) return null;
-  const { data: users } = await supabaseAdmin
-    .from('users')
-    .select('role, session_token, is_active')
-    .eq('user_id', userID)
-    .limit(1);
-  if (!users || users.length === 0) return null;
-  const user = users[0];
-  if (user.session_token !== token || !user.is_active || user.role === 'Siswa') return null;
-  return user.role as string;
+  const uid = userID.trim();
+  const tkn = token.trim();
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const { data: users } = await supabaseAdmin
+      .from('users')
+      .select('role, session_token, is_active')
+      .eq('user_id', uid)
+      .limit(1);
+
+    if (users && users.length > 0) {
+      const user = users[0];
+      if (user.session_token === tkn && user.is_active && user.role !== 'Siswa') {
+        return user.role as string;
+      }
+    }
+
+    if (attempt < 3) await new Promise(r => setTimeout(r, 180 * attempt));
+  }
+
+  return null;
 }
 
 export async function POST(request: NextRequest) {
