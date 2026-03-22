@@ -235,9 +235,8 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="cbt-secure-badge mt-6">
-            <i className="fas fa-shield-halved" />
-            <span className="text-black">CBT SECURE • SISTEM UJIAN TERENKRIPSI</span>
+          <div className="mt-6 text-center">
+            <span className="text-grey text-[7px] font-semibold">UJIAN ONLINE SMANSASIH</span>
           </div>
         </div>
       </div>
