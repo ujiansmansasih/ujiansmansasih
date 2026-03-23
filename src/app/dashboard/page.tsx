@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 // src/app/dashboard/page.tsx
 
 import { useEffect, useState } from 'react';
@@ -17,7 +17,14 @@ export default function DashboardPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
   const [stats, setStats]     = useState<Stats>({ totalExams: 0, activeExams: 0, totalUsers: 0, totalSiswa: 0, totalGuru: 0 });
   const [loading, setLoading] = useState(true);
-  const [activeExamList, setActiveExamList] = useState<Array<{ exam_id: string; subject: string; kelas: string; pin: string; end_date: string }>>([]);
+  const [activeExamList, setActiveExamList] = useState<Array<{
+    exam_id: string;
+    subject: string;
+    kelas: string;
+    dynamic_pin?: string;
+    dynamic_pin_expires_at?: string;
+    end_date: string;
+  }>>([]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -53,6 +60,10 @@ export default function DashboardPage() {
     }
 
     void loadDashboardData();
+    const intervalId = window.setInterval(() => {
+      void loadDashboardData();
+    }, 30000);
+    return () => window.clearInterval(intervalId);
   }, []);
 
   const isAdmin = session?.role === 'Admin';
@@ -62,14 +73,14 @@ export default function DashboardPage() {
   return (
     <div className="space-y-4 sm:space-y-5 fade-in">
 
-      {/* ── Welcome Bar (kompak) ── */}
+      {/* Welcome bar (kompak) */}
       <div className="bg-gradient-to-r from-brand to-brand-light rounded-2xl px-4 sm:px-5 py-4 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-base sm:text-lg font-bold font-heading leading-tight truncate">
-            {greeting}, {session?.username}! 👋
+            {greeting}, {session?.username}!
           </h1>
           <p className="text-blue-100 text-xs mt-0.5 leading-relaxed">
-            {isAdmin ? 'Administrator' : 'Guru'} · {now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+            {isAdmin ? 'Administrator' : 'Guru'} - {now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
@@ -82,12 +93,12 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ── Stat Cards (kompak, 1 baris) ── */}
+      {/* Stat cards (kompak, 1 baris) */}
       <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3'}`}>
         {[
           { label: 'Total Ujian',  val: stats.totalExams,  icon: 'fa-file-alt',    grad: 'from-blue-500 to-blue-600',   link: '/dashboard/exams'   },
           { label: 'Ujian Aktif',  val: stats.activeExams, icon: 'fa-play-circle', grad: 'from-green-500 to-emerald-600', link: '/dashboard/exams' },
-          { label: 'Rekap Nilai',  val: '→',               icon: 'fa-chart-bar',   grad: 'from-purple-500 to-purple-600', link: '/dashboard/results'},
+          { label: 'Rekap Nilai',  val: '->',               icon: 'fa-chart-bar',   grad: 'from-purple-500 to-purple-600', link: '/dashboard/results'},
           ...(isAdmin ? [{ label: 'Total User', val: stats.totalUsers, icon: 'fa-users', grad: 'from-orange-500 to-orange-600', link: '/dashboard/users' }] : []),
         ].map(c => (
           <Link key={c.label} href={c.link}>
@@ -104,7 +115,7 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      {/* ── Grid bawah: Aksi Cepat + Info ── */}
+      {/* Grid bawah: aksi cepat + info */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
         {/* Aksi Cepat */}
@@ -164,7 +175,14 @@ export default function DashboardPage() {
                         <p className="text-xs text-slate-400">Kelas {e.kelas}</p>
                       </div>
                       <div className="flex items-center gap-2 flex-wrap sm:justify-end">
-                        <span className="font-mono text-xs font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-lg">PIN: {e.pin}</span>
+                        <span className="font-mono text-xs font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-lg">
+                          PIN: {e.dynamic_pin || '------'}
+                        </span>
+                        {e.dynamic_pin_expires_at && (
+                          <span className="text-[11px] text-green-700/80">
+                            ganti {new Date(e.dynamic_pin_expires_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -203,7 +221,7 @@ export default function DashboardPage() {
               <div className="p-3 space-y-2">
                 {[
                   { no: '1', color: 'bg-blue-100 text-blue-600',   text: 'Buat ujian di Manajemen Ujian, tambahkan soal dari Bank Soal.' },
-                  { no: '2', color: 'bg-green-100 text-green-600',  text: 'Bagikan PIN Ujian kepada siswa untuk mulai mengerjakan.'       },
+                  { no: '2', color: 'bg-green-100 text-green-600',  text: 'Bagikan PIN dinamis (6 karakter) kepada siswa sesuai mapel yang aktif.' },
                   { no: '3', color: 'bg-purple-100 text-purple-600', text: 'Pantau dan download rekap nilai di menu Rekap Nilai.'          },
                 ].map(p => (
                   <div key={p.no} className="flex gap-2 items-start">

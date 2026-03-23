@@ -1,9 +1,10 @@
 // src/app/api/exams/route.ts
-// GET daftar ujian, POST buat ujian baru — migrasi dari getExamList & createExam GAS
+// GET daftar ujian, POST buat ujian baru - migrasi dari getExamList & createExam GAS
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { getDynamicPinInfo, normalizePinSeed } from '@/lib/exam-pin';
 
 // Helper: cek akses user ke ujian tertentu
 async function checkUserAccess(userID: string, token: string, subject?: string, kelas?: string) {
@@ -33,6 +34,16 @@ async function checkUserAccess(userID: string, token: string, subject?: string, 
   }
 
   return { allowed: false, message: 'Role tidak dikenali.', role };
+}
+
+function mapExamWithDynamicPin(exam: Record<string, unknown>, now: Date) {
+  const info = getDynamicPinInfo(exam.pin, exam.exam_id, now);
+  return {
+    ...exam,
+    dynamic_pin: info.token,
+    dynamic_pin_expires_at: info.expires_at,
+    dynamic_pin_slot_minutes: info.slot_minutes,
+  };
 }
 
 // GET: Daftar ujian
@@ -74,16 +85,18 @@ export async function GET(request: NextRequest) {
       .split(',')
       .map((a: string) => a.split(':')[0]?.trim().toLowerCase())
       .filter((value: string | undefined) => Boolean(value) && value !== '-');
-    // Guru lihat ujian mapelnya — filter sisi server sederhana
+    // Guru lihat ujian mapelnya - filter sisi server sederhana
     const { data: exams } = await query;
     const filtered = (exams || []).filter(e =>
       assignments.some((a: string) => String(e.subject).toLowerCase().includes(a))
     );
-    return NextResponse.json(filtered);
+    const nowForPin = new Date();
+    return NextResponse.json(filtered.map((exam) => mapExamWithDynamicPin(exam as Record<string, unknown>, nowForPin)));
   }
 
   const { data: exams } = await query;
-  return NextResponse.json(exams || []);
+  const nowForPin = new Date();
+  return NextResponse.json((exams || []).map((exam) => mapExamWithDynamicPin(exam as Record<string, unknown>, nowForPin)));
 }
 
 // POST: Buat ujian baru
@@ -114,7 +127,8 @@ export async function POST(request: NextRequest) {
     const now = new Date();
     const initialStatus = now >= startDate && now <= endDateObj ? 'Aktif' : 'Non-Aktif';
 
-    const defaultShuffle = { PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false };
+    const defaultShuffle = { PG: true, PG_KOMPLEKS: true, BS: true, JODOH: true, Esai: true };
+    const pinSeed = normalizePinSeed(pin);
 
     const { error } = await supabaseAdmin.from('exams').insert({
       exam_id: examId,
@@ -122,7 +136,7 @@ export async function POST(request: NextRequest) {
       kelas,
       start_date: startDate.toISOString(),
       duration: parseInt(duration),
-      pin,
+      pin: pinSeed,
       status: initialStatus,
       end_date: endDateObj.toISOString(),
       shuffle_config: shuffleConfig || defaultShuffle,
@@ -160,16 +174,21 @@ export async function PUT(request: NextRequest) {
     const now = new Date();
     const newStatus = endDateObj > now ? 'Aktif' : 'Non-Aktif';
 
-    const { error } = await supabaseAdmin.from('exams').update({
+    const updatePayload: Record<string, unknown> = {
       subject, kelas,
       start_date: startDate.toISOString(),
       duration: parseInt(duration),
-      pin,
       end_date: endDateObj.toISOString(),
-      shuffle_config: shuffleConfig || { PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false },
+      shuffle_config: shuffleConfig || { PG: true, PG_KOMPLEKS: true, BS: true, JODOH: true, Esai: true },
       status: newStatus,
       updated_at: new Date().toISOString(),
-    }).eq('exam_id', examId);
+    };
+
+    if (String(pin || '').trim()) {
+      updatePayload.pin = normalizePinSeed(pin);
+    }
+
+    const { error } = await supabaseAdmin.from('exams').update(updatePayload).eq('exam_id', examId);
 
     if (error) throw error;
     return NextResponse.json({ success: true });

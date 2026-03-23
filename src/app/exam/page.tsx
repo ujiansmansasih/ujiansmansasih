@@ -45,6 +45,7 @@ export default function ExamPage() {
   const violationsRef = useRef(0);
   const answersRef = useRef<Answers>({});
   const sessionRef = useRef<SessionUser | null>(null);
+  const deadlineHandledRef = useRef(false);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -129,7 +130,7 @@ export default function ExamPage() {
 
     const handleVisibility = () => {
       if (document.hidden) {
-        // Tab tersembunyi — mulai timer
+        // Tab tersembunyi - mulai timer
         if (hiddenTimer) clearTimeout(hiddenTimer); // reset kalau ada timer lama
         hiddenTimer = setTimeout(async () => {
           if (isProcessing) return;
@@ -144,13 +145,14 @@ export default function ExamPage() {
             if (nv >= MAX_VIOLATIONS) {
               await logAndForceSubmit();
             } else {
-              alert(`⚠️ Peringatan ${nv}/${MAX_VIOLATIONS}: Jangan berpindah tab saat ujian!`);
+              alert(`[Peringatan] ${nv}/${MAX_VIOLATIONS}: Jangan berpindah tab saat ujian!`);
               await fetch('/api/responses/violation', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   userID: session.userID,
                   examID: session.examData?.id,
+                  token: session.token,
                   count: nv,
                   details: `Pindah tab lebih dari 10 detik (pelanggaran ke-${nv})`,
                 }),
@@ -162,7 +164,7 @@ export default function ExamPage() {
         }, 10000);
 
       } else {
-        // Tab kembali — batalkan timer
+        // Tab kembali - batalkan timer
         if (hiddenTimer) {
           clearTimeout(hiddenTimer);
           hiddenTimer = null;
@@ -182,7 +184,7 @@ export default function ExamPage() {
     if (!s?.examData) return;
     if (showStatus) setSyncStatus('syncing');
     try {
-      await fetch('/api/responses/sync', {
+      const res = await fetch('/api/responses/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -192,6 +194,34 @@ export default function ExamPage() {
           violationCount: violationsRef.current,
         }),
       });
+      let data: Record<string, unknown> | null = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+
+      if (data && (data.forceSubmit === true || data.status === 'expired')) {
+        if (!deadlineHandledRef.current) {
+          deadlineHandledRef.current = true;
+          if (timerRef.current) clearInterval(timerRef.current);
+          if (syncRef.current) clearInterval(syncRef.current);
+          if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+          const score = Number(data.score);
+          const msg = String(data.message || 'Waktu ujian telah habis. Jawaban tersimpan dikumpulkan otomatis.');
+          alert(msg);
+          sessionStorage.removeItem(`timer_${s.examData.id}`);
+          try { localStorage.removeItem(`offline_answers_${s.examData.id}_${s.userID}`); } catch { /* abaikan */ }
+          const updSession = { ...s, viewResultsOnly: true, showExamResult: true };
+          sessionStorage.setItem('ujianSession', JSON.stringify(updSession));
+          if (Number.isFinite(score)) {
+            sessionStorage.setItem('lastScore', String(score));
+          }
+          router.replace('/exam/result');
+        }
+        return;
+      }
+
       if (showStatus) {
         setSyncStatus('saved');
         setTimeout(() => setSyncStatus('idle'), 2000);
@@ -199,7 +229,7 @@ export default function ExamPage() {
     } catch {
       if (showStatus) setSyncStatus('idle');
     }
-  }, []);
+  }, [router]);
 
   function setAnswer(qid: string, value: unknown) {
     const updated = { ...answersRef.current, [qid]: value };
@@ -248,19 +278,19 @@ export default function ExamPage() {
       return;
     }
 
-    // Semua sudah dijawab — langsung kumpulkan
+    // Semua sudah dijawab - langsung kumpulkan
     doSubmit('Completed');
   }
 
   async function handleAutoSubmit() {
     await syncToServer(answersRef.current, false);
-    alert('⏰ Waktu ujian habis! Semua jawaban yang sudah Anda isi telah dikumpulkan otomatis.');
+    alert('[Waktu] Waktu ujian habis! Semua jawaban yang sudah Anda isi telah dikumpulkan otomatis.');
     await doSubmit('Completed');
   }
 
   async function logAndForceSubmit() {
     await syncToServer(answersRef.current, false);
-    alert('❌ Terlalu banyak pelanggaran. Ujian Anda dikumpulkan dan dilaporkan.');
+    alert('[Error] Terlalu banyak pelanggaran. Ujian Anda dikumpulkan dan dilaporkan.');
     await doSubmit('Curang');
   }
 
@@ -395,7 +425,6 @@ export default function ExamPage() {
             <div className="bg-green-500 h-1.5 rounded-full transition-all"
               style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }} />
           </div>
-          <span className="whitespace-nowrap text-slate-400">#{currentIdx + 1}</span>
           <button onClick={() => setSidebarOpen(v => !v)}
             className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition-all whitespace-nowrap flex-shrink-0">
             <i className="fas fa-th text-xs" />
@@ -410,9 +439,6 @@ export default function ExamPage() {
             <div className="question-card p-4 sm:p-6 fade-in">
               <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                  <span className="bg-blue-500 text-white text-xs font-bold px-3 py-1 rounded-full">
-                    {String(currentIdx + 1).padStart(2, '0')}
-                  </span>
                   <span className="text-xs font-bold px-2 py-1 rounded-md bg-slate-100 text-slate-600 uppercase">
                     {q.type === 'PG' ? 'Pilihan Ganda' : q.type === 'PG_KOMPLEKS' ? 'PG Kompleks' : q.type === 'BS' ? 'Benar/Salah' : q.type === 'JODOH' ? 'Menjodohkan' : 'Esai'}
                   </span>
@@ -504,7 +530,7 @@ export default function ExamPage() {
           </div>
         </aside>
       </div>
-      {/* ── Modal Konfirmasi Soal Belum Dijawab ── */}
+      {/* Modal konfirmasi soal belum dijawab */}
       {confirmModal.show && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}>
@@ -613,7 +639,6 @@ function QuestionInput({ q, answers, setAnswer }: {
   const opts = Array.isArray(q.options) ? q.options as unknown[] : [];
 
   if (q.type === 'PG') {
-    const letters = ['A', 'B', 'C', 'D', 'E'];
     return (
       <div className="space-y-3">
         {opts.map((opt, i) => {
@@ -624,7 +649,6 @@ function QuestionInput({ q, answers, setAnswer }: {
               <input type="radio" name={q.question_id} value={text} checked={isChecked}
                 onChange={() => setAnswer(q.question_id, text)} className="sr-only" />
               <div className="custom-radio"><div className="custom-radio-dot" /></div>
-              <span className="font-bold text-blue-500 mr-3 flex-shrink-0">{letters[i]}</span>
               <span className="question-content" dangerouslySetInnerHTML={{ __html: text }} />
             </label>
           );
@@ -634,7 +658,6 @@ function QuestionInput({ q, answers, setAnswer }: {
   }
 
   if (q.type === 'PG_KOMPLEKS') {
-    const letters = ['A', 'B', 'C', 'D', 'E'];
     const selected: string[] = Array.isArray(answers[q.question_id]) ? answers[q.question_id] as string[] : [];
     const kurang = selected.length < 2;
     return (
@@ -664,18 +687,17 @@ function QuestionInput({ q, answers, setAnswer }: {
                     const next = selected.filter(x => x !== text);
                     setAnswer(q.question_id, next);
                   } else {
-                    // Centang baru — selalu boleh, tapi tandai jika kurang dari 2
+                    // Centang baru - selalu boleh, tapi tandai jika kurang dari 2
                     const next = [...selected, text];
                     setAnswer(q.question_id, next);
                   }
                 }} />
               <div className="custom-radio rounded-md"><div className="custom-radio-dot rounded-sm" /></div>
-              <span className="font-bold text-purple-500 mr-3 flex-shrink-0">{letters[i]}</span>
               <span className="question-content" dangerouslySetInnerHTML={{ __html: text }} />
             </label>
           );
         })}
-        {/* ← TARUH DI SINI — setelah opts.map, sebelum </div> penutup */}
+        {/* <- TARUH DI SINI - setelah opts.map, sebelum </div> penutup */}
       {kurang && selected.length > 0 && (
         <div className="mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-xs text-amber-700">
           <i className="fas fa-info-circle flex-shrink-0" />
@@ -730,7 +752,7 @@ function QuestionInput({ q, answers, setAnswer }: {
     return (
       <div className="space-y-3">
         <p className="text-xs text-slate-500 italic mb-1">
-          *Pasangkan setiap item dengan jawaban yang tepat — setiap jawaban hanya bisa dipilih sekali
+          *Pasangkan setiap item dengan jawaban yang tepat - setiap jawaban hanya bisa dipilih sekali
         </p>
         {pairs.map((pair, i) => {
           const currentVal = jodohAns[pair.q] || '';
@@ -746,7 +768,7 @@ function QuestionInput({ q, answers, setAnswer }: {
                 {pair.q}
               </div>
               <i className="fas fa-arrow-right text-slate-400 hidden sm:block flex-shrink-0" />
-              {/* Dropdown jawaban — filter yang sudah dipakai pasangan lain */}
+              {/* Dropdown jawaban - filter yang sudah dipakai pasangan lain */}
               <select
                 value={currentVal}
                 onChange={e => setAnswer(q.question_id, { ...jodohAns, [pair.q]: e.target.value })}
@@ -759,7 +781,7 @@ function QuestionInput({ q, answers, setAnswer }: {
                     disabled={usedByOthers.includes(a)}
                     style={{ color: usedByOthers.includes(a) ? '#94a3b8' : undefined }}
                   >
-                    {usedByOthers.includes(a) ? `✓ ${a} (sudah dipilih)` : a}
+                    {usedByOthers.includes(a) ? `v ${a} (sudah dipilih)` : a}
                   </option>
                 ))}
               </select>

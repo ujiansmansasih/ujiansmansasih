@@ -37,6 +37,60 @@ interface FormState {
   correct: string; isRequired: boolean; point: string; tags: string;
 }
 
+interface ImportSoalPreviewItem {
+  nomor: number;
+  tipe: string;
+  point: number | null;
+  content: string;
+}
+
+type ImportSoalDetailStatus = 'valid' | 'invalid' | 'duplicate' | 'imported' | 'failed';
+
+interface ImportSoalDetailItem {
+  nomor: number;
+  tipe: string;
+  point: number | null;
+  content: string;
+  status: ImportSoalDetailStatus;
+  message: string;
+}
+
+interface ImportSoalResult {
+  mode: 'validate' | 'import';
+  total: number;
+  valid: number;
+  invalid: number;
+  duplicate: number;
+  importable: number;
+  imported: number;
+  skipped: number;
+  canImport: boolean;
+  errors: string[];
+  preview: ImportSoalPreviewItem[];
+  details: ImportSoalDetailItem[];
+}
+
+interface ImportSoalHistoryItem {
+  id: string;
+  userID: string;
+  createdAt: string;
+  subject: string;
+  kelas: string;
+  fileName: string;
+  total: number;
+  valid: number;
+  invalid: number;
+  duplicate: number;
+  importable: number;
+  imported: number;
+  skipped: number;
+  failedInsert: number;
+  status: string;
+  message: string;
+}
+
+type ImportHistoryStatusFilter = 'all' | 'success' | 'no_new_question' | 'failed';
+
 function parseBSCorrectAnswer(raw: string): Record<number, 'Benar' | 'Salah'> {
   if (!raw) return {};
   try {
@@ -60,7 +114,40 @@ const EMPTY_FORM: FormState = {
   isRequired: true, point: '', tags: '',
 };
 
-// ── Modal wrapper — selalu muncul dari atas ───────────────
+function normalizeImportSoalDetailStatus(raw: unknown): ImportSoalDetailStatus {
+  const value = String(raw || '').toLowerCase();
+  if (value === 'valid' || value === 'invalid' || value === 'duplicate' || value === 'imported' || value === 'failed') {
+    return value;
+  }
+  return 'invalid';
+}
+
+function sanitizeFilenamePart(raw: string, fallback: string): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return cleaned || fallback;
+}
+
+function formatFileStamp(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  const ss = String(date.getSeconds()).padStart(2, '0');
+  return `${y}${m}${d}-${hh}${mm}${ss}`;
+}
+
+function escapeCsvCell(raw: unknown): string {
+  const value = String(raw ?? '');
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+// Modal wrapper selalu muncul dari atas
 function ModalBox({ onClose, children, maxWidth = 'max-w-2xl' }: {
   onClose: () => void; children: React.ReactNode; maxWidth?: string;
 }) {
@@ -111,7 +198,18 @@ export default function BankSoalPage() {
   const [importingSoal, setImportingSoal] = useState(false);
   const [importSoalSubject, setImportSoalSubject] = useState('');
   const [importSoalKelas, setImportSoalKelas] = useState('');
-  const [importSoalResult, setImportSoalResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+  const [importSoalResult, setImportSoalResult] = useState<ImportSoalResult | null>(null);
+  const [importSoalFile, setImportSoalFile] = useState<File | null>(null);
+  const [importSoalHistory, setImportSoalHistory] = useState<ImportSoalHistoryItem[]>([]);
+  const [loadingImportSoalHistory, setLoadingImportSoalHistory] = useState(false);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyFilterSubject, setHistoryFilterSubject] = useState('');
+  const [historyFilterKelas, setHistoryFilterKelas] = useState('');
+  const [historyFilterStatus, setHistoryFilterStatus] = useState<ImportHistoryStatusFilter>('all');
+  const [historyFilterDateFrom, setHistoryFilterDateFrom] = useState('');
+  const [historyFilterDateTo, setHistoryFilterDateTo] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadImageInfo, setUploadImageInfo] = useState<{
     originalKB: number;
@@ -329,7 +427,7 @@ export default function BankSoalPage() {
       };
       const data = await saveToQuestionBankWithRetry(payload, 'PUT');
       if (!data.success) { alert(data.message); setSaving(false); return; }
-      alert(`✅ Berhasil update massal ${bulkEditIds.length} soal.`);
+      alert(`Berhasil update massal ${bulkEditIds.length} soal.`);
     } else if (editQ) {
       const payload = { userID: session.userID, token: session.token, bankId: editQ.bank_id, subject: form.subject, kelas: form.kelasList[0] || String(editQ.kelas || ''), type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: parsedPoint, tags: tagsArr };
       const data = await saveToQuestionBankWithRetry(payload, 'PUT');
@@ -360,39 +458,331 @@ export default function BankSoalPage() {
     setImporting(true);
     const res = await fetch('/api/question-bank/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userID: session.userID, token: session.token, examId: selectedExam, bankIds: Array.from(selectedIds) }) });
     const data = await res.json();
-    if (data.success) { alert(`✅ ${data.imported} soal berhasil diimport!`); setShowImport(false); setSelectedIds(new Set()); setSelectedExam(''); }
+    if (data.success) { alert(`${data.imported} soal berhasil diimport!`); setShowImport(false); setSelectedIds(new Set()); setSelectedExam(''); }
     else alert('Gagal: ' + data.message);
     setImporting(false);
+  }
+
+  function mapImportSoalResult(data: Record<string, unknown>): ImportSoalResult {
+    const mode = String(data.mode || 'import') === 'validate' ? 'validate' : 'import';
+    const preview = Array.isArray(data.preview) ? data.preview as ImportSoalPreviewItem[] : [];
+    const duplicate = Number(data.duplicate || 0);
+    const valid = Number(data.valid || 0);
+    const details = Array.isArray(data.details)
+      ? data.details.map((item) => {
+        const raw = item as Record<string, unknown>;
+        return {
+          nomor: Number(raw.nomor || 0),
+          tipe: String(raw.tipe || ''),
+          point: raw.point === null || raw.point === undefined ? null : Number(raw.point),
+          content: String(raw.content || ''),
+          status: normalizeImportSoalDetailStatus(raw.status),
+          message: String(raw.message || ''),
+        } satisfies ImportSoalDetailItem;
+      })
+      : [];
+
+    return {
+      mode,
+      total: Number(data.total || 0),
+      valid,
+      invalid: Number(data.invalid || 0),
+      duplicate,
+      importable: Number(data.importable ?? Math.max(0, valid - duplicate)),
+      imported: Number(data.imported || 0),
+      skipped: Number(data.skipped || 0),
+      canImport: Boolean(data.canImport),
+      errors: Array.isArray(data.errors) ? data.errors as string[] : [],
+      preview,
+      details,
+    };
+  }
+
+  function getImportSoalDetailStatus(status: ImportSoalDetailStatus) {
+    if (status === 'imported') return { label: 'Tersimpan', className: 'bg-green-50 text-green-700 border-green-200' };
+    if (status === 'failed') return { label: 'Gagal Simpan', className: 'bg-red-50 text-red-700 border-red-200' };
+    if (status === 'duplicate') return { label: 'Duplikat', className: 'bg-amber-50 text-amber-700 border-amber-200' };
+    if (status === 'valid') return { label: 'Valid', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    return { label: 'Tidak Valid', className: 'bg-amber-50 text-amber-700 border-amber-200' };
+  }
+
+  function getImportHistoryStatusInfo(status: string) {
+    if (status === 'success') return { label: 'Sukses', className: 'bg-green-50 text-green-700 border-green-200' };
+    if (status === 'no_new_question') return { label: 'Tidak Ada Soal Baru', className: 'bg-amber-50 text-amber-700 border-amber-200' };
+    return { label: 'Gagal', className: 'bg-red-50 text-red-700 border-red-200' };
+  }
+
+  function formatImportHistoryTime(raw: string) {
+    if (!raw) return '-';
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return '-';
+    return date.toLocaleString('id-ID', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  interface FetchImportHistoryOptions {
+    page?: number;
+    append?: boolean;
+    filterSubject?: string;
+    filterKelas?: string;
+    filterStatus?: ImportHistoryStatusFilter;
+    filterDateFrom?: string;
+    filterDateTo?: string;
+  }
+
+  async function fetchImportSoalHistory(currentSession?: SessionUser | null, options?: FetchImportHistoryOptions) {
+    const s = currentSession || session;
+    if (!s) return;
+    const HISTORY_PAGE_SIZE = 8;
+    const page = Number(options?.page || 1);
+    const append = Boolean(options?.append && page > 1);
+    const subjectFilter = options?.filterSubject ?? historyFilterSubject;
+    const kelasFilter = options?.filterKelas ?? historyFilterKelas;
+    const statusFilter = options?.filterStatus ?? historyFilterStatus;
+    const dateFromFilter = options?.filterDateFrom ?? historyFilterDateFrom;
+    const dateToFilter = options?.filterDateTo ?? historyFilterDateTo;
+
+    setLoadingImportSoalHistory(true);
+    try {
+      const params = new URLSearchParams({
+        userID: s.userID,
+        token: s.token,
+        limit: String(HISTORY_PAGE_SIZE),
+        page: String(page),
+      });
+      if (subjectFilter) params.set('subject', subjectFilter);
+      if (kelasFilter) params.set('kelas', kelasFilter);
+      if (statusFilter && statusFilter !== 'all') params.set('status', statusFilter);
+      if (dateFromFilter) params.set('dateFrom', dateFromFilter);
+      if (dateToFilter) params.set('dateTo', dateToFilter);
+
+      const res = await fetch(`/api/question-bank/import-soal-history?${params.toString()}`);
+      const data = await res.json();
+      if (!data.success) return;
+
+      const history = Array.isArray(data.history)
+        ? data.history.map((item: unknown) => {
+          const raw = item as Record<string, unknown>;
+          return {
+            id: String(raw.id || ''),
+            userID: String(raw.userID || ''),
+            createdAt: String(raw.createdAt || ''),
+            subject: String(raw.subject || '-'),
+            kelas: String(raw.kelas || '-'),
+            fileName: String(raw.fileName || '-'),
+            total: Number(raw.total || 0),
+            valid: Number(raw.valid || 0),
+            invalid: Number(raw.invalid || 0),
+            duplicate: Number(raw.duplicate || 0),
+            importable: Number(raw.importable || 0),
+            imported: Number(raw.imported || 0),
+            skipped: Number(raw.skipped || 0),
+            failedInsert: Number(raw.failedInsert || 0),
+            status: String(raw.status || 'unknown'),
+            message: String(raw.message || ''),
+          } satisfies ImportSoalHistoryItem;
+        })
+        : [];
+
+      const pagination = (data.pagination || {}) as Record<string, unknown>;
+      const hasMore = Boolean(pagination.hasMore);
+      const total = Number(pagination.total || history.length);
+
+      setImportSoalHistory((prev) => {
+        if (!append) return history;
+        const merged = [...prev, ...history];
+        const unique = new Map<string, ImportSoalHistoryItem>();
+        merged.forEach((item) => unique.set(item.id, item));
+        return Array.from(unique.values());
+      });
+      setHistoryPage(page);
+      setHistoryHasMore(hasMore);
+      setHistoryTotal(total);
+    } catch {
+      // ignore error, UI tetap berjalan
+    } finally {
+      setLoadingImportSoalHistory(false);
+    }
+  }
+
+  function resetImportHistoryFilter() {
+    setHistoryFilterSubject('');
+    setHistoryFilterKelas('');
+    setHistoryFilterStatus('all');
+    setHistoryFilterDateFrom('');
+    setHistoryFilterDateTo('');
+    setHistoryPage(1);
+  }
+
+  function downloadImportSoalReport(format: 'csv' | 'txt') {
+    if (!importSoalResult) return;
+
+    const errorDetails = importSoalResult.details.filter((d) => d.status === 'invalid' || d.status === 'failed' || d.status === 'duplicate');
+    const reportDetails = errorDetails.length > 0 ? errorDetails : importSoalResult.details;
+
+    if (reportDetails.length === 0 && importSoalResult.errors.length === 0) {
+      alert('Belum ada data validasi untuk diexport.');
+      return;
+    }
+
+    const stamp = formatFileStamp();
+    const mapelPart = sanitizeFilenamePart(importSoalSubject, 'mapel');
+    const kelasPart = sanitizeFilenamePart(importSoalKelas, 'kelas');
+    const filenameBase = `laporan-validasi-impor-${mapelPart}-${kelasPart}-${stamp}`;
+
+    const summaryLine = `Mode: ${importSoalResult.mode} | Total: ${importSoalResult.total} | Valid: ${importSoalResult.valid} | Duplikat: ${importSoalResult.duplicate} | Error: ${importSoalResult.invalid} | Siap Simpan: ${importSoalResult.importable} | Tersimpan: ${importSoalResult.imported} | Dilewati: ${importSoalResult.skipped}`;
+
+    if (format === 'csv') {
+      const header = [
+        'Nomor',
+        'Tipe',
+        'Poin',
+        'Status',
+        'Catatan',
+        'Cuplikan Soal',
+      ];
+
+      const rows = reportDetails.map((detail) => [
+        detail.nomor,
+        detail.tipe,
+        detail.point ?? '',
+        detail.status,
+        detail.message,
+        detail.content,
+      ]);
+
+      const csv = [
+        header.map((cell) => escapeCsvCell(cell)).join(','),
+        ...rows.map((row) => row.map((cell) => escapeCsvCell(cell)).join(',')),
+      ].join('\n');
+
+      const csvWithSummary = [
+        `# Laporan Validasi Impor Soal`,
+        `# Mapel: ${importSoalSubject || '-'}`,
+        `# Kelas: ${importSoalKelas || '-'}`,
+        `# ${summaryLine}`,
+        csv,
+      ].join('\n');
+
+      const blob = new Blob([csvWithSummary], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${filenameBase}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    const textLines = [
+      'LAPORAN VALIDASI IMPOR SOAL',
+      `Mapel : ${importSoalSubject || '-'}`,
+      `Kelas : ${importSoalKelas || '-'}`,
+      summaryLine,
+      '',
+      'DETAIL SOAL',
+      ...reportDetails.flatMap((detail, idx) => ([
+        `${idx + 1}. Soal #${detail.nomor} [${detail.tipe}] (${detail.point ?? '-'} poin)`,
+        `   Status  : ${detail.status}`,
+        `   Catatan : ${detail.message || '-'}`,
+        `   Soal    : ${detail.content || '-'}`,
+        '',
+      ])),
+    ];
+
+    if (importSoalResult.errors.length > 0) {
+      textLines.push('ERROR RINGKAS');
+      importSoalResult.errors.slice(0, 100).forEach((err, idx) => {
+        textLines.push(`${idx + 1}. ${err}`);
+      });
+    }
+
+    const blob = new Blob([textLines.join('\n')], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${filenameBase}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function requestImportSoal(mode: 'validate' | 'import', file: File) {
+    if (!session) return null;
+    const formData = new FormData();
+    formData.append('userID', session.userID);
+    formData.append('token', session.token);
+    formData.append('subject', importSoalSubject);
+    formData.append('kelas', importSoalKelas);
+    formData.append('mode', mode);
+    formData.append('file', file);
+    const res = await fetch('/api/question-bank/import-soal', { method: 'POST', body: formData });
+    return await res.json() as Record<string, unknown>;
+  }
+
+  function resetImportSoalState(closeModal = false) {
+    setImportSoalResult(null);
+    setImportSoalFile(null);
+    setImportingSoal(false);
+    if (closeModal) setShowImportSoal(false);
+    if (importSoalFileRef.current) importSoalFileRef.current.value = '';
   }
 
   async function handleImportSoal(e: React.ChangeEvent<HTMLInputElement>) {
     if (!session || !e.target.files?.length) return;
     if (!importSoalSubject) { alert('Pilih mata pelajaran terlebih dahulu.'); return; }
     if (!importSoalKelas) { alert('Pilih kelas terlebih dahulu.'); return; }
+
+    const file = e.target.files[0];
     setImportingSoal(true);
     setImportSoalResult(null);
-    const file = e.target.files[0];
-    const formData = new FormData();
-    formData.append('userID', session.userID);
-    formData.append('token', session.token);
-    formData.append('subject', importSoalSubject);
-    formData.append('kelas', importSoalKelas);
-    formData.append('file', file);
+    setImportSoalFile(file);
     try {
-      const res = await fetch('/api/question-bank/import-soal', { method: 'POST', body: formData });
-      const data = await res.json();
+      const data = await requestImportSoal('validate', file);
+      if (!data) return;
       if (data.success) {
-        setImportSoalResult({ imported: data.imported, skipped: data.skipped, errors: data.errors || [] });
-        if (data.imported > 0) loadQuestions(session, filterSubject, filterKelas, filterType);
+        setImportSoalResult(mapImportSoalResult(data));
       } else {
-        alert('Import gagal: ' + data.message);
+        alert('Validasi gagal: ' + String(data.message || 'Terjadi kesalahan.'));
       }
-    } catch { alert('Terjadi kesalahan saat mengupload file.'); }
-    setImportingSoal(false);
-    if (importSoalFileRef.current) importSoalFileRef.current.value = '';
+    } catch {
+      alert('Terjadi kesalahan saat validasi file.');
+    } finally {
+      setImportingSoal(false);
+      if (importSoalFileRef.current) importSoalFileRef.current.value = '';
+    }
   }
 
-  // ── Upload gambar soal ke Supabase Storage ──
+  async function handleConfirmImportSoal() {
+    if (!session || !importSoalFile) return;
+    if (!importSoalSubject) { alert('Pilih mata pelajaran terlebih dahulu.'); return; }
+    if (!importSoalKelas) { alert('Pilih kelas terlebih dahulu.'); return; }
+
+    setImportingSoal(true);
+    try {
+      const data = await requestImportSoal('import', importSoalFile);
+      if (!data) return;
+
+      const mapped = mapImportSoalResult(data);
+      setImportSoalResult(mapped);
+      if (data.success && mapped.imported > 0) {
+        loadQuestions(session, filterSubject, filterKelas, filterType);
+      } else if (!data.success && !data.mode) {
+        alert('Import gagal: ' + String(data.message || 'Terjadi kesalahan.'));
+      }
+    } catch {
+      alert('Terjadi kesalahan saat menyimpan hasil impor.');
+    } finally {
+      setImportingSoal(false);
+      void fetchImportSoalHistory(session, { page: 1, append: false });
+    }
+  }
+
+  // Upload gambar soal ke Supabase Storage
   async function handleUploadImage(e: React.ChangeEvent<HTMLInputElement>) {
     if (!session || !e.target.files?.length) return;
     setUploadingImage(true);
@@ -444,7 +834,7 @@ export default function BankSoalPage() {
     ].join('||');
   }
 
-  // ── Download Soal sebagai Word per Mata Pelajaran ──
+  // Download soal sebagai Word per mata pelajaran
   async function downloadSoalWord(mapel: string, soalList: BankQuestion[]) {
     if (!session) return;
     setDownloadingWord(mapel);
@@ -595,7 +985,7 @@ export default function BankSoalPage() {
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
             <i className="fas fa-file-word text-blue-600" /> Template Soal
           </a>
-          <button onClick={() => { setImportSoalResult(null); setShowImportSoal(true); }}
+          <button onClick={() => { resetImportSoalState(false); setShowImportSoal(true); void fetchImportSoalHistory(session, { page: 1, append: false }); }}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
             <i className="fas fa-file-import text-blue-600" /> Impor Soal
           </button>
@@ -646,10 +1036,7 @@ export default function BankSoalPage() {
         </div>
       </div>
 
-      {/* ══════════════════════════════════════════
-          DAFTAR SOAL
-          FIX #3: Dikelompokkan per Mata Pelajaran
-          ══════════════════════════════════════════ */}
+      {/* Daftar soal dikelompokkan per mata pelajaran */}
       <div className="dash-card">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
@@ -683,7 +1070,7 @@ export default function BankSoalPage() {
             className="input-modern w-52 text-sm" style={{ userSelect: 'text' } as React.CSSProperties} />
         </div>
 
-        {/* ── Summary Total Poin ── */}
+        {/* Summary total poin */}
         {!loading && filtered.length > 0 && (
           <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-3 flex-wrap">
             {sortedMapelKeys.map(mapel => {
@@ -699,7 +1086,7 @@ export default function BankSoalPage() {
                   <i className={`fas ${ok ? 'fa-check-circle' : over ? 'fa-exclamation-circle' : 'fa-clock'}`} />
                   <span>{mapel}</span>
                   <span className="font-bold">{total} / 100 poin</span>
-                  {ok   && <span className="text-green-500">✓ Lengkap</span>}
+                  {ok   && <span className="text-green-500">Lengkap</span>}
                   {over && <span className="text-red-500">! Melebihi</span>}
                   {!ok && !over && <span className="opacity-70">Kurang {100 - total} poin</span>}
                 </div>
@@ -724,7 +1111,7 @@ export default function BankSoalPage() {
             <p className="text-sm mt-1">Tambah soal manual, impor soal, atau ubah filter</p>
           </div>
         ) : (
-          // ── Render per Mata Pelajaran ──
+          // Render per mata pelajaran
           <div className="divide-y divide-slate-100">
             {sortedMapelKeys.map((mapel, mapelIdx) => {
               const soalList = groupedByMapel[mapel];
@@ -817,7 +1204,7 @@ export default function BankSoalPage() {
                     </div>
                   </div>
 
-                  {/* List Soal dalam Mapel — collapsible */}
+                  {/* List soal dalam mapel (collapsible) */}
                   {!isCollapsed && (
                     <div className="divide-y divide-slate-50">
                       {soalList.map((q, idx) => (
@@ -871,7 +1258,7 @@ export default function BankSoalPage() {
         )}
       </div>
 
-      {/* ── Modal Tambah/Edit Soal ── */}
+      {/* Modal tambah/edit soal */}
       {showModal && (
         <ModalBox onClose={() => { setShowModal(false); setBulkEditIds([]); }}>
           <div className="p-6">
@@ -956,7 +1343,7 @@ export default function BankSoalPage() {
                   <p className="text-xs text-blue-600 mt-1.5">
                     <i className="fas fa-info-circle mr-1" />
                     Dipilih: <strong>{form.kelasList.join(', ')}</strong>
-                    {form.kelasList.length > 1 && !editQ && <span className="text-slate-400 ml-1">→ disimpan terpisah per kelas</span>}
+                    {form.kelasList.length > 1 && !editQ && <span className="text-slate-400 ml-1">-&gt; disimpan terpisah per kelas</span>}
                   </p>
                 )}
               </div>
@@ -972,7 +1359,7 @@ export default function BankSoalPage() {
               {/* Gambar Soal (opsional) */}
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">
-                  Gambar Soal <span className="text-slate-400 font-normal">(opsional — untuk soal bergambar)</span>
+                  Gambar Soal <span className="text-slate-400 font-normal">(opsional - untuk soal bergambar)</span>
                 </label>
                 {form.image ? (
                   <div className="relative inline-block">
@@ -1089,7 +1476,7 @@ export default function BankSoalPage() {
                 </div>
               )}
 
-              {/* JODOH — UI Pasangan Dinamis */}
+              {/* JODOH - UI pasangan dinamis */}
               {form.type === 'JODOH' && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
@@ -1180,7 +1567,7 @@ export default function BankSoalPage() {
         </ModalBox>
       )}
 
-      {/* ── Modal Import ke Ujian ── */}
+      {/* Modal import ke ujian */}
       {showImport && (
         <ModalBox onClose={() => setShowImport(false)} maxWidth="max-w-md">
           <div className="p-6">
@@ -1193,7 +1580,7 @@ export default function BankSoalPage() {
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Pilih Ujian</label>
                 <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern">
                   <option value="">-- Pilih Ujian --</option>
-                  {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} — {e.kelas}</option>)}
+                  {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>)}
                 </select>
                 {exams.length === 0 && (
                   <div className="mt-2 flex items-center justify-between">
@@ -1230,22 +1617,22 @@ export default function BankSoalPage() {
         </ModalBox>
       )}
 
-      {/* ── Modal Impor Soal ── */}
+      {/* Modal impor soal */}
       {showImportSoal && (
-        <ModalBox onClose={() => setShowImportSoal(false)} maxWidth="max-w-md">
+        <ModalBox onClose={() => resetImportSoalState(true)} maxWidth="max-w-md">
           <div className="p-6">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-2 flex items-center gap-2">
               <i className="fas fa-file-word text-blue-600" /> Impor Soal
             </h3>
-            <p className="text-slate-500 text-sm mb-4">Upload file Word (.docx) sesuai template universal.</p>
+            <p className="text-slate-500 text-sm mb-4">Upload file Word (.docx), validasi dulu, lalu simpan ke bank soal.</p>
 
             {!importSoalResult ? (
               <div className="space-y-4">
-                {/* Download template Word */}
                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-start gap-2">
                   <i className="fas fa-info-circle text-blue-500 mt-0.5 flex-shrink-0" />
                   <div className="text-xs text-blue-700">
-                    Belum punya template?{' '}<a href="/api/question-bank/template-soal" className="font-bold underline text-blue-600">Download Template Soal Universal</a>
+                    Belum punya template?{' '}
+                    <a href="/api/question-bank/template-soal" className="font-bold underline text-blue-600">Download Template Soal Universal</a>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -1266,7 +1653,7 @@ export default function BankSoalPage() {
                 </div>
                 <label className={`flex flex-col items-center justify-center gap-3 p-8 border-2 border-dashed rounded-xl cursor-pointer transition-all ${importingSoal ? 'border-blue-300 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-blue-50'}`}>
                   {importingSoal ? (
-                    <><i className="fas fa-circle-notch fa-spin text-3xl text-blue-500" /><span className="text-sm font-semibold text-blue-600">Memproses...</span></>
+                    <><i className="fas fa-circle-notch fa-spin text-3xl text-blue-500" /><span className="text-sm font-semibold text-blue-600">Memvalidasi...</span></>
                   ) : (
                     <><i className="fas fa-cloud-upload-alt text-4xl text-slate-300" />
                       <div className="text-center">
@@ -1277,37 +1664,317 @@ export default function BankSoalPage() {
                   )}
                   <input ref={importSoalFileRef} type="file" accept=".docx" className="hidden" onChange={handleImportSoal} disabled={importingSoal} />
                 </label>
-                <button onClick={() => setShowImportSoal(false)} className="w-full py-2 text-slate-400 hover:text-slate-600 text-sm">Batal</button>
+                <button onClick={() => resetImportSoalState(true)} className="w-full py-2 text-slate-400 hover:text-slate-600 text-sm">Batal</button>
+              </div>
+            ) : importSoalResult.mode === 'validate' ? (
+              <div className="space-y-4">
+                <div className={`p-4 rounded-xl border-2 ${
+                  importSoalResult.canImport
+                    ? 'bg-green-50 border-green-200'
+                    : importSoalResult.duplicate > 0 && importSoalResult.invalid === 0
+                      ? 'bg-amber-50 border-amber-200'
+                      : 'bg-red-50 border-red-200'
+                }`}>
+                  <div className="flex items-center gap-3 mb-2">
+                    <i className={`fas ${
+                      importSoalResult.canImport
+                        ? 'fa-check-circle text-green-600'
+                        : importSoalResult.duplicate > 0 && importSoalResult.invalid === 0
+                          ? 'fa-exclamation-triangle text-amber-600'
+                          : 'fa-exclamation-circle text-red-500'
+                    } text-3xl`} />
+                    <div>
+                      <p className={`font-bold ${
+                        importSoalResult.canImport
+                          ? 'text-green-700'
+                          : importSoalResult.duplicate > 0 && importSoalResult.invalid === 0
+                            ? 'text-amber-700'
+                            : 'text-red-700'
+                      }`}>
+                        {importSoalResult.canImport
+                          ? 'Validasi Berhasil'
+                          : importSoalResult.duplicate > 0 && importSoalResult.invalid === 0
+                            ? 'Semua Soal Duplikat'
+                            : 'Validasi Menemukan Error'}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        Total {importSoalResult.total} soal - Valid {importSoalResult.valid} - Duplikat {importSoalResult.duplicate} - Error {importSoalResult.invalid} - Siap Simpan {importSoalResult.importable}
+                      </p>
+                    </div>
+                  </div>
+                  {importSoalResult.details.length > 0 ? (
+                    <div className="bg-white rounded-lg p-2 max-h-52 overflow-y-auto space-y-1">
+                      {importSoalResult.details.slice(0, 50).map((detail, i) => {
+                        const statusInfo = getImportSoalDetailStatus(detail.status);
+                        return (
+                          <div key={i} className="border border-slate-200 rounded-md p-2">
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <p className="text-xs font-semibold text-slate-700">
+                                #{detail.nomor} [{detail.tipe}] {detail.point ? `${detail.point} poin` : '-'}
+                              </p>
+                              <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${statusInfo.className}`}>
+                                {statusInfo.label}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600 mb-0.5">{detail.content || '-'}</p>
+                            <p className="text-[11px] text-slate-500">Catatan: {detail.message || '-'}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : importSoalResult.preview.length > 0 ? (
+                    <div className="bg-white rounded-lg p-2 max-h-24 overflow-y-auto space-y-1">
+                      {importSoalResult.preview.slice(0, 5).map((p, i) => (
+                        <p key={i} className="text-xs text-slate-600">
+                          #{p.nomor} [{p.tipe}] {p.point ? `${p.point} poin` : '-'} - {p.content}
+                        </p>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="flex gap-3">
+                  <button onClick={() => resetImportSoalState(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-sm">
+                    Pilih File Lain
+                  </button>
+                  <button
+                    onClick={handleConfirmImportSoal}
+                    disabled={!importSoalResult.canImport || importingSoal}
+                    className="flex-1 btn-primary py-2.5 rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {importingSoal
+                      ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</>
+                      : <><i className="fas fa-save" /> Lanjut Simpan ({importSoalResult.importable})</>}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    onClick={() => downloadImportSoalReport('csv')}
+                    className="py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 flex items-center justify-center gap-2"
+                  >
+                    <i className="fas fa-download" /> Export CSV
+                  </button>
+                  <button
+                    onClick={() => downloadImportSoalReport('txt')}
+                    className="py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 flex items-center justify-center gap-2"
+                  >
+                    <i className="fas fa-file-alt" /> Export TXT
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="space-y-4">
-                <div className={`p-4 rounded-xl border-2 ${importSoalResult.imported > 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                <div className={`p-4 rounded-xl border-2 ${
+                  importSoalResult.imported > 0
+                    ? 'bg-green-50 border-green-200'
+                    : importSoalResult.duplicate > 0 && importSoalResult.invalid === 0
+                      ? 'bg-amber-50 border-amber-200'
+                      : 'bg-red-50 border-red-200'
+                }`}>
                   <div className="flex items-center gap-3 mb-2">
-                    <i className={`fas ${importSoalResult.imported > 0 ? 'fa-check-circle text-green-600' : 'fa-exclamation-circle text-red-500'} text-3xl`} />
+                    <i className={`fas ${
+                      importSoalResult.imported > 0
+                        ? 'fa-check-circle text-green-600'
+                        : importSoalResult.duplicate > 0 && importSoalResult.invalid === 0
+                          ? 'fa-exclamation-triangle text-amber-600'
+                          : 'fa-exclamation-circle text-red-500'
+                    } text-3xl`} />
                     <div>
-                      <p className={`font-bold ${importSoalResult.imported > 0 ? 'text-green-700' : 'text-red-700'}`}>
-                        {importSoalResult.imported > 0 ? 'Import Berhasil!' : 'Import Gagal'}
+                      <p className={`font-bold ${
+                        importSoalResult.imported > 0
+                          ? 'text-green-700'
+                          : importSoalResult.duplicate > 0 && importSoalResult.invalid === 0
+                            ? 'text-amber-700'
+                            : 'text-red-700'
+                      }`}>
+                        {importSoalResult.imported > 0
+                          ? 'Import Berhasil'
+                          : importSoalResult.duplicate > 0 && importSoalResult.invalid === 0
+                            ? 'Tidak Ada Soal Baru'
+                            : 'Import Gagal'}
                       </p>
-                      <p className="text-xs text-slate-500">✅ {importSoalResult.imported} soal · ⚠️ {importSoalResult.skipped} dilewati</p>
+                      <p className="text-xs text-slate-500">
+                        Total {importSoalResult.total} - Validasi Lolos {importSoalResult.valid} - Duplikat {importSoalResult.duplicate} - Siap Simpan {importSoalResult.importable} - Tersimpan {importSoalResult.imported} - Dilewati {importSoalResult.skipped}
+                      </p>
                     </div>
                   </div>
-                  {importSoalResult.errors.length > 0 && (
-                    <div className="bg-white rounded-lg p-2 max-h-24 overflow-y-auto">
-                      {importSoalResult.errors.slice(0, 5).map((e, i) => <p key={i} className="text-xs text-red-600">• {e}</p>)}
+                  {importSoalResult.details.length > 0 ? (
+                    <div className="bg-white rounded-lg p-2 max-h-52 overflow-y-auto space-y-1">
+                      {importSoalResult.details.slice(0, 50).map((detail, i) => {
+                        const statusInfo = getImportSoalDetailStatus(detail.status);
+                        return (
+                          <div key={i} className="border border-slate-200 rounded-md p-2">
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <p className="text-xs font-semibold text-slate-700">
+                                #{detail.nomor} [{detail.tipe}] {detail.point ? `${detail.point} poin` : '-'}
+                              </p>
+                              <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${statusInfo.className}`}>
+                                {statusInfo.label}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600 mb-0.5">{detail.content || '-'}</p>
+                            <p className="text-[11px] text-slate-500">Catatan: {detail.message || '-'}</p>
+                          </div>
+                        );
+                      })}
                     </div>
-                  )}
+                  ) : importSoalResult.errors.length > 0 ? (
+                    <div className="bg-white rounded-lg p-2 max-h-24 overflow-y-auto space-y-1">
+                      {importSoalResult.errors.slice(0, 8).map((e, i) => <p key={i} className="text-xs text-red-600">- {e}</p>)}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="flex gap-3">
-                  <button onClick={() => setImportSoalResult(null)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-sm">Import Lagi</button>
-                  <button onClick={() => { setShowImportSoal(false); setImportSoalResult(null); }} className="flex-1 btn-primary py-2.5 rounded-xl text-sm">Selesai</button>
+                  <button onClick={() => resetImportSoalState(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-sm">Import Lagi</button>
+                  <button onClick={() => resetImportSoalState(true)} className="flex-1 btn-primary py-2.5 rounded-xl text-sm">Selesai</button>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    onClick={() => downloadImportSoalReport('csv')}
+                    className="py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 flex items-center justify-center gap-2"
+                  >
+                    <i className="fas fa-download" /> Export CSV
+                  </button>
+                  <button
+                    onClick={() => downloadImportSoalReport('txt')}
+                    className="py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 flex items-center justify-center gap-2"
+                  >
+                    <i className="fas fa-file-alt" /> Export TXT
+                  </button>
                 </div>
               </div>
             )}
+
+            <div className="mt-5 pt-4 border-t border-slate-100">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-semibold text-slate-600">Riwayat batch impor terakhir</p>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => void fetchImportSoalHistory(session, { page: 1, append: false })}
+                    disabled={loadingImportSoalHistory}
+                    className="text-[11px] px-2 py-1 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {loadingImportSoalHistory ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Memuat</> : <><i className="fas fa-sync mr-1" /> Muat Ulang</>}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 mb-2">
+                <select
+                  value={historyFilterSubject}
+                  onChange={e => setHistoryFilterSubject(e.target.value)}
+                  className="input-modern text-xs py-2"
+                >
+                  <option value="">Semua mapel</option>
+                  {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+                <select
+                  value={historyFilterKelas}
+                  onChange={e => setHistoryFilterKelas(e.target.value)}
+                  className="input-modern text-xs py-2"
+                >
+                  <option value="">Semua kelas</option>
+                  {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
+                </select>
+                <select
+                  value={historyFilterStatus}
+                  onChange={e => setHistoryFilterStatus(e.target.value as ImportHistoryStatusFilter)}
+                  className="input-modern text-xs py-2"
+                >
+                  <option value="all">Semua status</option>
+                  <option value="success">Sukses</option>
+                  <option value="no_new_question">Tidak ada soal baru</option>
+                  <option value="failed">Gagal</option>
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    value={historyFilterDateFrom}
+                    onChange={e => setHistoryFilterDateFrom(e.target.value)}
+                    className="input-modern text-xs py-2"
+                    title="Tanggal dari"
+                  />
+                  <input
+                    type="date"
+                    value={historyFilterDateTo}
+                    onChange={e => setHistoryFilterDateTo(e.target.value)}
+                    className="input-modern text-xs py-2"
+                    title="Tanggal sampai"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 mb-2">
+                <button
+                  onClick={() => void fetchImportSoalHistory(session, { page: 1, append: false })}
+                  disabled={loadingImportSoalHistory}
+                  className="text-[11px] px-2 py-1.5 rounded-lg border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+                >
+                  Terapkan Filter
+                </button>
+                <button
+                  onClick={() => {
+                    resetImportHistoryFilter();
+                    void fetchImportSoalHistory(session, {
+                      page: 1,
+                      append: false,
+                      filterSubject: '',
+                      filterKelas: '',
+                      filterStatus: 'all',
+                      filterDateFrom: '',
+                      filterDateTo: '',
+                    });
+                  }}
+                  disabled={loadingImportSoalHistory}
+                  className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Reset Filter
+                </button>
+              </div>
+
+              {loadingImportSoalHistory ? (
+                <div className="text-xs text-slate-400 py-3 text-center">Memuat riwayat impor...</div>
+              ) : importSoalHistory.length === 0 ? (
+                <div className="text-xs text-slate-400 py-3 text-center">Belum ada riwayat impor.</div>
+              ) : (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  <p className="text-[10px] text-slate-400 pb-1">
+                    Menampilkan {importSoalHistory.length} dari {historyTotal} riwayat
+                  </p>
+                  {importSoalHistory.map((item) => {
+                    const status = getImportHistoryStatusInfo(item.status);
+                    return (
+                      <div key={item.id} className="border border-slate-200 rounded-lg p-2 bg-white">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <p className="text-[11px] font-semibold text-slate-700">
+                            {item.subject} - {item.kelas}
+                          </p>
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${status.className}`}>
+                            {status.label}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 mb-0.5">
+                          {formatImportHistoryTime(item.createdAt)} - File: {item.fileName}
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          Total {item.total} | Valid {item.valid} | Duplikat {item.duplicate} | Error {item.invalid} | Siap {item.importable} | Tersimpan {item.imported}
+                        </p>
+                      </div>
+                    );
+                  })}
+                  {historyHasMore && (
+                    <button
+                      onClick={() => void fetchImportSoalHistory(session, { page: historyPage + 1, append: true })}
+                      disabled={loadingImportSoalHistory}
+                      className="w-full text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <i className="fas fa-angle-down mr-1" /> Muat Lagi
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </ModalBox>
       )}
-
-      {/* ── Modal Preview ── */}
       {previewQ && (
         <ModalBox onClose={() => setPreviewQ(null)} maxWidth="max-w-lg">
           <div className="p-6">
@@ -1322,7 +1989,7 @@ export default function BankSoalPage() {
             <div className="space-y-4">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`badge ${TYPE_COLORS[previewQ.type]}`}>{TYPE_LABELS[previewQ.type]}</span>
-                <span className="text-xs text-slate-400">{previewQ.subject} · Kelas {previewQ.kelas}</span>
+                <span className="text-xs text-slate-400">{previewQ.subject} - Kelas {previewQ.kelas}</span>
                 <span className="text-xs text-amber-600 font-semibold">{previewQ.point} poin</span>
               </div>
               <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl" dangerouslySetInnerHTML={{ __html: previewQ.content }} />
@@ -1350,7 +2017,7 @@ export default function BankSoalPage() {
                       return (previewQ.options as string[]).map((stmt, i) => (
                         <div key={i} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm">
                           <span className="flex-1 text-slate-700">{stripHtml(String(stmt))}</span>
-                          <span className={`ml-3 font-bold ${keyObj[i] === 'Benar' ? 'text-green-600' : 'text-red-500'}`}>{keyObj[i] || '—'}</span>
+                          <span className={`ml-3 font-bold ${keyObj[i] === 'Benar' ? 'text-green-600' : 'text-red-500'}`}>{keyObj[i] || '-'}</span>
                         </div>
                       ));
                     })()
@@ -1370,7 +2037,7 @@ export default function BankSoalPage() {
                 </div>
               )}
               {previewQ.type === 'Esai' && (
-                <div className="p-3 bg-amber-50 rounded-xl text-sm text-amber-700 italic">Soal esai — dinilai manual oleh guru</div>
+                <div className="p-3 bg-amber-50 rounded-xl text-sm text-amber-700 italic">Soal esai - dinilai manual oleh guru</div>
               )}
             </div>
           </div>
@@ -1379,3 +2046,4 @@ export default function BankSoalPage() {
     </div>
   );
 }
+

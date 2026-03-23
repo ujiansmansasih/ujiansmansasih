@@ -1,9 +1,10 @@
 // src/app/api/monitor-reset/route.ts
-// POST: Reset sesi siswa — siswa bisa login ulang, jawaban tetap tersimpan
+// POST: Reset sesi siswa - siswa bisa login ulang, jawaban tetap tersimpan
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { encodeExamLog } from '@/lib/exam-log';
 
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
     const isAdmin = await verifyAdmin(userID, token);
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
 
-    // ── TIDAK hapus response — hanya reset status ke 'In Progress' ──
+    // Tidak hapus response, hanya reset status ke 'In Progress'
     // Jawaban yang sudah diisi tetap tersimpan di answers_json
     const { error: respErr } = await supabaseAdmin
       .from('responses')
@@ -48,7 +49,16 @@ export async function POST(request: NextRequest) {
         user_id:         userId,
         exam_id:         examId,
         violation_count: 0,
-        details: `Sesi ujian di-reset oleh ${userID} pada ${new Date().toLocaleString('id-ID')} — jawaban tetap tersimpan, siswa dapat login ulang untuk melanjutkan.`,
+        details: encodeExamLog({
+          eventType: 'MONITOR_RESET',
+          source: 'monitor-admin',
+          message: `Sesi ujian di-reset oleh ${userID}. Jawaban tetap tersimpan, siswa dapat login ulang untuk melanjutkan.`,
+          meta: {
+            adminUserID: userID,
+            responseId,
+            resetAt: new Date().toISOString(),
+          },
+        }),
       });
     } catch { /* log gagal tidak perlu error */ }
 

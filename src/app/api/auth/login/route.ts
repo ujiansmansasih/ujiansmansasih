@@ -2,45 +2,104 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { v4 as uuidv4 } from 'uuid';
+import { DYNAMIC_PIN_LENGTH, matchesDynamicExamPin, normalizePinToken } from '@/lib/exam-pin';
 
-// Fungsi validasi PIN ujian (migrasi dari validateExamPIN)
+function getWibDateKey(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const y = parts.find((p) => p.type === 'year')?.value || '0000';
+  const m = parts.find((p) => p.type === 'month')?.value || '00';
+  const d = parts.find((p) => p.type === 'day')?.value || '00';
+  return `${y}-${m}-${d}`;
+}
+
+// Validasi PIN dinamis 6 karakter untuk siswa.
 async function validateExamPIN(pin: string, userKelas: string) {
-  // Gunakan waktu WIB (UTC+7) agar konsisten dengan input guru
-  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const normalizedPin = normalizePinToken(pin);
+  if (normalizedPin.length !== DYNAMIC_PIN_LENGTH) {
+    return { valid: false, message: `PIN harus ${DYNAMIC_PIN_LENGTH} karakter (huruf kapital dan angka).` };
+  }
+
+  const now = new Date();
+  const nowWibDate = getWibDateKey(now);
 
   const { data: exams, error } = await supabaseAdmin
     .from('exams')
     .select('*')
-    .eq('pin', pin);
+    .order('start_date', { ascending: false });
 
   if (error || !exams || exams.length === 0) {
     return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
   }
 
-  for (const exam of exams) {
-    const allowedKelas = String(exam.kelas).split(',').map((c: string) => c.trim());
-    if (!allowedKelas.includes(userKelas)) continue;
+  let upcomingMatchFound = false;
+  let expiredMatchFound = false;
+  let notTodayWibMatchFound = false;
 
-    // Parse tanggal dari database lalu konversi ke WIB
-    const toWIB = (d: string) => new Date(new Date(d).toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
-    const startDate = toWIB(exam.start_date);
-    const endDate   = toWIB(exam.end_date);
-    const status = String(exam.status).toLowerCase();
+  for (const exam of exams) {
+    const allowedKelas = String(exam.kelas || '')
+      .split(',')
+      .map((c: string) => c.trim())
+      .filter(Boolean);
+    if (!allowedKelas.includes(String(userKelas || '').trim())) continue;
+
+    const pinMatched = matchesDynamicExamPin(normalizedPin, exam.pin, exam.exam_id, now, 1);
+    if (!pinMatched) continue;
+
+    const startDate = new Date(exam.start_date);
+    const endDate = new Date(exam.end_date);
+    const status = String(exam.status || '').toLowerCase();
+    const examWibDate = getWibDateKey(startDate);
+
+    if (examWibDate !== nowWibDate) {
+      notTodayWibMatchFound = true;
+      continue;
+    }
 
     if (status === 'completed') {
-      return { valid: true, data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration, kelas: exam.kelas }, viewResultsOnly: true };
+      return {
+        valid: true,
+        data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration, kelas: exam.kelas },
+        viewResultsOnly: true,
+      };
     }
-    if (status !== 'aktif') continue;
 
-    if (now < startDate) return { valid: false, message: 'Ujian belum dimulai. Harap tunggu.' };
+    if (now < startDate) {
+      upcomingMatchFound = true;
+      continue;
+    }
+
     if (now > endDate) {
-      await supabaseAdmin.from('exams').update({ status: 'Non-Aktif' }).eq('exam_id', exam.exam_id);
-      return { valid: false, message: 'Waktu ujian telah berakhir.' };
+      expiredMatchFound = true;
+      if (status === 'aktif') {
+        await supabaseAdmin.from('exams').update({ status: 'Non-Aktif' }).eq('exam_id', exam.exam_id);
+      }
+      continue;
     }
 
-    return { valid: true, data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration, kelas: exam.kelas } };
+    if (status !== 'aktif') {
+      await supabaseAdmin.from('exams').update({ status: 'Aktif' }).eq('exam_id', exam.exam_id);
+    }
+
+    return {
+      valid: true,
+      data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration, kelas: exam.kelas },
+    };
   }
 
+  if (upcomingMatchFound) {
+    return { valid: false, message: 'Ujian belum dimulai. Harap tunggu jadwal mulai.' };
+  }
+  if (expiredMatchFound) {
+    return { valid: false, message: 'Waktu ujian telah berakhir.' };
+  }
+  if (notTodayWibMatchFound) {
+    return { valid: false, message: 'PIN hanya berlaku untuk ujian yang terjadwal hari ini (WIB).' };
+  }
   return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
 }
 
@@ -112,7 +171,7 @@ export async function POST(request: NextRequest) {
 
     const role = user.role;
 
-    // Validasi tipe login — otomatis berdasarkan role
+    // Validasi tipe login - otomatis berdasarkan role
     // isAdminLogin = false untuk siswa (dengan PIN), true untuk admin/guru (tanpa PIN)
     const isAdmin = role === 'Admin' || role === 'Guru';
     if (isAdmin && role === 'Siswa') {

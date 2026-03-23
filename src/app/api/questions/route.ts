@@ -1,5 +1,5 @@
 // src/app/api/questions/route.ts
-// CRUD soal — migrasi dari addQuestion, getQuestionsByExam, updateQuestion, deleteQuestion GAS
+// CRUD soal - migrasi dari addQuestion, getQuestionsByExam, updateQuestion, deleteQuestion GAS
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';

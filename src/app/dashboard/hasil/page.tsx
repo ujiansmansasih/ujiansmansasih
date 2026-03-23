@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import { useEffect, useState } from 'react';
 import { SessionUser, Exam } from '@/types';
 import { getPredikat } from '@/lib/scoring';
@@ -43,7 +43,7 @@ export default function HasilUjianPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
 
-  // ── State penilaian esai ──
+  // State penilaian esai
   const [essayScores, setEssayScores] = useState<Record<string, number>>({});
   const [savingEssay, setSavingEssay] = useState(false);
   const [essaySaved, setEssaySaved] = useState(false);
@@ -263,13 +263,6 @@ ${htmlContent}
     return clean.length > max ? `${clean.slice(0, max)}...` : clean;
   }
 
-  function getOptionLetter(opts: unknown, answer: string): string {
-    const arr = Array.isArray(opts) ? opts as string[] : [];
-    const letters = ['A', 'B', 'C', 'D', 'E'];
-    const idx = arr.findIndex(o => stripHtml(String(o)).toLowerCase() === stripHtml(answer).toLowerCase());
-    return idx >= 0 ? letters[idx] : '';
-  }
-
   function normalizeText(v: unknown): string {
     return stripHtml(String(v || '')).toLowerCase().replace(/\s+/g, ' ').trim();
   }
@@ -309,10 +302,9 @@ ${htmlContent}
 
     if (q.type === 'PG') {
       const answer = String(rawAns);
-      const letter = getOptionLetter(q.options, answer);
       const ok = isCorrectPG(q, answer);
       return {
-        text: `${letter ? `${letter}. ` : ''}${truncateText(answer, 44)}`,
+        text: truncateText(answer, 44),
         color: ok ? '#16a34a' : '#dc2626',
       };
     }
@@ -320,7 +312,7 @@ ${htmlContent}
     if (q.type === 'PG_KOMPLEKS') {
       const arr = Array.isArray(rawAns) ? rawAns as string[] : [];
       if (arr.length === 0) return { text: 'Tidak dijawab', color: '#94a3b8' };
-      const labels = arr.map(a => getOptionLetter(q.options, String(a)) || truncateText(String(a), 8));
+      const labels = arr.map(a => truncateText(String(a), 22));
       let keyTokens: string[] = [];
       try {
         const parsed = JSON.parse(String(q.correct_answer || ''));
@@ -518,7 +510,7 @@ ${htmlContent}
               <div style="font-size:14px;font-weight:bold;color:#1e3a8a;">LAPORAN HASIL UJIAN</div>
               <div style="font-size:14px;font-weight:bold;color:#1e3a8a;margin-top:1px;">SMA NEGERI 1 SUMBERASIH</div>
               <div style="font-size:12px;font-weight:bold;color:#1e293b;margin-top:2px;">
-                ${data.exam?.subject || ''} – Kelas ${data.exam?.kelas || ''}
+                ${data.exam?.subject || ''} - Kelas ${data.exam?.kelas || ''}
               </div>
             </div>
             <div style="font-size:10px;font-weight:bold;color:#1e3a8a;margin-bottom:5px;border-bottom:1px solid #1e3a8a;padding-bottom:3px;">
@@ -628,7 +620,7 @@ ${htmlContent}
               <tbody>${detailRows}</tbody>
             </table>
             <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:flex-end;">
-              <div style="font-size:8px;color:#94a3b8;">Dicetak: ${new Date().toLocaleString('id-ID')} · PSAJ SMANSASIH</div>
+              <div style="font-size:8px;color:#94a3b8;">Dicetak: ${new Date().toLocaleString('id-ID')} - PSAJ SMANSASIH</div>
               <div style="text-align:center;">
                 <div style="font-size:9px;color:#64748b;margin-bottom:28px;">Tanda Tangan Guru</div>
                 <div style="border-top:1px solid #334155;width:120px;font-size:8px;color:#64748b;padding-top:2px;">(________________)</div>
@@ -694,7 +686,7 @@ ${htmlParts.join('')}
           <div className="flex flex-col sm:flex-row gap-3">
             <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
               <option value="">-- Pilih Ujian --</option>
-              {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} – {e.kelas}</option>)}
+              {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>)}
             </select>
             </div>
         </div>
@@ -857,7 +849,7 @@ ${htmlParts.join('')}
         )}
       </div>
 
-      {/* ── Modal Detail ── */}
+      {/* Modal detail */}
       {showDetail && (
         <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-6 overflow-y-auto">
           <div className="absolute inset-0 bg-black/50 no-print" onClick={() => setShowDetail(false)} />
@@ -898,7 +890,7 @@ ${htmlParts.join('')}
 
               return (
                 <div>
-                  {/* ── Panel Penilaian Esai (hanya tampil jika ada soal esai) ── */}
+                  {/* Panel penilaian esai (hanya tampil jika ada soal esai) */}
                   {hasEssay && (
                     <div className="no-print m-4 bg-amber-50 border border-amber-200 rounded-2xl p-5">
                       <div className="flex items-center justify-between mb-4">
@@ -906,7 +898,7 @@ ${htmlParts.join('')}
                           <i className="fas fa-pen-fancy text-amber-500" />
                           Penilaian Soal Esai
                           <span className="text-xs font-normal text-amber-600">
-                            ({esaiQuestions.length} soal — dinilai manual)
+                            ({esaiQuestions.length} soal - dinilai manual)
                           </span>
                         </h4>
                         <div className="flex items-center gap-2">
@@ -1003,14 +995,14 @@ ${htmlParts.join('')}
                     </div>
                   )}
 
-                  {/* ── Laporan cetak ── */}
+                  {/* Laporan cetak */}
                   <div id="print-content" style={{ fontFamily: 'Arial, sans-serif' }}>
                     <div style={{ padding: '16px 20px' }}>
                       <div style={{ textAlign: 'center', borderBottom: '2px solid #1e3a8a', paddingBottom: '8px', marginBottom: '10px' }}>
                         <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1e3a8a' }}>LAPORAN HASIL UJIAN</div>
                         <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1e3a8a', marginTop: '1px' }}>SMA NEGERI 1 SUMBERASIH</div>
                         <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#1e293b', marginTop: '2px' }}>
-                          {detailData.exam?.subject} – Kelas {detailData.exam?.kelas}
+                          {detailData.exam?.subject} - Kelas {detailData.exam?.kelas}
                         </div>
                       </div>
 
@@ -1175,7 +1167,7 @@ ${htmlParts.join('')}
 
                       <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                         <div style={{ fontSize: '8px', color: '#94a3b8' }}>
-                          Dicetak: {new Date().toLocaleString('id-ID')} · PSAJ SMANSASIH
+                          Dicetak: {new Date().toLocaleString('id-ID')} - PSAJ SMANSASIH
                         </div>
                         <div style={{ textAlign: 'center' }}>
                           <div style={{ fontSize: '9px', color: '#64748b', marginBottom: '28px' }}>Tanda Tangan Guru</div>

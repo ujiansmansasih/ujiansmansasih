@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { isViolationEvent, parseExamLog } from '@/lib/exam-log';
 
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
@@ -11,6 +12,20 @@ async function verifyAdmin(userID: string, token: string) {
     requiredRole: 'Admin',
   });
   return Boolean(user);
+}
+
+function isLegacyViolationDetails(raw: unknown): boolean {
+  const text = String(raw || '').toLowerCase();
+  if (!text) return true;
+  if (text.startsWith('import_soal|')) return false;
+  if (text.includes('auto-sync dengan')) return false;
+  if (text.includes('dipaksa selesai')) return false;
+  if (text.includes('di-reset')) return false;
+  if (text.includes('audit_distribusi')) return false;
+  if (text.includes('pindah tab')) return true;
+  if (text.includes('pelanggaran')) return true;
+  if (text.includes('curang')) return true;
+  return false;
 }
 
 export async function GET(request: NextRequest) {
@@ -51,14 +66,20 @@ export async function GET(request: NextRequest) {
     // Ambil data pelanggaran (logs)
     const { data: logs } = await supabaseAdmin
       .from('logs')
-      .select('user_id, violation_count')
+      .select('user_id, violation_count, details')
       .eq('exam_id', examId);
 
     // Hitung total pelanggaran per siswa
     const violationMap: Record<string, number> = {};
-    const logList = (logs || []) as Array<{ user_id: string; violation_count: number }>;
+    const logList = (logs || []) as Array<{ user_id: string; violation_count: number | null; details?: string }>;
     for (const log of logList) {
-      violationMap[log.user_id] = (violationMap[log.user_id] || 0) + (log.violation_count || 1);
+      const raw = Number(log.violation_count);
+      const increment = Number.isFinite(raw) && raw > 0 ? raw : 0;
+      if (increment <= 0) continue;
+      const parsed = parseExamLog(log.details);
+      const isViolation = parsed ? isViolationEvent(parsed) : isLegacyViolationDetails(log.details);
+      if (!isViolation) continue;
+      violationMap[log.user_id] = (violationMap[log.user_id] || 0) + increment;
     }
 
     // Map response per user

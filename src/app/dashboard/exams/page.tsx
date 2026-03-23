@@ -8,7 +8,7 @@ type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
 const EMPTY_EXAM = {
   subject: '', kelasList: [] as string[], date: '', endDate: '',
   duration: 60, pin: '', shuffleConfig: {
-    PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false
+    PG: true, PG_KOMPLEKS: true, BS: true, JODOH: true, Esai: true
   } as ShuffleConfig,
 };
 
@@ -73,12 +73,23 @@ export default function ExamsPage() {
     type: 'PG', content: '', options: [], correct_answer: '', is_required: true, point: ''
   });
 
+  const loadExams = useCallback(async (s: SessionUser) => {
+    setLoading(true);
+    const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
+    const data = await res.json();
+    setExams(Array.isArray(data) ? data : []);
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
     void loadExams(s);
+    const intervalId = window.setInterval(() => {
+      void loadExams(s);
+    }, 30000);
 
     async function loadConfig() {
       try {
@@ -93,15 +104,8 @@ export default function ExamsPage() {
     }
 
     void loadConfig();
-  }, []);
-
-  const loadExams = useCallback(async (s: SessionUser) => {
-    setLoading(true);
-    const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
-    const data = await res.json();
-    setExams(Array.isArray(data) ? data : []);
-    setLoading(false);
-  }, []);
+    return () => window.clearInterval(intervalId);
+  }, [loadExams]);
 
   const loadQuestions = async (examId: string, s: SessionUser) => {
     const res = await fetch(`/api/questions?examID=${examId}&userID=${s.userID}&token=${s.token}`);
@@ -127,7 +131,7 @@ export default function ExamsPage() {
   function openEditExam(exam: Exam) {
     setEditExam(exam);
     const kelasList = String(exam.kelas || '').split(',').map(k => k.trim()).filter(Boolean);
-    const utcToWIBLocal = (d: string) => {    // ← di luar setExamForm
+    const utcToWIBLocal = (d: string) => {    // <- di luar setExamForm
       if (!d) return '';
       const dt = new Date(d);
       dt.setHours(dt.getHours() + 7);
@@ -138,7 +142,7 @@ export default function ExamsPage() {
       date: utcToWIBLocal(exam.start_date),
       endDate: utcToWIBLocal(exam.end_date),
       duration: exam.duration, pin: exam.pin,
-      shuffleConfig: exam.shuffle_config || { PG: false, PG_KOMPLEKS: false, BS: false, JODOH: false, Esai: false },
+      shuffleConfig: exam.shuffle_config || { PG: true, PG_KOMPLEKS: true, BS: true, JODOH: true, Esai: true },
     });
     setShowExamModal(true);
   }
@@ -149,7 +153,11 @@ export default function ExamsPage() {
     if (!examForm.subject) { alert('Mata pelajaran wajib dipilih.'); return; }
     if (examForm.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
     if (!examForm.date || !examForm.endDate) { alert('Waktu mulai dan selesai wajib diisi.'); return; }
-    if (!examForm.pin) { alert('PIN ujian wajib diisi.'); return; }
+    const normalizedPinSeed = String(examForm.pin || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (normalizedPinSeed && normalizedPinSeed.length < 6) {
+      alert('Kunci token minimal 6 karakter (huruf kapital dan angka).');
+      return;
+    }
     setSaving(true);
     // Tambah offset WIB (+07:00) agar tersimpan dengan timezone yang benar
     const toWIB = (dt: string) => dt ? dt + ':00+07:00' : dt;
@@ -157,7 +165,7 @@ export default function ExamsPage() {
       userID: session.userID, token: session.token,
       subject: examForm.subject, kelas: examForm.kelasList.join(','),
       date: toWIB(examForm.date), endDate: toWIB(examForm.endDate),
-      duration: examForm.duration, pin: examForm.pin,
+      duration: examForm.duration, pin: normalizedPinSeed,
       shuffleConfig: examForm.shuffleConfig,
       ...(editExam ? { examId: editExam.exam_id } : {}),
     };
@@ -242,6 +250,8 @@ export default function ExamsPage() {
     'Non-Aktif': 'bg-slate-100 text-slate-600',
     'Completed': 'bg-blue-100 text-blue-700',
   }[s] || 'bg-slate-100 text-slate-600');
+  const formatPinExpiry = (iso?: string) =>
+    iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '--:--';
 
   const activeExam = exams.find(e => e.exam_id === activeExamId);
 
@@ -277,7 +287,7 @@ export default function ExamsPage() {
             ) : (
               <table className="table-modern">
                 <thead>
-                  <tr><th>Mata Pelajaran</th><th>Kelas</th><th>Status</th><th>PIN</th><th>Aksi</th></tr>
+                  <tr><th>Mata Pelajaran</th><th>Kelas</th><th>Status</th><th>PIN Dinamis</th><th>Aksi</th></tr>
                 </thead>
                 <tbody>
                   {exams.map(exam => (
@@ -294,7 +304,16 @@ export default function ExamsPage() {
                         </div>
                       </td>
                       <td><span className={`badge ${statusBadge(exam.status)}`}>{exam.status}</span></td>
-                      <td><code className="bg-slate-100 px-2 py-1 rounded text-xs font-mono">{exam.pin}</code></td>
+                      <td>
+                        <div className="space-y-1">
+                          <code className="bg-slate-100 px-2 py-1 rounded text-xs font-mono inline-block">
+                            {exam.dynamic_pin || '------'}
+                          </code>
+                          <p className="text-[11px] text-slate-400">
+                            Ganti: {formatPinExpiry(exam.dynamic_pin_expires_at)}
+                          </p>
+                        </div>
+                      </td>
                       <td>
                         <div className="flex items-center gap-1">
                           <button onClick={() => openQuestionsPanel(exam.exam_id)} title="Kelola Soal"
@@ -377,7 +396,7 @@ export default function ExamsPage() {
         </div>
       </div>
 
-      {/* ── Modal Buat/Edit Ujian ── */}
+      {/* Modal buat/edit ujian */}
       {showExamModal && (
         <ModalWrapper onClose={() => setShowExamModal(false)}>
           <div className="p-6">
@@ -454,7 +473,7 @@ export default function ExamsPage() {
                 </div>
               </div>
 
-              {/* Durasi & PIN */}
+              {/* Durasi & Kunci Token */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Durasi (menit)</label>
@@ -463,11 +482,14 @@ export default function ExamsPage() {
                     className="input-modern" min={1} />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">PIN Ujian</label>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Token (Rahasia)</label>
                   <input type="text" value={examForm.pin}
-                    onChange={e => setExamForm(f => ({ ...f, pin: e.target.value }))}
-                    className="input-modern" placeholder="Contoh: 12345"
+                    onChange={e => setExamForm(f => ({ ...f, pin: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
+                    className="input-modern" placeholder="Opsional, otomatis bila kosong"
                     style={{ userSelect: 'text' } as React.CSSProperties} />
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Sistem menghasilkan PIN dinamis 6 karakter tiap 15 menit dari kunci ini.
+                  </p>
                 </div>
               </div>
 
@@ -504,7 +526,7 @@ export default function ExamsPage() {
         </ModalWrapper>
       )}
 
-      {/* ── Modal Soal ── */}
+      {/* Modal soal */}
       {showQModal && (
         <ModalWrapper onClose={() => setShowQModal(false)}>
           <div className="p-6">

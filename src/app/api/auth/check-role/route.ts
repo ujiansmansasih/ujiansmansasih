@@ -1,5 +1,5 @@
 // src/app/api/auth/check-role/route.ts
-// Cek role user tanpa login penuh — untuk menentukan apakah perlu PIN atau tidak
+// Cek role user tanpa login penuh - untuk menentukan apakah perlu PIN atau tidak
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';

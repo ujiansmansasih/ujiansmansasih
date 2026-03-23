@@ -23,6 +23,9 @@ export interface Exam {
   start_date: string;
   duration: number;
   pin: string;
+  dynamic_pin?: string;
+  dynamic_pin_expires_at?: string;
+  dynamic_pin_slot_minutes?: number;
   status: 'Aktif' | 'Non-Aktif' | 'Completed';
   end_date: string;
   shuffle_config: ShuffleConfig;

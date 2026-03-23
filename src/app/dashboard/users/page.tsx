@@ -248,7 +248,7 @@ export default function UsersPage() {
     const data = await res.json();
 
     if (data.success) {
-      alert(`✅ Berhasil import ${data.imported} user.\n${data.skipped > 0 ? `⚠️ ${data.skipped} dilewati (ID duplikat atau data tidak lengkap).` : ''}`);
+      alert(`Berhasil import ${data.imported} user.\n${data.skipped > 0 ? `${data.skipped} dilewati (ID duplikat atau data tidak lengkap).` : ''}`);
       loadUsers(session);
     } else {
       alert('Import gagal: ' + data.message);

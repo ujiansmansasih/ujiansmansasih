@@ -1,59 +1,96 @@
 // src/app/api/responses/sync/route.ts
-// Menyimpan jawaban sementara (auto-save) — migrasi dari syncAnswers GAS
+// Menyimpan jawaban sementara (auto-save) - migrasi dari syncAnswers GAS
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
 
 export async function POST(request: NextRequest) {
   try {
-    const { userID, examID, answers, violationCount } = await request.json();
+    const { userID, examID, answers } = await request.json();
 
     if (!userID || !examID) {
       return NextResponse.json({ status: 'error', message: 'Parameter tidak lengkap.' });
     }
 
-    // Cek apakah respons sudah ada
-    const { data: existing } = await supabaseAdmin
+    const { data: exam } = await supabaseAdmin
+      .from('exams')
+      .select('duration, end_date')
+      .eq('exam_id', examID)
+      .maybeSingle();
+
+    if (!exam) {
+      return NextResponse.json({ status: 'error', message: 'Ujian tidak ditemukan.' });
+    }
+
+    // Cek apakah response sudah ada
+    let { data: existing } = await supabaseAdmin
       .from('responses')
-      .select('response_id, status')
+      .select('response_id, status, start_time, answers_json')
       .eq('user_id', userID)
       .eq('exam_id', examID)
-      .single();
+      .maybeSingle();
 
-    if (existing) {
-      // Jangan update jika sudah Completed
-      if (['completed', 'curang'].includes(String(existing.status).toLowerCase())) {
-        return NextResponse.json({ status: 'error', message: 'Ujian sudah selesai.' });
-      }
-      // Update jawaban
-      await supabaseAdmin
-        .from('responses')
-        .update({ answers_json: answers })
-        .eq('response_id', existing.response_id);
-    } else {
-      // Insert baru
-      const newID = 'RSP-' + Date.now();
+    if (!existing) {
+      // Legacy fallback: jika belum ada, buat sesi response dari server.
+      const newID = `RSP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
       await supabaseAdmin.from('responses').insert({
         response_id: newID,
         user_id: userID,
         exam_id: examID,
-        answers_json: answers,
+        answers_json: parseAnswersJson(answers),
         score: 0,
         start_time: new Date().toISOString(),
         status: 'In Progress',
       });
+
+      const { data: reloaded } = await supabaseAdmin
+        .from('responses')
+        .select('response_id, status, start_time, answers_json')
+        .eq('user_id', userID)
+        .eq('exam_id', examID)
+        .maybeSingle();
+      existing = reloaded || null;
     }
 
-    // Simpan log pelanggaran jika ada
-    if (violationCount && violationCount > 0) {
-      await supabaseAdmin.from('logs').insert({
-        log_id: 'LOG-' + Date.now(),
-        user_id: userID,
-        exam_id: examID,
-        violation_count: 1,
-        details: `Auto-sync dengan ${violationCount} pelanggaran`,
+    if (!existing) {
+      return NextResponse.json({ status: 'error', message: 'Gagal memulai sesi ujian.' });
+    }
+
+    // Jangan update jika sudah selesai
+    if (['completed', 'curang'].includes(String(existing.status).toLowerCase())) {
+      return NextResponse.json({ status: 'error', message: 'Ujian sudah selesai.' });
+    }
+
+    // Hard deadline server: min(start_time + durasi, end_date ujian)
+    const deadlineInfo = computeHardDeadline(existing.start_time, exam.duration, exam.end_date);
+    if (deadlineInfo.expired) {
+      const safeAnswers = parseAnswersJson(existing.answers_json);
+      let finalScore = 0;
+      try {
+        const finalized = await finalizeResponseWithScoring({
+          responseId: existing.response_id,
+          examID,
+          answers: safeAnswers,
+          status: 'Completed',
+        });
+        finalScore = finalized.score;
+      } catch {
+        // Jika finalisasi gagal, tetap blok autosave karena deadline sudah habis.
+      }
+      return NextResponse.json({
+        status: 'expired',
+        forceSubmit: true,
+        score: finalScore,
+        message: 'Waktu ujian telah habis. Jawaban terakhir yang tersimpan dikumpulkan otomatis.',
       });
     }
+
+    // Update jawaban normal selama belum melewati deadline
+    await supabaseAdmin
+      .from('responses')
+      .update({ answers_json: parseAnswersJson(answers) })
+      .eq('response_id', existing.response_id);
 
     return NextResponse.json({ status: 'success', message: 'Jawaban tersimpan.' });
   } catch (err) {

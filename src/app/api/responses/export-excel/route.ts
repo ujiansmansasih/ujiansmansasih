@@ -1,4 +1,4 @@
-// src/app/api/responses/export-excel/route.ts
+﻿// src/app/api/responses/export-excel/route.ts
 // GET: Export rekap nilai ujian ke Excel
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -58,25 +58,25 @@ export async function GET(request: NextRequest) {
     wb.creator = 'PSAJ SMANSASIH';
     wb.created = new Date();
 
-    // ── Sheet 1: Rekap Nilai ──
+    // Sheet 1: Rekap Nilai
     const ws = wb.addWorksheet('Rekap Nilai');
 
     // Header info ujian
     ws.mergeCells('A1:H1');
-    ws.getCell('A1').value = `REKAP NILAI UJIAN — ${exam.subject} — KELAS ${exam.kelas}`;
+    ws.getCell('A1').value = `REKAP NILAI UJIAN - ${exam.subject} - KELAS ${exam.kelas}`;
     ws.getCell('A1').font  = { bold: true, size: 14, color: { argb: 'FF1F3864' } };
     ws.getCell('A1').alignment = { horizontal: 'center' };
     ws.getCell('A1').fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD6E4F0' } };
 
     ws.mergeCells('A2:H2');
-    ws.getCell('A2').value = `SMA Negeri 1 Sumberasih · Tanggal: ${new Date(exam.start_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}`;
+    ws.getCell('A2').value = `SMA Negeri 1 Sumberasih - Tanggal: ${new Date(exam.start_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}`;
     ws.getCell('A2').font  = { size: 11, italic: true, color: { argb: 'FF555555' } };
     ws.getCell('A2').alignment = { horizontal: 'center' };
 
     ws.addRow([]); // kosong
 
     // Statistik ringkas
-    const statRow = ws.addRow(['', 'Rata-rata', avg, '', 'Tertinggi', max, 'Lulus (≥75)', `${lulus}/${scores.length}`]);
+    const statRow = ws.addRow(['', 'Rata-rata', avg, '', 'Tertinggi', max, 'Lulus (>=75)', `${lulus}/${scores.length}`]);
     statRow.getCell(2).font = { bold: true };
     statRow.getCell(5).font = { bold: true };
     statRow.getCell(7).font = { bold: true };
@@ -150,10 +150,10 @@ export async function GET(request: NextRequest) {
     ws.getColumn(8).width = 22;
     ws.getRow(7).height = 22;
 
-    // ── Sheet 2: Statistik ──
+    // Sheet 2: Statistik
     const ws2 = wb.addWorksheet('Statistik');
     ws2.mergeCells('A1:D1');
-    ws2.getCell('A1').value = `STATISTIK — ${exam.subject} — KELAS ${exam.kelas}`;
+    ws2.getCell('A1').value = `STATISTIK - ${exam.subject} - KELAS ${exam.kelas}`;
     ws2.getCell('A1').font  = { bold: true, size: 13, color: { argb: 'FF1F3864' } };
     ws2.getCell('A1').fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD6E4F0' } };
     ws2.getCell('A1').alignment = { horizontal: 'center' };
@@ -165,7 +165,7 @@ export async function GET(request: NextRequest) {
       ['Nilai Rata-rata', avg],
       ['Nilai Tertinggi', max],
       ['Nilai Terendah', min],
-      ['Jumlah Lulus (≥75)', lulus],
+      ['Jumlah Lulus (>=75)', lulus],
       ['Jumlah Tidak Lulus', scores.length - lulus],
       ['Persentase Kelulusan', scores.length ? `${Math.round((lulus / scores.length) * 100)}%` : '0%'],
     ].forEach(([label, val]) => {

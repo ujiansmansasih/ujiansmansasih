@@ -16,7 +16,7 @@ interface LoginCredentials {
   password: string;
 }
 
-// ── Konten Tata Tertib & Tata Cara ──────────────────────────────
+// Konten tata tertib dan tata cara
 const TATA_TERTIB = [
   { icon: 'fa-mobile-alt',        color: 'text-red-500',    bg: 'bg-red-50',    text: 'Dilarang membuka buku, catatan, atau referensi lain selama ujian berlangsung.' },
   { icon: 'fa-window-restore',    color: 'text-orange-500', bg: 'bg-orange-50', text: 'Dilarang membuka tab atau aplikasi lain selama ujian. Pelanggaran akan tercatat otomatis.' },
@@ -27,7 +27,7 @@ const TATA_TERTIB = [
 ];
 
 const TATA_CARA = [
-  { step: '1', icon: 'fa-key',           color: 'bg-blue-500',   text: 'Masukkan PIN ujian yang diberikan oleh pengawas/guru Anda.' },
+  { step: '1', icon: 'fa-key',           color: 'bg-blue-500',   text: 'Masukkan PIN ujian 6 karakter (huruf kapital dan angka) yang berlaku untuk jadwal hari ini.' },
   { step: '2', icon: 'fa-list-ol',       color: 'bg-indigo-500', text: 'Baca setiap soal dengan teliti sebelum menjawab.' },
   { step: '3', icon: 'fa-check-square',  color: 'bg-purple-500', text: 'Klik pilihan jawaban yang Anda anggap benar. Jawaban tersimpan otomatis.' },
   { step: '4', icon: 'fa-exchange-alt',  color: 'bg-blue-500',   text: 'Anda dapat mengubah jawaban selama waktu ujian masih tersisa.' },
@@ -144,14 +144,19 @@ export default function LoginPage() {
   async function handlePinSubmit(e: React.FormEvent) {
     e.preventDefault();
     setPinError('');
-    if (!pin.trim()) { setPinError('PIN wajib diisi.'); return; }
+    const normalizedPin = pin.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    if (!normalizedPin) { setPinError('PIN wajib diisi.'); return; }
+    if (normalizedPin.length !== 6) {
+      setPinError('PIN harus 6 karakter (huruf kapital dan angka).');
+      return;
+    }
     const creds = resolvedCreds ?? { userId: userId.trim(), password: password.trim() };
     if (!creds.userId || !creds.password) {
       setPinError('Sesi login tidak valid. Ulangi login dari awal.');
       return;
     }
     setPinLoading(true);
-    await doLogin(false, pin.trim(), creds);
+    await doLogin(false, normalizedPin, creds);
     setPinLoading(false);
   }
 
@@ -270,10 +275,8 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* ══════════════════════════════════════════
-          POPUP 1 — TATA TERTIB & TATA CARA UJIAN
-          ══════════════════════════════════════════ */}
-      {/* ── Modal Info Ujian ── */}
+      {/* POPUP 1 - TATA TERTIB & TATA CARA UJIAN */}
+      {/* Modal info ujian */}
       {popup === 'examinfo' && examPreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)' }}>
@@ -417,9 +420,7 @@ export default function LoginPage() {
         </div>
       )}
 
-      {/* ══════════════════════════════════════════
-          POPUP 2 — INPUT PIN UJIAN
-          ══════════════════════════════════════════ */}
+      {/* POPUP 2 - INPUT PIN UJIAN */}
       {popup === 'pin' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm"
@@ -442,7 +443,7 @@ export default function LoginPage() {
               Masukkan PIN Ujian
             </h2>
             <p className="text-slate-500 text-sm text-center mb-6">
-              PIN diberikan oleh pengawas/guru Anda
+              PIN 6 karakter berlaku untuk ujian terjadwal hari ini (WIB)
             </p>
 
             {pinError && (
@@ -452,10 +453,10 @@ export default function LoginPage() {
             )}
 
             <form onSubmit={handlePinSubmit} className="space-y-4">
-              <input type="text" value={pin} onChange={e => setPin(e.target.value)}
-                placeholder="Contoh: 12345"
+              <input type="text" value={pin} onChange={e => setPin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+                placeholder="Contoh: AB12CD"
                 className="input-modern tracking-widest text-center text-2xl font-bold"
-                maxLength={10} autoFocus
+                maxLength={6} autoFocus
                 style={{ userSelect: 'text' } as React.CSSProperties} />
               <button type="submit" disabled={pinLoading}
                 className="w-full btn-primary py-3 rounded-xl text-base disabled:opacity-50 flex items-center justify-center gap-2">

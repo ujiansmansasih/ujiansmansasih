@@ -1,0 +1,100 @@
+// src/lib/exam-deadline.ts
+// Util hard-deadline ujian sisi server.
+
+import { supabaseAdmin } from '@/lib/supabase';
+import { calculateScore } from '@/lib/scoring';
+import { Question } from '@/types';
+
+export interface HardDeadlineInfo {
+  startMs: number;
+  deadlineMs: number;
+  remainingSeconds: number;
+  expired: boolean;
+}
+
+function parseTimeMs(raw: unknown): number | null {
+  if (!raw) return null;
+  const ms = new Date(String(raw)).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export function parseAnswersJson(raw: unknown): Record<string, unknown> {
+  try {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return raw as Record<string, unknown>;
+    }
+    if (typeof raw === 'string' && raw.trim()) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    }
+  } catch {
+    // fallback {}
+  }
+  return {};
+}
+
+export function computeHardDeadline(
+  startTime: unknown,
+  durationMinutes: unknown,
+  examEndTime: unknown,
+  nowMs: number = Date.now()
+): HardDeadlineInfo {
+  const safeNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const startMs = parseTimeMs(startTime) ?? safeNow;
+
+  const durationNum = Number(durationMinutes);
+  const safeDurationMinutes = Number.isFinite(durationNum) && durationNum > 0 ? durationNum : 0;
+  const durationDeadlineMs = startMs + Math.round(safeDurationMinutes * 60 * 1000);
+
+  const examEndMs = parseTimeMs(examEndTime);
+  const deadlineMs = examEndMs !== null ? Math.min(durationDeadlineMs, examEndMs) : durationDeadlineMs;
+
+  const remainingMs = deadlineMs - safeNow;
+  const remainingSeconds = Math.max(0, Math.floor(remainingMs / 1000));
+  const expired = safeNow >= deadlineMs;
+
+  return {
+    startMs,
+    deadlineMs,
+    remainingSeconds,
+    expired,
+  };
+}
+
+export async function finalizeResponseWithScoring(params: {
+  responseId: string;
+  examID: string;
+  answers: Record<string, unknown>;
+  status?: string;
+}) {
+  const { responseId, examID, answers, status = 'Completed' } = params;
+
+  const { data: questions, error: qErr } = await supabaseAdmin
+    .from('questions')
+    .select('*')
+    .eq('exam_id', examID);
+
+  if (qErr || !questions) {
+    throw new Error('Gagal memuat soal untuk penilaian deadline.');
+  }
+
+  const { score } = calculateScore(questions as Question[], answers);
+
+  const { error: upErr } = await supabaseAdmin
+    .from('responses')
+    .update({
+      answers_json: answers,
+      score,
+      submit_time: new Date().toISOString(),
+      status,
+    })
+    .eq('response_id', responseId);
+
+  if (upErr) {
+    throw new Error('Gagal finalisasi response pada deadline.');
+  }
+
+  return { score };
+}

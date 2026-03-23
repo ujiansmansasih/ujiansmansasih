@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
     const emptyPara = (spacing = 0) =>
       new Paragraph({ spacing: { before: spacing, after: spacing }, children: [new TextRun('')] });
 
-    // FIX #4: render opsi — kunci BOLD, tanpa teks "Kunci:"
+    // FIX #4: render opsi - kunci BOLD, tanpa teks "Kunci:"
     function renderOptions(opts: string[], type: string, correct: string) {
       const letters = ['A','B','C','D','E'];
       return opts.map((opt, i) => {
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
           children: [
             new TextRun({ text: `${i + 1}. `, font: 'Arial', size: 22 }),
             new TextRun({ text: stripHtml(String(stmt)), font: 'Arial', size: 22 }),
-            val ? new TextRun({ text: `  → ${val}`, bold: true, color: val === 'Benar' ? '1F7A4D' : 'C0392B', font: 'Arial', size: 22 }) : new TextRun(''),
+            val ? new TextRun({ text: `  -> ${val}`, bold: true, color: val === 'Benar' ? '1F7A4D' : 'C0392B', font: 'Arial', size: 22 }) : new TextRun(''),
           ],
         });
       });
@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
       children: [new TextRun({ text: `SOAL AKM ${namaKegiatan}`, bold: true, size: 28, font: 'Arial' })],
     }));
 
-    // FIX #2: MATA PELAJARAN — tanpa underline
+    // FIX #2: MATA PELAJARAN - tanpa underline
     children.push(new Paragraph({
       alignment: AlignmentType.CENTER, spacing: { before: 0, after: 60 },
       children: [
@@ -168,7 +168,7 @@ export async function POST(req: NextRequest) {
       const soalList = groupedByType[tipe];
       if (!soalList || soalList.length === 0) continue;
 
-      // FIX #3: label tipe sederhana, tanpa ━━ ... ━━
+      // FIX #3: label tipe sederhana, tanpa garis dekoratif
       children.push(new Paragraph({
         spacing: { before: 280, after: 140 },
         border:  { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'CCCCCC', space: 1 } },

@@ -1,5 +1,5 @@
 'use client';
-// src/app/dashboard/layout.tsx — Layout Admin/Guru (dengan sidebar)
+// src/app/dashboard/layout.tsx - Layout Admin/Guru (dengan sidebar)
 
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';

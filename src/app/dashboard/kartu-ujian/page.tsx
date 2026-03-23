@@ -384,7 +384,7 @@ export default function KartuUjianPage() {
   );
 }
 
-// ── Komponen Kartu Ujian ──────────────────────────────────────────
+// Komponen kartu ujian
 function KartuCard({ student, config, tglStr, ttdUrl, preview }: {
   student: Student;
   config: KepsekConfig;
@@ -441,7 +441,7 @@ function KartuCard({ student, config, tglStr, ttdUrl, preview }: {
       }}
     >
 
-      {/* ── HEADER ── */}
+      {/* Header */}
       <div className="kartu-header" style={{
         background: 'linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%)',
         padding: metrics.headerPadding,
@@ -465,7 +465,7 @@ function KartuCard({ student, config, tglStr, ttdUrl, preview }: {
         </div>
       </div>
 
-      {/* ── BODY: Data siswa (atas) ── */}
+      {/* Body: data siswa (atas) */}
       <div style={{ padding: metrics.bodyPadding, flexGrow: 1 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <tbody>
@@ -491,7 +491,7 @@ function KartuCard({ student, config, tglStr, ttdUrl, preview }: {
         </table>
       </div>
 
-      {/* ── PENGESAHAN: Foto kiri | Kepsek kanan ── */}
+      {/* Pengesahan: foto kiri | kepsek kanan */}
       <div style={{
         borderTop: '1px dashed #cbd5e1',
         padding: metrics.signPadding,
@@ -550,7 +550,7 @@ function KartuCard({ student, config, tglStr, ttdUrl, preview }: {
         </div>
       </div>
 
-      {/* ── FOOTER STRIP ── */}
+      {/* Footer strip */}
       <div className="kartu-footer" style={{
         background: '#f1f5f9',
         borderTop: '1px solid #e2e8f0',

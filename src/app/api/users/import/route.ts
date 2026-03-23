@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
           skipped++;
           errors.push(`ID duplikat dilewati: ${u.user_id}`);
         } else {
-          errors.push(`Gagal: ${u.user_id} — ${error.message}`);
+          errors.push(`Gagal: ${u.user_id} - ${error.message}`);
           skipped++;
         }
       } else {

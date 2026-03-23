@@ -1,5 +1,5 @@
 // src/app/api/responses/results/route.ts
-// Ambil hasil ujian semua siswa — migrasi dari getExamResults GAS
+// Ambil hasil ujian semua siswa - migrasi dari getExamResults GAS
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';

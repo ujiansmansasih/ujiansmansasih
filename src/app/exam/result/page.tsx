@@ -44,14 +44,14 @@ export default function ResultPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 p-4">
 
-      {/* ── STEP 1: Tampilkan Nilai ── */}
+      {/* STEP 1: Tampilkan Nilai */}
       {step === 'nilai' && (
         <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center fade-in">
 
-          <div className="text-6xl mb-4">🎉</div>
+          <div className="text-6xl mb-4">[Selamat]</div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading mb-1">Ujian Selesai!</h1>
           <p className="text-slate-500 mb-6">
-            {session?.examData?.subject} — {session?.username}
+            {session?.examData?.subject} - {session?.username}
           </p>
 
           {showResult && score !== null ? (
@@ -136,7 +136,7 @@ export default function ResultPage() {
         </div>
       )}
 
-      {/* ── STEP 2: Konfirmasi Jawaban Tersimpan ── */}
+      {/* STEP 2: Konfirmasi Jawaban Tersimpan */}
       {step === 'konfirmasi' && (
         <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center fade-in">
 

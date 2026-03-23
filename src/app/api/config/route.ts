@@ -46,7 +46,7 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // Update master data — SELALU update baris yang ada, jangan insert baru
+    // Update master data - SELALU update baris yang ada, jangan insert baru
     if (listKelas !== undefined || listMapel !== undefined) {
       
       // Cek apakah sudah ada data
