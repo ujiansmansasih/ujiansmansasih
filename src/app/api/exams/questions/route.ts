@@ -305,5 +305,9 @@ export async function GET(request: NextRequest) {
     finalQuestions = generatedQuestions;
   }
 
-  return NextResponse.json({ questions: finalQuestions, savedAnswers });
+  return NextResponse.json({
+    questions: finalQuestions,
+    savedAnswers,
+    remainingSeconds: deadlineInfo.remainingSeconds,
+  });
 }

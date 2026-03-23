@@ -19,6 +19,37 @@ type Answers = Record<string, unknown>;
 
 const MAX_VIOLATIONS = 10;
 
+type CachedQuestionPayload = {
+  questions: Question[];
+  savedAt: string;
+};
+
+type CachedUiPayload = {
+  currentIdx: number;
+  flagged: string[];
+  savedAt: string;
+};
+
+function safeJsonParse<T>(raw: string | null, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function getExamStorageKeys(examId: string, userId: string) {
+  return {
+    timerKey: `timer_${examId}`,
+    offlineAnswersKey: `offline_answers_${examId}_${userId}`,
+    offlineQuestionsKey: `offline_questions_${examId}_${userId}`,
+    offlineUiKey: `offline_ui_${examId}_${userId}`,
+    pendingSyncKey: `pending_sync_${examId}_${userId}`,
+    violationCountKey: `violation_count_${examId}_${userId}`,
+  };
+}
+
 export default function ExamPage() {
   const router = useRouter();
   const [session, setSession] = useState<SessionUser | null>(null);
@@ -31,7 +62,14 @@ export default function ExamPage() {
   const [violations, setViolations] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'saved'>('idle');
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'saved' | 'offline'>('idle');
+  const [loadError, setLoadError] = useState('');
+  const [restoredFromRecovery, setRestoredFromRecovery] = useState(false);
+  const [reloadSeq, setReloadSeq] = useState(0);
+  const [isOnline, setIsOnline] = useState<boolean>(() => {
+    if (typeof navigator === 'undefined') return true;
+    return navigator.onLine;
+  });
   const [confirmModal, setConfirmModal] = useState<{
     show: boolean;
     unansweredCount: number;
@@ -46,68 +84,178 @@ export default function ExamPage() {
   const answersRef = useRef<Answers>({});
   const sessionRef = useRef<SessionUser | null>(null);
   const deadlineHandledRef = useRef(false);
+  const violationThrottleRef = useRef<Record<string, number>>({});
+  const forceSubmitByViolationRef = useRef(false);
 
   useEffect(() => {
+    let isCancelled = false;
+    let retryTimeout: NodeJS.Timeout | null = null;
+
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) { router.replace('/login'); return; }
     const s: SessionUser = JSON.parse(raw);
     if (s.role !== 'Siswa' || !s.examData) { router.replace('/login'); return; }
     setSession(s);
     sessionRef.current = s;
+    setLoadError('');
+    setRestoredFromRecovery(false);
+    if (typeof navigator !== 'undefined') {
+      setIsOnline(navigator.onLine);
+    }
 
+    const keys = getExamStorageKeys(s.examData.id, s.userID);
     const duration = s.examData.duration * 60;
-    const savedTime = sessionStorage.getItem(`timer_${s.examData.id}`);
-    setTimeLeft(savedTime ? parseInt(savedTime) : duration);
+    const savedTime = Number(sessionStorage.getItem(keys.timerKey));
+    setTimeLeft(Number.isFinite(savedTime) && savedTime > 0 ? savedTime : duration);
+
+    const restoredViolation = Number(localStorage.getItem(keys.violationCountKey) || 0);
+    if (Number.isFinite(restoredViolation) && restoredViolation > 0) {
+      violationsRef.current = restoredViolation;
+      setViolations(restoredViolation);
+    } else {
+      violationsRef.current = 0;
+      setViolations(0);
+    }
+
+    try {
+      const cachedUi = safeJsonParse<CachedUiPayload | null>(localStorage.getItem(keys.offlineUiKey), null);
+      if (cachedUi) {
+        setCurrentIdx(Math.max(0, Number(cachedUi.currentIdx || 0)));
+        setFlagged(new Set((cachedUi.flagged || []).filter(Boolean)));
+      }
+    } catch {
+      // Abaikan kegagalan restore UI.
+    }
+
+    let restoredFromCache = false;
+    try {
+      const cachedQuestions = safeJsonParse<CachedQuestionPayload | null>(localStorage.getItem(keys.offlineQuestionsKey), null);
+      if (cachedQuestions && Array.isArray(cachedQuestions.questions) && cachedQuestions.questions.length > 0) {
+        setQuestions(cachedQuestions.questions);
+        setLoading(false);
+        restoredFromCache = true;
+      }
+    } catch {
+      // Abaikan cache soal rusak.
+    }
+
+    try {
+      const offlineAnswers = safeJsonParse<Answers>(localStorage.getItem(keys.offlineAnswersKey), {});
+      if (Object.keys(offlineAnswers).length > 0) {
+        setAnswers(offlineAnswers);
+        answersRef.current = offlineAnswers;
+        restoredFromCache = true;
+      }
+    } catch {
+      // Abaikan cache jawaban rusak.
+    }
+
+    if (restoredFromCache) {
+      setRestoredFromRecovery(true);
+    }
 
     const fetchQuestions = async (retryCount = 0): Promise<void> => {
       try {
-        const res = await fetch(`/api/exams/questions?examID=${s.examData!.id}&userID=${s.userID}&token=${s.token}`);
+        const res = await fetch(
+          `/api/exams/questions?examID=${s.examData!.id}&userID=${s.userID}&token=${s.token}`,
+          { cache: 'no-store' }
+        );
         const d = await res.json();
-        // Jika sesi belum tersimpan di DB, retry 1x setelah 1.5 detik
-        if (d.error && d.error.includes('Sesi') && retryCount < 2) {
-          setTimeout(() => {
+
+        // Jika sesi belum tersimpan di DB, retry hingga 2x.
+        if (d.error && String(d.error).includes('Sesi') && retryCount < 2) {
+          retryTimeout = setTimeout(() => {
             void fetchQuestions(retryCount + 1);
           }, 1500);
           return;
         }
-        if (d.error) { alert(d.error); router.replace('/login'); return; }
-        setQuestions(d.questions || []);
-        let finalAnswers = d.savedAnswers || {};
-        try {
-          const offlineKey = `offline_answers_${s.examData!.id}_${s.userID}`;
-          const offlineRaw = localStorage.getItem(offlineKey);
-          if (offlineRaw) {
-            const offlineAnswers = JSON.parse(offlineRaw);
-            const onlineCount = Object.keys(finalAnswers).length;
-            const offlineCount = Object.keys(offlineAnswers).length;
-            if (offlineCount > onlineCount) {
-              finalAnswers = offlineAnswers;
-              setTimeout(() => {
-                void syncToServer(offlineAnswers, false);
-              }, 2000);
-            }
+
+        if (d.error) {
+          const msg = String(d.error || 'Gagal memuat soal.');
+          if (msg.toLowerCase().includes('sesi habis') || msg.toLowerCase().includes('login')) {
+            alert(msg);
+            router.replace('/login');
+            return;
           }
-        } catch { /* abaikan */ }
-        if (Object.keys(finalAnswers).length > 0) {
+          if (!isCancelled) {
+            setLoadError(msg);
+            setLoading(false);
+          }
+          return;
+        }
+
+        const freshQuestions = Array.isArray(d.questions) ? d.questions as Question[] : [];
+        if (!isCancelled) setQuestions(freshQuestions);
+        try {
+          localStorage.setItem(keys.offlineQuestionsKey, JSON.stringify({
+            questions: freshQuestions,
+            savedAt: new Date().toISOString(),
+          } satisfies CachedQuestionPayload));
+        } catch {
+          // Abaikan jika storage penuh.
+        }
+
+        // Sinkronkan sisa waktu dengan server agar reload/resume tetap akurat.
+        const serverRemaining = Number(d.remainingSeconds);
+        const fromStorage = Number(sessionStorage.getItem(keys.timerKey));
+        let resolvedTime = duration;
+        if (Number.isFinite(serverRemaining) && serverRemaining >= 0) {
+          resolvedTime = Math.floor(serverRemaining);
+        }
+        if (Number.isFinite(fromStorage) && fromStorage > 0) {
+          resolvedTime = Math.min(resolvedTime, Math.floor(fromStorage));
+        }
+        if (!isCancelled) setTimeLeft(resolvedTime);
+        sessionStorage.setItem(keys.timerKey, String(resolvedTime));
+
+        let finalAnswers = (d.savedAnswers || {}) as Answers;
+        try {
+          const offlineAnswers = safeJsonParse<Answers>(localStorage.getItem(keys.offlineAnswersKey), {});
+          const onlineCount = Object.keys(finalAnswers).length;
+          const offlineCount = Object.keys(offlineAnswers).length;
+          if (offlineCount > onlineCount) {
+            finalAnswers = offlineAnswers;
+            setTimeout(() => {
+              void syncToServer(offlineAnswers, false);
+            }, 1800);
+          }
+        } catch {
+          // Abaikan cache rusak.
+        }
+
+        if (Object.keys(finalAnswers).length > 0 && !isCancelled) {
           setAnswers(finalAnswers);
           answersRef.current = finalAnswers;
         }
-        setLoading(false);
+
+        if (!isCancelled) {
+          setLoadError('');
+          setLoading(false);
+        }
       } catch {
-        alert('Gagal memuat soal. Periksa koneksi lalu coba login ulang.');
-        router.replace('/login');
-        setLoading(false);
+        if (!isCancelled) {
+          setLoadError('Koneksi bermasalah. Menjalankan mode pemulihan lokal, data akan tersinkron saat online.');
+          setLoading(false);
+        }
       }
     };
+
     void fetchQuestions();
-  }, [router]);
+    return () => {
+      isCancelled = true;
+      if (retryTimeout) clearTimeout(retryTimeout);
+    };
+  }, [router, reloadSeq]);
 
   useEffect(() => {
     if (!session || timeLeft <= 0 || loading) return;
     timerRef.current = setInterval(() => {
       setTimeLeft(t => {
         const next = t - 1;
-        if (session.examData) sessionStorage.setItem(`timer_${session.examData.id}`, String(next));
+        if (session.examData) {
+          const keys = getExamStorageKeys(session.examData.id, session.userID);
+          sessionStorage.setItem(keys.timerKey, String(next));
+        }
         if (next <= 0) { clearInterval(timerRef.current!); handleAutoSubmit(); }
         return next;
       });
@@ -123,65 +271,28 @@ export default function ExamPage() {
     return () => { if (syncRef.current) clearInterval(syncRef.current); };
   }, [session, loading]);
 
-  useEffect(() => {
-    if (!session) return;
-    let hiddenTimer: NodeJS.Timeout | null = null;
-    let isProcessing = false; // mencegah double-trigger
-
-    const handleVisibility = () => {
-      if (document.hidden) {
-        // Tab tersembunyi - mulai timer
-        if (hiddenTimer) clearTimeout(hiddenTimer); // reset kalau ada timer lama
-        hiddenTimer = setTimeout(async () => {
-          if (isProcessing) return;
-          isProcessing = true;
-
-          // Pakai ref sebagai sumber kebenaran, bukan state
-          const nv = violationsRef.current + 1;
-          violationsRef.current = nv;
-          setViolations(nv); // update tampilan
-
-          try {
-            if (nv >= MAX_VIOLATIONS) {
-              await logAndForceSubmit();
-            } else {
-              alert(`[Peringatan] ${nv}/${MAX_VIOLATIONS}: Jangan berpindah tab saat ujian!`);
-              await fetch('/api/responses/violation', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  userID: session.userID,
-                  examID: session.examData?.id,
-                  token: session.token,
-                  count: nv,
-                  details: `Pindah tab lebih dari 10 detik (pelanggaran ke-${nv})`,
-                }),
-              });
-            }
-          } finally {
-            isProcessing = false;
-          }
-        }, 10000);
-
-      } else {
-        // Tab kembali - batalkan timer
-        if (hiddenTimer) {
-          clearTimeout(hiddenTimer);
-          hiddenTimer = null;
-        }
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibility);
-      if (hiddenTimer) clearTimeout(hiddenTimer);
-    };
-  }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const syncToServer = useCallback(async (currentAnswers: Answers, showStatus = true) => {
     const s = sessionRef.current;
     if (!s?.examData) return;
+    const keys = getExamStorageKeys(s.examData.id, s.userID);
+
+    const markPendingSync = () => {
+      try {
+        localStorage.setItem(keys.pendingSyncKey, JSON.stringify({
+          answers: currentAnswers,
+          savedAt: new Date().toISOString(),
+        }));
+      } catch {
+        // Abaikan jika localStorage penuh.
+      }
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      markPendingSync();
+      if (showStatus) setSyncStatus('offline');
+      return;
+    }
+
     if (showStatus) setSyncStatus('syncing');
     try {
       const res = await fetch('/api/responses/sync', {
@@ -201,6 +312,10 @@ export default function ExamPage() {
         data = null;
       }
 
+      if (!res.ok || !data) {
+        throw new Error('Sync gagal.');
+      }
+
       if (data && (data.forceSubmit === true || data.status === 'expired')) {
         if (!deadlineHandledRef.current) {
           deadlineHandledRef.current = true;
@@ -210,8 +325,14 @@ export default function ExamPage() {
           const score = Number(data.score);
           const msg = String(data.message || 'Waktu ujian telah habis. Jawaban tersimpan dikumpulkan otomatis.');
           alert(msg);
-          sessionStorage.removeItem(`timer_${s.examData.id}`);
-          try { localStorage.removeItem(`offline_answers_${s.examData.id}_${s.userID}`); } catch { /* abaikan */ }
+          sessionStorage.removeItem(keys.timerKey);
+          try {
+            localStorage.removeItem(keys.offlineAnswersKey);
+            localStorage.removeItem(keys.offlineUiKey);
+            localStorage.removeItem(keys.offlineQuestionsKey);
+            localStorage.removeItem(keys.pendingSyncKey);
+            localStorage.removeItem(keys.violationCountKey);
+          } catch { /* abaikan */ }
           const updSession = { ...s, viewResultsOnly: true, showExamResult: true };
           sessionStorage.setItem('ujianSession', JSON.stringify(updSession));
           if (Number.isFinite(score)) {
@@ -222,14 +343,205 @@ export default function ExamPage() {
         return;
       }
 
+      if (String(data.status || '') === 'error') {
+        throw new Error(String(data.message || 'Sync gagal.'));
+      }
+
+      try {
+        localStorage.removeItem(keys.pendingSyncKey);
+      } catch {
+        // Abaikan.
+      }
+
       if (showStatus) {
         setSyncStatus('saved');
         setTimeout(() => setSyncStatus('idle'), 2000);
       }
     } catch {
-      if (showStatus) setSyncStatus('idle');
+      markPendingSync();
+      if (showStatus) setSyncStatus('offline');
     }
   }, [router]);
+
+  async function reportViolation(params: {
+    reasonKey: string;
+    eventType: 'VIOLATION_TAB_SWITCH' | 'VIOLATION_OTHER';
+    warningMessage: string;
+    detailMessage: string;
+    throttleMs?: number;
+  }) {
+    const s = sessionRef.current;
+    if (!s?.examData) return;
+    if (forceSubmitByViolationRef.current) return;
+
+    const throttleMs = Math.max(800, Number(params.throttleMs || 3000));
+    const nowMs = Date.now();
+    const lastMs = Number(violationThrottleRef.current[params.reasonKey] || 0);
+    if ((nowMs - lastMs) < throttleMs) return;
+    violationThrottleRef.current[params.reasonKey] = nowMs;
+
+    const nextViolation = violationsRef.current + 1;
+    violationsRef.current = nextViolation;
+    setViolations(nextViolation);
+    try {
+      const keys = getExamStorageKeys(s.examData.id, s.userID);
+      localStorage.setItem(keys.violationCountKey, String(nextViolation));
+    } catch {
+      // Abaikan jika storage gagal.
+    }
+
+    try {
+      await fetch('/api/responses/violation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: s.userID,
+          examID: s.examData.id,
+          token: s.token,
+          count: nextViolation,
+          eventType: params.eventType,
+          details: `${params.detailMessage} (pelanggaran ke-${nextViolation})`,
+        }),
+      });
+    } catch {
+      // Abaikan kegagalan log, hitungan lokal tetap berjalan.
+    }
+
+    if (nextViolation >= MAX_VIOLATIONS) {
+      forceSubmitByViolationRef.current = true;
+      await logAndForceSubmit();
+      return;
+    }
+
+    alert(`[Peringatan] ${nextViolation}/${MAX_VIOLATIONS}: ${params.warningMessage}`);
+  }
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      setLoadError('');
+      const s = sessionRef.current;
+      if (!s?.examData) return;
+      const keys = getExamStorageKeys(s.examData.id, s.userID);
+      const pending = safeJsonParse<{ answers: Answers } | null>(
+        localStorage.getItem(keys.pendingSyncKey),
+        null
+      );
+      if (pending?.answers && Object.keys(pending.answers).length > 0) {
+        void syncToServer(pending.answers, true);
+      } else {
+        setSyncStatus('idle');
+      }
+    };
+
+    const handleOffline = () => {
+      setIsOnline(false);
+      setSyncStatus('offline');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [syncToServer]);
+
+  useEffect(() => {
+    if (!session) return;
+    let hiddenTimer: NodeJS.Timeout | null = null;
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        if (hiddenTimer) clearTimeout(hiddenTimer);
+        hiddenTimer = setTimeout(() => {
+          void reportViolation({
+            reasonKey: 'tab-switch',
+            eventType: 'VIOLATION_TAB_SWITCH',
+            warningMessage: 'Jangan berpindah tab/aplikasi saat ujian berlangsung.',
+            detailMessage: 'Pindah tab lebih dari 10 detik.',
+            throttleMs: 9000,
+          });
+        }, 10000);
+      } else if (hiddenTimer) {
+        clearTimeout(hiddenTimer);
+        hiddenTimer = null;
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (hiddenTimer) clearTimeout(hiddenTimer);
+    };
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
+
+    const logBehaviorViolation = (reasonKey: string, warningMessage: string, detailMessage: string, throttleMs?: number) => {
+      void reportViolation({
+        reasonKey,
+        eventType: 'VIOLATION_OTHER',
+        warningMessage,
+        detailMessage,
+        throttleMs,
+      });
+    };
+
+    const onCopy = (e: ClipboardEvent) => {
+      e.preventDefault();
+      logBehaviorViolation('copy', 'Aksi salin (copy) tidak diizinkan selama ujian.', 'Mencoba melakukan copy.', 2000);
+    };
+    const onCut = (e: ClipboardEvent) => {
+      e.preventDefault();
+      logBehaviorViolation('cut', 'Aksi potong (cut) tidak diizinkan selama ujian.', 'Mencoba melakukan cut.', 2000);
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      e.preventDefault();
+      logBehaviorViolation('paste', 'Aksi tempel (paste) tidak diizinkan selama ujian.', 'Mencoba melakukan paste.', 2000);
+    };
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      logBehaviorViolation('context-menu', 'Klik kanan/menu konteks tidak diizinkan saat ujian.', 'Mencoba membuka context menu.', 2500);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const key = String(e.key || '').toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+      if (key === 'printscreen' || key === 'prtsc') {
+        e.preventDefault();
+        logBehaviorViolation('printscreen', 'Shortcut screenshot tidak diizinkan saat ujian.', 'Mencoba menggunakan tombol PrintScreen.', 2500);
+        return;
+      }
+
+      if (ctrlOrMeta && key === 'p') {
+        e.preventDefault();
+        logBehaviorViolation('print-shortcut', 'Shortcut cetak tidak diizinkan saat ujian.', 'Mencoba membuka dialog print (Ctrl/Cmd+P).', 3000);
+        return;
+      }
+
+      if (key === 'f12' || (ctrlOrMeta && e.shiftKey && ['i', 'j', 'c'].includes(key))) {
+        e.preventDefault();
+        logBehaviorViolation('devtools-shortcut', 'Shortcut developer tools tidak diizinkan saat ujian.', 'Mencoba membuka developer tools.', 3000);
+      }
+    };
+
+    document.addEventListener('copy', onCopy);
+    document.addEventListener('cut', onCut);
+    document.addEventListener('paste', onPaste);
+    document.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('keydown', onKeyDown, true);
+
+    return () => {
+      document.removeEventListener('copy', onCopy);
+      document.removeEventListener('cut', onCut);
+      document.removeEventListener('paste', onPaste);
+      document.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [session]);
 
   function setAnswer(qid: string, value: unknown) {
     const updated = { ...answersRef.current, [qid]: value };
@@ -237,11 +549,9 @@ export default function ExamPage() {
     setAnswers(updated);
     // Simpan ke localStorage sebagai backup offline
     if (session?.examData) {
+      const keys = getExamStorageKeys(session.examData.id, session.userID);
       try {
-        localStorage.setItem(
-          `offline_answers_${session.examData.id}_${session.userID}`,
-          JSON.stringify(updated)
-        );
+        localStorage.setItem(keys.offlineAnswersKey, JSON.stringify(updated));
       } catch { /* storage penuh, abaikan */ }
     }
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
@@ -297,6 +607,7 @@ export default function ExamPage() {
   async function doSubmit(status: string) {
     if (submitting || !session?.examData) return;
     setSubmitting(true);
+    const keys = getExamStorageKeys(session.examData.id, session.userID);
     if (timerRef.current) clearInterval(timerRef.current);
     if (syncRef.current) clearInterval(syncRef.current);
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
@@ -313,8 +624,14 @@ export default function ExamPage() {
     });
     const data = await res.json();
     if (data.success) {
-      sessionStorage.removeItem(`timer_${session.examData.id}`);
-      try { localStorage.removeItem(`offline_answers_${session.examData.id}_${session.userID}`); } catch { /* abaikan */ }
+      sessionStorage.removeItem(keys.timerKey);
+      try {
+        localStorage.removeItem(keys.offlineAnswersKey);
+        localStorage.removeItem(keys.offlineQuestionsKey);
+        localStorage.removeItem(keys.offlineUiKey);
+        localStorage.removeItem(keys.pendingSyncKey);
+        localStorage.removeItem(keys.violationCountKey);
+      } catch { /* abaikan */ }
       const updSession = { ...session, viewResultsOnly: true, showExamResult: true };
       sessionStorage.setItem('ujianSession', JSON.stringify(updSession));
       sessionStorage.setItem('lastScore', String(data.score));
@@ -332,6 +649,26 @@ export default function ExamPage() {
       return nf;
     });
   }
+
+  useEffect(() => {
+    if (!session?.examData) return;
+    const keys = getExamStorageKeys(session.examData.id, session.userID);
+    try {
+      const payload: CachedUiPayload = {
+        currentIdx,
+        flagged: Array.from(flagged),
+        savedAt: new Date().toISOString(),
+      };
+      localStorage.setItem(keys.offlineUiKey, JSON.stringify(payload));
+    } catch {
+      // Abaikan kegagalan simpan UI recovery.
+    }
+  }, [session, currentIdx, flagged]);
+
+  useEffect(() => {
+    if (questions.length === 0) return;
+    setCurrentIdx((prev) => Math.min(prev, Math.max(questions.length - 1, 0)));
+  }, [questions.length]);
 
   function getNavClass(q: Question, idx: number) {
     if (idx === currentIdx) return 'nav-num current';
@@ -375,6 +712,26 @@ export default function ExamPage() {
     );
   }
 
+  if (!loading && questions.length === 0) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 text-center">
+          <i className="fas fa-wifi text-3xl text-amber-500 mb-3" />
+          <p className="text-slate-700 font-semibold">Soal belum dapat dimuat</p>
+          <p className="text-sm text-slate-500 mt-1">
+            {loadError || 'Koneksi bermasalah. Coba lagi saat internet stabil.'}
+          </p>
+          <button
+            onClick={() => { setLoading(true); setLoadError(''); setReloadSeq(v => v + 1); }}
+            className="mt-4 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all">
+            <i className="fas fa-rotate-right mr-1.5" />
+            Coba Lagi
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col pb-20 sm:pb-0">
       <header className="exam-header sticky top-0 z-30">
@@ -392,6 +749,8 @@ export default function ExamPage() {
             <div className="text-xs text-white/60 hidden sm:flex items-center gap-1">
               {syncStatus === 'syncing' && <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</>}
               {syncStatus === 'saved' && <><i className="fas fa-check text-green-300" /> Tersimpan</>}
+              {syncStatus === 'offline' && <><i className="fas fa-wifi text-amber-300" /> Offline - tersimpan lokal</>}
+              {violations > 0 && <><i className="fas fa-exclamation-triangle text-amber-300" /> Pelanggaran {violations}/{MAX_VIOLATIONS}</>}
             </div>
             <div className={`timer-capsule text-xs sm:text-base ${timerDanger ? 'animate-pulse border-red-400' : ''}`}>
               <i className={`fas fa-clock ${timerDanger ? 'text-red-400' : ''}`} />
@@ -416,6 +775,31 @@ export default function ExamPage() {
           </div>
         </div>
       </header>
+
+      {(restoredFromRecovery || !isOnline || !!loadError) && (
+        <div className="bg-amber-50 border-b border-amber-200">
+          <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 text-xs text-amber-700 flex flex-wrap items-center gap-2">
+            {restoredFromRecovery && (
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <i className="fas fa-history" />
+                Mode pemulihan aktif
+              </span>
+            )}
+            {!isOnline && (
+              <span className="inline-flex items-center gap-1">
+                <i className="fas fa-wifi" />
+                Offline: jawaban disimpan lokal dulu.
+              </span>
+            )}
+            {loadError && (
+              <span className="inline-flex items-center gap-1">
+                <i className="fas fa-circle-exclamation" />
+                {loadError}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Progress bar kompak */}
       <div className="bg-white border-b border-slate-200 sticky top-[76px] sm:top-[57px] z-20">
@@ -503,6 +887,7 @@ export default function ExamPage() {
               <div className="flex justify-between"><span>Terjawab:</span><span className="font-bold text-green-600">{answeredCount}</span></div>
               <div className="flex justify-between"><span>Belum:</span><span className="font-bold text-red-500">{questions.length - answeredCount}</span></div>
               <div className="flex justify-between"><span>Ditandai:</span><span className="font-bold text-amber-600">{flagged.size}</span></div>
+              <div className="flex justify-between"><span>Pelanggaran:</span><span className="font-bold text-amber-600">{violations}/{MAX_VIOLATIONS}</span></div>
             </div>
             {unansweredNums.length > 0 && (
               <div className="mt-3 pt-3 border-t border-slate-100">
@@ -525,6 +910,7 @@ export default function ExamPage() {
             <div className="mt-3 pt-3 border-t border-slate-100 text-xs flex items-center gap-1.5 text-slate-400">
               {syncStatus === 'syncing' && <><i className="fas fa-circle-notch fa-spin text-blue-400" /><span className="text-blue-500">Menyimpan jawaban...</span></>}
               {syncStatus === 'saved' && <><i className="fas fa-check-circle text-green-500" /><span className="text-green-600">Jawaban tersimpan</span></>}
+              {syncStatus === 'offline' && <><i className="fas fa-wifi text-amber-500" /><span className="text-amber-600">Offline: menunggu sinkronisasi</span></>}
               {syncStatus === 'idle' && <><i className="fas fa-shield-alt text-slate-300" /><span>Auto-save aktif</span></>}
             </div>
           </div>

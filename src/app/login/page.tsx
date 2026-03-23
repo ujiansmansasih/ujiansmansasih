@@ -46,6 +46,7 @@ const TATA_CARA = [
 export default function LoginPage() {
   const router = useRouter();
   const [config, setConfig] = useState<AppConfig>(DEFAULT_LOGIN_CONFIG);
+  const [bootstrapping, setBootstrapping] = useState(true);
 
   const [userId, setUserId]     = useState('');
   const [password, setPassword] = useState('');
@@ -65,6 +66,7 @@ export default function LoginPage() {
   const [pinError, setPinError]   = useState('');
 
   useEffect(() => {
+    let cancelled = false;
     const session = sessionStorage.getItem('ujianSession');
     if (session) {
       const s = JSON.parse(session);
@@ -73,24 +75,52 @@ export default function LoginPage() {
       return;
     }
 
-    async function loadConfig() {
+    async function bootstrapLogin() {
+      // 1) Pakai cache config terbaru agar reload tidak menampilkan teks/gambar lama.
       try {
-        const res = await fetch('/api/config');
+        const cached = localStorage.getItem('public_app_config_cache');
+        if (cached) {
+          const parsed = JSON.parse(cached) as Partial<AppConfig>;
+          if (!cancelled) {
+            setConfig({
+              app_name: parsed.app_name || DEFAULT_LOGIN_CONFIG.app_name,
+              app_subtitle: parsed.app_subtitle || DEFAULT_LOGIN_CONFIG.app_subtitle,
+              app_logo: parsed.app_logo || DEFAULT_LOGIN_CONFIG.app_logo,
+              app_background: parsed.app_background || '',
+            });
+          }
+        }
+      } catch {
+        // Abaikan cache error.
+      }
+
+      // 2) Refresh dari server (no-store agar dapat config terbaru).
+      try {
+        const res = await fetch('/api/config', { cache: 'no-store' });
         const d = await res.json();
         if (d.config) {
-          setConfig({
+          const latestConfig: AppConfig = {
             app_name: d.config.app_name || DEFAULT_LOGIN_CONFIG.app_name,
             app_subtitle: d.config.app_subtitle || DEFAULT_LOGIN_CONFIG.app_subtitle,
             app_logo: d.config.app_logo || DEFAULT_LOGIN_CONFIG.app_logo,
             app_background: d.config.app_background || '',
-          });
+          };
+          if (!cancelled) setConfig(latestConfig);
+          try {
+            localStorage.setItem('public_app_config_cache', JSON.stringify(latestConfig));
+          } catch {
+            // Abaikan cache write error.
+          }
         }
       } catch {
         // Abaikan kegagalan config agar form login tetap bisa dipakai.
+      } finally {
+        if (!cancelled) setBootstrapping(false);
       }
     }
 
-    void loadConfig();
+    void bootstrapLogin();
+    return () => { cancelled = true; };
   }, [router]);
 
   async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
@@ -208,6 +238,18 @@ export default function LoginPage() {
   }
 
   function closePopup() { setPopup('none'); setPinError(''); setPin(''); }
+
+  if (bootstrapping) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 relative" style={{ backgroundColor: '#0f172a' }}>
+        {config.app_background ? (
+          <div className="absolute inset-0 bg-cover bg-center opacity-50" style={{ backgroundImage: `url(${config.app_background})` }} />
+        ) : null}
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-950/50 via-slate-900/40 to-blue-950/50" />
+        <div className="relative z-10 w-10 h-10 rounded-full border-2 border-white/25 border-t-white animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative" style={{ backgroundColor: '#0f172a' }}>

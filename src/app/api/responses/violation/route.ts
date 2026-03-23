@@ -2,16 +2,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
-import { encodeExamLog, parseExamLog } from '@/lib/exam-log';
+import { encodeExamLog, isViolationEvent, parseExamLog } from '@/lib/exam-log';
 
 const VIOLATION_RATE_LIMIT_MS = 8000;
 
+function normalizeViolationEventType(input: unknown): 'VIOLATION_TAB_SWITCH' | 'VIOLATION_OTHER' {
+  const raw = String(input || '').trim().toUpperCase();
+  if (raw === 'VIOLATION_TAB_SWITCH') return 'VIOLATION_TAB_SWITCH';
+  return 'VIOLATION_OTHER';
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const { userID, examID, token, count, details } = await request.json();
+    const { userID, examID, token, count, details, eventType } = await request.json();
     if (!userID || !examID || !token) {
       return NextResponse.json({ forceSubmit: true, logged: false, message: 'Parameter tidak lengkap.' }, { status: 400 });
     }
+
+    const normalizedEventType = normalizeViolationEventType(eventType);
 
     const session = await verifySessionUser(String(userID), String(token), {
       requireActive: true,
@@ -37,7 +45,7 @@ export async function POST(request: NextRequest) {
       const parsed = parseExamLog(row.details);
       const legacyText = String(row.details || '').toLowerCase();
       const isViolationRow = parsed
-        ? String(parsed.eventType) === 'VIOLATION_TAB_SWITCH'
+        ? isViolationEvent(parsed)
         : (legacyText.includes('pindah tab') || legacyText.includes('pelanggaran'));
       if (!isViolationRow) continue;
       const createdMs = new Date(row.created_at).getTime();
@@ -55,11 +63,13 @@ export async function POST(request: NextRequest) {
         exam_id: examID,
         violation_count: 1,
         details: encodeExamLog({
-          eventType: 'VIOLATION_TAB_SWITCH',
+          eventType: normalizedEventType,
           source: 'exam-client',
           message: typeof details === 'string' && details.trim()
             ? details.trim()
-            : 'Pelanggaran fokus ujian: berpindah tab.',
+            : (normalizedEventType === 'VIOLATION_TAB_SWITCH'
+              ? 'Pelanggaran fokus ujian: berpindah tab.'
+              : 'Pelanggaran perilaku ujian terdeteksi.'),
           meta: {
             totalCount,
           },
