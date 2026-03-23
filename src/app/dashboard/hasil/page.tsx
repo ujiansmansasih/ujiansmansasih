@@ -223,7 +223,6 @@ export default function HasilUjianPage() {
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: Arial, sans-serif; font-size: 10px; color: #1e293b; background: white; padding: 12px 16px; }
-    #print-content { max-height: 267mm; overflow: hidden; }
     @page { size: A4 portrait; margin: 10mm 12mm; }
     @media print {
       body { padding: 0; }
@@ -243,10 +242,12 @@ export default function HasilUjianPage() {
 ${htmlContent}
 <script>
   window.onload = function() {
+    window.addEventListener('afterprint', function() {
+      window.close();
+    });
     setTimeout(function() {
       window.print();
-      setTimeout(function() { window.close(); }, 1000);
-    }, 500);
+    }, 800);
   };
 </script>
 </body>
@@ -447,16 +448,13 @@ ${htmlContent}
         })
       );
 
-      // Render HTML setiap siswa menggunakan hidden div
-      const container = document.createElement('div');
-      container.style.display = 'none';
-      document.body.appendChild(container);
-
-      // Render setiap siswa ke dalam container tersembunyi
+      // Render HTML setiap siswa
       const htmlParts: string[] = [];
       for (let i = 0; i < allDetails.length; i++) {
         const data = allDetails[i];
-        if (!data?.response || !data?.student) continue;
+        if (!data?.response) continue;
+        const studentName = data?.student?.nama || 'Unknown';
+        const studentClass = data?.student?.kelas || '-';
 
         const p = getPredikat(data.response.score);
         const answers = data.response.answers_json as Record<string, unknown>;
@@ -503,9 +501,8 @@ ${htmlContent}
           `;
         }).join('');
 
-        const isLast = i === allDetails.length - 1;
         htmlParts.push(`
-          <div class="student-sheet" style="font-family:Arial,sans-serif;page-break-after:${isLast ? 'auto' : 'always'};padding:14px 18px;">
+          <div class="student-sheet" style="font-family:Arial,sans-serif;padding:14px 18px;">
             <div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:8px;margin-bottom:10px;">
               <div style="font-size:14px;font-weight:bold;color:#1e3a8a;">LAPORAN HASIL UJIAN</div>
               <div style="font-size:14px;font-weight:bold;color:#1e3a8a;margin-top:1px;">SMA NEGERI 1 SUMBERASIH</div>
@@ -521,10 +518,10 @@ ${htmlContent}
                 <tr>
                   <td style="width:22%;color:#64748b;padding-bottom:2px;">Nama Siswa</td>
                   <td style="width:2%;">:</td>
-                  <td style="font-weight:bold;color:#1e293b;">${data.student?.nama || ''}</td>
+                  <td style="font-weight:bold;color:#1e293b;">${studentName}</td>
                   <td style="width:18%;color:#64748b;">Kelas</td>
                   <td style="width:2%;">:</td>
-                  <td style="font-weight:bold;color:#1e293b;">${data.student?.kelas || ''}</td>
+                  <td style="font-weight:bold;color:#1e293b;">${studentClass}</td>
                 </tr>
                 <tr>
                   <td style="color:#64748b;">Waktu Mulai</td>
@@ -630,8 +627,6 @@ ${htmlContent}
         `);
       }
 
-      document.body.removeChild(container);
-
       if (htmlParts.length === 0) {
         alert('Tidak ada data yang bisa dicetak.');
         setPrintingBatch(false);
@@ -648,15 +643,23 @@ ${htmlContent}
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:Arial,sans-serif; background:white; }
-    .student-sheet { page-break-inside: avoid; break-inside: avoid; overflow: hidden; max-height: 267mm; }
+    .student-sheet { break-after: page; page-break-after: always; }
+    .student-sheet:last-child { break-after: auto; page-break-after: auto; }
     @page { size:A4 portrait; margin:10mm 12mm; }
-    @media print { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    @media print {
+      -webkit-print-color-adjust:exact;
+      print-color-adjust:exact;
+      .student-sheet { page-break-inside: avoid; break-inside: avoid-page; }
+    }
   </style>
 </head><body>
 ${htmlParts.join('')}
 <script>
   window.onload = function() {
-    setTimeout(function() { window.print(); setTimeout(function() { window.close(); }, 1000); }, 600);
+    window.addEventListener('afterprint', function() {
+      window.close();
+    });
+    setTimeout(function() { window.print(); }, 900);
   };
 </script>
 </body></html>`);
