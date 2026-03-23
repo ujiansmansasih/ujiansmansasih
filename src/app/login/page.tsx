@@ -16,6 +16,14 @@ interface LoginCredentials {
   password: string;
 }
 
+const DEFAULT_LOGIN_CONFIG: AppConfig = {
+  app_name: 'SMA NEGERI 1 SUMBERASIH',
+  app_subtitle: 'Ujian Online Sekolah Terintegrasi',
+  app_logo: '/logosekolah.png',
+  // Kosongkan default background agar tidak terjadi flash gambar lama.
+  app_background: '',
+};
+
 // Konten tata tertib dan tata cara
 const TATA_TERTIB = [
   { icon: 'fa-mobile-alt',        color: 'text-red-500',    bg: 'bg-red-50',    text: 'Dilarang membuka buku, catatan, atau referensi lain selama ujian berlangsung.' },
@@ -37,12 +45,7 @@ const TATA_CARA = [
 
 export default function LoginPage() {
   const router = useRouter();
-  const [config, setConfig] = useState<AppConfig>({
-    app_name: 'SMA NEGERI 1 SUMBERASIH',
-    app_subtitle: 'Ujian Online Sekolah Terintegrasi',
-    app_logo: '/logosekolah.png',
-    app_background: '/fotosekolah.png',
-  });
+  const [config, setConfig] = useState<AppConfig>(DEFAULT_LOGIN_CONFIG);
 
   const [userId, setUserId]     = useState('');
   const [password, setPassword] = useState('');
@@ -75,13 +78,12 @@ export default function LoginPage() {
         const res = await fetch('/api/config');
         const d = await res.json();
         if (d.config) {
-          setConfig(c => ({
-            ...c,
-            app_name: d.config.app_name || c.app_name,
-            app_subtitle: d.config.app_subtitle || c.app_subtitle,
-            app_logo: d.config.app_logo || c.app_logo,
-            app_background: d.config.app_background || c.app_background,
-          }));
+          setConfig({
+            app_name: d.config.app_name || DEFAULT_LOGIN_CONFIG.app_name,
+            app_subtitle: d.config.app_subtitle || DEFAULT_LOGIN_CONFIG.app_subtitle,
+            app_logo: d.config.app_logo || DEFAULT_LOGIN_CONFIG.app_logo,
+            app_background: d.config.app_background || '',
+          });
         }
       } catch {
         // Abaikan kegagalan config agar form login tetap bisa dipakai.
@@ -210,7 +212,9 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative" style={{ backgroundColor: '#0f172a' }}>
       {/* Background */}
-      <div className="absolute inset-0 bg-cover bg-center opacity-50" style={{ backgroundImage: `url(${config.app_background})` }} />
+      {config.app_background ? (
+        <div className="absolute inset-0 bg-cover bg-center opacity-50" style={{ backgroundImage: `url(${config.app_background})` }} />
+      ) : null}
       <div className="absolute inset-0 bg-gradient-to-br from-blue-950/50 via-slate-900/40 to-blue-950/50" />
 
       {/* Card Login */}
