@@ -152,9 +152,9 @@ function ModalBox({ onClose, children, maxWidth = 'max-w-2xl' }: {
   onClose: () => void; children: React.ReactNode; maxWidth?: string;
 }) {
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div className={`relative mx-auto my-6 w-full ${maxWidth} px-4`}>
+    <div className="fixed inset-0 z-1000 overflow-y-auto">
+      <div className="fixed inset-0 bg-white" onClick={onClose} />
+      <div className={`mx-auto w-full px-0`}>
         <div className="relative bg-white rounded-2xl shadow-2xl">
           {children}
         </div>
@@ -1261,7 +1261,7 @@ export default function BankSoalPage() {
       {/* Modal tambah/edit soal */}
       {showModal && (
         <ModalBox onClose={() => { setShowModal(false); setBulkEditIds([]); }}>
-          <div className="p-6">
+          <div className="space-y-7 p-5">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-2">
               {isBulkEdit ? `Edit Massal ${bulkEditIds.length} Soal` : editQ ? 'Edit Soal Bank' : 'Tambah Soal ke Bank'}
             </h3>

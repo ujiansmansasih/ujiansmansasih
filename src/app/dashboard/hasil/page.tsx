@@ -854,8 +854,8 @@ ${htmlParts.join('')}
 
       {/* Modal detail */}
       {showDetail && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-6 overflow-y-auto">
-          <div className="absolute inset-0 bg-black/50 no-print" onClick={() => setShowDetail(false)} />
+        <div className="fixed inset-0 z-[1000] flex items-start justify-center p-4 pt-6 overflow-y-auto no-print">
+          <div className="fixed inset-0 bg-black/50" onClick={() => setShowDetail(false)} />
           <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-3xl mb-6">
 
             {/* Toolbar */}

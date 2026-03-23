@@ -12,32 +12,73 @@ const EMPTY_EXAM = {
   } as ShuffleConfig,
 };
 
-function ModalWrapper({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+function ModalWrapper({
+  onClose,
+  children,
+  maxWidth = '540px',
+  fullScreen = false,
+}: {
+  onClose: () => void;
+  children: React.ReactNode;
+  maxWidth?: string;
+  fullScreen?: boolean;
+}) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
   if (!mounted) return null;
   return createPortal(
     <div style={{
-      position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-      zIndex: 99999, overflowY: 'auto', overflowX: 'hidden',
-    }}>
+      position: 'fixed',
+      top: 0,
+      left: 0,
+      width: '100vw',
+      height: '100vh',
+      zIndex: 99999,
+      // Mengizinkan scroll hanya jika tidak dalam mode fullScreen (biasanya untuk desktop)
+      overflowY: 'auto',
+      overflowX: 'hidden',
+      display: 'flex',
+      flexDirection: 'column',
+    }} className="no-print">
+
+      {/* 1. Backdrop Hitam */}
       <div style={{
-        position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        width: '100%',
+        height: '100%',
         background: 'rgba(0,0,0,0.5)',
       }} onClick={onClose} />
+
+      {/* 2. Container Wrapper */}
       <div style={{
-        position: 'relative', zIndex: 1,
-        minHeight: '100%', display: 'flex',
-        alignItems: 'flex-start', justifyContent: 'center',
-        paddingTop: '32px',
-        paddingBottom: '40px',
-        paddingLeft: '16px',
-        paddingRight: '16px',
+        position: 'relative',
+        zIndex: 1,
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: fullScreen ? 'stretch' : 'flex-start',
+        minHeight: '100%',
+        // Hilangkan padding jika fullScreen agar benar-benar menempel ke layar
+        padding: fullScreen ? '0' : '16px 16px 40px 16px',
+        pointerEvents: 'none', // Klik menembus ke backdrop jika area kosong di klik
       }}>
+
+        {/* 3. Modal Card */}
         <div style={{
-          position: 'relative', background: 'white',
-          borderRadius: '16px', width: '100%', maxWidth: '540px',
+          position: 'relative',
+          background: 'white',
+          pointerEvents: 'auto', // Mengaktifkan kembali klik di dalam modal
+          width: fullScreen ? '70%' : '90%',
+          // LOGIKA UTAMA: Jika mobile/fullScreen gunakan 100%, jika tidak gunakan maxWidth
+          maxWidth: fullScreen ? '100%' : (maxWidth || '60%'),
+          // Jika fullScreen, tinggi harus 100% agar menutup layar mobile
+          minHeight: fullScreen ? '100vh' : 'auto',
+          borderRadius: fullScreen ? '0' : '16px',
           boxShadow: '0 25px 50px rgba(0,0,0,0.3)',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden', // Menjaga konten tidak keluar dari border radius
         }}>
           {children}
         </div>
@@ -398,129 +439,133 @@ export default function ExamsPage() {
 
       {/* Modal buat/edit ujian */}
       {showExamModal && (
-        <ModalWrapper onClose={() => setShowExamModal(false)}>
-          <div className="p-6">
-            <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
-              {editExam ? 'Edit Ujian' : 'Buat Ujian Baru'}
-            </h3>
-            <div className="space-y-4">
+        <ModalWrapper onClose={() => setShowExamModal(false)} fullScreen>
+          <div className="h-full overflow-y-auto p-4 sm:p-6 lg:p-8">
+            <div className="mx-auto w-full max-w-5xl">
+              <h3 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading mb-1">
+                {editExam ? 'Edit Ujian' : 'Buat Ujian Baru'}
+              </h3>
+              <p className="text-sm text-slate-500 mb-5">
+                Atur mapel, kelas, jadwal, dan pengacakan soal dalam satu form.
+              </p>
+              <div className="space-y-4">
 
-              {/* Mata Pelajaran */}
-              <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
-                <select value={examForm.subject}
-                  onChange={e => setExamForm(f => ({ ...f, subject: e.target.value }))}
-                  className="input-modern">
-                  <option value="">-- Pilih Mata Pelajaran --</option>
-                  {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
-                </select>
-              </div>
+                {/* Mata Pelajaran */}
+                <div>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
+                  <select value={examForm.subject}
+                    onChange={e => setExamForm(f => ({ ...f, subject: e.target.value }))}
+                    className="input-modern">
+                    <option value="">-- Pilih Mata Pelajaran --</option>
+                    {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
 
-              {/* Pilih Kelas multi-checkbox */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-sm font-semibold text-slate-600">
-                    Kelas <span className="text-blue-500 font-normal">(bisa pilih lebih dari satu)</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <button type="button"
-                      onClick={() => setExamForm(f => ({ ...f, kelasList: [...listKelas] }))}
-                      className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold">
-                      Semua
-                    </button>
-                    <button type="button"
-                      onClick={() => setExamForm(f => ({ ...f, kelasList: [] }))}
-                      className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold">
-                      Reset
-                    </button>
+                {/* Pilih Kelas multi-checkbox */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-sm font-semibold text-slate-600">
+                      Kelas <span className="text-blue-500 font-normal">(bisa pilih lebih dari satu)</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <button type="button"
+                        onClick={() => setExamForm(f => ({ ...f, kelasList: [...listKelas] }))}
+                        className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold">
+                        Semua
+                      </button>
+                      <button type="button"
+                        onClick={() => setExamForm(f => ({ ...f, kelasList: [] }))}
+                        className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold">
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    {listKelas.map(k => {
+                      const checked = examForm.kelasList.includes(k);
+                      return (
+                        <label key={k} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-2 transition-all text-sm font-semibold select-none ${checked ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
+                          }`}>
+                          <input type="checkbox" checked={checked} className="sr-only" onChange={() => toggleKelasExam(k)} />
+                          {checked && <i className="fas fa-check text-xs" />}
+                          {k}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {examForm.kelasList.length > 0 && (
+                    <p className="text-xs text-blue-600 mt-1.5 font-medium">
+                      <i className="fas fa-users mr-1" />
+                      Ujian untuk: <strong>{examForm.kelasList.join(', ')}</strong>
+                    </p>
+                  )}
+                </div>
+
+                {/* Waktu Mulai & Selesai */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-600 mb-1">Waktu Mulai</label>
+                    <input type="datetime-local" value={examForm.date}
+                      onChange={e => setExamForm(f => ({ ...f, date: e.target.value }))}
+                      className="input-modern" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-600 mb-1">Waktu Selesai</label>
+                    <input type="datetime-local" value={examForm.endDate}
+                      onChange={e => setExamForm(f => ({ ...f, endDate: e.target.value }))}
+                      className="input-modern" />
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  {listKelas.map(k => {
-                    const checked = examForm.kelasList.includes(k);
-                    return (
-                      <label key={k} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-2 transition-all text-sm font-semibold select-none ${
-                        checked ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
-                      }`}>
-                        <input type="checkbox" checked={checked} className="sr-only" onChange={() => toggleKelasExam(k)} />
-                        {checked && <i className="fas fa-check text-xs" />}
-                        {k}
+
+                {/* Durasi & Kunci Token */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-600 mb-1">Durasi (menit)</label>
+                    <input type="number" value={examForm.duration}
+                      onChange={e => setExamForm(f => ({ ...f, duration: parseInt(e.target.value) }))}
+                      className="input-modern" min={1} />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Token (Rahasia)</label>
+                    <input type="text" value={examForm.pin}
+                      onChange={e => setExamForm(f => ({ ...f, pin: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
+                      className="input-modern" placeholder="Opsional, otomatis bila kosong"
+                      style={{ userSelect: 'text' } as React.CSSProperties} />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Sistem menghasilkan PIN dinamis 6 karakter tiap 15 menit dari kunci ini.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Acak Soal */}
+                <div>
+                  <label className="block text-sm font-semibold text-slate-600 mb-2">Acak Soal</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                    {(['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'] as const).map(t => (
+                      <label key={t} className="flex items-center gap-2 cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                        <input type="checkbox"
+                          checked={(examForm.shuffleConfig as ShuffleConfig)?.[t] || false}
+                          onChange={e => setExamForm(f => ({
+                            ...f, shuffleConfig: { ...(f.shuffleConfig as ShuffleConfig), [t]: e.target.checked }
+                          }))} />
+                        <span className="text-sm text-slate-600">{t}</span>
                       </label>
-                    );
-                  })}
-                </div>
-                {examForm.kelasList.length > 0 && (
-                  <p className="text-xs text-blue-600 mt-1.5 font-medium">
-                    <i className="fas fa-users mr-1" />
-                    Ujian untuk: <strong>{examForm.kelasList.join(', ')}</strong>
-                  </p>
-                )}
-              </div>
-
-              {/* Waktu Mulai & Selesai */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Waktu Mulai</label>
-                  <input type="datetime-local" value={examForm.date}
-                    onChange={e => setExamForm(f => ({ ...f, date: e.target.value }))}
-                    className="input-modern" />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Waktu Selesai</label>
-                  <input type="datetime-local" value={examForm.endDate}
-                    onChange={e => setExamForm(f => ({ ...f, endDate: e.target.value }))}
-                    className="input-modern" />
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              {/* Durasi & Kunci Token */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Durasi (menit)</label>
-                  <input type="number" value={examForm.duration}
-                    onChange={e => setExamForm(f => ({ ...f, duration: parseInt(e.target.value) }))}
-                    className="input-modern" min={1} />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Token (Rahasia)</label>
-                  <input type="text" value={examForm.pin}
-                    onChange={e => setExamForm(f => ({ ...f, pin: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
-                    className="input-modern" placeholder="Opsional, otomatis bila kosong"
-                    style={{ userSelect: 'text' } as React.CSSProperties} />
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Sistem menghasilkan PIN dinamis 6 karakter tiap 15 menit dari kunci ini.
-                  </p>
-                </div>
+              {/* Tombol */}
+              <div className="flex flex-col-reverse sm:flex-row gap-3 mt-6">
+                <button onClick={() => setShowExamModal(false)}
+                  className="w-full sm:flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">
+                  Batal
+                </button>
+                <button onClick={saveExam} disabled={saving}
+                  className="w-full sm:flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
+                  {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> Simpan</>}
+                </button>
               </div>
-
-              {/* Acak Soal */}
-              <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-2">Acak Soal</label>
-                <div className="flex flex-wrap gap-3">
-                  {(['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'] as const).map(t => (
-                    <label key={t} className="flex items-center gap-2 cursor-pointer">
-                      <input type="checkbox"
-                        checked={(examForm.shuffleConfig as ShuffleConfig)?.[t] || false}
-                        onChange={e => setExamForm(f => ({
-                          ...f, shuffleConfig: { ...(f.shuffleConfig as ShuffleConfig), [t]: e.target.checked }
-                        }))} />
-                      <span className="text-sm text-slate-600">{t}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Tombol */}
-            <div className="flex gap-3 mt-6">
-              <button onClick={() => setShowExamModal(false)}
-                className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">
-                Batal
-              </button>
-              <button onClick={saveExam} disabled={saving}
-                className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
-                {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> Simpan</>}
-              </button>
             </div>
           </div>
         </ModalWrapper>
