@@ -307,6 +307,7 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+
             <button type="submit" disabled={loading}
               className="w-full btn-primary py-3 rounded-xl text-base disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
               {loading

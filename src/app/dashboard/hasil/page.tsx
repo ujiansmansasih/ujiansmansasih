@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 import { useEffect, useState } from 'react';
 import { SessionUser, Exam } from '@/types';
 import { getPredikat } from '@/lib/scoring';
@@ -679,14 +679,14 @@ ${htmlParts.join('')}
 
   return (
     <>
-        <div className="space-y-4 sm:space-y-5 fade-in">
+        <div className="space-y-3 sm:space-y-4 fade-in">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Hasil Ujian</h1>
           <p className="text-slate-500 text-sm">Lihat detail jawaban siswa, nilai esai, dan unduh laporan</p>
         </div>
 
-        <div className="dash-card p-3 sm:p-4">
-          <div className="flex flex-col sm:flex-row gap-3">
+        <div className="dash-card p-2.5 sm:p-3">
+          <div className="flex flex-col sm:flex-row gap-2">
             <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
               <option value="">-- Pilih Ujian --</option>
               {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>)}
@@ -696,7 +696,7 @@ ${htmlParts.join('')}
 
         {results.length > 0 && (
           <div className="dash-card">
-            <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="p-2.5 sm:p-3 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
               <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                 <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
                   <i className="fas fa-users text-blue-500" /> Daftar Siswa
@@ -729,23 +729,23 @@ ${htmlParts.join('')}
               </div>
               <input type="text" placeholder="Cari siswa..." value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="input-modern w-full lg:w-56 text-sm"
+                className="input-modern w-full lg:w-52 text-sm"
                 style={{ userSelect: 'text' } as React.CSSProperties} />
             </div>
             {filtered.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-sm">
+              <div className="p-6 text-center text-slate-400 text-sm">
                 Tidak ada siswa yang sesuai pencarian.
               </div>
             ) : (
               <>
-                <div className="md:hidden p-3 space-y-3">
+                <div className="md:hidden p-2.5 space-y-2.5">
                   {filtered.map(r => {
                     const p = getPredikat(r.score);
                     const selected = selectedResponses.has(r.responseId);
 
                     return (
-                      <div key={r.responseId} className={`rounded-xl border p-3 space-y-2.5 ${selected ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200 bg-white'}`}>
-                        <div className="flex items-start gap-3">
+                      <div key={r.responseId} className={`rounded-xl border p-2.5 space-y-2 ${selected ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200 bg-white'}`}>
+                        <div className="flex items-start gap-2">
                           <input type="checkbox"
                             checked={selected}
                             onChange={() => {
@@ -762,7 +762,7 @@ ${htmlParts.join('')}
                             <p className="font-semibold text-slate-800 text-sm truncate">{r.name}</p>
                             <p className="text-xs text-slate-400 truncate">{r.studentId}</p>
                           </div>
-                          <span className="font-bold text-xl font-heading" style={{ color: p.color }}>
+                          <span className="font-bold text-lg font-heading" style={{ color: p.color }}>
                             {r.score}<span className="text-[11px] text-slate-400 font-normal">/100</span>
                           </span>
                         </div>
@@ -778,7 +778,7 @@ ${htmlParts.join('')}
                         </span>
 
                         <button onClick={() => loadDetail(r.responseId)}
-                          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
+                          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
                           <i className="fas fa-eye" /> Detail & Nilai
                         </button>
                       </div>
@@ -787,7 +787,7 @@ ${htmlParts.join('')}
                 </div>
 
                 <div className="hidden md:block overflow-x-auto">
-                  <table className="table-modern min-w-[840px]">
+                  <table className="table-modern min-w-[760px]">
                     <thead>
                       <tr><th></th><th>Nama Siswa</th><th>Kelas</th><th>Nilai</th><th>Predikat</th><th>Selesai</th><th>Aksi</th></tr>
                     </thead>
@@ -845,8 +845,8 @@ ${htmlParts.join('')}
         )}
 
         {!loading && selectedExam && results.length === 0 && (
-          <div className="dash-card p-12 text-center text-slate-400">
-            <i className="fas fa-inbox text-5xl mb-3 block" />
+          <div className="dash-card p-8 text-center text-slate-400">
+            <i className="fas fa-inbox text-4xl mb-2 block" />
             Belum ada peserta yang mengerjakan ujian ini.
           </div>
         )}
@@ -854,30 +854,30 @@ ${htmlParts.join('')}
 
       {/* Modal detail */}
       {showDetail && (
-        <div className="fixed inset-0 z-[1000] flex items-start justify-center p-4 pt-6 overflow-y-auto no-print">
+        <div className="fixed inset-0 z-[1000] flex items-start justify-center p-3 pt-4 overflow-y-auto no-print">
           <div className="fixed inset-0 bg-black/50" onClick={() => setShowDetail(false)} />
           <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-3xl mb-6">
 
             {/* Toolbar */}
-            <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border-b border-slate-100 sticky top-0 bg-white rounded-t-2xl z-10">
+            <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 p-3 border-b border-slate-100 sticky top-0 bg-white rounded-t-2xl z-10">
               <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
                 <i className="fas fa-file-alt text-blue-500" /> Detail Jawaban Siswa
               </h3>
               <div className="w-full sm:w-auto flex items-center justify-end gap-2">
                 <button onClick={printDetail}
-                  className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-500 text-white text-sm font-semibold hover:bg-blue-600 transition-all">
+                  className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-xl bg-blue-500 text-white text-xs font-semibold hover:bg-blue-600 transition-all">
                   <i className="fas fa-print" /> Cetak / PDF
                 </button>
                 <button onClick={() => setShowDetail(false)}
-                  className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
+                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
                   <i className="fas fa-times" />
                 </button>
               </div>
             </div>
 
             {detailLoading ? (
-              <div className="p-12 text-center text-slate-400">
-                <i className="fas fa-circle-notch fa-spin text-3xl mb-3 block" />
+              <div className="p-8 text-center text-slate-400">
+                <i className="fas fa-circle-notch fa-spin text-2xl mb-2 block" />
                 Memuat detail jawaban...
               </div>
             ) : detailData && (() => {
@@ -895,8 +895,8 @@ ${htmlParts.join('')}
                 <div>
                   {/* Panel penilaian esai (hanya tampil jika ada soal esai) */}
                   {hasEssay && (
-                    <div className="no-print m-4 bg-amber-50 border border-amber-200 rounded-2xl p-5">
-                      <div className="flex items-center justify-between mb-4">
+                    <div className="no-print m-3 bg-amber-50 border border-amber-200 rounded-2xl p-4">
+                      <div className="flex items-center justify-between mb-3">
                         <h4 className="font-bold text-amber-800 flex items-center gap-2">
                           <i className="fas fa-pen-fancy text-amber-500" />
                           Penilaian Soal Esai
@@ -913,7 +913,7 @@ ${htmlParts.join('')}
                           <button
                             onClick={saveEssayScores}
                             disabled={savingEssay || esaiQuestions.length === 0}
-                            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 text-white text-sm font-semibold hover:bg-amber-600 disabled:opacity-50 transition-all"
+                            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600 disabled:opacity-50 transition-all"
                           >
                             {savingEssay
                               ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</>
@@ -923,13 +923,13 @@ ${htmlParts.join('')}
                         </div>
                       </div>
 
-                      <div className="space-y-4">
+                      <div className="space-y-3">
                         {esaiQuestions.map((q, idx) => {
                           const jawabanSiswa = answers[q.question_id];
                           const currentScore = essayScores[q.question_id];
                           return (
-                            <div key={q.question_id} className="bg-white rounded-xl border border-amber-100 p-4">
-                              <div className="flex items-start justify-between gap-4 mb-3">
+                            <div key={q.question_id} className="bg-white rounded-xl border border-amber-100 p-3">
+                              <div className="flex items-start justify-between gap-3 mb-2.5">
                                 <div className="flex-1">
                                   <div className="flex items-center gap-2 mb-1">
                                     <span className="text-xs font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded">
@@ -937,7 +937,7 @@ ${htmlParts.join('')}
                                     </span>
                                     <span className="text-xs text-slate-400">Maks. {q.point} poin</span>
                                   </div>
-                                  <p className="text-sm text-slate-700 font-medium"
+                                  <p className="text-[13px] text-slate-700 font-medium"
                                     dangerouslySetInnerHTML={{ __html: q.content }} />
                                 </div>
                                 {/* Input nilai */}
@@ -961,7 +961,7 @@ ${htmlParts.join('')}
                                           });
                                         }
                                       }}
-                                      className="w-16 text-center border-2 border-amber-200 rounded-lg p-2 text-sm font-bold text-amber-700 focus:border-amber-400 focus:outline-none"
+                                      className="w-16 text-center border-2 border-amber-200 rounded-lg p-1.5 text-sm font-bold text-amber-700 focus:border-amber-400 focus:outline-none"
                                       style={{ userSelect: 'text' } as React.CSSProperties}
                                       placeholder="0"
                                     />
@@ -976,7 +976,7 @@ ${htmlParts.join('')}
                                 </div>
                               </div>
                               {/* Jawaban siswa */}
-                              <div className="bg-slate-50 rounded-lg p-3 border border-slate-100">
+                              <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
                                 <p className="text-xs text-slate-400 font-semibold mb-1">Jawaban siswa:</p>
                                 <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
                                   {jawabanSiswa ? String(jawabanSiswa) : (
@@ -990,7 +990,7 @@ ${htmlParts.join('')}
                       </div>
 
                       {!allEssayScored && (
-                        <p className="text-xs text-amber-600 mt-3 flex items-center gap-1">
+                        <p className="text-xs text-amber-600 mt-2 flex items-center gap-1">
                           <i className="fas fa-exclamation-circle" />
                           Isi semua nilai esai lalu klik Simpan untuk memperbarui nilai akhir siswa.
                         </p>

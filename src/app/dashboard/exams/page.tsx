@@ -96,6 +96,23 @@ function getSession(): SessionUser | null {
   } catch { return null; }
 }
 
+function normalizeStringList(raw: unknown): string[] {
+  const uniq = (arr: string[]) => Array.from(new Set(arr.map(v => v.trim()).filter(Boolean)));
+  if (Array.isArray(raw)) return uniq(raw.map(v => String(v || '')));
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return [];
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) return uniq(parsed.map(v => String(v || '')));
+    } catch {
+      // fallback split biasa
+    }
+    return uniq(text.split(','));
+  }
+  return [];
+}
+
 export default function ExamsPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -136,8 +153,10 @@ export default function ExamsPage() {
       try {
         const res = await fetch('/api/config');
         const d = await res.json();
-        setListKelas(d.listKelas || []);
-        setListMapel(d.listMapel || []);
+        const nextKelas = normalizeStringList(d.listKelas);
+        const nextMapel = normalizeStringList(d.listMapel);
+        setListKelas(nextKelas);
+        setListMapel(nextMapel);
       } catch {
         setListKelas([]);
         setListMapel([]);
@@ -153,6 +172,13 @@ export default function ExamsPage() {
     const data = await res.json();
     setQuestions(Array.isArray(data) ? data : []);
   };
+
+  useEffect(() => {
+    if (editExam) return;
+    if (examForm.subject && !listMapel.includes(examForm.subject)) {
+      setExamForm(f => ({ ...f, subject: '' }));
+    }
+  }, [editExam, examForm.subject, listMapel]);
 
   function toggleKelasExam(k: string) {
     setExamForm(f => ({
@@ -457,6 +483,9 @@ export default function ExamsPage() {
                     onChange={e => setExamForm(f => ({ ...f, subject: e.target.value }))}
                     className="input-modern">
                     <option value="">-- Pilih Mata Pelajaran --</option>
+                    {editExam && examForm.subject && !listMapel.includes(examForm.subject) && (
+                      <option value={examForm.subject}>{examForm.subject} (Mapel Lama)</option>
+                    )}
                     {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
                   </select>
                 </div>

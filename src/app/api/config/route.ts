@@ -3,24 +3,69 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 
+function normalizeStringList(raw: unknown): string[] {
+  const uniq = (arr: string[]) => Array.from(new Set(arr.map(v => v.trim()).filter(Boolean)));
+  if (Array.isArray(raw)) return uniq(raw.map(v => String(v || '')));
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return [];
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) return uniq(parsed.map(v => String(v || '')));
+    } catch {
+      // fallback split
+    }
+    return uniq(text.split(','));
+  }
+  return [];
+}
+
+function buildMasterConsensus(
+  rows: Array<{ list_kelas: unknown; list_mapel: unknown }>
+): { listKelas: string[]; listMapel: string[] } {
+  if (rows.length === 0) return { listKelas: [], listMapel: [] };
+
+  if (rows.length === 1) {
+    return {
+      listKelas: normalizeStringList(rows[0].list_kelas),
+      listMapel: normalizeStringList(rows[0].list_mapel),
+    };
+  }
+
+  // Jika ada row ganda, ambil nilai berdasarkan majority vote untuk menghindari item usang.
+  const kelasCount = new Map<string, number>();
+  const mapelCount = new Map<string, number>();
+
+  for (const row of rows) {
+    const kelas = new Set(normalizeStringList(row.list_kelas));
+    const mapel = new Set(normalizeStringList(row.list_mapel));
+    for (const item of kelas) kelasCount.set(item, (kelasCount.get(item) || 0) + 1);
+    for (const item of mapel) mapelCount.set(item, (mapelCount.get(item) || 0) + 1);
+  }
+
+  const threshold = Math.floor(rows.length / 2) + 1;
+  const listKelas = Array.from(kelasCount.entries()).filter(([, c]) => c >= threshold).map(([k]) => k);
+  const listMapel = Array.from(mapelCount.entries()).filter(([, c]) => c >= threshold).map(([m]) => m);
+
+  return { listKelas, listMapel };
+}
+
 // GET: Ambil semua config + master data
 export async function GET() {
   const { data: cfgRows } = await supabaseAdmin.from('config').select('key, value');
-  
-  // Gunakan maybeSingle agar tidak error kalau kosong
-  const { data: masterRow } = await supabaseAdmin
+
+  const { data: masterRows } = await supabaseAdmin
     .from('master_data')
-    .select('*')
-    .limit(1)
-    .maybeSingle();
+    .select('list_kelas, list_mapel');
 
   const config: Record<string, string> = {};
   (cfgRows || []).forEach(r => { config[r.key] = r.value; });
+  const consensus = buildMasterConsensus((masterRows || []) as Array<{ list_kelas: unknown; list_mapel: unknown }>);
 
   return NextResponse.json({
     config,
-    listKelas: masterRow?.list_kelas || [],
-    listMapel: masterRow?.list_mapel || [],
+    listKelas: consensus.listKelas,
+    listMapel: consensus.listMapel,
   });
 }
 
@@ -48,30 +93,38 @@ export async function PUT(request: NextRequest) {
 
     // Update master data - SELALU update baris yang ada, jangan insert baru
     if (listKelas !== undefined || listMapel !== undefined) {
-      
-      // Cek apakah sudah ada data
-      const { data: existing } = await supabaseAdmin
+      const { data: existingRows } = await supabaseAdmin
         .from('master_data')
         .select('id')
-        .limit(1)
-        .maybeSingle();
+        .order('id', { ascending: true });
 
-      if (existing) {
-        // UPDATE baris yang sudah ada
+      const ids = (existingRows || []).map(r => String(r.id)).filter(Boolean);
+      const normalizedKelas = listKelas !== undefined ? normalizeStringList(listKelas) : undefined;
+      const normalizedMapel = listMapel !== undefined ? normalizeStringList(listMapel) : undefined;
+
+      if (ids.length === 0) {
+        await supabaseAdmin.from('master_data').insert({
+          list_kelas: normalizedKelas || [],
+          list_mapel: normalizedMapel || [],
+        });
+      } else {
+        const keepId = ids[0];
         const upd: Record<string, unknown> = {};
-        if (listKelas !== undefined) upd.list_kelas = listKelas;
-        if (listMapel !== undefined) upd.list_mapel = listMapel;
-        
+        if (normalizedKelas !== undefined) upd.list_kelas = normalizedKelas;
+        if (normalizedMapel !== undefined) upd.list_mapel = normalizedMapel;
+
         await supabaseAdmin
           .from('master_data')
           .update(upd)
-          .eq('id', existing.id);
-      } else {
-        // INSERT hanya kalau belum ada sama sekali
-        await supabaseAdmin.from('master_data').insert({
-          list_kelas: listKelas || [],
-          list_mapel: listMapel || [],
-        });
+          .eq('id', keepId);
+
+        const duplicateIds = ids.filter(id => id !== keepId);
+        if (duplicateIds.length > 0) {
+          await supabaseAdmin
+            .from('master_data')
+            .delete()
+            .in('id', duplicateIds);
+        }
       }
     }
 

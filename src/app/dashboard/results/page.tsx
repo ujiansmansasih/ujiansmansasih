@@ -189,22 +189,22 @@ export default function ResultsPage() {
   const passed = results.filter(r => (r.score || 0) >= 60).length;
 
   return (
-    <div className="space-y-4 sm:space-y-5 fade-in">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-3 sm:space-y-4 fade-in">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div>
             <h1 className="text-2xl font-bold text-slate-800 font-heading">Rekap Nilai</h1>
             <p className="text-slate-500 text-sm">Monitor dan unduh hasil ujian siswa</p>
           </div>
           {results.length > 0 && (
             <button onClick={exportExcel}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-green-600 text-white font-semibold text-sm hover:bg-green-700 transition-all w-full sm:w-auto">
+              className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white font-semibold text-sm hover:bg-green-700 transition-all w-full sm:w-auto">
               <i className="fas fa-file-excel" /> Export Excel
             </button>
           )}
         </div>
         {/* Exam selector */}
-      <div className="dash-card p-3 sm:p-4">
-        <div className="flex flex-col sm:flex-row gap-2">
+      <div className="dash-card p-2.5 sm:p-3">
+        <div className="flex flex-col sm:flex-row gap-1.5">
           <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
             <option value="">-- Pilih Ujian --</option>
             {exams.map(e => (
@@ -213,7 +213,7 @@ export default function ResultsPage() {
           </select>
           {results.length > 0 && (
             <button onClick={exportExcel}
-              className="px-6 py-2.5 rounded-xl border-2 border-green-200 text-green-700 font-semibold hover:bg-green-50 flex items-center justify-center gap-2 transition-all w-full sm:w-auto">
+              className="px-5 py-2 rounded-xl border-2 border-green-200 text-green-700 font-semibold hover:bg-green-50 flex items-center justify-center gap-2 transition-all w-full sm:w-auto text-sm">
               <i className="fas fa-file-excel" /> Export CSV
             </button>
           )}
@@ -222,14 +222,14 @@ export default function ResultsPage() {
 
       {/* Stats */}
       {results.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {[
             { label: 'Rata-rata', value: avg, icon: 'fa-chart-line', color: 'bg-blue-50 text-blue-600' },
             { label: 'Tertinggi', value: highest, icon: 'fa-arrow-up', color: 'bg-green-50 text-green-600' },
             { label: 'Terendah', value: lowest, icon: 'fa-arrow-down', color: 'bg-red-50 text-red-600' },
             { label: 'Lulus (>=60)', value: `${passed}/${results.length}`, icon: 'fa-check-circle', color: 'bg-emerald-50 text-emerald-600' },
           ].map(s => (
-            <div key={s.label} className={`dash-card p-3 ${s.color}`}>
+            <div key={s.label} className={`dash-card p-2.5 ${s.color}`}>
               <div className="flex items-center gap-2">
                 <i className={`fas ${s.icon} text-base`} />
                 <div>
@@ -253,7 +253,7 @@ export default function ResultsPage() {
       {/* Table */}
       {results.length > 0 && (
         <div className="dash-card">
-          <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div className="p-2.5 sm:p-3 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
             <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
               <i className="fas fa-table text-purple-500" /> Daftar Nilai
               <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
@@ -266,25 +266,25 @@ export default function ResultsPage() {
             />
           </div>
           {filtered.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-sm">
+            <div className="p-6 text-center text-slate-400 text-sm">
               Tidak ada data yang sesuai pencarian.
             </div>
           ) : (
             <>
-              <div className="md:hidden p-3 space-y-3">
+              <div className="md:hidden p-2.5 space-y-2.5">
                 {filtered.map((r) => {
                   const predikat = getPredikat(r.score);
                   const scoreColor =
                     r.score >= 80 ? 'text-green-600' : r.score >= 60 ? 'text-blue-600' : 'text-red-500';
 
                   return (
-                    <div key={r.responseId} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                    <div key={r.responseId} className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="font-semibold text-slate-800 text-sm truncate">{r.name}</p>
                           <p className="text-xs text-slate-400 truncate">{r.studentId}</p>
                         </div>
-                        <div className={`font-bold text-xl font-heading ${scoreColor}`}>
+                        <div className={`font-bold text-lg font-heading ${scoreColor}`}>
                           {r.score}
                           <span className="text-[11px] text-slate-400 font-normal">/100</span>
                         </div>
@@ -309,7 +309,7 @@ export default function ResultsPage() {
                         )}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="grid grid-cols-2 gap-1.5 text-xs">
                         <div className="rounded-lg bg-slate-50 p-2">
                           <p className="text-slate-400">Mulai</p>
                           <p className="text-slate-600 mt-0.5">{r.startTime}</p>
@@ -324,7 +324,7 @@ export default function ResultsPage() {
                         onClick={() => deleteResult(r.responseId, r.name)}
                         disabled={deleting === r.responseId}
                         title={`Hapus data ujian ${r.name} agar bisa ujian ulang`}
-                        className="w-full px-3 py-2 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 text-xs font-semibold"
+                        className="w-full px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 text-xs font-semibold"
                       >
                         {deleting === r.responseId
                           ? <i className="fas fa-circle-notch fa-spin" />
@@ -338,7 +338,7 @@ export default function ResultsPage() {
               </div>
 
               <div className="hidden md:block overflow-x-auto">
-                <table className="table-modern min-w-[900px]">
+                <table className="table-modern min-w-[780px]">
                   <thead>
                     <tr>
                       <th>No</th>
@@ -411,8 +411,8 @@ export default function ResultsPage() {
       )}
 
       {!loading && selectedExam && results.length === 0 && (
-        <div className="dash-card p-12 text-center text-slate-400">
-          <i className="fas fa-inbox text-5xl mb-3 block" />
+        <div className="dash-card p-8 text-center text-slate-400">
+          <i className="fas fa-inbox text-4xl mb-2 block" />
           Belum ada peserta yang mengerjakan ujian ini.
         </div>
       )}

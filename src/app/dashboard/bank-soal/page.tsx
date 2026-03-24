@@ -109,7 +109,7 @@ function parseBSCorrectAnswer(raw: string): Record<number, 'Benar' | 'Salah'> {
 }
 
 const EMPTY_FORM: FormState = {
-  subject: 'Bahasa Indonesia', kelasList: [], type: 'PG',
+  subject: '', kelasList: [], type: 'PG',
   content: '', image: '', options: '', correct: '',
   isRequired: true, point: '', tags: '',
 };
@@ -147,6 +147,23 @@ function escapeCsvCell(raw: unknown): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
 
+function normalizeStringList(raw: unknown): string[] {
+  const uniq = (arr: string[]) => Array.from(new Set(arr.map(v => v.trim()).filter(Boolean)));
+  if (Array.isArray(raw)) return uniq(raw.map(v => String(v || '')));
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return [];
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) return uniq(parsed.map(v => String(v || '')));
+    } catch {
+      // fallback split biasa
+    }
+    return uniq(text.split(','));
+  }
+  return [];
+}
+
 // Modal wrapper selalu muncul dari atas
 function ModalBox({ onClose, children, maxWidth = 'max-w-2xl' }: {
   onClose: () => void; children: React.ReactNode; maxWidth?: string;
@@ -171,10 +188,13 @@ export default function BankSoalPage() {
   const [listMapel, setListMapel] = useState<string[]>([]);
   const [listKelas, setListKelas] = useState<string[]>([]);
 
-  const [filterSubject, setFilterSubject] = useState('Tryout');
+  const [filterSubject, setFilterSubject] = useState('');
   const [filterKelas, setFilterKelas] = useState('');
   const [filterType, setFilterType] = useState('');
   const [search, setSearch] = useState('');
+  const [appliedFilterSubject, setAppliedFilterSubject] = useState('');
+  const [appliedFilterKelas, setAppliedFilterKelas] = useState('');
+  const [appliedFilterType, setAppliedFilterType] = useState('');
 
   const [showModal, setShowModal] = useState(false);
   const [editQ, setEditQ] = useState<BankQuestion | null>(null);
@@ -192,6 +212,8 @@ export default function BankSoalPage() {
   const [importing, setImporting] = useState(false);
 
   const [previewQ, setPreviewQ] = useState<BankQuestion | null>(null);
+  const [showSelectedSubjectView, setShowSelectedSubjectView] = useState(false);
+  const [loadingSelectedSubjectView, setLoadingSelectedSubjectView] = useState(false);
 
   const importSoalFileRef = useRef<HTMLInputElement>(null);
   const [showImportSoal, setShowImportSoal] = useState(false);
@@ -231,18 +253,25 @@ export default function BankSoalPage() {
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    void loadQuestions(s, 'Bahasa Indonesia', '', '');
 
     async function loadInitialData() {
+      let nextMapel: string[] = [];
+      let nextKelas: string[] = [];
       try {
         const cfgRes = await fetch('/api/config');
         const cfg = await cfgRes.json();
-        setListMapel(cfg.listMapel || []);
-        setListKelas(cfg.listKelas || []);
+        nextMapel = normalizeStringList(cfg.listMapel);
+        nextKelas = normalizeStringList(cfg.listKelas);
       } catch {
-        setListMapel([]);
-        setListKelas([]);
+        nextMapel = [];
+        nextKelas = [];
       }
+      setListMapel(nextMapel);
+      setListKelas(nextKelas);
+      const initialSubject = nextMapel[0] || '';
+      setFilterSubject(initialSubject);
+      setForm(f => ({ ...f, subject: initialSubject }));
+      await loadQuestions(s, initialSubject, '', '');
       await reloadExams(s);
     }
 
@@ -255,6 +284,9 @@ export default function BankSoalPage() {
     const res = await fetch(`/api/question-bank?${params}`);
     const data = await res.json();
     setQuestions(Array.isArray(data) ? data : []);
+    setAppliedFilterSubject(subject);
+    setAppliedFilterKelas(kelas);
+    setAppliedFilterType(type);
     setLoading(false);
   }, []);
 
@@ -268,14 +300,42 @@ export default function BankSoalPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (filterSubject && !listMapel.includes(filterSubject)) {
+      setFilterSubject('');
+    }
+  }, [filterSubject, listMapel]);
+
+  useEffect(() => {
+    if (form.subject && listMapel.length > 0 && !listMapel.includes(form.subject)) {
+      setForm(f => ({ ...f, subject: listMapel[0] || '' }));
+    }
+  }, [form.subject, listMapel]);
+
   function applyFilter() {
     if (session) loadQuestions(session, filterSubject, filterKelas, filterType);
+  }
+
+  async function openSelectedSubjectView() {
+    if (!session) return;
+    if (!filterSubject) {
+      alert('Pilih mata pelajaran terlebih dahulu.');
+      return;
+    }
+    setLoadingSelectedSubjectView(true);
+    try {
+      await loadQuestions(session, filterSubject, filterKelas, filterType);
+      setShowSelectedSubjectView(true);
+    } finally {
+      setLoadingSelectedSubjectView(false);
+    }
   }
 
   function openNew() {
     setEditQ(null);
     setBulkEditIds([]);
-    setForm({ ...EMPTY_FORM, subject: filterSubject || 'Tryout', kelasList: filterKelas ? [filterKelas] : [] });
+    const nextSubject = filterSubject || listMapel[0] || '';
+    setForm({ ...EMPTY_FORM, subject: nextSubject, kelasList: filterKelas ? [filterKelas] : [] });
     setJodohPairs([{ q: '', a: '' }, { q: '', a: '' }, { q: '', a: '' }]);
     setBsAnswerMap({});
     setShowModal(true);
@@ -818,19 +878,36 @@ export default function BankSoalPage() {
   function stripHtml(str: string) {
     return String(str || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   }
+  function getQuestionOptions(raw: unknown): unknown[] {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }
   function buildQuestionSignature(q: BankQuestion) {
     const cleanContent = stripHtml(q.content).toLowerCase().replace(/\s+/g, ' ').trim();
-    const opt = typeof q.options === 'string' ? q.options : JSON.stringify(q.options || []);
-    const tags = Array.isArray(q.tags) ? q.tags.join('|') : String(q.tags || '');
+    const opt = getQuestionOptions(q.options)
+      .map((item) => {
+        if (typeof item === 'string') {
+          return stripHtml(item).toLowerCase().replace(/\s+/g, ' ').trim();
+        }
+        return JSON.stringify(item);
+      })
+      .join('||');
+    const normalizedPoint = Number.isFinite(Number(q.point)) ? Number(q.point) : 0;
     return [
-      q.subject || '',
-      q.type || '',
+      String(q.subject || '').toLowerCase().trim(),
+      String(q.type || '').toUpperCase().trim(),
       cleanContent,
       opt,
-      String(q.correct_answer || '').trim().toLowerCase(),
-      String(q.point || 0),
-      tags.toLowerCase(),
-      q.image_url || '',
+      stripHtml(String(q.correct_answer || '')).toLowerCase().replace(/\s+/g, ' ').trim(),
+      String(normalizedPoint),
     ].join('||');
   }
 
@@ -901,9 +978,21 @@ export default function BankSoalPage() {
   const filtered = questions.filter(q =>
     search === '' || stripHtml(q.content).toLowerCase().includes(search.toLowerCase()) || q.type.toLowerCase().includes(search.toLowerCase())
   );
+  const normalizedFilterSubject = filterSubject.trim().toLowerCase();
+  const selectedSubjectQuestions = normalizedFilterSubject
+    ? (() => {
+      const exactMatch = questions.filter(q => String(q.subject || '').trim().toLowerCase() === normalizedFilterSubject);
+      return exactMatch.length > 0 ? exactMatch : questions;
+    })()
+    : [];
+  const selectedSubjectTotalPoint = selectedSubjectQuestions.reduce((sum, q) => sum + (q.point || 0), 0);
   const isBulkEdit = bulkEditIds.length > 0;
   const isSingleEdit = Boolean(editQ) && !isBulkEdit;
   const bsStatements = form.options.split('\n').map(o => o.trim()).filter(Boolean);
+  const hasPendingFilterChanges =
+    filterSubject !== appliedFilterSubject ||
+    filterKelas !== appliedFilterKelas ||
+    filterType !== appliedFilterType;
 
   // FIX #3: Kelompokkan soal berdasarkan mata pelajaran, urutkan A-Z
   const groupedByMapel = filtered.reduce((acc: Record<string, BankQuestion[]>, q) => {
@@ -913,7 +1002,7 @@ export default function BankSoalPage() {
     return acc;
   }, {});
   const sortedMapelKeys = Object.keys(groupedByMapel).sort();
-  const dedupeAcrossClasses = !filterKelas;
+  const dedupeAcrossClasses = !appliedFilterKelas;
   const effectiveCountByMapel: Record<string, number> = {};
   const duplicateRowsByMapel: Record<string, number> = {};
   const totalPoinByMapel: Record<string, number> = {};
@@ -1034,6 +1123,12 @@ export default function BankSoalPage() {
             </button>
           </div>
         </div>
+        {hasPendingFilterChanges && (
+          <p className="mt-3 text-xs text-amber-600">
+            <i className="fas fa-info-circle mr-1" />
+            Perubahan filter belum diterapkan. Klik tombol <strong>Filter</strong> agar daftar soal dan indikator poin sinkron.
+          </p>
+        )}
       </div>
 
       {/* Daftar soal dikelompokkan per mata pelajaran */}
@@ -1066,8 +1161,19 @@ export default function BankSoalPage() {
               </button>
             )}
           </div>
-          <input type="text" placeholder="Cari soal..." value={search} onChange={e => setSearch(e.target.value)}
-            className="input-modern w-52 text-sm" style={{ userSelect: 'text' } as React.CSSProperties} />
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => void openSelectedSubjectView()}
+              disabled={!filterSubject || loadingSelectedSubjectView}
+              className="text-xs px-3 py-2 rounded-lg border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+              title={filterSubject ? `Lihat seluruh soal mapel ${filterSubject}` : 'Pilih mata pelajaran terlebih dahulu'}
+            >
+              <i className={`fas ${loadingSelectedSubjectView ? 'fa-circle-notch fa-spin' : 'fa-eye'}`} />
+              {loadingSelectedSubjectView ? 'Memuat...' : 'View Semua Soal Mapel'}
+            </button>
+            <input type="text" placeholder="Cari soal..." value={search} onChange={e => setSearch(e.target.value)}
+              className="input-modern w-52 text-sm" style={{ userSelect: 'text' } as React.CSSProperties} />
+          </div>
         </div>
 
         {/* Summary total poin */}
@@ -1972,6 +2078,107 @@ export default function BankSoalPage() {
                 </div>
               )}
             </div>
+          </div>
+        </ModalBox>
+      )}
+      {showSelectedSubjectView && (
+        <ModalBox onClose={() => setShowSelectedSubjectView(false)} maxWidth="max-w-6xl">
+          <div className="p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
+                  <i className="fas fa-eye text-blue-500" /> View Seluruh Soal
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  {filterSubject ? `${filterSubject} - ${selectedSubjectQuestions.length} soal - ${selectedSubjectTotalPoint} poin` : 'Pilih mata pelajaran terlebih dahulu.'}
+                </p>
+              </div>
+              <button onClick={() => setShowSelectedSubjectView(false)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
+                <i className="fas fa-times" />
+              </button>
+            </div>
+            {selectedSubjectQuestions.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                <i className="fas fa-folder-open text-3xl mb-2 block" />
+                <p className="text-sm">Tidak ada soal pada mata pelajaran ini.</p>
+              </div>
+            ) : (
+              <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+                {selectedSubjectQuestions.map((q, idx) => {
+                  const options = getQuestionOptions(q.options);
+                  return (
+                    <div key={q.bank_id} className="border border-slate-200 rounded-2xl p-4 bg-white">
+                      <div className="flex items-center gap-2 mb-3 flex-wrap">
+                        <span className="text-xs font-bold text-slate-400">#{idx + 1}</span>
+                        <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>
+                          {TYPE_LABELS[q.type] || q.type}
+                        </span>
+                        <span className="text-xs text-slate-500">Kelas {q.kelas}</span>
+                        <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
+                      </div>
+
+                      <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl" dangerouslySetInnerHTML={{ __html: q.content }} />
+
+                      {q.image_url && (
+                        <div className="mt-3 w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                          <img
+                            src={q.image_url}
+                            alt={`Gambar soal ${idx + 1}`}
+                            className="w-full h-auto object-contain max-h-72"
+                            loading="lazy"
+                          />
+                        </div>
+                      )}
+
+                      {options.length > 0 && (
+                        <div className="space-y-2 mt-3">
+                          {q.type === 'JODOH' ? (
+                            (options as Array<{ q: unknown; a: unknown }>).map((pair, i) => (
+                              <div key={i} className="flex items-center gap-3 text-sm">
+                                <span className="flex-1 bg-blue-50 p-2 rounded-lg text-blue-800">{stripHtml(String(pair?.q ?? ''))}</span>
+                                <i className="fas fa-arrow-right text-slate-400" />
+                                <span className="flex-1 bg-green-50 p-2 rounded-lg text-green-800">{stripHtml(String(pair?.a ?? ''))}</span>
+                              </div>
+                            ))
+                          ) : q.type === 'BS' ? (
+                            (() => {
+                              const keyObj = parseBSCorrectAnswer(String(q.correct_answer || ''));
+                              return (options as unknown[]).map((stmt, i) => (
+                                <div key={i} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm">
+                                  <span className="flex-1 text-slate-700">{stripHtml(String(stmt || ''))}</span>
+                                  <span className={`ml-3 font-bold ${keyObj[i] === 'Benar' ? 'text-green-600' : 'text-red-500'}`}>
+                                    {keyObj[i] || '-'}
+                                  </span>
+                                </div>
+                              ));
+                            })()
+                          ) : (
+                            (options as unknown[]).map((opt, i) => {
+                              const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+                              const optionHtml = String(opt || '');
+                              const isKey = stripHtml(optionHtml).toLowerCase() === stripHtml(q.correct_answer).toLowerCase();
+                              return (
+                                <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50' : 'border-slate-200'}`}>
+                                  <span className={`font-bold flex-shrink-0 ${isKey ? 'text-green-600' : 'text-blue-500'}`}>{letters[i] || `${i + 1}.`}</span>
+                                  <span dangerouslySetInnerHTML={{ __html: optionHtml }} />
+                                  {isKey && <i className="fas fa-check-circle text-green-500 ml-auto" />}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
+
+                      {q.type === 'Esai' && (
+                        <div className="mt-3 p-3 bg-amber-50 rounded-xl text-sm text-amber-700 italic">
+                          Soal esai - dinilai manual oleh guru
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </ModalBox>
       )}

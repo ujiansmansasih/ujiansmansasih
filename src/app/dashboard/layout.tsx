@@ -6,6 +6,9 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { SessionUser } from '@/types';
 
+type DensityMode = 'normal' | 'compact' | 'super';
+const DENSITY_STORAGE_KEY = 'psaj_dashboard_density_mode';
+
 const menuAdmin = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
   { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Manajemen Ujian' },
@@ -25,6 +28,7 @@ const menuGuru = [
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
 ];
+const SUPER_COMPACT_ROUTES = new Set(['/dashboard/users', '/dashboard/results', '/dashboard/hasil']);
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -32,6 +36,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [session, setSession] = useState<SessionUser | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [density, setDensity] = useState<DensityMode>('compact');
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -40,6 +45,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (s.role === 'Siswa') { router.replace('/exam'); return; }
     setSession(s);
   }, [router]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(DENSITY_STORAGE_KEY);
+      if (saved === 'normal' || saved === 'compact' || saved === 'super') {
+        setDensity(saved);
+      }
+    } catch {
+      // abaikan error localStorage di environment tertentu
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DENSITY_STORAGE_KEY, density);
+    } catch {
+      // abaikan error localStorage di environment tertentu
+    }
+  }, [density]);
 
   async function handleLogout() {
     if (!session) return;
@@ -56,6 +80,65 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   const menu = session?.role === 'Admin' ? menuAdmin : menuGuru;
+  const superCompactActiveOnPage = SUPER_COMPACT_ROUTES.has(pathname);
+  const effectiveDensity: DensityMode = density === 'super' && !superCompactActiveOnPage ? 'compact' : density;
+  const superFallbackNotice = density === 'super' && !superCompactActiveOnPage;
+
+  const densityClass =
+    effectiveDensity === 'compact'
+      ? 'compact-density'
+      : effectiveDensity === 'super'
+        ? 'super-compact-density'
+        : '';
+  const mainPaddingClass =
+    effectiveDensity === 'super'
+      ? 'p-2 sm:p-3 lg:p-4'
+      : effectiveDensity === 'compact'
+        ? 'p-2.5 sm:p-3.5 lg:p-5'
+        : 'p-3 sm:p-4 lg:p-6';
+  const mobileModeStyle =
+    effectiveDensity === 'super'
+      ? 'border-indigo-200 bg-indigo-50 text-indigo-600'
+      : effectiveDensity === 'compact'
+        ? 'border-blue-200 bg-blue-50 text-blue-600'
+        : 'border-slate-200 bg-slate-50 text-slate-600';
+  const mobileModeIcon =
+    effectiveDensity === 'super'
+      ? 'fa-layer-group'
+      : effectiveDensity === 'compact'
+        ? 'fa-compress'
+        : 'fa-expand';
+  const densityBadge = superFallbackNotice
+    ? {
+        label: 'Super dibatasi',
+        icon: 'fa-circle-exclamation',
+        className: 'text-amber-700 bg-amber-50 border-amber-200',
+      }
+    : effectiveDensity === 'super'
+      ? {
+          label: 'Super aktif',
+          icon: 'fa-layer-group',
+          className: 'text-indigo-700 bg-indigo-50 border-indigo-200',
+        }
+      : effectiveDensity === 'compact'
+        ? {
+            label: 'Compact',
+            icon: 'fa-compress',
+            className: 'text-blue-700 bg-blue-50 border-blue-200',
+          }
+        : {
+            label: 'Normal',
+            icon: 'fa-expand',
+            className: 'text-slate-600 bg-slate-100 border-slate-200',
+          };
+
+  function cycleDensityMode() {
+    setDensity(prev => {
+      if (prev === 'normal') return 'compact';
+      if (prev === 'compact') return 'super';
+      return 'normal';
+    });
+  }
 
   const SidebarContent = () => (
     <>
@@ -139,6 +222,58 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <i className="fas fa-bars text-xl" />
           </button>
           <div className="flex items-center gap-2 sm:gap-3 ml-auto min-w-0">
+            <div className="hidden md:flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                onClick={() => setDensity('normal')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  density === 'normal'
+                    ? 'bg-white text-slate-700 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Normal
+              </button>
+              <button
+                onClick={() => setDensity('compact')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  density === 'compact'
+                    ? 'bg-blue-500 text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Compact
+              </button>
+              <button
+                onClick={() => setDensity('super')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  density === 'super'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Super
+              </button>
+            </div>
+            <span
+              className={`hidden lg:inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold ${densityBadge.className}`}
+              title={superFallbackNotice
+                ? 'Super Compact dibatasi untuk halaman tabel panjang: Manajemen User, Rekap Nilai, dan Hasil Ujian'
+                : `Mode saat ini: ${densityBadge.label}`
+              }
+            >
+              <i className={`fas ${densityBadge.icon}`} />
+              {densityBadge.label}
+            </span>
+            <button
+              onClick={cycleDensityMode}
+              className={`md:hidden w-8 h-8 rounded-lg border flex items-center justify-center transition-all ${mobileModeStyle}`}
+              title={superFallbackNotice
+                ? 'Super Compact hanya aktif di Manajemen User, Rekap Nilai, dan Hasil Ujian'
+                : `Mode tampilan: ${density === 'super' ? 'Super Compact' : density === 'compact' ? 'Compact' : 'Normal'}`
+              }
+            >
+              <i className={`fas ${mobileModeIcon}`} />
+            </button>
             <span className="text-xs text-slate-400 hidden md:block truncate max-w-[180px]">
               {session.username}
             </span>
@@ -152,7 +287,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6">
+        <main className={`flex-1 overflow-y-auto ${mainPaddingClass} ${densityClass}`}>
           {children}
         </main>
       </div>

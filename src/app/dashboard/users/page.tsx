@@ -296,23 +296,23 @@ export default function UsersPage() {
   ])).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
 
   return (
-    <div className="space-y-4 sm:space-y-5 fade-in">
+    <div className="space-y-3 sm:space-y-4 fade-in">
       {/* Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Manajemen User</h1>
           <p className="text-slate-500 text-sm">Kelola akun Admin, Guru, dan Siswa</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex items-stretch sm:items-center gap-2 w-full xl:w-auto">
           <button onClick={downloadTemplateGuru}
-            className="px-4 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center justify-center gap-2 text-sm transition-all w-full xl:w-auto">
+            className="px-4 py-2 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center justify-center gap-2 text-sm transition-all w-full xl:w-auto">
             <i className="fas fa-download text-blue-500" /> Template Guru
           </button>
           <button onClick={downloadTemplateSiswa}
-            className="px-4 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center justify-center gap-2 text-sm transition-all w-full xl:w-auto">
+            className="px-4 py-2 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center justify-center gap-2 text-sm transition-all w-full xl:w-auto">
             <i className="fas fa-download text-green-500" /> Template Siswa
           </button>
-          <label className={`px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold hover:bg-blue-50 flex items-center justify-center gap-2 text-sm transition-all cursor-pointer w-full xl:w-auto ${importing ? 'opacity-50' : ''}`}>
+          <label className={`px-4 py-2 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold hover:bg-blue-50 flex items-center justify-center gap-2 text-sm transition-all cursor-pointer w-full xl:w-auto ${importing ? 'opacity-50' : ''}`}>
             {importing
               ? <><i className="fas fa-circle-notch fa-spin" /> Mengimpor...</>
               : <><i className="fas fa-file-import" /> Import CSV</>
@@ -327,7 +327,7 @@ export default function UsersPage() {
       </div>
 
       {/* Info template */}
-      <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 flex gap-2 text-xs sm:text-sm text-blue-700">
+      <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 flex gap-2 text-xs sm:text-sm text-blue-700">
         <i className="fas fa-info-circle text-blue-500 flex-shrink-0 mt-0.5" />
         <div className="leading-relaxed">
           <span>Format CSV:</span>{' '}
@@ -337,9 +337,9 @@ export default function UsersPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {['Admin', 'Guru', 'Siswa'].map(role => (
-          <div key={role} className="dash-card p-3 sm:p-4 flex items-center justify-between gap-3">
+          <div key={role} className="dash-card p-2.5 sm:p-3 flex items-center justify-between gap-2.5">
             <div>
               <p className="text-xs text-slate-500 uppercase tracking-wide">Jumlah</p>
               <div className="text-2xl font-bold font-heading text-slate-800">
@@ -353,7 +353,7 @@ export default function UsersPage() {
 
       {/* Table */}
       <div className="dash-card">
-        <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="p-3 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
           <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 flex-wrap">
             <i className="fas fa-users text-blue-500" /> Daftar User
             <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
@@ -366,9 +366,9 @@ export default function UsersPage() {
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-slate-400"><i className="fas fa-circle-notch fa-spin text-2xl" /></div>
+          <div className="p-6 text-center text-slate-400"><i className="fas fa-circle-notch fa-spin text-2xl" /></div>
         ) : filtered.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 text-sm">
+          <div className="p-6 text-center text-slate-400 text-sm">
             <i className="fas fa-search text-xl mb-2 block" />
             User tidak ditemukan.
           </div>
@@ -376,7 +376,7 @@ export default function UsersPage() {
           <>
             <div className="md:hidden divide-y divide-slate-100">
               {filtered.map(user => (
-                <div key={user.user_id} className="p-4 space-y-3">
+                <div key={user.user_id} className="p-3 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-semibold text-slate-800 text-sm break-words">{user.nama}</p>
@@ -386,7 +386,7 @@ export default function UsersPage() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div className="rounded-lg bg-slate-50 p-2.5">
+                    <div className="rounded-lg bg-slate-50 p-2">
                       <p className="text-slate-400 mb-1">NIP / NIS</p>
                       <p className="font-mono text-slate-600 break-all">
                         {user.role === 'Guru' && user.nip
@@ -396,7 +396,7 @@ export default function UsersPage() {
                             : '-'}
                       </p>
                     </div>
-                    <div className="rounded-lg bg-slate-50 p-2.5">
+                    <div className="rounded-lg bg-slate-50 p-2">
                       <p className="text-slate-400 mb-1">Kelas / Mapel</p>
                       <p className="text-slate-600 break-words">{user.kelas || '-'}</p>
                     </div>
@@ -421,7 +421,7 @@ export default function UsersPage() {
             </div>
 
             <div className="hidden md:block overflow-x-auto">
-              <table className="table-modern min-w-[860px]">
+              <table className="table-modern min-w-[760px]">
                 <thead>
                   <tr><th>User ID</th><th>Nama</th><th>Role</th><th>NIP / NIS</th><th>Kelas/Mapel</th><th>Status</th><th>Aksi</th></tr>
                 </thead>

@@ -191,6 +191,73 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 .btn-danger { background: #ef4444; color: white; }
 .btn-danger:hover { background: #dc2626; }
 
+/* Compact density mode (khusus halaman yang butuh tampilan lebih rapat) */
+.compact-density {
+  --compact-gap: 0.75rem;
+}
+
+.compact-density .dash-card {
+  border-radius: 12px;
+}
+
+.compact-density .table-modern thead th {
+  padding: 10px 12px;
+  font-size: 0.68rem;
+}
+
+.compact-density .table-modern tbody td {
+  padding: 10px 12px;
+}
+
+.compact-density .badge {
+  padding: 3px 8px;
+  font-size: 0.64rem;
+}
+
+.compact-density .input-modern {
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 0.85rem;
+}
+
+.compact-density .btn-primary {
+  padding: 8px 16px;
+  border-radius: 9px;
+  font-size: 0.85rem;
+}
+
+/* Super compact mode (fokus tabel data panjang) */
+.super-compact-density .dash-card {
+  border-radius: 10px;
+}
+
+.super-compact-density .table-modern thead th {
+  padding: 8px 10px;
+  font-size: 0.63rem;
+}
+
+.super-compact-density .table-modern tbody td {
+  padding: 8px 10px;
+  font-size: 0.82rem;
+}
+
+.super-compact-density .badge {
+  padding: 2px 7px;
+  font-size: 0.6rem;
+}
+
+.super-compact-density .input-modern {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+}
+
+.super-compact-density .btn-primary {
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+}
+
 /* Secure badge */
 .cbt-secure-badge {
   position: static; background: transparent; color: #94a3b8;
