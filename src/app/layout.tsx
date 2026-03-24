@@ -1,16 +1,37 @@
 // src/app/layout.tsx
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import DynamicFavicon from './dynamic-favicon';
+import PwaInstallPrompt from './pwa-install-prompt';
 
 export const metadata: Metadata = {
   title: 'Ujian Online',
   description: 'Sistem Ujian Online Terintegrasi',
-  icons: {
-    icon: '/favicon.ico',
-    shortcut: '/favicon.ico',
-    apple: '/favicon.ico',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'PSAJ Online',
+    statusBarStyle: 'default',
   },
+  formatDetection: {
+    telephone: false,
+  },
+  icons: {
+    icon: [
+      { url: '/favicon.ico' },
+      { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/icons/apple-touch-icon-180x180.png',
+  },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#1d4ed8',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -43,6 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-sans bg-slate-50 text-slate-700 overflow-x-hidden">
         <DynamicFavicon />
+        <PwaInstallPrompt />
         {children}
       </body>
     </html>
