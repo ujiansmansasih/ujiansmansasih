@@ -4,6 +4,8 @@ import './globals.css';
 import DynamicFavicon from './dynamic-favicon';
 import PwaInstallPrompt from './pwa-install-prompt';
 
+const PWA_ICON_ROOT = '/pwa-icons';
+
 export const metadata: Metadata = {
   title: 'Ujian Online',
   description: 'Sistem Ujian Online Terintegrasi',
@@ -19,11 +21,11 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: '/favicon.ico' },
-      { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
-      { url: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
+      { url: `${PWA_ICON_ROOT}/icon-192x192.png`, sizes: '192x192', type: 'image/png' },
+      { url: `${PWA_ICON_ROOT}/icon-512x512.png`, sizes: '512x512', type: 'image/png' },
     ],
     shortcut: '/favicon.ico',
-    apple: '/icons/apple-touch-icon-180x180.png',
+    apple: `${PWA_ICON_ROOT}/apple-touch-icon-180x180.png`,
   },
 };
 
