@@ -9,6 +9,12 @@ const EMPTY_USER: Partial<User> & { password: string; _oldUserId?: string } = {
   nip: '', nis: '', is_active: true, _oldUserId: '',
 };
 
+const ROLE_PRIORITY: Record<string, number> = {
+  Admin: 0,
+  Guru: 1,
+  Siswa: 2,
+};
+
 function normalizeStringList(raw: unknown): string[] {
   const toUnique = (arr: string[]) =>
     Array.from(new Set(arr.map(v => v.trim()).filter(Boolean)));
@@ -36,22 +42,23 @@ function normalizeStringList(raw: unknown): string[] {
 
 function sortUsersAlphabet(data: User[]) {
   const norm = (v: string | undefined) => String(v || '').trim();
-  const normKelas = (v: string | undefined) => {
-    const kelas = norm(v);
-    return kelas === '-' ? 'zzzz' : kelas.toLowerCase();
-  };
 
   return [...data].sort((a, b) => {
-    const roleCmp = norm(a.role).localeCompare(norm(b.role), 'id', { sensitivity: 'base' });
-    if (roleCmp !== 0) return roleCmp;
-
-    const kelasCmp = normKelas(a.kelas).localeCompare(normKelas(b.kelas), 'id', { sensitivity: 'base' });
-    if (kelasCmp !== 0) return kelasCmp;
+    const roleA = norm(a.role);
+    const roleB = norm(b.role);
+    const priorityA = ROLE_PRIORITY[roleA] ?? 99;
+    const priorityB = ROLE_PRIORITY[roleB] ?? 99;
+    if (priorityA !== priorityB) return priorityA - priorityB;
 
     const namaCmp = norm(a.nama).localeCompare(norm(b.nama), 'id', { sensitivity: 'base' });
     if (namaCmp !== 0) return namaCmp;
 
-    return norm(a.user_id).localeCompare(norm(b.user_id), 'id', { sensitivity: 'base' });
+    const userIdCmp = norm(a.user_id).localeCompare(norm(b.user_id), 'id', { sensitivity: 'base' });
+    if (userIdCmp !== 0) return userIdCmp;
+
+    const kelasA = norm(a.kelas) === '-' ? 'zzzz' : norm(a.kelas).toLowerCase();
+    const kelasB = norm(b.kelas) === '-' ? 'zzzz' : norm(b.kelas).toLowerCase();
+    return kelasA.localeCompare(kelasB, 'id', { sensitivity: 'base' });
   });
 }
 

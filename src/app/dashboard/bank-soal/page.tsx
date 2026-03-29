@@ -294,10 +294,19 @@ export default function BankSoalPage() {
       }
       setListMapel(nextMapel);
       setListKelas(nextKelas);
-      const initialSubject = nextMapel[0] || '';
-      setFilterSubject(initialSubject);
-      setForm(f => ({ ...f, subject: initialSubject }));
-      await loadQuestions(s, initialSubject, '', '');
+      const defaultSubjectFilter = '';
+      const defaultKelasFilter = '';
+      const defaultTypeFilter = '';
+
+      setFilterSubject(defaultSubjectFilter);
+      setFilterKelas(defaultKelasFilter);
+      setFilterType(defaultTypeFilter);
+
+      // Form tambah soal tetap diarahkan ke mapel pertama yang tersedia,
+      // sementara filter daftar default menampilkan semua data.
+      setForm(f => ({ ...f, subject: nextMapel[0] || '' }));
+
+      await loadQuestions(s, defaultSubjectFilter, defaultKelasFilter, defaultTypeFilter);
       if (s.role === 'Admin') {
         await reloadExams(s);
       } else {

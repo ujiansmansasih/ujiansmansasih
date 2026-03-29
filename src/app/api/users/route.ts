@@ -5,6 +5,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 
+const ROLE_PRIORITY: Record<string, number> = {
+  Admin: 0,
+  Guru: 1,
+  Siswa: 2,
+};
+
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
     requireActive: true,
@@ -37,6 +43,25 @@ function normalizeKelasByRole(role: string, kelas: string | undefined) {
   return String(kelas || '-').trim() || '-';
 }
 
+function sortUsersDefaultOrder<T extends { role?: string; nama?: string; user_id?: string; kelas?: string }>(rows: T[]) {
+  const norm = (v: unknown) => String(v || '').trim();
+  return [...rows].sort((a, b) => {
+    const roleA = norm(a.role);
+    const roleB = norm(b.role);
+    const priorityA = ROLE_PRIORITY[roleA] ?? 99;
+    const priorityB = ROLE_PRIORITY[roleB] ?? 99;
+    if (priorityA !== priorityB) return priorityA - priorityB;
+
+    const namaCmp = norm(a.nama).localeCompare(norm(b.nama), 'id', { sensitivity: 'base' });
+    if (namaCmp !== 0) return namaCmp;
+
+    const userIdCmp = norm(a.user_id).localeCompare(norm(b.user_id), 'id', { sensitivity: 'base' });
+    if (userIdCmp !== 0) return userIdCmp;
+
+    return norm(a.kelas).localeCompare(norm(b.kelas), 'id', { sensitivity: 'base' });
+  });
+}
+
 // GET: Daftar semua user
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -51,12 +76,10 @@ export async function GET(request: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from('users')
     .select('user_id, nama, password, role, kelas, nip, nis, is_active, created_at')
-    .order('role', { ascending: true })
-    .order('kelas', { ascending: true })
     .order('nama', { ascending: true });
 
   if (error) return NextResponse.json({ error: 'Gagal memuat data.' }, { status: 500 });
-  return NextResponse.json(data || []);
+  return NextResponse.json(sortUsersDefaultOrder(data || []));
 }
 
 // POST: Tambah user baru
