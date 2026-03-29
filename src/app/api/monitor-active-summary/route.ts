@@ -1,0 +1,182 @@
+// src/app/api/monitor-active-summary/route.ts
+// Ringkasan monitor semua ujian aktif (multi mapel/multi kelas paralel)
+
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
+
+type ExamRow = {
+  exam_id: string;
+  subject: string;
+  kelas: string;
+  status: string;
+  start_date: string;
+  end_date: string;
+  duration: number;
+};
+
+type StudentRow = {
+  user_id: string;
+  kelas: string;
+};
+
+type ResponseRow = {
+  exam_id: string;
+  user_id: string;
+  status: string;
+};
+
+function parseList(raw: string | null): string[] {
+  return Array.from(
+    new Set(
+      String(raw || '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    )
+  );
+}
+
+function normalizeResponseStatus(raw: unknown): 'In Progress' | 'Completed' | 'Curang' | null {
+  const value = String(raw || '').toLowerCase().trim();
+  if (value === 'in progress') return 'In Progress';
+  if (value === 'completed' || value === 'selesai') return 'Completed';
+  if (value === 'curang') return 'Curang';
+  return null;
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const userID = searchParams.get('userID') || '';
+    const token = searchParams.get('token') || '';
+    const examIdsFilter = parseList(searchParams.get('examIds'));
+
+    const user = await verifySessionUser(userID, token, {
+      requireActive: true,
+      requiredRole: 'Admin',
+    });
+    if (!user) {
+      return NextResponse.json({ success: false, message: 'Akses ditolak.' }, { status: 403 });
+    }
+
+    const { data: examData, error: examError } = await supabaseAdmin
+      .from('exams')
+      .select('exam_id, subject, kelas, status, start_date, end_date, duration')
+      .in('status', ['Aktif', 'aktif'])
+      .order('start_date', { ascending: true });
+
+    if (examError) throw examError;
+
+    let exams = (examData || []) as ExamRow[];
+    if (examIdsFilter.length > 0) {
+      const allowed = new Set(examIdsFilter);
+      exams = exams.filter((exam) => allowed.has(String(exam.exam_id)));
+    }
+
+    if (exams.length === 0) {
+      return NextResponse.json({
+        success: true,
+        items: [],
+        summary: {
+          total_exams: 0,
+          total_students: 0,
+          in_progress: 0,
+          completed: 0,
+          curang: 0,
+          belum_mulai: 0,
+        },
+      });
+    }
+
+    const examIds = exams.map((exam) => String(exam.exam_id));
+
+    const { data: studentsData, error: studentErr } = await supabaseAdmin
+      .from('users')
+      .select('user_id, kelas')
+      .eq('role', 'Siswa')
+      .eq('is_active', true);
+    if (studentErr) throw studentErr;
+
+    const { data: responsesData, error: responseErr } = await supabaseAdmin
+      .from('responses')
+      .select('exam_id, user_id, status')
+      .in('exam_id', examIds);
+    if (responseErr) throw responseErr;
+
+    const students = (studentsData || []) as StudentRow[];
+    const responses = (responsesData || []) as ResponseRow[];
+
+    const responseMap = new Map<string, 'In Progress' | 'Completed' | 'Curang'>();
+    for (const row of responses) {
+      const normalized = normalizeResponseStatus(row.status);
+      if (!normalized) continue;
+      responseMap.set(`${row.exam_id}::${row.user_id}`, normalized);
+    }
+
+    const items = exams.map((exam) => {
+      const kelasSet = new Set(parseList(exam.kelas));
+      const eligibleStudents = students.filter((student) => kelasSet.has(String(student.kelas || '').trim()));
+
+      let inProgress = 0;
+      let completed = 0;
+      let curang = 0;
+
+      for (const student of eligibleStudents) {
+        const key = `${exam.exam_id}::${student.user_id}`;
+        const status = responseMap.get(key);
+        if (status === 'In Progress') inProgress += 1;
+        else if (status === 'Completed') completed += 1;
+        else if (status === 'Curang') curang += 1;
+      }
+
+      const totalStudents = eligibleStudents.length;
+      const belumMulai = Math.max(totalStudents - inProgress - completed - curang, 0);
+
+      return {
+        exam_id: exam.exam_id,
+        subject: exam.subject,
+        kelas: exam.kelas,
+        status: exam.status,
+        start_date: exam.start_date,
+        end_date: exam.end_date,
+        duration: exam.duration,
+        total_students: totalStudents,
+        in_progress: inProgress,
+        completed,
+        curang,
+        belum_mulai: belumMulai,
+      };
+    });
+
+    const summary = items.reduce(
+      (acc, item) => {
+        acc.total_exams += 1;
+        acc.total_students += Number(item.total_students || 0);
+        acc.in_progress += Number(item.in_progress || 0);
+        acc.completed += Number(item.completed || 0);
+        acc.curang += Number(item.curang || 0);
+        acc.belum_mulai += Number(item.belum_mulai || 0);
+        return acc;
+      },
+      {
+        total_exams: 0,
+        total_students: 0,
+        in_progress: 0,
+        completed: 0,
+        curang: 0,
+        belum_mulai: 0,
+      }
+    );
+
+    return NextResponse.json({
+      success: true,
+      items,
+      summary,
+    });
+  } catch (err) {
+    console.error('[monitor/active-summary]', err);
+    return NextResponse.json({ success: false, message: String(err) }, { status: 500 });
+  }
+}
+

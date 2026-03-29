@@ -48,6 +48,30 @@ interface AuditDistributionItem {
   option_order_by_question: Record<string, number[]>;
 }
 
+interface ActiveExamSummary {
+  exam_id: string;
+  subject: string;
+  kelas: string;
+  status: string;
+  start_date: string;
+  end_date: string;
+  duration: number;
+  total_students: number;
+  in_progress: number;
+  completed: number;
+  curang: number;
+  belum_mulai: number;
+}
+
+interface ActiveExamSummaryTotals {
+  total_exams: number;
+  total_students: number;
+  in_progress: number;
+  completed: number;
+  curang: number;
+  belum_mulai: number;
+}
+
 const STATUS_CONFIG = {
   'In Progress': { color: 'bg-blue-100 text-blue-700 border-blue-200',   icon: 'fa-clock',          label: 'Sedang Ujian' },
   'Completed':   { color: 'bg-green-100 text-green-700 border-green-200', icon: 'fa-check-circle',   label: 'Selesai'      },
@@ -60,12 +84,17 @@ export default function MonitorPage() {
   const [exams, setExams]                 = useState<ExamMonitor[]>([]);
   const [selectedExam, setSelectedExam]   = useState<ExamMonitor | null>(null);
   const [students, setStudents]           = useState<StudentStatus[]>([]);
+  const [monitorMode, setMonitorMode]     = useState<'single' | 'all-active'>('single');
+  const [activeExamSummary, setActiveExamSummary] = useState<ActiveExamSummary[]>([]);
+  const [activeSummaryTotals, setActiveSummaryTotals] = useState<ActiveExamSummaryTotals | null>(null);
   const [loadingExams, setLoadingExams]   = useState(true);
   const [loadingStudents, setLoadingStudents] = useState(false);
+  const [loadingActiveSummary, setLoadingActiveSummary] = useState(false);
   const [resetting, setResetting]         = useState<string | null>(null);
   const [search, setSearch]               = useState('');
   const [filterStatus, setFilterStatus]   = useState('');
   const [lastRefresh, setLastRefresh]     = useState<Date | null>(null);
+  const [lastSummaryRefresh, setLastSummaryRefresh] = useState<Date | null>(null);
   const [showAuditModal, setShowAuditModal] = useState(false);
   const [loadingAudit, setLoadingAudit] = useState(false);
   const [auditItems, setAuditItems] = useState<AuditDistributionItem[]>([]);
@@ -74,6 +103,8 @@ export default function MonitorPage() {
   const [auditError, setAuditError] = useState('');
   const [expandedAuditUser, setExpandedAuditUser] = useState<string | null>(null);
   const [cleaningLegacyLogs, setCleaningLegacyLogs] = useState(false);
+  const [pruningExpiredLogs, setPruningExpiredLogs] = useState(false);
+  const [cleaningLocalCache, setCleaningLocalCache] = useState(false);
   const requestSeqRef = useRef(0);
   const inFlightRef = useRef(false);
 
@@ -90,6 +121,56 @@ export default function MonitorPage() {
     return () => window.clearInterval(intervalId);
   }, []);
 
+  const loadActiveSummary = useCallback(async (
+    s: SessionUser,
+    examSource: ExamMonitor[],
+    opts: { silent?: boolean } = {}
+  ) => {
+    const { silent = false } = opts;
+    if (!silent) setLoadingActiveSummary(true);
+    try {
+      const activeExamIds = examSource
+        .filter((exam) => String(exam.status || '').toLowerCase() === 'aktif')
+        .map((exam) => String(exam.exam_id || '').trim())
+        .filter(Boolean);
+
+      if (activeExamIds.length === 0) {
+        setActiveExamSummary([]);
+        setActiveSummaryTotals({
+          total_exams: 0,
+          total_students: 0,
+          in_progress: 0,
+          completed: 0,
+          curang: 0,
+          belum_mulai: 0,
+        });
+        setLastSummaryRefresh(new Date());
+        return;
+      }
+
+      const params = new URLSearchParams({
+        userID: s.userID,
+        token: s.token,
+        examIds: activeExamIds.join(','),
+      });
+      const res = await fetch(`/api/monitor-active-summary?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(String(data?.message || 'Gagal memuat ringkasan ujian aktif.'));
+      }
+
+      setActiveExamSummary(Array.isArray(data.items) ? data.items : []);
+      setActiveSummaryTotals(data.summary || null);
+      setLastSummaryRefresh(new Date());
+    } catch {
+      if (!silent) {
+        alert('Gagal memuat ringkasan semua ujian aktif.');
+      }
+    } finally {
+      if (!silent) setLoadingActiveSummary(false);
+    }
+  }, []);
+
   async function loadExams(s: SessionUser) {
     setLoadingExams(true);
     try {
@@ -99,12 +180,15 @@ export default function MonitorPage() {
         .filter((e: ExamMonitor) => ['Aktif','aktif','Non-Aktif','Completed'].includes(e.status))
         .sort((a: ExamMonitor, b: ExamMonitor) => new Date(b.start_date).getTime() - new Date(a.start_date).getTime());
       setExams(active);
+      void loadActiveSummary(s, active, { silent: true });
       setSelectedExam(prev => {
         if (!prev) return prev;
         return active.find((exam: ExamMonitor) => exam.exam_id === prev.exam_id) || null;
       });
     } catch {
       setExams([]);
+      setActiveExamSummary([]);
+      setActiveSummaryTotals(null);
     } finally {
       setLoadingExams(false);
     }
@@ -254,6 +338,147 @@ export default function MonitorPage() {
     }
   }
 
+  async function pruneExpiredLogs() {
+    if (!session) return;
+    setPruningExpiredLogs(true);
+    try {
+      const retentionViolationDays = 120;
+      const retentionNonViolationDays = 30;
+
+      const previewRes = await fetch('/api/logs/prune-expired', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          dryRun: true,
+          retentionViolationDays,
+          retentionNonViolationDays,
+        }),
+      });
+      const previewData = await previewRes.json();
+      if (!previewRes.ok || !previewData?.success) {
+        alert(`Gagal preview prune log: ${String(previewData?.message || 'unknown error')}`);
+        return;
+      }
+
+      const summary = previewData.summary || {};
+      const candidates = Number(summary.candidates || 0);
+      if (candidates <= 0) {
+        alert('Tidak ada log kadaluarsa yang perlu dihapus.');
+        return;
+      }
+
+      const confirmText =
+        `Ditemukan ${candidates} log kadaluarsa.\n\n` +
+        `- Violation candidates: ${summary.candidatesViolation || 0}\n` +
+        `- Non-violation candidates: ${summary.candidatesNonViolation || 0}\n` +
+        `- Retensi violation: ${summary.retentionViolationDays || retentionViolationDays} hari\n` +
+        `- Retensi non-violation: ${summary.retentionNonViolationDays || retentionNonViolationDays} hari\n\n` +
+        'Lanjutkan hapus permanen?';
+      if (!confirm(confirmText)) return;
+
+      const applyRes = await fetch('/api/logs/prune-expired', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          dryRun: false,
+          retentionViolationDays,
+          retentionNonViolationDays,
+        }),
+      });
+      const applyData = await applyRes.json();
+      if (!applyRes.ok || !applyData?.success) {
+        alert(`Gagal prune log: ${String(applyData?.message || 'unknown error')}`);
+        return;
+      }
+
+      const done = applyData.summary || {};
+      alert(
+        `Prune log selesai.\n\n` +
+        `- Deleted: ${done.deleted || 0}\n` +
+        `- Delete error: ${done.deleteErrors || 0}\n` +
+        `- Total scanned: ${done.scanned || 0}`
+      );
+    } catch {
+      alert('Terjadi kesalahan saat prune log kadaluarsa.');
+    } finally {
+      setPruningExpiredLogs(false);
+    }
+  }
+
+  async function cleanServerLocalCache() {
+    if (!session) return;
+    setCleaningLocalCache(true);
+    try {
+      const previewRes = await fetch('/api/system/clean-local-cache', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          dryRun: true,
+        }),
+      });
+      const previewData = await previewRes.json();
+      if (!previewRes.ok || !previewData?.success) {
+        alert(`Gagal preview clean cache lokal: ${String(previewData?.message || 'unknown error')}`);
+        return;
+      }
+
+      const targets = Array.isArray(previewData?.summary?.targets) ? previewData.summary.targets : [];
+      const reclaimBytes = Number(previewData?.summary?.reclaimBytes || 0);
+      if (targets.length === 0 || reclaimBytes <= 0) {
+        alert('Tidak ada cache lokal server yang perlu dibersihkan.');
+        return;
+      }
+
+      const mb = (bytes: number) => (Number(bytes || 0) / (1024 * 1024)).toFixed(2);
+      const targetLines = targets
+        .filter((t: { exists?: boolean }) => Boolean(t?.exists))
+        .map((t: { label?: string; sizeBytes?: number }) => `- ${String(t?.label || 'target')}: ${mb(Number(t?.sizeBytes || 0))} MB`);
+      if (targetLines.length === 0) {
+        alert('Tidak ada cache lokal server yang perlu dibersihkan.');
+        return;
+      }
+
+      const confirmText =
+        `Cache lokal server terdeteksi:\n\n${targetLines.join('\n')}\n\n` +
+        `Estimasi ruang lega: ${mb(reclaimBytes)} MB\n\n` +
+        'Lanjutkan bersihkan cache lokal server?';
+      if (!confirm(confirmText)) return;
+
+      const applyRes = await fetch('/api/system/clean-local-cache', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          dryRun: false,
+        }),
+      });
+      const applyData = await applyRes.json();
+      if (!applyRes.ok || !applyData?.success) {
+        alert(`Gagal clean cache lokal: ${String(applyData?.message || 'unknown error')}`);
+        return;
+      }
+
+      const removedCount = Number(applyData?.summary?.removedCount || 0);
+      const errorCount = Number(applyData?.summary?.errorCount || 0);
+      alert(
+        `Clean cache lokal selesai.\n\n` +
+        `- Target dibersihkan: ${removedCount}\n` +
+        `- Error: ${errorCount}`
+      );
+    } catch {
+      alert('Terjadi kesalahan saat membersihkan cache lokal server.');
+    } finally {
+      setCleaningLocalCache(false);
+    }
+  }
+
   async function resetStudent(student: StudentStatus) {
     if (!session || !confirm(
       `Reset sesi ujian untuk ${student.nama}?\n\nJawaban yang sudah dikerjakan tetap tersimpan.\nSiswa dapat login ulang untuk melanjutkan dari jawaban terakhir.\n\nLakukan reset?`
@@ -274,6 +499,7 @@ export default function MonitorPage() {
       const data = await res.json();
       if (data.success) {
         if (session && selectedExam) await loadStudents(session, selectedExam);
+        if (session) await loadActiveSummary(session, exams, { silent: true });
       } else {
         alert('Gagal reset: ' + data.message);
       }
@@ -303,6 +529,7 @@ export default function MonitorPage() {
       const data = await res.json();
       if (data.success) {
         if (session && selectedExam) await loadStudents(session, selectedExam);
+        if (session) await loadActiveSummary(session, exams, { silent: true });
       } else {
         alert('Gagal: ' + data.message);
       }
@@ -358,23 +585,59 @@ export default function MonitorPage() {
           </h1>
           <p className="text-slate-500 text-sm">Pantau jalannya ujian siswa secara real-time</p>
         </div>
-        {selectedExam && (
+        {session?.role === 'Admin' && (
           <div className="w-full md:w-auto flex flex-wrap items-center gap-2">
+            <div className="w-full sm:w-auto flex rounded-xl border-2 border-slate-200 bg-white p-1">
+              <button
+                onClick={() => setMonitorMode('single')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  monitorMode === 'single'
+                    ? 'bg-blue-500 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}>
+                Per Ujian
+              </button>
+              <button
+                onClick={() => {
+                  setMonitorMode('all-active');
+                  if (session) void loadActiveSummary(session, exams);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  monitorMode === 'all-active'
+                    ? 'bg-blue-500 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}>
+                Semua Ujian Aktif
+              </button>
+            </div>
             <span className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 bg-slate-50 border-slate-200 text-slate-500">
               <i className="fas fa-hand-pointer" />
               Refresh Manual
             </span>
             <button
-              onClick={() => { if (session) void loadStudents(session, selectedExam); }}
-              disabled={loadingStudents}
+              onClick={() => {
+                if (!session) return;
+                if (monitorMode === 'all-active') {
+                  void loadActiveSummary(session, exams);
+                  return;
+                }
+                if (selectedExam) void loadStudents(session, selectedExam);
+              }}
+              disabled={
+                monitorMode === 'all-active'
+                  ? loadingActiveSummary
+                  : (!selectedExam || loadingStudents)
+              }
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
-              <i className={`fas fa-sync ${loadingStudents ? 'fa-spin' : ''}`} /> Refresh
+              <i className={`fas fa-sync ${(monitorMode === 'all-active' ? loadingActiveSummary : loadingStudents) ? 'fa-spin' : ''}`} /> Refresh
             </button>
-            <button
-              onClick={() => { void openAuditModal(); }}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-all">
-              <i className="fas fa-random" /> Audit Distribusi
-            </button>
+            {selectedExam && monitorMode === 'single' && (
+              <button
+                onClick={() => { void openAuditModal(); }}
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-all">
+                <i className="fas fa-random" /> Audit Distribusi
+              </button>
+            )}
             <button
               onClick={() => { void cleanupLegacyLogs(); }}
               disabled={cleaningLegacyLogs}
@@ -382,9 +645,23 @@ export default function MonitorPage() {
               <i className={`fas ${cleaningLegacyLogs ? 'fa-circle-notch fa-spin' : 'fa-broom'}`} />
               Cleanup Log Lama
             </button>
-            {lastRefresh && (
+            <button
+              onClick={() => { void pruneExpiredLogs(); }}
+              disabled={pruningExpiredLogs}
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 transition-all disabled:opacity-60">
+              <i className={`fas ${pruningExpiredLogs ? 'fa-circle-notch fa-spin' : 'fa-trash'}`} />
+              Prune Log Kadaluarsa
+            </button>
+            <button
+              onClick={() => { void cleanServerLocalCache(); }}
+              disabled={cleaningLocalCache}
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-cyan-200 text-cyan-700 bg-cyan-50 hover:bg-cyan-100 transition-all disabled:opacity-60">
+              <i className={`fas ${cleaningLocalCache ? 'fa-circle-notch fa-spin' : 'fa-database'}`} />
+              Clean Cache Lokal
+            </button>
+            {(monitorMode === 'all-active' ? lastSummaryRefresh : lastRefresh) && (
               <span className="w-full sm:w-auto text-xs text-slate-400">
-                Update: {lastRefresh.toLocaleTimeString('id-ID')}
+                Update: {(monitorMode === 'all-active' ? lastSummaryRefresh : lastRefresh)?.toLocaleTimeString('id-ID')}
               </span>
             )}
           </div>
@@ -449,7 +726,149 @@ export default function MonitorPage() {
 
         {/* Kanan: Monitor Siswa */}
         <div className="lg:col-span-2 space-y-4">
-          {!selectedExam ? (
+          {monitorMode === 'all-active' ? (
+            <>
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                {[
+                  { label: 'Ujian Aktif', val: activeSummaryTotals?.total_exams || 0, color: 'bg-slate-50 border-slate-200', text: 'text-slate-700', icon: 'fa-layer-group' },
+                  { label: 'Total Peserta', val: activeSummaryTotals?.total_students || 0, color: 'bg-blue-50 border-blue-200', text: 'text-blue-700', icon: 'fa-users' },
+                  { label: 'Sedang Ujian', val: activeSummaryTotals?.in_progress || 0, color: 'bg-emerald-50 border-emerald-200', text: 'text-emerald-700', icon: 'fa-clock' },
+                  { label: 'Curang', val: activeSummaryTotals?.curang || 0, color: 'bg-red-50 border-red-200', text: 'text-red-700', icon: 'fa-exclamation-triangle' },
+                ].map((item) => (
+                  <div key={item.label} className={`dash-card p-3 border-2 ${item.color}`}>
+                    <div className={`text-2xl font-bold font-heading ${item.text}`}>{item.val}</div>
+                    <div className={`text-xs font-semibold mt-0.5 flex items-center gap-1 ${item.text}`}>
+                      <i className={`fas ${item.icon}`} /> {item.label}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="dash-card overflow-hidden">
+                <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+                      <i className="fas fa-stream text-blue-500" />
+                      Ringkasan Paralel Semua Ujian Aktif
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Menampilkan mapel dan kelas yang berjalan di waktu bersamaan secara terpisah per ujian.
+                    </p>
+                  </div>
+                </div>
+
+                {loadingActiveSummary && activeExamSummary.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400">
+                    <i className="fas fa-circle-notch fa-spin text-2xl" />
+                  </div>
+                ) : activeExamSummary.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400 text-sm">
+                    Belum ada ujian aktif saat ini.
+                  </div>
+                ) : (
+                  <>
+                    <div className="md:hidden p-3 space-y-3">
+                      {activeExamSummary.map((item) => (
+                        <div key={item.exam_id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-slate-800 truncate">{item.subject}</p>
+                              <p className="text-xs text-slate-500 truncate">Kelas {item.kelas}</p>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                {new Date(item.start_date).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                {' - '}
+                                {new Date(item.end_date).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                              </p>
+                            </div>
+                            <button
+                              onClick={() => {
+                                const found = exams.find((exam) => exam.exam_id === item.exam_id);
+                                if (!found) return;
+                                setMonitorMode('single');
+                                void selectExam(found);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
+                              Detail
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div className="rounded-lg bg-slate-50 p-2">
+                              <p className="text-slate-400">Total</p>
+                              <p className="font-bold text-slate-700">{item.total_students}</p>
+                            </div>
+                            <div className="rounded-lg bg-slate-50 p-2">
+                              <p className="text-slate-400">Sedang Ujian</p>
+                              <p className="font-bold text-blue-700">{item.in_progress}</p>
+                            </div>
+                            <div className="rounded-lg bg-slate-50 p-2">
+                              <p className="text-slate-400">Selesai</p>
+                              <p className="font-bold text-green-700">{item.completed}</p>
+                            </div>
+                            <div className="rounded-lg bg-slate-50 p-2">
+                              <p className="text-slate-400">Curang</p>
+                              <p className="font-bold text-red-700">{item.curang}</p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="table-modern min-w-[980px]">
+                        <thead>
+                          <tr>
+                            <th>Ujian</th>
+                            <th>Kelas</th>
+                            <th>Waktu</th>
+                            <th>Total</th>
+                            <th>Sedang Ujian</th>
+                            <th>Selesai</th>
+                            <th>Curang</th>
+                            <th>Belum Mulai</th>
+                            <th>Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {activeExamSummary.map((item) => (
+                            <tr key={item.exam_id}>
+                              <td>
+                                <p className="font-semibold text-sm text-slate-800">{item.subject}</p>
+                                <p className="text-xs text-slate-400 font-mono">{item.exam_id}</p>
+                              </td>
+                              <td className="text-sm text-slate-600">{item.kelas}</td>
+                              <td className="text-xs text-slate-500">
+                                {new Date(item.start_date).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                <br />
+                                {new Date(item.end_date).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                              </td>
+                              <td><span className="text-xs font-semibold text-slate-700">{item.total_students}</span></td>
+                              <td><span className="text-xs font-semibold text-blue-700">{item.in_progress}</span></td>
+                              <td><span className="text-xs font-semibold text-green-700">{item.completed}</span></td>
+                              <td><span className="text-xs font-semibold text-red-700">{item.curang}</span></td>
+                              <td><span className="text-xs font-semibold text-slate-600">{item.belum_mulai}</span></td>
+                              <td>
+                                <button
+                                  onClick={() => {
+                                    const found = exams.find((exam) => exam.exam_id === item.exam_id);
+                                    if (!found) return;
+                                    setMonitorMode('single');
+                                    void selectExam(found);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
+                                  Pantau Detail
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          ) : !selectedExam ? (
             <div className="dash-card p-12 text-center text-slate-400">
               <i className="fas fa-satellite-dish text-5xl mb-3 block opacity-30" />
               <p className="font-medium">Pilih ujian untuk mulai memantau</p>

@@ -6,6 +6,88 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { getDynamicPinInfo, normalizePinSeed } from '@/lib/exam-pin';
 
+type ExamScheduleRow = {
+  exam_id: string;
+  subject: string;
+  kelas: string;
+  status: string;
+  start_date: string;
+  end_date: string;
+};
+
+function parseKelasList(raw: unknown): string[] {
+  return Array.from(
+    new Set(
+      String(raw || '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    )
+  );
+}
+
+function formatDateTimeId(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleString('id-ID', {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+async function findClassScheduleConflict(params: {
+  kelas: string;
+  startDate: Date;
+  endDate: Date;
+  excludeExamId?: string;
+}) {
+  const { kelas, startDate, endDate, excludeExamId } = params;
+  const incomingKelas = parseKelasList(kelas);
+  if (incomingKelas.length === 0) {
+    return { hasConflict: false as const };
+  }
+
+  const { data: candidates, error } = await supabaseAdmin
+    .from('exams')
+    .select('exam_id, subject, kelas, status, start_date, end_date')
+    .lt('start_date', endDate.toISOString())
+    .gt('end_date', startDate.toISOString())
+    .order('start_date', { ascending: true });
+
+  if (error) throw error;
+
+  const rows = (candidates || []) as ExamScheduleRow[];
+  for (const row of rows) {
+    if (excludeExamId && String(row.exam_id) === String(excludeExamId)) continue;
+
+    const rowStart = new Date(row.start_date);
+    const rowEnd = new Date(row.end_date);
+    if (Number.isNaN(rowStart.getTime()) || Number.isNaN(rowEnd.getTime())) continue;
+    const overlapsInTime = startDate < rowEnd && endDate > rowStart;
+    if (!overlapsInTime) continue;
+
+    const rowKelas = parseKelasList(row.kelas);
+    const kelasBentrok = incomingKelas.filter((k) => rowKelas.includes(k));
+    if (kelasBentrok.length === 0) continue;
+
+    const msg =
+      `Jadwal bentrok untuk kelas ${kelasBentrok.join(', ')}.\n` +
+      `Bertabrakan dengan ujian "${row.subject}" (${row.exam_id})\n` +
+      `${formatDateTimeId(row.start_date)} - ${formatDateTimeId(row.end_date)}.`;
+    return {
+      hasConflict: true as const,
+      message: msg,
+      conflictExamId: row.exam_id,
+      conflictKelas: kelasBentrok,
+    };
+  }
+
+  return { hasConflict: false as const };
+}
+
 // Helper: cek akses user ke ujian tertentu
 async function checkUserAccess(userID: string, token: string, subject?: string, kelas?: string) {
   const user = await verifySessionUser(userID, token, {
@@ -119,6 +201,18 @@ export async function POST(request: NextRequest) {
     if (endDateObj <= startDate) {
       return NextResponse.json({ success: false, message: 'Waktu Selesai harus lebih akhir dari Waktu Mulai.' });
     }
+    if (parseKelasList(kelas).length === 0) {
+      return NextResponse.json({ success: false, message: 'Minimal pilih satu kelas ujian.' });
+    }
+
+    const conflict = await findClassScheduleConflict({
+      kelas,
+      startDate,
+      endDate: endDateObj,
+    });
+    if (conflict.hasConflict) {
+      return NextResponse.json({ success: false, message: conflict.message });
+    }
 
     const cleanSubject = subject.toString().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
     const randomNum = Math.floor(1000 + Math.random() * 9000);
@@ -169,6 +263,19 @@ export async function PUT(request: NextRequest) {
     }
     if (endDateObj <= startDate) {
       return NextResponse.json({ success: false, message: 'Waktu Selesai harus lebih akhir dari Waktu Mulai.' });
+    }
+    if (parseKelasList(kelas).length === 0) {
+      return NextResponse.json({ success: false, message: 'Minimal pilih satu kelas ujian.' });
+    }
+
+    const conflict = await findClassScheduleConflict({
+      kelas,
+      startDate,
+      endDate: endDateObj,
+      excludeExamId: String(examId || ''),
+    });
+    if (conflict.hasConflict) {
+      return NextResponse.json({ success: false, message: conflict.message });
     }
 
     const now = new Date();

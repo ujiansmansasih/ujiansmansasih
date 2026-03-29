@@ -88,6 +88,34 @@ export default function PwaInstallPrompt() {
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in window.navigator)) return undefined;
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    // Saat development, nonaktifkan SW dan bersihkan cache PWA lama agar tidak bikin halaman nyangkut.
+    if (!isProduction) {
+      const cleanupDevServiceWorker = async () => {
+        try {
+          const registrations = await window.navigator.serviceWorker.getRegistrations();
+          await Promise.all(registrations.map((reg) => reg.unregister()));
+        } catch {
+          // Abaikan kegagalan cleanup registry.
+        }
+
+        if ('caches' in window) {
+          try {
+            const keys = await window.caches.keys();
+            await Promise.all(
+              keys
+                .filter((key) => key.startsWith('psaj-'))
+                .map((key) => window.caches.delete(key)),
+            );
+          } catch {
+            // Abaikan kegagalan cleanup cache.
+          }
+        }
+      };
+      void cleanupDevServiceWorker();
+      return undefined;
+    }
 
     let cancelled = false;
     const register = async () => {

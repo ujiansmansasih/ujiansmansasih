@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "clean:local": "node scripts/clean-local-cache.mjs",
     "load:test:exam": "node scripts/load-test-exam.mjs"
   },
   "dependencies": {

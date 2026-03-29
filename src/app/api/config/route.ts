@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 
+const CONFIG_QUERY_TIMEOUT_MS = 2500;
+
 function normalizeStringList(raw: unknown): string[] {
   const uniq = (arr: string[]) => Array.from(new Set(arr.map(v => v.trim()).filter(Boolean)));
   if (Array.isArray(raw)) return uniq(raw.map(v => String(v || '')));
@@ -52,15 +54,46 @@ function buildMasterConsensus(
 
 // GET: Ambil semua config + master data
 export async function GET() {
-  const { data: cfgRows } = await supabaseAdmin.from('config').select('key, value');
+  const withTimeout = <T>(promise: Promise<T>, fallback: T, timeoutMs = CONFIG_QUERY_TIMEOUT_MS) => (
+    Promise.race<T>([
+      promise,
+      new Promise<T>((resolve) => setTimeout(() => resolve(fallback), timeoutMs)),
+    ])
+  );
 
-  const { data: masterRows } = await supabaseAdmin
-    .from('master_data')
-    .select('list_kelas, list_mapel');
+  const configRowsPromise = withTimeout(
+    (async () => {
+      try {
+        const { data, error } = await supabaseAdmin.from('config').select('key, value');
+        if (error) return [] as Array<{ key: string; value: string }>;
+        return (data || []) as Array<{ key: string; value: string }>;
+      } catch {
+        return [] as Array<{ key: string; value: string }>;
+      }
+    })(),
+    [] as Array<{ key: string; value: string }>
+  );
+
+  const masterRowsPromise = withTimeout(
+    (async () => {
+      try {
+        const { data, error } = await supabaseAdmin
+          .from('master_data')
+          .select('list_kelas, list_mapel');
+        if (error) return [] as Array<{ list_kelas: unknown; list_mapel: unknown }>;
+        return (data || []) as Array<{ list_kelas: unknown; list_mapel: unknown }>;
+      } catch {
+        return [] as Array<{ list_kelas: unknown; list_mapel: unknown }>;
+      }
+    })(),
+    [] as Array<{ list_kelas: unknown; list_mapel: unknown }>
+  );
+
+  const [cfgRows, masterRows] = await Promise.all([configRowsPromise, masterRowsPromise]);
 
   const config: Record<string, string> = {};
   (cfgRows || []).forEach(r => { config[r.key] = r.value; });
-  const consensus = buildMasterConsensus((masterRows || []) as Array<{ list_kelas: unknown; list_mapel: unknown }>);
+  const consensus = buildMasterConsensus(masterRows || []);
 
   return NextResponse.json({
     config,

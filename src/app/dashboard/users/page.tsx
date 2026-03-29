@@ -276,62 +276,147 @@ export default function UsersPage() {
 
   function downloadTemplateGuru() {
     downloadTemplate('template_import_user_guru.csv', [
-      'user_id,nama,password,role,kelas,nip,nis',
+      'user_id,nama,password,role,mapel,nip',
       '# Template khusus Guru',
-      '# Kolom kelas diisi MAPEL (tanpa kelas), contoh: Matematika',
+      '# Kolom mapel diisi mata pelajaran yang diajar (bisa lebih dari satu, pisahkan koma).',
       '# NIP otomatis jadi password jika kolom password dikosongkan',
-      'GUR001,Siti Lestari S.Pd,,Guru,Matematika,197702142010011013,',
-      "GUR002,Ahmad Rifa'i S.Pd,,Guru,Bahasa Indonesia,198305092011011004,",
+      'GUR001,Siti Lestari S.Pd,,Guru,Matematika,197702142010011013',
+      "GUR002,Ahmad Rifa'i S.Pd,,Guru,Bahasa Indonesia,198305092011011004",
     ]);
   }
 
   function downloadTemplateSiswa() {
     downloadTemplate('template_import_user_siswa.csv', [
-      'user_id,nama,password,role,kelas,nip,nis',
+      'user_id,nama,password,role,kelas,nis',
       '# Template khusus Siswa',
       '# NIS otomatis jadi password jika kolom password dikosongkan',
-      'SIS001,Budi Santoso,,Siswa,X-A,,1234567890',
-      'SIS002,Ani Rahayu,,Siswa,X-B,,1234567891',
+      'SIS001,Budi Santoso,,Siswa,X-A,1234567890',
+      'SIS002,Ani Rahayu,,Siswa,X-B,1234567891',
     ]);
+  }
+
+  function parseCsvLine(line: string, delimiter: ',' | ';') {
+    const values: string[] = [];
+    let current = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        const next = line[i + 1];
+        if (inQuotes && next === '"') {
+          current += '"';
+          i++;
+          continue;
+        }
+        inQuotes = !inQuotes;
+        continue;
+      }
+      if (ch === delimiter && !inQuotes) {
+        values.push(current.trim());
+        current = '';
+        continue;
+      }
+      current += ch;
+    }
+    values.push(current.trim());
+    return values;
+  }
+
+  function normalizeCsvHeader(header: string) {
+    return String(header || '')
+      .replace(/^\uFEFF/, '')
+      .replace(/^"|"$/g, '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '_');
+  }
+
+  function normalizeImportRole(raw: string) {
+    const value = String(raw || '').trim().toLowerCase();
+    if (!value) return '';
+    if (value === 'admin') return 'Admin';
+    if (['guru', 'teacher', 'pengajar'].includes(value)) return 'Guru';
+    if (['siswa', 'student', 'murid'].includes(value)) return 'Siswa';
+    return raw.trim();
   }
 
   async function handleImportCSV(e: React.ChangeEvent<HTMLInputElement>) {
     if (!session || !e.target.files?.length) return;
     setImporting(true);
-    const file = e.target.files[0];
-    const text = await file.text();
-    const lines = text.split('\n').map(l => l.trim()).filter(l => l);
-    const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+    try {
+      const file = e.target.files[0];
+      const text = await file.text();
+      const rawLines = text
+        .split(/\r?\n/g)
+        .map(line => line.trim())
+        .filter(Boolean);
+      const dataLines = rawLines.filter(line => !line.startsWith('#') && !line.startsWith('//'));
 
-    const usersToImport = lines.slice(1).map(line => {
-      const vals = line.split(',').map(v => v.trim().replace(/^"|"$/g, ''));
-      const obj: Record<string, string> = {};
-      headers.forEach((h, i) => { obj[h] = vals[i] || ''; });
-      return obj;
-    }).filter(u => u.user_id);
+      if (dataLines.length < 2) {
+        alert('CSV tidak berisi data user yang bisa diimpor.');
+        return;
+      }
 
-    if (usersToImport.length === 0) {
-      alert('Tidak ada data valid di file CSV.');
+      const headerLine = dataLines[0];
+      const delimiter: ',' | ';' =
+        headerLine.split(';').length > headerLine.split(',').length ? ';' : ',';
+
+      const headers = parseCsvLine(headerLine, delimiter).map(normalizeCsvHeader);
+      const usersToImport = dataLines
+        .slice(1)
+        .map((line) => {
+          const vals = parseCsvLine(line, delimiter).map(v => v.replace(/^"|"$/g, '').trim());
+          const obj: Record<string, string> = {};
+          headers.forEach((h, i) => { obj[h] = vals[i] || ''; });
+
+          const user_id = String(obj.user_id || obj.userid || obj.id_user || obj.id || '').trim();
+          const nama = String(obj.nama || obj.name || '').trim();
+          const role = normalizeImportRole(String(obj.role || obj.jabatan || ''));
+          const kelas = String(obj.kelas || obj.mapel || '-').trim();
+          const nip = String(obj.nip || '').trim();
+          const nis = String(obj.nis || '').trim();
+          const password = String(obj.password || obj.pass || '').trim();
+
+          return { user_id, nama, role, kelas, nip, nis, password };
+        })
+        .filter((row) => row.user_id);
+
+      if (usersToImport.length === 0) {
+        alert('Tidak ada data valid di file CSV.');
+        return;
+      }
+
+      const res = await fetch('/api/users/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminID: session.userID, token: session.token, users: usersToImport }),
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        let message = `Berhasil import ${data.imported} user.`;
+        if (data.skipped > 0) {
+          message += `\n${data.skipped} dilewati (duplikat / data tidak valid).`;
+        }
+        const errorList = Array.isArray(data.errors) ? data.errors.filter(Boolean) : [];
+        if (errorList.length > 0) {
+          const max = 8;
+          const preview = errorList.slice(0, max).map((item: string) => `- ${item}`).join('\n');
+          message += `\n\nDetail error:\n${preview}`;
+          if (errorList.length > max) {
+            message += `\n... dan ${errorList.length - max} error lainnya.`;
+          }
+        }
+        alert(message);
+        loadUsers(session);
+      } else {
+        alert('Import gagal: ' + data.message);
+      }
+    } finally {
       setImporting(false);
-      return;
+      if (fileImportRef.current) fileImportRef.current.value = '';
     }
-
-    const res = await fetch('/api/users/import', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ adminID: session.userID, token: session.token, users: usersToImport }),
-    });
-    const data = await res.json();
-
-    if (data.success) {
-      alert(`Berhasil import ${data.imported} user.\n${data.skipped > 0 ? `${data.skipped} dilewati (ID duplikat atau data tidak lengkap).` : ''}`);
-      loadUsers(session);
-    } else {
-      alert('Import gagal: ' + data.message);
-    }
-
-    setImporting(false);
-    if (fileImportRef.current) fileImportRef.current.value = '';
   }
 
   if (session?.role !== 'Admin') {
@@ -421,9 +506,11 @@ export default function UsersPage() {
       <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 flex gap-2 text-xs sm:text-sm text-blue-700">
         <i className="fas fa-info-circle text-blue-500 flex-shrink-0 mt-0.5" />
         <div className="leading-relaxed">
-          <span>Format CSV:</span>{' '}
-          <code className="bg-blue-100 px-1.5 py-0.5 rounded break-all">user_id, nama, password, role, kelas, nip, nis</code>{' '}
-          <span>Gunakan template terpisah (Guru/Siswa). Untuk Guru, kolom kelas diisi mapel (tanpa kelas).</span>
+          <span>Format template Guru:</span>{' '}
+          <code className="bg-blue-100 px-1.5 py-0.5 rounded break-all">user_id, nama, password, role, mapel, nip</code>{' '}
+          <span className="mx-1">|</span>
+          <span>Template Siswa:</span>{' '}
+          <code className="bg-blue-100 px-1.5 py-0.5 rounded break-all">user_id, nama, password, role, kelas, nis</code>
         </div>
       </div>
 

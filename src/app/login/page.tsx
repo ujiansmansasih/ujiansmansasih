@@ -16,6 +16,8 @@ interface LoginCredentials {
   password: string;
 }
 
+const CONFIG_FETCH_TIMEOUT_MS = 2500;
+
 const DEFAULT_LOGIN_CONFIG: AppConfig = {
   app_name: 'SMA NEGERI 1 SUMBERASIH',
   app_subtitle: 'Ujian Online Sekolah Terintegrasi',
@@ -46,7 +48,6 @@ const TATA_CARA = [
 export default function LoginPage() {
   const router = useRouter();
   const [config, setConfig] = useState<AppConfig>(DEFAULT_LOGIN_CONFIG);
-  const [bootstrapping, setBootstrapping] = useState(true);
 
   const [userId, setUserId]     = useState('');
   const [password, setPassword] = useState('');
@@ -67,12 +68,23 @@ export default function LoginPage() {
 
   useEffect(() => {
     let cancelled = false;
-    const session = sessionStorage.getItem('ujianSession');
-    if (session) {
-      const s = JSON.parse(session);
-      if (s.role === 'Siswa') router.replace('/exam');
-      else router.replace('/dashboard');
-      return;
+
+    try {
+      const session = sessionStorage.getItem('ujianSession');
+      if (session) {
+        const s = JSON.parse(session) as { role?: string } | null;
+        if (s?.role === 'Siswa') {
+          router.replace('/exam');
+          return;
+        }
+        if (s?.role === 'Admin' || s?.role === 'Guru') {
+          router.replace('/dashboard');
+          return;
+        }
+        sessionStorage.removeItem('ujianSession');
+      }
+    } catch {
+      sessionStorage.removeItem('ujianSession');
     }
 
     async function bootstrapLogin() {
@@ -95,8 +107,10 @@ export default function LoginPage() {
       }
 
       // 2) Refresh dari server (no-store agar dapat config terbaru).
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), CONFIG_FETCH_TIMEOUT_MS);
       try {
-        const res = await fetch('/api/config', { cache: 'no-store' });
+        const res = await fetch('/api/config', { cache: 'no-store', signal: controller.signal });
         const d = await res.json();
         if (d.config) {
           const latestConfig: AppConfig = {
@@ -115,12 +129,14 @@ export default function LoginPage() {
       } catch {
         // Abaikan kegagalan config agar form login tetap bisa dipakai.
       } finally {
-        if (!cancelled) setBootstrapping(false);
+        clearTimeout(timeoutId);
       }
     }
 
     void bootstrapLogin();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
@@ -238,18 +254,6 @@ export default function LoginPage() {
   }
 
   function closePopup() { setPopup('none'); setPinError(''); setPin(''); }
-
-  if (bootstrapping) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4 relative" style={{ backgroundColor: '#0f172a' }}>
-        {config.app_background ? (
-          <div className="absolute inset-0 bg-cover bg-center opacity-50" style={{ backgroundImage: `url(${config.app_background})` }} />
-        ) : null}
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-950/50 via-slate-900/40 to-blue-950/50" />
-        <div className="relative z-10 w-10 h-10 rounded-full border-2 border-white/25 border-t-white animate-spin" />
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative" style={{ backgroundColor: '#0f172a' }}>
