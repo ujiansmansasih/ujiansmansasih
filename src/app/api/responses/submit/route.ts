@@ -3,16 +3,30 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
 import { calculateScore } from '@/lib/scoring';
 import { Question } from '@/types';
 import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
 
 export async function POST(request: NextRequest) {
   try {
-    const { userID, examID, answers, customStatus } = await request.json();
+    const { userID, examID, token, answers, customStatus } = await request.json();
 
-    if (!userID || !examID) {
+    if (!userID || !examID || !token) {
       return NextResponse.json({ success: false, message: 'Parameter tidak lengkap.' });
+    }
+
+    const session = await verifySessionUser(String(userID), String(token), {
+      attempts: 1,
+      requireActive: true,
+      requiredRole: 'Siswa',
+    });
+    if (!session) {
+      return NextResponse.json({
+        success: false,
+        code: 'SESSION_INVALID',
+        message: 'Sesi ujian tidak valid. Silakan login ulang.',
+      });
     }
 
     const { data: exam } = await supabaseAdmin
@@ -40,7 +54,14 @@ export async function POST(request: NextRequest) {
     }
 
     const currentStatus = String(existing.status || '').toLowerCase();
-    if (currentStatus === 'completed' || currentStatus === 'curang') {
+    if (currentStatus === 'curang') {
+      return NextResponse.json({
+        success: false,
+        code: 'EXAM_ACCESS_BLOCKED',
+        message: 'Akses ujian ditutup karena pelanggaran. Hubungi admin.',
+      });
+    }
+    if (currentStatus === 'completed') {
       return NextResponse.json({ success: true, score: Number(existing.score || 0) });
     }
 

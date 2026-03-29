@@ -282,7 +282,12 @@ export default function MonitorPage() {
   }
 
   async function forceSubmit(student: StudentStatus) {
-    if (!session || !confirm(`Paksa selesaikan ujian ${student.nama}?`)) return;
+    if (!session || !confirm(
+      `Paksa selesai ujian untuk ${student.nama} (indikasi curang)?\n\n` +
+      'Siswa akan otomatis logout ke halaman login.\n' +
+      'Login ulang diblokir sampai data rekap ujian siswa dihapus di menu Rekap Nilai.\n\n' +
+      'Lanjutkan?'
+    )) return;
     setResetting(student.response_id + '-submit');
     try {
       const res = await fetch('/api/monitor-force-submit', {
@@ -581,7 +586,7 @@ export default function MonitorPage() {
                                 <button
                                   onClick={() => forceSubmit(student)}
                                   disabled={!!isResetting}
-                                  title="Paksa selesaikan ujian siswa ini"
+                                  title="Paksa selesai (Curang), logout siswa, blok login ulang sampai rekap dihapus"
                                   className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 text-xs font-semibold transition-all disabled:opacity-50">
                                   {isResetting && resetting === student.response_id + '-submit'
                                     ? <i className="fas fa-circle-notch fa-spin" />
@@ -679,7 +684,7 @@ export default function MonitorPage() {
                                       <button
                                         onClick={() => forceSubmit(student)}
                                         disabled={!!isResetting}
-                                        title="Paksa selesaikan ujian siswa ini"
+                                        title="Paksa selesai (Curang), logout siswa, blok login ulang sampai rekap dihapus"
                                         className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 text-xs font-semibold transition-all disabled:opacity-50">
                                         {isResetting && resetting === student.response_id + '-submit'
                                           ? <i className="fas fa-circle-notch fa-spin" />

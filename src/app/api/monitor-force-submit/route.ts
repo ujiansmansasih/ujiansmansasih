@@ -1,4 +1,4 @@
-// POST: Paksa selesaikan ujian siswa dan hitung nilai
+// POST: Paksa selesaikan ujian siswa (indikasi curang), hitung nilai, blok login ulang.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -61,14 +61,20 @@ export async function POST(request: NextRequest) {
     // Gunakan scoring engine yang sama dengan submit normal agar konsisten lintas tipe soal.
     const { score } = calculateScore(questions as Question[], answers);
 
-    // Update status -> Completed
+    // Update status -> Curang (akses login ujian diblokir sampai response dihapus admin)
     const { error } = await supabaseAdmin.from('responses').update({
-      status:      'Completed',
+      status: 'Curang',
       submit_time: new Date().toISOString(),
       score,
     }).eq('response_id', responseId);
-
     if (error) throw error;
+
+    // Putus sesi aktif siswa agar perangkat langsung logout otomatis.
+    const { error: userErr } = await supabaseAdmin
+      .from('users')
+      .update({ session_token: '' })
+      .eq('user_id', userId);
+    if (userErr) throw userErr;
 
     // Catat log
     await supabaseAdmin.from('logs').insert({
@@ -79,7 +85,7 @@ export async function POST(request: NextRequest) {
       details: encodeExamLog({
         eventType: 'MONITOR_FORCE_SUBMIT',
         source: 'monitor-admin',
-        message: `Ujian dipaksa selesai oleh Admin (${userID}). Nilai akhir (auto-score): ${score}`,
+        message: `Ujian dipaksa selesai (indikasi curang) oleh Admin (${userID}). Nilai auto-score: ${score}. Login ulang diblokir sampai response dihapus.`,
         meta: {
           adminUserID: userID,
           score,
@@ -88,7 +94,11 @@ export async function POST(request: NextRequest) {
       }),
     });
 
-    return NextResponse.json({ success: true, score, message: `Ujian diselesaikan. Nilai: ${score}` });
+    return NextResponse.json({
+      success: true,
+      score,
+      message: `Ujian dipaksa selesai sebagai Curang. Nilai auto-score: ${score}. Siswa logout otomatis dan login ulang diblokir sampai data rekap dihapus.`,
+    });
   } catch (err) {
     return NextResponse.json({ success: false, message: 'Gagal: ' + String(err) });
   }

@@ -86,6 +86,48 @@ export default function ExamPage() {
   const deadlineHandledRef = useRef(false);
   const violationThrottleRef = useRef<Record<string, number>>({});
   const forceSubmitByViolationRef = useRef(false);
+  const kickedOutRef = useRef(false);
+
+  const clearExamRecoveryCache = useCallback((s: SessionUser) => {
+    if (!s.examData) return;
+    const keys = getExamStorageKeys(s.examData.id, s.userID);
+    sessionStorage.removeItem(keys.timerKey);
+    try {
+      localStorage.removeItem(keys.offlineAnswersKey);
+      localStorage.removeItem(keys.offlineQuestionsKey);
+      localStorage.removeItem(keys.offlineUiKey);
+      localStorage.removeItem(keys.pendingSyncKey);
+      localStorage.removeItem(keys.violationCountKey);
+    } catch {
+      // Abaikan kegagalan storage.
+    }
+  }, []);
+
+  const forceLogoutToLogin = useCallback((
+    message: string,
+    reason: 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown' = 'unknown'
+  ) => {
+    if (kickedOutRef.current) return;
+    kickedOutRef.current = true;
+
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (syncRef.current) clearInterval(syncRef.current);
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+
+    const s = sessionRef.current;
+    if (s && (reason === 'force_submit' || reason === 'blocked_curang')) {
+      clearExamRecoveryCache(s);
+    }
+
+    try {
+      sessionStorage.removeItem('ujianSession');
+    } catch {
+      // Abaikan kegagalan storage.
+    }
+
+    if (message) alert(message);
+    router.replace('/login');
+  }, [clearExamRecoveryCache, router]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -173,8 +215,7 @@ export default function ExamPage() {
         if (d.error) {
           const msg = String(d.error || 'Gagal memuat soal.');
           if (msg.toLowerCase().includes('sesi habis') || msg.toLowerCase().includes('login')) {
-            alert(msg);
-            router.replace('/login');
+            forceLogoutToLogin(msg, 'invalid_session');
             return;
           }
           if (!isCancelled) {
@@ -245,7 +286,7 @@ export default function ExamPage() {
       isCancelled = true;
       if (retryTimeout) clearTimeout(retryTimeout);
     };
-  }, [router, reloadSeq]);
+  }, [forceLogoutToLogin, router, reloadSeq]);
 
   useEffect(() => {
     if (!session || timeLeft <= 0 || loading) return;
@@ -270,6 +311,48 @@ export default function ExamPage() {
     }, 20000);
     return () => { if (syncRef.current) clearInterval(syncRef.current); };
   }, [session, loading]);
+
+  useEffect(() => {
+    if (!session?.examData || loading) return;
+    let stopped = false;
+
+    const checkSessionState = async () => {
+      const s = sessionRef.current;
+      if (stopped || kickedOutRef.current || !s?.examData) return;
+      try {
+        const res = await fetch(
+          `/api/exam/session-state?userID=${encodeURIComponent(s.userID)}&token=${encodeURIComponent(s.token)}&examID=${encodeURIComponent(s.examData.id)}`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json();
+        if (!res.ok || !data) return;
+
+        if (data.action === 'logout') {
+          const reasonRaw = String(data.reason || 'invalid_session');
+          const reason: 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown' =
+            reasonRaw === 'reset'
+              ? 'reset'
+              : reasonRaw === 'force_submit'
+                ? 'force_submit'
+                : reasonRaw === 'blocked_curang'
+                  ? 'blocked_curang'
+                  : reasonRaw === 'invalid_session'
+                    ? 'invalid_session'
+                    : 'unknown';
+          forceLogoutToLogin(String(data.message || 'Sesi ujian berakhir. Silakan login ulang.'), reason);
+        }
+      } catch {
+        // Jika heartbeat gagal sesekali, biarkan retry interval berikutnya.
+      }
+    };
+
+    void checkSessionState();
+    const id = window.setInterval(() => { void checkSessionState(); }, 5000);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
+  }, [forceLogoutToLogin, loading, session]);
 
   const syncToServer = useCallback(async (currentAnswers: Answers, showStatus = true) => {
     const s = sessionRef.current;
@@ -301,6 +384,7 @@ export default function ExamPage() {
         body: JSON.stringify({
           userID: s.userID,
           examID: s.examData.id,
+          token: s.token,
           answers: currentAnswers,
           violationCount: violationsRef.current,
         }),
@@ -314,6 +398,26 @@ export default function ExamPage() {
 
       if (!res.ok || !data) {
         throw new Error('Sync gagal.');
+      }
+
+      const statusText = String(data.status || '');
+      if (data.action === 'logout' || statusText === 'session_invalid' || statusText === 'blocked') {
+        const reasonRaw = String(data.reason || 'invalid_session');
+        const reason: 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown' =
+          reasonRaw === 'reset'
+            ? 'reset'
+            : reasonRaw === 'force_submit'
+              ? 'force_submit'
+              : reasonRaw === 'blocked_curang'
+                ? 'blocked_curang'
+                : reasonRaw === 'invalid_session'
+                  ? 'invalid_session'
+                  : 'unknown';
+        forceLogoutToLogin(
+          String(data.message || 'Sesi ujian tidak valid. Silakan login ulang.'),
+          reason
+        );
+        return;
       }
 
       if (data && (data.forceSubmit === true || data.status === 'expired')) {
@@ -361,7 +465,7 @@ export default function ExamPage() {
       markPendingSync();
       if (showStatus) setSyncStatus('offline');
     }
-  }, [router]);
+  }, [forceLogoutToLogin, router]);
 
   async function reportViolation(params: {
     reasonKey: string;
@@ -618,6 +722,7 @@ export default function ExamPage() {
       body: JSON.stringify({
         userID: session.userID,
         examID: session.examData.id,
+        token: session.token,
         answers: answersRef.current,
         customStatus: status,
       }),
@@ -637,6 +742,15 @@ export default function ExamPage() {
       sessionStorage.setItem('lastScore', String(data.score));
       router.replace('/exam/result');
     } else {
+      const code = String(data?.code || '');
+      if (code === 'SESSION_INVALID') {
+        forceLogoutToLogin(String(data.message || 'Sesi ujian tidak valid. Silakan login ulang.'), 'invalid_session');
+        return;
+      }
+      if (code === 'EXAM_ACCESS_BLOCKED') {
+        forceLogoutToLogin(String(data.message || 'Akses ujian ditutup karena pelanggaran.'), 'blocked_curang');
+        return;
+      }
       alert('Gagal mengumpulkan: ' + data.message);
       setSubmitting(false);
     }

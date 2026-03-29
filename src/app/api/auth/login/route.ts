@@ -203,6 +203,12 @@ export async function POST(request: NextRequest) {
       if (existing && existing.length > 0) {
         const resp = existing[0];
         const st = String(resp.status).toLowerCase();
+        if (st === 'curang') {
+          return NextResponse.json({
+            success: false,
+            message: 'Akses ujian ditutup oleh admin karena pelanggaran. Hubungi pengawas. Login ulang dibuka setelah data rekap dihapus admin.',
+          });
+        }
         if (st === 'completed' || st === 'selesai') {
           // Buat token baru
           const token = uuidv4();
