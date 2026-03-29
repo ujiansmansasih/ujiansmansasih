@@ -66,6 +66,11 @@ export default function UsersPage() {
   const [form, setForm] = useState(EMPTY_USER);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
+  const [filterRole, setFilterRole] = useState<'Semua' | User['role']>('Semua');
+  const [filterKelas, setFilterKelas] = useState('Semua');
+  const [filterStatus, setFilterStatus] = useState<'Semua' | 'Aktif' | 'Non-Aktif'>('Semua');
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [importing, setImporting] = useState(false);
   const fileImportRef = useRef<HTMLInputElement>(null);
 
@@ -97,6 +102,7 @@ export default function UsersPage() {
     const res = await fetch(`/api/users?userID=${s.userID}&token=${s.token}`);
     const data = await res.json();
     setUsers(Array.isArray(data) ? sortUsersAlphabet(data) : []);
+    setSelectedUserIds(new Set());
     setLoading(false);
   }
 
@@ -113,6 +119,13 @@ export default function UsersPage() {
 
   function formatGuruMapel(subjects: string[]) {
     return subjects.map(s => s.trim()).filter(Boolean).join(',');
+  }
+
+  function splitUserKelas(kelas: string | undefined) {
+    return String(kelas || '')
+      .split(',')
+      .map(v => v.trim())
+      .filter(v => v && v !== '-');
   }
 
   function openNew() {
@@ -167,7 +180,7 @@ export default function UsersPage() {
 
   async function toggleActive(user: User) {
     if (!session) return;
-    await fetch('/api/users', {
+    const res = await fetch('/api/users', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         adminID: session.userID, token: session.token,
@@ -175,16 +188,79 @@ export default function UsersPage() {
         kelas: user.kelas, isActive: !user.is_active,
       }),
     });
+    const data = await res.json();
+    if (!data.success) {
+      alert(data.message || 'Gagal mengubah status user.');
+      return;
+    }
     loadUsers(session);
   }
 
   async function deleteUser(userId: string) {
+    if (session?.userID === userId) {
+      alert('Tidak bisa menghapus akun sendiri.');
+      return;
+    }
     if (!session || !confirm('Hapus user ini?')) return;
-    await fetch('/api/users', {
+    const res = await fetch('/api/users', {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ adminID: session.userID, token: session.token, userId }),
     });
+    const data = await res.json();
+    if (!data.success) {
+      alert(data.message || 'Gagal menghapus user.');
+      return;
+    }
+    setSelectedUserIds(prev => {
+      if (!prev.has(userId)) return prev;
+      const next = new Set(prev);
+      next.delete(userId);
+      return next;
+    });
     loadUsers(session);
+  }
+
+  function toggleSelectUser(userId: string) {
+    setSelectedUserIds(prev => {
+      const next = new Set(prev);
+      if (next.has(userId)) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+  }
+
+  async function deleteSelectedUsers() {
+    if (!session || selectedUserIds.size === 0) return;
+
+    const userIds = Array.from(selectedUserIds).filter(id => id !== session.userID);
+    if (userIds.length === 0) {
+      alert('Tidak ada user yang bisa dihapus.');
+      return;
+    }
+
+    if (!confirm(`Hapus ${userIds.length} user terpilih?`)) return;
+
+    setBulkDeleting(true);
+    try {
+      const res = await fetch('/api/users', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminID: session.userID,
+          token: session.token,
+          userIds,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert(data.message || 'Gagal menghapus user terpilih.');
+        return;
+      }
+      alert(`Berhasil menghapus ${data.deletedCount ?? userIds.length} user.`);
+      await loadUsers(session);
+    } finally {
+      setBulkDeleting(false);
+    }
   }
 
   function downloadTemplate(filename: string, rows: string[]) {
@@ -269,11 +345,27 @@ export default function UsersPage() {
     );
   }
 
-  const filtered = sortUsersAlphabet(users.filter(u =>
-    u.nama?.toLowerCase().includes(search.toLowerCase()) ||
-    u.user_id?.toLowerCase().includes(search.toLowerCase()) ||
-    u.role?.toLowerCase().includes(search.toLowerCase())
-  ));
+  const kelasFilterOptions = Array.from(new Set(
+    users.flatMap(u => splitUserKelas(u.kelas))
+  )).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+
+  const searchLower = search.toLowerCase();
+  const filtered = sortUsersAlphabet(users.filter(u => {
+    const matchSearch = !searchLower
+      || u.nama?.toLowerCase().includes(searchLower)
+      || u.user_id?.toLowerCase().includes(searchLower)
+      || u.role?.toLowerCase().includes(searchLower);
+    const matchRole = filterRole === 'Semua' || u.role === filterRole;
+    const matchKelas = filterKelas === 'Semua' || splitUserKelas(u.kelas).includes(filterKelas);
+    const matchStatus = filterStatus === 'Semua' || (filterStatus === 'Aktif' ? u.is_active : !u.is_active);
+    return matchSearch && matchRole && matchKelas && matchStatus;
+  }));
+
+  const selectableFilteredUsers = filtered.filter(u => u.user_id !== session?.userID);
+  const selectableFilteredIds = selectableFilteredUsers.map(u => u.user_id);
+  const selectedVisibleCount = selectableFilteredIds.filter(id => selectedUserIds.has(id)).length;
+  const allVisibleSelected = selectableFilteredIds.length > 0 && selectedVisibleCount === selectableFilteredIds.length;
+  const hasActiveFilter = search !== '' || filterRole !== 'Semua' || filterKelas !== 'Semua' || filterStatus !== 'Semua';
 
   const roleBadge = (role: string) => ({
     Admin: 'bg-purple-100 text-purple-700',
@@ -286,8 +378,7 @@ export default function UsersPage() {
   const kelasFromUsers = Array.from(new Set(
     users
       .filter(u => u.role === 'Siswa')
-      .flatMap(u => String(u.kelas || '').split(',').map(v => v.trim()))
-      .filter(v => v && v !== '-')
+      .flatMap(u => splitUserKelas(u.kelas))
   ));
   const kelasOptions = Array.from(new Set([
     ...listKelas,
@@ -353,16 +444,105 @@ export default function UsersPage() {
 
       {/* Table */}
       <div className="dash-card">
-        <div className="p-3 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
-          <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 flex-wrap">
-            <i className="fas fa-users text-blue-500" /> Daftar User
-            <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
-          </h2>
-          <input type="text" placeholder="Cari user..."
-            value={search} onChange={e => setSearch(e.target.value)}
-            className="input-modern w-full md:w-64 text-sm"
-            style={{ userSelect: 'text' } as React.CSSProperties}
-          />
+        <div className="p-3 border-b border-slate-100 space-y-2.5">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 flex-wrap">
+              <i className="fas fa-users text-blue-500" /> Daftar User
+              <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
+            </h2>
+            {selectedUserIds.size > 0 && (
+              <span className="text-xs text-slate-500">
+                {selectedUserIds.size} user dipilih
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2">
+            <input type="text" placeholder="Cari user..."
+              value={search} onChange={e => setSearch(e.target.value)}
+              className="input-modern text-sm"
+              style={{ userSelect: 'text' } as React.CSSProperties}
+            />
+            <select
+              value={filterRole}
+              onChange={e => setFilterRole(e.target.value as 'Semua' | User['role'])}
+              className="input-modern text-sm"
+            >
+              <option value="Semua">Semua Role</option>
+              <option value="Admin">Admin</option>
+              <option value="Guru">Guru</option>
+              <option value="Siswa">Siswa</option>
+            </select>
+            <select
+              value={filterKelas}
+              onChange={e => setFilterKelas(e.target.value)}
+              className="input-modern text-sm"
+            >
+              <option value="Semua">Semua Kelas/Mapel</option>
+              {kelasFilterOptions.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+            <select
+              value={filterStatus}
+              onChange={e => setFilterStatus(e.target.value as 'Semua' | 'Aktif' | 'Non-Aktif')}
+              className="input-modern text-sm"
+            >
+              <option value="Semua">Semua Status</option>
+              <option value="Aktif">Aktif</option>
+              <option value="Non-Aktif">Non-Aktif</option>
+            </select>
+            <button
+              onClick={() => {
+                setSearch('');
+                setFilterRole('Semua');
+                setFilterKelas('Semua');
+                setFilterStatus('Semua');
+              }}
+              disabled={!hasActiveFilter}
+              className="px-3 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Reset Filter
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => {
+                setSelectedUserIds(prev => {
+                  const next = new Set(prev);
+                  if (allVisibleSelected) {
+                    selectableFilteredIds.forEach(id => next.delete(id));
+                  } else {
+                    selectableFilteredIds.forEach(id => next.add(id));
+                  }
+                  return next;
+                });
+              }}
+              disabled={selectableFilteredIds.length === 0}
+              className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {allVisibleSelected ? 'Batal Semua (Filter)' : 'Pilih Semua (Filter)'}
+            </button>
+            {selectedUserIds.size > 0 && (
+              <button
+                onClick={() => setSelectedUserIds(new Set())}
+                className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                Kosongkan Pilihan
+              </button>
+            )}
+            {selectedUserIds.size > 0 && (
+              <button
+                onClick={deleteSelectedUsers}
+                disabled={bulkDeleting}
+                className="text-xs px-3 py-1.5 rounded-lg bg-red-500 text-white font-semibold hover:bg-red-600 disabled:opacity-50"
+              >
+                {bulkDeleting
+                  ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menghapus...</>
+                  : <><i className="fas fa-trash mr-1" /> Hapus {selectedUserIds.size} User</>
+                }
+              </button>
+            )}
+          </div>
         </div>
 
         {loading ? (
@@ -375,88 +555,134 @@ export default function UsersPage() {
         ) : (
           <>
             <div className="md:hidden divide-y divide-slate-100">
-              {filtered.map(user => (
-                <div key={user.user_id} className="p-3 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-800 text-sm break-words">{user.nama}</p>
-                      <code className="inline-block mt-1 text-[11px] bg-slate-100 px-2 py-1 rounded break-all">{user.user_id}</code>
-                    </div>
-                    <span className={`badge ${roleBadge(user.role)}`}>{user.role}</span>
-                  </div>
+              {filtered.map(user => {
+                const isSelfUser = user.user_id === session?.userID;
+                const selected = selectedUserIds.has(user.user_id);
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div className="rounded-lg bg-slate-50 p-2">
-                      <p className="text-slate-400 mb-1">NIP / NIS</p>
-                      <p className="font-mono text-slate-600 break-all">
-                        {user.role === 'Guru' && user.nip
-                          ? user.nip
-                          : user.role === 'Siswa' && user.nis
-                            ? user.nis
-                            : '-'}
-                      </p>
+                return (
+                  <div key={user.user_id} className={`p-3 space-y-2.5 ${selected ? 'bg-blue-50/40' : ''}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-800 text-sm break-words">{user.nama}</p>
+                        <code className="inline-block mt-1 text-[11px] bg-slate-100 px-2 py-1 rounded break-all">{user.user_id}</code>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <span className={`badge ${roleBadge(user.role)}`}>{user.role}</span>
+                        <input
+                          type="checkbox"
+                          className="mt-1 w-4 h-4 accent-blue-500 cursor-pointer disabled:cursor-not-allowed"
+                          checked={selected}
+                          onChange={() => toggleSelectUser(user.user_id)}
+                          disabled={isSelfUser}
+                          title={isSelfUser ? 'Akun Anda tidak bisa dipilih untuk hapus massal.' : 'Pilih user'}
+                        />
+                      </div>
                     </div>
-                    <div className="rounded-lg bg-slate-50 p-2">
-                      <p className="text-slate-400 mb-1">Kelas / Mapel</p>
-                      <p className="text-slate-600 break-words">{user.kelas || '-'}</p>
-                    </div>
-                  </div>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                    <button onClick={() => toggleActive(user)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
-                      {user.is_active ? 'Aktif' : 'Non-Aktif'}
-                    </button>
-                    <div className="flex items-center gap-2 flex-wrap sm:justify-end">
-                      <button onClick={() => openEdit(user)} className="px-2.5 py-1.5 rounded-lg border border-amber-200 text-amber-600 hover:bg-amber-50 text-xs font-semibold transition-all">
-                        <i className="fas fa-edit mr-1" /> Edit
+                    {isSelfUser && (
+                      <p className="text-[11px] text-slate-400 -mt-1">Akun Anda tidak bisa dihapus.</p>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-lg bg-slate-50 p-2">
+                        <p className="text-slate-400 mb-1">NIP / NIS</p>
+                        <p className="font-mono text-slate-600 break-all">
+                          {user.role === 'Guru' && user.nip
+                            ? user.nip
+                            : user.role === 'Siswa' && user.nis
+                              ? user.nis
+                              : '-'}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-slate-50 p-2">
+                        <p className="text-slate-400 mb-1">Kelas / Mapel</p>
+                        <p className="text-slate-600 break-words">{user.kelas || '-'}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <button onClick={() => toggleActive(user)}
+                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
+                        {user.is_active ? 'Aktif' : 'Non-Aktif'}
                       </button>
-                      <button onClick={() => deleteUser(user.user_id)} className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-all">
-                        <i className="fas fa-trash mr-1" /> Hapus
-                      </button>
+                      <div className="flex items-center gap-2 flex-wrap sm:justify-end">
+                        <button onClick={() => openEdit(user)} className="px-2.5 py-1.5 rounded-lg border border-amber-200 text-amber-600 hover:bg-amber-50 text-xs font-semibold transition-all">
+                          <i className="fas fa-edit mr-1" /> Edit
+                        </button>
+                        <button
+                          onClick={() => deleteUser(user.user_id)}
+                          disabled={isSelfUser}
+                          className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <i className="fas fa-trash mr-1" /> Hapus
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="hidden md:block overflow-x-auto">
-              <table className="table-modern min-w-[760px]">
+              <table className="table-modern min-w-[820px]">
                 <thead>
-                  <tr><th>User ID</th><th>Nama</th><th>Role</th><th>NIP / NIS</th><th>Kelas/Mapel</th><th>Status</th><th>Aksi</th></tr>
+                  <tr><th>Pilih</th><th>User ID</th><th>Nama</th><th>Role</th><th>NIP / NIS</th><th>Kelas/Mapel</th><th>Status</th><th>Aksi</th></tr>
                 </thead>
                 <tbody>
-                  {filtered.map(user => (
-                    <tr key={user.user_id}>
-                      <td><code className="text-xs bg-slate-100 px-2 py-1 rounded">{user.user_id}</code></td>
-                      <td className="font-semibold text-slate-800 text-sm">{user.nama}</td>
-                      <td><span className={`badge ${roleBadge(user.role)}`}>{user.role}</span></td>
-                      <td className="text-sm text-slate-500">
-                        {user.role === 'Guru' && user.nip
-                          ? <span className="font-mono text-xs">{user.nip}</span>
-                          : user.role === 'Siswa' && user.nis
-                            ? <span className="font-mono text-xs">{user.nis}</span>
-                            : <span className="text-slate-300">-</span>}
-                      </td>
-                      <td className="text-sm text-slate-500 max-w-[220px] truncate">{user.kelas || '-'}</td>
-                      <td>
-                        <button onClick={() => toggleActive(user)}
-                          className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
-                          {user.is_active ? 'Aktif' : 'Non-Aktif'}
-                        </button>
-                      </td>
-                      <td>
-                        <div className="flex items-center gap-1">
-                          <button onClick={() => openEdit(user)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 transition-all">
-                            <i className="fas fa-edit" />
+                  {filtered.map(user => {
+                    const isSelfUser = user.user_id === session?.userID;
+                    const selected = selectedUserIds.has(user.user_id);
+                    return (
+                      <tr key={user.user_id} className={selected ? 'bg-blue-50' : ''}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() => toggleSelectUser(user.user_id)}
+                            disabled={isSelfUser}
+                            className="w-4 h-4 accent-blue-500 cursor-pointer disabled:cursor-not-allowed"
+                            title={isSelfUser ? 'Akun Anda tidak bisa dipilih untuk hapus massal.' : 'Pilih user'}
+                          />
+                        </td>
+                        <td><code className="text-xs bg-slate-100 px-2 py-1 rounded">{user.user_id}</code></td>
+                        <td className="font-semibold text-slate-800 text-sm">
+                          <div className="flex items-center gap-2">
+                            <span>{user.nama}</span>
+                            {isSelfUser && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">Anda</span>}
+                          </div>
+                        </td>
+                        <td><span className={`badge ${roleBadge(user.role)}`}>{user.role}</span></td>
+                        <td className="text-sm text-slate-500">
+                          {user.role === 'Guru' && user.nip
+                            ? <span className="font-mono text-xs">{user.nip}</span>
+                            : user.role === 'Siswa' && user.nis
+                              ? <span className="font-mono text-xs">{user.nis}</span>
+                              : <span className="text-slate-300">-</span>}
+                        </td>
+                        <td className="text-sm text-slate-500 max-w-[220px] truncate">{user.kelas || '-'}</td>
+                        <td>
+                          <button onClick={() => toggleActive(user)}
+                            className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
+                            {user.is_active ? 'Aktif' : 'Non-Aktif'}
                           </button>
-                          <button onClick={() => deleteUser(user.user_id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 transition-all">
-                            <i className="fas fa-trash" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-1">
+                            <button onClick={() => openEdit(user)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 transition-all">
+                              <i className="fas fa-edit" />
+                            </button>
+                            <button
+                              onClick={() => deleteUser(user.user_id)}
+                              disabled={isSelfUser}
+                              className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <i className="fas fa-trash" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

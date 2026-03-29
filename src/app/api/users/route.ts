@@ -97,14 +97,15 @@ export async function PUT(request: NextRequest) {
     const isAdmin = await verifyAdmin(adminID, token);
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
 
-    const updates: Record<string, unknown> = {
-      nama,
-      role,
-      kelas: normalizeKelasByRole(role, kelas),
-      nip: nip || '',
-      nis: nis || '',
-      is_active: isActive !== false,
-    };
+    const updates: Record<string, unknown> = {};
+    if (typeof nama === 'string') updates.nama = nama;
+    if (typeof role === 'string') updates.role = role;
+    if (typeof role === 'string' || typeof kelas === 'string') {
+      updates.kelas = normalizeKelasByRole(String(role || ''), kelas);
+    }
+    if (nip !== undefined) updates.nip = String(nip || '');
+    if (nis !== undefined) updates.nis = String(nis || '');
+    if (isActive !== undefined) updates.is_active = isActive !== false;
     if (password) updates.password = password;
 
     // Jika user_id diubah, cek duplikasi dulu
@@ -126,17 +127,39 @@ export async function PUT(request: NextRequest) {
 // DELETE: Hapus user
 export async function DELETE(request: NextRequest) {
   try {
-    const { adminID, token, userId } = await request.json();
+    const { adminID, token, userId, userIds } = await request.json();
 
     const isAdmin = await verifyAdmin(adminID, token);
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
 
-    // Jangan hapus diri sendiri
-    if (adminID === userId) return NextResponse.json({ success: false, message: 'Tidak bisa menghapus akun sendiri.' });
+    const normalizedSingle = typeof userId === 'string' ? userId.trim() : '';
+    const normalizedMany = Array.isArray(userIds)
+      ? userIds.map(v => String(v || '').trim()).filter(Boolean)
+      : [];
+    const ids = Array.from(new Set([normalizedSingle, ...normalizedMany].filter(Boolean)));
 
-    await supabaseAdmin.from('users').delete().eq('user_id', userId);
-    return NextResponse.json({ success: true });
+    if (ids.length === 0) {
+      return NextResponse.json({ success: false, message: 'Pilih user yang akan dihapus.' });
+    }
+
+    const deletableIds = ids.filter(id => id !== adminID);
+    const skippedSelf = ids.length - deletableIds.length;
+    if (deletableIds.length === 0) {
+      return NextResponse.json({ success: false, message: 'Tidak bisa menghapus akun sendiri.' });
+    }
+
+    const { error } = await supabaseAdmin
+      .from('users')
+      .delete()
+      .in('user_id', deletableIds);
+    if (error) throw error;
+
+    return NextResponse.json({
+      success: true,
+      deletedCount: deletableIds.length,
+      skippedSelf,
+    });
   } catch (err) {
-    return NextResponse.json({ success: false, message: 'Gagal hapus user.' });
+    return NextResponse.json({ success: false, message: 'Gagal hapus user: ' + String(err) });
   }
 }

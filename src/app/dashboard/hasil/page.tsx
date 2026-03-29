@@ -161,7 +161,10 @@ export default function HasilUjianPage() {
       for (const [k, v] of Object.entries(aj)) {
         if (k.startsWith('__essay_score__')) {
           const qid = k.replace('__essay_score__', '');
-          saved[qid] = parseFloat(String(v));
+          const parsed = parseFloat(String(v));
+          if (Number.isFinite(parsed)) {
+            saved[qid] = parsed;
+          }
         }
       }
       setEssayScores(saved);
@@ -927,6 +930,7 @@ ${htmlParts.join('')}
                         {esaiQuestions.map((q, idx) => {
                           const jawabanSiswa = answers[q.question_id];
                           const currentScore = essayScores[q.question_id];
+                          const safeCurrentScore = Number.isFinite(currentScore) ? currentScore : undefined;
                           return (
                             <div key={q.question_id} className="bg-white rounded-xl border border-amber-100 p-3">
                               <div className="flex items-start justify-between gap-3 mb-2.5">
@@ -948,7 +952,7 @@ ${htmlParts.join('')}
                                       type="number"
                                       min={0}
                                       max={q.point}
-                                      value={currentScore ?? ''}
+                                      value={safeCurrentScore ?? ''}
                                       onChange={e => {
                                         const val = parseFloat(e.target.value);
                                         if (!isNaN(val) && val >= 0 && val <= q.point) {
@@ -967,10 +971,10 @@ ${htmlParts.join('')}
                                     />
                                     <span className="text-xs text-slate-400">/ {q.point}</span>
                                   </div>
-                                  {currentScore !== undefined && (
+                                  {safeCurrentScore !== undefined && (
                                     <div className="text-xs font-bold"
-                                      style={{ color: currentScore >= q.point * 0.7 ? '#16a34a' : currentScore >= q.point * 0.4 ? '#d97706' : '#dc2626' }}>
-                                      {Math.round((currentScore / q.point) * 100)}%
+                                      style={{ color: safeCurrentScore >= q.point * 0.7 ? '#16a34a' : safeCurrentScore >= q.point * 0.4 ? '#d97706' : '#dc2626' }}>
+                                      {Math.round((safeCurrentScore / q.point) * 100)}%
                                     </div>
                                   )}
                                 </div>
