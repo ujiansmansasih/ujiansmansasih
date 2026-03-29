@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope, filterRowsByGuruScope } from '@/lib/guru-scope';
+import { matchesClassFilter, toJenjangClassLabel } from '@/lib/class-utils';
 
 type KisiKisiRow = {
   kisi_id: string;
@@ -77,7 +78,6 @@ export async function GET(request: NextRequest) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let query = supabaseAdmin.from('kisi_kisi').select('*').order('updated_at', { ascending: false }) as any;
   if (subject) query = query.ilike('subject', `%${subject}%`);
-  if (kelas) query = query.ilike('kelas', `%${kelas}%`);
 
   const { data, error } = await query;
   if (error) {
@@ -88,6 +88,13 @@ export async function GET(request: NextRequest) {
   if (user.role === 'Guru') {
     rows = filterRowsByGuruScope(rows, user.kelas || '', row => row.subject, row => row.kelas) as KisiKisiRow[];
   }
+  if (kelas) {
+    rows = rows.filter((row) => matchesClassFilter(row.kelas, kelas));
+  }
+  rows = rows.map((row) => ({
+    ...row,
+    kelas: toJenjangClassLabel(row.kelas),
+  }));
 
   return NextResponse.json(rows);
 }
@@ -119,7 +126,7 @@ export async function POST(request: NextRequest) {
     }
 
     const cleanSubject = normalizeText(subject);
-    const cleanKelas = normalizeText(kelas);
+    const cleanKelas = toJenjangClassLabel(kelas);
     const cleanTujuan = normalizeText(tujuanPembelajaran);
     const cleanMateri = normalizeText(materiPokok);
     const cleanIndikator = normalizeText(indikatorSoal);
@@ -223,7 +230,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const cleanSubject = normalizeText(subject) || normalizeText(existing.subject);
-    const cleanKelas = normalizeText(kelas) || normalizeText(existing.kelas);
+    const cleanKelas = toJenjangClassLabel(normalizeText(kelas) || normalizeText(existing.kelas));
     const cleanTujuan = normalizeText(tujuanPembelajaran);
     const cleanMateri = normalizeText(materiPokok);
     const cleanIndikator = normalizeText(indikatorSoal);

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
+import { buildJenjangClassOptions, toJenjangClassLabel } from '@/lib/class-utils';
 
 type KisiKisiItem = {
   kisi_id: string;
@@ -80,6 +81,7 @@ export default function KisiKisiPage() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [normalizingJenjang, setNormalizingJenjang] = useState(false);
   const [editingId, setEditingId] = useState('');
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [filterSubject, setFilterSubject] = useState('');
@@ -119,11 +121,16 @@ export default function KisiKisiPage() {
             if (nextMapel.length === 0) nextMapel = [...scopeSubjects];
           }
           if (scopeClasses.length > 0) {
-            const allowKelas = new Set(scopeClasses.map(v => v.toLowerCase()));
-            nextKelas = nextKelas.filter(v => allowKelas.has(v.toLowerCase()));
-            if (nextKelas.length === 0) nextKelas = [...scopeClasses];
+            const scopeJenjang = buildJenjangClassOptions(scopeClasses);
+            const configJenjang = buildJenjangClassOptions(nextKelas);
+            const allowKelas = new Set(scopeJenjang.map(v => v.toLowerCase()));
+            nextKelas = configJenjang.filter(v => allowKelas.has(v.toLowerCase()));
+            if (nextKelas.length === 0) nextKelas = [...scopeJenjang];
           }
         }
+
+        // Kisi-kisi diterapkan per jenjang kelas (X/XI/XII), bukan per rombel.
+        nextKelas = buildJenjangClassOptions(nextKelas);
 
         setListMapel(nextMapel);
         setListKelas(nextKelas);
@@ -132,8 +139,10 @@ export default function KisiKisiPage() {
           subject: prev.subject || nextMapel[0] || '',
           kelas: prev.kelas || nextKelas[0] || '',
         }));
-        setFilterSubject(nextMapel[0] || '');
-        setFilterKelas(nextKelas[0] || '');
+        // Default tampilkan semua data agar item yang sudah tersimpan
+        // tidak tersembunyi oleh filter mapel/kelas pertama.
+        setFilterSubject('');
+        setFilterKelas('');
       } catch {
         setListMapel([]);
         setListKelas([]);
@@ -180,7 +189,7 @@ export default function KisiKisiPage() {
     setEditingId(item.kisi_id);
     setForm({
       subject: item.subject || '',
-      kelas: item.kelas || '',
+      kelas: toJenjangClassLabel(item.kelas || ''),
       tujuanPembelajaran: item.tujuan_pembelajaran || '',
       materiPokok: item.materi_pokok || '',
       indikatorSoal: item.indikator_soal || '',
@@ -301,6 +310,42 @@ export default function KisiKisiPage() {
     }
   }
 
+  async function normalizeKelasJenjangNow() {
+    if (!session || session.role !== 'Admin') return;
+    if (!confirm('Normalisasi kelas kisi-kisi ke jenjang (X/XI/XII) sekarang?')) return;
+
+    setNormalizingJenjang(true);
+    try {
+      const res = await fetch('/api/kisi-kisi/normalize-jenjang', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert(data.message || 'Gagal normalisasi kelas jenjang.');
+        return;
+      }
+
+      const normalized = Number(data.normalized || 0);
+      const failed = Number(data.failed || 0);
+      const totalRows = Number(data.totalRows || 0);
+      alert(
+        failed > 0
+          ? `Normalisasi selesai sebagian.\nTotal: ${totalRows}\nBerhasil: ${normalized}\nGagal: ${failed}`
+          : `Normalisasi berhasil.\nTotal: ${totalRows}\nDiperbarui: ${normalized}`
+      );
+      await loadItems(session, filterSubject, filterKelas);
+    } catch {
+      alert('Terjadi kesalahan saat normalisasi kelas jenjang.');
+    } finally {
+      setNormalizingJenjang(false);
+    }
+  }
+
   if (!session) {
     return (
       <div className="min-h-[30vh] flex items-center justify-center">
@@ -326,10 +371,23 @@ export default function KisiKisiPage() {
             Input administrasi kisi-kisi berdasarkan mapel dan kelas assignment admin.
           </p>
         </div>
-        <span className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 px-3 py-1.5 text-xs font-semibold">
-          <i className="fas fa-layer-group" />
-          {items.length} Data
-        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          {session.role === 'Admin' && (
+            <button
+              onClick={normalizeKelasJenjangNow}
+              disabled={normalizingJenjang}
+              className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 px-3 py-1.5 text-xs font-semibold hover:bg-amber-100 disabled:opacity-50"
+              title="Normalisasi kelas kisi-kisi menjadi jenjang X/XI/XII"
+            >
+              {normalizingJenjang ? <i className="fas fa-circle-notch fa-spin" /> : <i className="fas fa-wand-magic-sparkles" />}
+              {normalizingJenjang ? 'Normalisasi...' : 'Normalisasi Jenjang'}
+            </button>
+          )}
+          <span className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 px-3 py-1.5 text-xs font-semibold">
+            <i className="fas fa-layer-group" />
+            {items.length} Data
+          </span>
+        </div>
       </div>
 
       <div className="dash-card p-4 sm:p-5 space-y-3">

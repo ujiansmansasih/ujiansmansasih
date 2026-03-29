@@ -1,3 +1,5 @@
+import { areClassTokensCompatible, parseClassCsv } from '@/lib/class-utils';
+
 function normalizeText(raw: unknown): string {
   return String(raw ?? '')
     .trim()
@@ -43,10 +45,12 @@ function subjectMatches(scopeSubjectNorm: string, targetSubjectNorm: string): bo
 
 function kelasMatches(scope: GuruScope, targetKelasRaw: unknown): boolean {
   if (scope.allowAnyClass) return true;
-  if (scope.kelasNorm.length === 0) return false;
-  const kelasTarget = parseCsvList(targetKelasRaw).map((value) => normalizeText(value));
+  if (scope.kelas.length === 0) return false;
+  const kelasTarget = parseClassCsv(targetKelasRaw);
   if (kelasTarget.length === 0) return false;
-  return kelasTarget.some((kelas) => scope.kelasNorm.includes(kelas));
+  return kelasTarget.some((kelas) =>
+    scope.kelas.some((scopeKelas) => areClassTokensCompatible(scopeKelas, kelas))
+  );
 }
 
 export function parseGuruScopes(raw: unknown): GuruScope[] {

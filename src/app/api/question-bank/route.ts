@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope, filterRowsByGuruScope } from '@/lib/guru-scope';
+import { matchesClassFilter } from '@/lib/class-utils';
 
 // Helper verifikasi session
 async function verifySession(userID: string, token: string) {
@@ -52,14 +53,7 @@ export async function GET(request: NextRequest) {
     );
   }
   if (kelas) {
-    const target = kelas.trim().toLowerCase();
-    rows = rows.filter((row: { kelas?: string }) => {
-      const kelasList = String(row.kelas || '')
-        .split(',')
-        .map(k => k.trim().toLowerCase())
-        .filter(Boolean);
-      return kelasList.includes(target);
-    });
+    rows = rows.filter((row: { kelas?: string }) => matchesClassFilter(row.kelas, kelas));
   }
 
   return NextResponse.json(rows);

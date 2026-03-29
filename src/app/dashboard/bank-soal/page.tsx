@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
+import { buildClassOptionsWithJenjang } from '@/lib/class-utils';
 
 interface BankQuestion {
   id: string;
@@ -280,14 +281,18 @@ export default function BankSoalPage() {
 
             const scopedClasses = Array.from(new Set(scopes.flatMap(scope => scope.kelas)));
             if (scopedClasses.length > 0) {
-              const allowedKelas = new Set(scopedClasses.map(value => value.toLowerCase()));
-              nextKelas = nextKelas.filter(kelas => allowedKelas.has(kelas.toLowerCase()));
+              const scopedOptions = buildClassOptionsWithJenjang(scopedClasses);
+              const configOptions = buildClassOptionsWithJenjang(nextKelas);
+              const allowedKelas = new Set(scopedOptions.map(value => value.toLowerCase()));
+              nextKelas = configOptions.filter(kelas => allowedKelas.has(kelas.toLowerCase()));
               if (nextKelas.length === 0) {
-                nextKelas = scopedClasses;
+                nextKelas = scopedOptions;
               }
             }
           }
         }
+
+        nextKelas = buildClassOptionsWithJenjang(nextKelas);
       } catch {
         nextMapel = [];
         nextKelas = [];

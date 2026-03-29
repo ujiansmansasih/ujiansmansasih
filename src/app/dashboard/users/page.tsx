@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { SessionUser, User } from '@/types';
+import { buildClassOptionsWithJenjang } from '@/lib/class-utils';
 
 const EMPTY_USER: Partial<User> & { password: string; _oldUserId?: string } = {
   user_id: '', nama: '', password: '', role: 'Siswa', kelas: '-',
@@ -497,9 +498,9 @@ export default function UsersPage() {
     );
   }
 
-  const kelasFilterOptions = Array.from(new Set(
+  const kelasFilterOptions = buildClassOptionsWithJenjang(
     users.flatMap(u => splitUserKelas(u.kelas))
-  )).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  );
 
   const searchLower = search.toLowerCase();
   const filtered = sortUsersAlphabet(users.filter(u => {
@@ -530,23 +531,23 @@ export default function UsersPage() {
     ...listMapel,
     ...guruAssignmentPairs.map(pair => pair.subject),
   ])).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
-  const guruKelasOptions = Array.from(new Set([
+  const guruKelasOptions = buildClassOptionsWithJenjang([
     ...listKelas,
     ...users
       .filter(u => u.role === 'Siswa')
       .flatMap(u => splitUserKelas(u.kelas)),
     ...guruAssignmentPairs.map(pair => pair.kelas),
-  ])).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  ]);
   const kelasFromUsers = Array.from(new Set(
     users
       .filter(u => u.role === 'Siswa')
       .flatMap(u => splitUserKelas(u.kelas))
   ));
-  const kelasOptions = Array.from(new Set([
+  const kelasOptions = buildClassOptionsWithJenjang([
     ...listKelas,
     ...kelasFromUsers,
     ...(form.role === 'Siswa' && form.kelas && String(form.kelas).trim() !== '-' ? [String(form.kelas).trim()] : []),
-  ])).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  ]);
 
   return (
     <div className="space-y-3 sm:space-y-4 fade-in">

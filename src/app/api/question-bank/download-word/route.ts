@@ -46,6 +46,10 @@ export async function POST(req: NextRequest) {
       String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
     const emptyPara = (spacing = 0) =>
       new Paragraph({ spacing: { before: spacing, after: spacing }, children: [new TextRun('')] });
+    const formatTanggalIndonesia = (date = new Date()) => {
+      const bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+      return `${date.getDate()} ${bulan[date.getMonth()]} ${date.getFullYear()}`;
+    };
 
     // FIX #4: render opsi - kunci BOLD, tanpa teks "Kunci:"
     function renderOptions(opts: string[], type: string, correct: string) {
@@ -103,8 +107,10 @@ export async function POST(req: NextRequest) {
     const children: any[] = [];
 
     const namaKegiatan = (kegiatan || 'PSAJ').toUpperCase();
-    // FIX #1: gunakan subject langsung dari payload
-    const namaMapel = (subject || '').toUpperCase();
+    const namaGuru = stripHtml(userName || 'Nama Guru');
+    const nipGuru = stripHtml(userNip || '-') || '-';
+    const namaMapel = stripHtml(subject || '-') || '-';
+    const namaKelas = stripHtml(kelas || '-') || '-';
 
     // FIX #6: Logo sekolah paling atas
     const logoPath = path.join(process.cwd(), 'public', 'logosekolah.png');
@@ -126,28 +132,52 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // SOAL AKM [KEGIATAN]
+    // Header dokumen disamakan dengan kisi-kisi
     children.push(new Paragraph({
       alignment: AlignmentType.CENTER, spacing: { before: 0, after: 60 },
-      children: [new TextRun({ text: `SOAL AKM ${namaKegiatan}`, bold: true, size: 28, font: 'Arial' })],
+      children: [new TextRun({ text: 'SOAL UJIAN PSAJ', bold: true, size: 28, font: 'Arial' })],
     }));
 
-    // FIX #2: MATA PELAJARAN - tanpa underline
     children.push(new Paragraph({
-      alignment: AlignmentType.CENTER, spacing: { before: 0, after: 60 },
+      alignment: AlignmentType.CENTER, spacing: { before: 0, after: 220 },
       children: [
-        new TextRun({ text: 'MATA PELAJARAN ', bold: true, size: 26, font: 'Arial' }),
-        new TextRun({ text: namaMapel,         bold: true, size: 26, font: 'Arial' }),
+        new TextRun({ text: 'SMA NEGERI 1 SUMBERASIH', bold: true, size: 24, font: 'Arial' }),
       ],
     }));
 
-    // SMA NEGERI 1 SUMBERASIH + garis bawah double
-    children.push(new Paragraph({
-      alignment: AlignmentType.CENTER, spacing: { before: 0, after: 0 },
-      border: { bottom: { style: BorderStyle.DOUBLE, size: 6, color: '1F3864', space: 1 } },
-      children: [new TextRun({ text: 'SMA NEGERI 1 SUMBERASIH', bold: true, size: 26, font: 'Arial' })],
-    }));
-    children.push(emptyPara(160));
+    const profileRows: Array<[string, string]> = [
+      ['Nama Lengkap', namaGuru],
+      ['NIP', nipGuru],
+      ['Mata Pelajaran', namaMapel],
+      ['Kelas', namaKelas],
+    ];
+
+    children.push(
+      new Table({
+        width: { size: CONTENT_W, type: WidthType.DXA },
+        columnWidths: [2200, 220, CONTENT_W - 2420],
+        rows: profileRows.map(([label, value]) => new TableRow({
+          children: [
+            new TableCell({
+              borders: borderNone,
+              width: { size: 2200, type: WidthType.DXA },
+              children: [new Paragraph({ children: [new TextRun({ text: label, font: 'Arial', size: 22 })] })],
+            }),
+            new TableCell({
+              borders: borderNone,
+              width: { size: 220, type: WidthType.DXA },
+              children: [new Paragraph({ children: [new TextRun({ text: ':', font: 'Arial', size: 22 })] })],
+            }),
+            new TableCell({
+              borders: borderNone,
+              width: { size: CONTENT_W - 2420, type: WidthType.DXA },
+              children: [new Paragraph({ children: [new TextRun({ text: value || '-', font: 'Arial', size: 22 })] })],
+            }),
+          ],
+        })),
+      }),
+      new Paragraph({ spacing: { after: 180 }, children: [new TextRun('')] })
+    );
 
     // KELOMPOKKAN SOAL PER TIPE
     const TYPE_ORDER = ['PG','PG_KOMPLEKS','BS','JODOH','Esai'];
@@ -213,31 +243,26 @@ export async function POST(req: NextRequest) {
     }
 
     // FOOTER TTD
-    children.push(emptyPara(400));
-    const now = new Date();
-    const BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-    const tglStr = `Probolinggo, ${now.getDate()} ${BULAN[now.getMonth()]} ${now.getFullYear()}`;
+    children.push(emptyPara(360));
+    const tglStr = `Sumberasih, ${formatTanggalIndonesia()}`;
 
     children.push(new Table({
       width: { size: CONTENT_W, type: WidthType.DXA },
-      columnWidths: [Math.floor(CONTENT_W*0.55), Math.floor(CONTENT_W*0.45)],
+      columnWidths: [Math.floor(CONTENT_W*0.58), Math.floor(CONTENT_W*0.42)],
       rows: [new TableRow({ children: [
-        new TableCell({ borders: borderNone, width: { size: Math.floor(CONTENT_W*0.55), type: WidthType.DXA }, children: [new Paragraph({ children: [new TextRun('')] })] }),
-        new TableCell({ borders: borderNone, width: { size: Math.floor(CONTENT_W*0.45), type: WidthType.DXA }, children: [
+        new TableCell({ borders: borderNone, width: { size: Math.floor(CONTENT_W*0.58), type: WidthType.DXA }, children: [new Paragraph({ children: [new TextRun('')] })] }),
+        new TableCell({ borders: borderNone, width: { size: Math.floor(CONTENT_W*0.42), type: WidthType.DXA }, children: [
           new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: tglStr, font: 'Arial', size: 22 })] }),
-          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 80 }, children: [new TextRun({ text: `Guru ${subject}`, font: 'Arial', size: 22 })] }),
-          new Paragraph({ spacing: { before: 60 }, children: [new TextRun('')] }),
-          new Paragraph({ spacing: { before: 60 }, children: [new TextRun('')] }),
-          new Paragraph({ spacing: { before: 60 }, children: [new TextRun('')] }),
-          new Paragraph({ spacing: { before: 60 }, children: [new TextRun('')] }),
+          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60 }, children: [new TextRun({ text: 'Guru Mata Pelajaran,', font: 'Arial', size: 22 })] }),
+          new Paragraph({ spacing: { before: 420 }, children: [new TextRun('')] }),
           new Paragraph({
                     alignment: AlignmentType.CENTER,
-                    children: [new TextRun({ text: userName || 'Nama Guru', bold: true, underline: {}, font: 'Arial', size: 22 })],
+                    children: [new TextRun({ text: `[${namaGuru}]`, bold: true, font: 'Arial', size: 22 })],
                   }),
-                  ...(userNip ? [new Paragraph({
+                  new Paragraph({
                     alignment: AlignmentType.CENTER,
-                    children: [new TextRun({ text: `NIP. ${userNip}`, font: 'Arial', size: 22 })],
-                  })] : []),
+                    children: [new TextRun({ text: `[${nipGuru}]`, font: 'Arial', size: 22 })],
+                  }),
         ]}),
       ]})]
     }));
@@ -257,7 +282,8 @@ export async function POST(req: NextRequest) {
 
     const safeMapel = (subject || 'mapel').toLowerCase().replace(/\s+/g, '_');
     const safeKelas = kelas ? `_kelas_${kelas.toLowerCase().replace(/\s+/g, '_')}` : '';
-    const filename  = `soal_akm_${namaKegiatan.toLowerCase()}_${safeMapel}${safeKelas}.docx`;
+    const safeKegiatan = namaKegiatan.toLowerCase().replace(/\s+/g, '_');
+    const filename  = `soal_psaj_${safeKegiatan}_${safeMapel}${safeKelas}.docx`;
 
     return new NextResponse(ab, {
       status: 200,

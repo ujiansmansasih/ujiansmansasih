@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
+import { matchesClassFilter, toJenjangClassLabel } from '@/lib/class-utils';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest) {
     const userID = normalizeText(body.userID);
     const token = normalizeText(body.token);
     const subject = normalizeText(body.subject);
-    const kelas = normalizeText(body.kelas);
+    const kelas = toJenjangClassLabel(body.kelas);
 
     if (!userID || !token) {
       return NextResponse.json({ success: false, message: 'Sesi tidak valid.' }, { status: 400 });
@@ -120,13 +121,12 @@ export async function POST(request: NextRequest) {
       .from('kisi_kisi')
       .select('kisi_id, subject, kelas, tujuan_pembelajaran, materi_pokok, indikator_soal, soal, opsi_jawaban, kunci_jawaban, level_kognitif, bentuk_soal, nomor_soal, bobot')
       .eq('subject', subject)
-      .eq('kelas', kelas)
       .order('updated_at', { ascending: false });
 
     if (error) {
       return NextResponse.json({ success: false, message: `Gagal memuat data kisi-kisi: ${error.message}` }, { status: 500 });
     }
-    const list = (rows || []) as KisiKisiRow[];
+    const list = ((rows || []) as KisiKisiRow[]).filter((item) => matchesClassFilter(item.kelas, kelas));
     if (list.length === 0) {
       return NextResponse.json({ success: false, message: 'Tidak ada data kisi-kisi untuk mapel/kelas ini.' }, { status: 404 });
     }
