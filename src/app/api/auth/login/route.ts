@@ -47,7 +47,7 @@ async function validateExamPIN(pin: string, userKelas: string) {
       .filter(Boolean);
     if (!allowedKelas.includes(String(userKelas || '').trim())) continue;
 
-    const pinMatched = matchesDynamicExamPin(normalizedPin, exam.pin, exam.exam_id, now, 1);
+    const pinMatched = matchesDynamicExamPin(normalizedPin, exam.pin, exam.exam_id, now, 1, exam.start_date);
     if (!pinMatched) continue;
 
     const startDate = new Date(exam.start_date);
@@ -263,6 +263,7 @@ export async function POST(request: NextRequest) {
       username: user.nama,
       nip: user.nip || '',
       nis: user.nis || '',
+      kelas: user.kelas || '',
       examData,
     });
 

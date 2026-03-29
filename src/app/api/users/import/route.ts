@@ -5,14 +5,21 @@ import { verifySessionUser } from '@/lib/auth-session';
 
 type NormalizedRole = 'Admin' | 'Guru' | 'Siswa';
 
-function normalizeGuruMapel(value: string | undefined) {
-  const items = String(value || '')
+function normalizeGuruAssignment(value: string | undefined) {
+  const entries = String(value || '')
     .split(',')
     .map(v => v.trim())
     .filter(Boolean)
-    .map(v => v.split(':')[0]?.trim() || '')
+    .map((token) => {
+      const [subjectPart, ...kelasParts] = token.split(':');
+      const subject = String(subjectPart || '').trim();
+      const kelas = kelasParts.join(':').trim();
+      if (!subject || !kelas) return '';
+      return kelas ? `${subject}:${kelas}` : subject;
+    })
     .filter(Boolean);
-  return Array.from(new Set(items)).join(',');
+  const deduped = Array.from(new Map(entries.map(item => [item.toLowerCase(), item])).values());
+  return deduped.join(',');
 }
 
 function normalizeRole(value: unknown): NormalizedRole | null {
@@ -81,8 +88,14 @@ export async function POST(request: NextRequest) {
       }
 
       const normalizedKelas = role === 'Guru'
-        ? (normalizeGuruMapel(kelasRaw) || '-')
+        ? (normalizeGuruAssignment(kelasRaw) || '-')
         : (kelasRaw || '-');
+
+      if (role === 'Guru' && normalizedKelas === '-') {
+        errors.push(`${rowLabel}: Assignment Guru wajib format Mapel:Kelas (contoh Matematika:X-A).`);
+        skipped++;
+        continue;
+      }
 
       const { error } = await supabaseAdmin.from('users').insert({
         user_id:    userId,

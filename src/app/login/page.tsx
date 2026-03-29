@@ -1,7 +1,7 @@
 'use client';
 // src/app/login/page.tsx
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 
 interface AppConfig {
@@ -15,6 +15,36 @@ interface LoginCredentials {
   userId: string;
   password: string;
 }
+
+type StudentPinPhaseInfo =
+  | {
+      mode: 'active';
+      phase: 'initial' | 'dynamic';
+      secondsLeft: number;
+      expiresAt: string;
+      subject: string;
+      examId: string;
+      startDate: string;
+      endDate: string;
+    }
+  | {
+      mode: 'upcoming';
+      secondsToStart: number;
+      subject: string;
+      examId: string;
+      startDate: string;
+      endDate: string;
+    }
+  | {
+      mode: 'none';
+    };
+
+type CheckRoleResponse = {
+  success: boolean;
+  message?: string;
+  role?: string;
+  pinPhaseInfo?: StudentPinPhaseInfo;
+};
 
 const CONFIG_FETCH_TIMEOUT_MS = 2500;
 
@@ -37,13 +67,42 @@ const TATA_TERTIB = [
 ];
 
 const TATA_CARA = [
-  { step: '1', icon: 'fa-key',           color: 'bg-blue-500',   text: 'Masukkan PIN ujian 6 karakter (huruf kapital dan angka) yang berlaku untuk jadwal hari ini.' },
+  { step: '1', icon: 'fa-key',           color: 'bg-blue-500',   text: 'Gunakan Token Awal saat login 15 menit pertama sejak ujian dimulai, lalu gunakan PIN Dinamis setelah 15 menit berjalan.' },
   { step: '2', icon: 'fa-list-ol',       color: 'bg-indigo-500', text: 'Baca setiap soal dengan teliti sebelum menjawab.' },
   { step: '3', icon: 'fa-check-square',  color: 'bg-purple-500', text: 'Klik pilihan jawaban yang Anda anggap benar. Jawaban tersimpan otomatis.' },
   { step: '4', icon: 'fa-exchange-alt',  color: 'bg-blue-500',   text: 'Anda dapat mengubah jawaban selama waktu ujian masih tersisa.' },
   { step: '5', icon: 'fa-paper-plane',   color: 'bg-green-500',  text: 'Klik tombol Selesai & Kumpulkan setelah semua soal dijawab.' },
   { step: '6', icon: 'fa-clock',         color: 'bg-amber-500',  text: 'Ujian akan otomatis dikumpulkan jika waktu habis.' },
 ];
+
+function formatCountdown(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hours > 0) {
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function getRemainingSeconds(info: StudentPinPhaseInfo | null, nowMs: number): number | null {
+  if (!info || info.mode === 'none') return null;
+
+  if (info.mode === 'active') {
+    const target = new Date(info.expiresAt).getTime();
+    if (Number.isFinite(target)) {
+      return Math.max(0, Math.floor((target - nowMs) / 1000));
+    }
+    return Math.max(0, Math.floor(Number(info.secondsLeft || 0)));
+  }
+
+  const target = new Date(info.startDate).getTime();
+  if (Number.isFinite(target)) {
+    return Math.max(0, Math.floor((target - nowMs) / 1000));
+  }
+  return Math.max(0, Math.floor(Number(info.secondsToStart || 0)));
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -65,6 +124,40 @@ export default function LoginPage() {
   const [pin, setPin]             = useState('');
   const [pinLoading, setPinLoading] = useState(false);
   const [pinError, setPinError]   = useState('');
+  const [pinPhaseInfo, setPinPhaseInfo] = useState<StudentPinPhaseInfo | null>(null);
+  const [pinTickerMs, setPinTickerMs] = useState(Date.now());
+  const pinPhaseRefreshLockedRef = useRef(false);
+
+  const pinRemainingSeconds = getRemainingSeconds(pinPhaseInfo, pinTickerMs);
+
+  async function fetchRoleInfo(creds: LoginCredentials): Promise<CheckRoleResponse> {
+    let res = await fetch('/api/auth/check-role', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(creds),
+    });
+    // Retry sekali jika gagal (network fluke)
+    if (!res.ok) {
+      await new Promise(r => setTimeout(r, 800));
+      res = await fetch('/api/auth/check-role', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(creds),
+      });
+    }
+    return res.json();
+  }
+
+  async function refreshPinPhaseInfo(creds: LoginCredentials) {
+    try {
+      const data = await fetchRoleInfo(creds);
+      if (data.success && data.role === 'Siswa') {
+        setPinPhaseInfo(data.pinPhaseInfo || { mode: 'none' });
+      }
+    } catch {
+      // Abaikan error refresh indikator fase PIN agar alur login tetap lancar.
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -139,6 +232,27 @@ export default function LoginPage() {
     };
   }, [router]);
 
+  useEffect(() => {
+    if (popup !== 'pin') return;
+    const interval = setInterval(() => {
+      setPinTickerMs(Date.now());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [popup]);
+
+  useEffect(() => {
+    if (popup !== 'pin') return;
+    if (!resolvedCreds) return;
+    if (!pinPhaseInfo || pinPhaseInfo.mode === 'none') return;
+    if ((pinRemainingSeconds ?? 1) > 0) {
+      pinPhaseRefreshLockedRef.current = false;
+      return;
+    }
+    if (pinPhaseRefreshLockedRef.current) return;
+    pinPhaseRefreshLockedRef.current = true;
+    void refreshPinPhaseInfo(resolvedCreds);
+  }, [popup, pinPhaseInfo, pinRemainingSeconds, resolvedCreds]);
+
   async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
@@ -157,29 +271,17 @@ export default function LoginPage() {
     setPassword(normalizedPassword);
     const creds: LoginCredentials = { userId: normalizedUserId, password: normalizedPassword };
     setResolvedCreds(creds);
+    setPinPhaseInfo(null);
 
     setLoading(true);
     try {
-      let res = await fetch('/api/auth/check-role', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(creds),
-      });
-      // Retry sekali jika gagal (network fluke)
-      if (!res.ok) {
-        await new Promise(r => setTimeout(r, 800));
-        res = await fetch('/api/auth/check-role', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(creds),
-        });
-      }
-      const data = await res.json();
+      const data = await fetchRoleInfo(creds);
       if (!data.success) { setError(data.message || 'User ID atau Password salah.'); setLoading(false); return; }
 
       if (data.role === 'Siswa') {
         // Tampilkan popup Tata Tertib dulu
         setLoading(false);
+        setPinPhaseInfo(data.pinPhaseInfo || { mode: 'none' });
         setPin(''); setPinError('');
         setActiveTab('tertib');
         setPopup('tatatertib');
@@ -497,6 +599,44 @@ export default function LoginPage() {
             <p className="text-slate-500 text-sm text-center mb-6">
               PIN 6 karakter berlaku untuk ujian terjadwal hari ini (WIB)
             </p>
+            <div className="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2">
+              <p className="text-xs text-blue-700 leading-relaxed">
+                Gunakan <strong>Token Awal</strong> pada 15 menit pertama ujian. Setelah itu, login menggunakan <strong>PIN Dinamis</strong>.
+              </p>
+            </div>
+            {pinPhaseInfo?.mode === 'active' && (
+              <div className="mb-4 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className={`inline-flex items-center rounded-full px-2 py-1 text-[10px] font-bold tracking-wide ${
+                    pinPhaseInfo.phase === 'initial' ? 'bg-sky-100 text-sky-700' : 'bg-emerald-100 text-emerald-700'
+                  }`}>
+                    {pinPhaseInfo.phase === 'initial' ? 'FASE TOKEN AWAL' : 'FASE PIN DINAMIS'}
+                  </span>
+                  <span className="text-sm font-bold text-emerald-800">
+                    {formatCountdown(pinRemainingSeconds ?? 0)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-emerald-800 leading-relaxed">
+                  {pinPhaseInfo.phase === 'initial'
+                    ? 'Token Awal akan berakhir dalam:'
+                    : 'PIN Dinamis akan berganti dalam:'}{' '}
+                  <strong>{formatCountdown(pinRemainingSeconds ?? 0)}</strong>
+                </p>
+                <p className="text-[11px] text-emerald-700 mt-1">
+                  Ujian: <strong>{pinPhaseInfo.subject || '-'}</strong>
+                </p>
+              </div>
+            )}
+            {pinPhaseInfo?.mode === 'upcoming' && (
+              <div className="mb-4 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2">
+                <p className="text-[11px] text-amber-800 leading-relaxed">
+                  Ujian belum mulai. Waktu mulai dalam <strong>{formatCountdown(pinRemainingSeconds ?? 0)}</strong>.
+                </p>
+                <p className="text-[11px] text-amber-700 mt-1">
+                  Ujian: <strong>{pinPhaseInfo.subject || '-'}</strong>
+                </p>
+              </div>
+            )}
 
             {pinError && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-red-600 text-sm">

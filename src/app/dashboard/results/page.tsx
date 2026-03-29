@@ -13,6 +13,7 @@ export default function ResultsPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
+  const isAdmin = session?.role === 'Admin';
   
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -147,7 +148,7 @@ export default function ResultsPage() {
   }
 
   async function deleteResult(responseId: string, studentName: string) {
-    if (!session) return;
+    if (!session || !isAdmin) return;
     if (!confirm(`Hapus data ujian milik "${studentName}"?\n\nSiswa akan bisa mengerjakan ujian ini kembali dari awal.`)) return;
 
     setDeleting(responseId);
@@ -243,7 +244,7 @@ export default function ResultsPage() {
       )}
 
       {/* Info hapus data */}
-      {results.length > 0 && (
+      {isAdmin && results.length > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-amber-700">
         <i className="fas fa-info-circle text-amber-500 flex-shrink-0" />
         Hapus data ujian siswa <i className="fas fa-trash mx-1" /> agar siswa bisa mengerjakan ulang dari awal.
@@ -320,18 +321,20 @@ export default function ResultsPage() {
                         </div>
                       </div>
 
-                      <button
-                        onClick={() => deleteResult(r.responseId, r.name)}
-                        disabled={deleting === r.responseId}
-                        title={`Hapus data ujian ${r.name} agar bisa ujian ulang`}
-                        className="w-full px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 text-xs font-semibold"
-                      >
-                        {deleting === r.responseId
-                          ? <i className="fas fa-circle-notch fa-spin" />
-                          : <i className="fas fa-trash" />
-                        }
-                        {deleting === r.responseId ? 'Menghapus...' : 'Hapus Data'}
-                      </button>
+                      {isAdmin && (
+                        <button
+                          onClick={() => deleteResult(r.responseId, r.name)}
+                          disabled={deleting === r.responseId}
+                          title={`Hapus data ujian ${r.name} agar bisa ujian ulang`}
+                          className="w-full px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 text-xs font-semibold"
+                        >
+                          {deleting === r.responseId
+                            ? <i className="fas fa-circle-notch fa-spin" />
+                            : <i className="fas fa-trash" />
+                          }
+                          {deleting === r.responseId ? 'Menghapus...' : 'Hapus Data'}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -348,7 +351,7 @@ export default function ResultsPage() {
                       <th>Mulai</th>
                       <th>Selesai</th>
                       <th>Status</th>
-                      <th>Aksi</th>
+                      {isAdmin && <th>Aksi</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -386,20 +389,22 @@ export default function ResultsPage() {
                             )}
                           </div>
                         </td>
-                        <td>
-                          <button
-                            onClick={() => deleteResult(r.responseId, r.name)}
-                            disabled={deleting === r.responseId}
-                            title={`Hapus data ujian ${r.name} agar bisa ujian ulang`}
-                            className="p-2 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-600 transition-all disabled:opacity-50 flex items-center gap-1.5 text-xs font-semibold"
-                          >
-                            {deleting === r.responseId
-                              ? <i className="fas fa-circle-notch fa-spin" />
-                              : <i className="fas fa-trash" />
-                            }
-                            <span>{deleting === r.responseId ? 'Menghapus...' : 'Hapus'}</span>
-                          </button>
-                        </td>
+                        {isAdmin && (
+                          <td>
+                            <button
+                              onClick={() => deleteResult(r.responseId, r.name)}
+                              disabled={deleting === r.responseId}
+                              title={`Hapus data ujian ${r.name} agar bisa ujian ulang`}
+                              className="p-2 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-600 transition-all disabled:opacity-50 flex items-center gap-1.5 text-xs font-semibold"
+                            >
+                              {deleting === r.responseId
+                                ? <i className="fas fa-circle-notch fa-spin" />
+                                : <i className="fas fa-trash" />
+                              }
+                              <span>{deleting === r.responseId ? 'Menghapus...' : 'Hapus'}</span>
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

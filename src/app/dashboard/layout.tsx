@@ -23,12 +23,23 @@ const menuAdmin = [
 
 const menuGuru = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
-  { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Manajemen Ujian' },
+  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Kisi-kisi Soal' },
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
 ];
 const SUPER_COMPACT_ROUTES = new Set(['/dashboard/users', '/dashboard/results', '/dashboard/hasil']);
+const GURU_BLOCKED_PATH_PREFIXES = [
+  '/dashboard/exams',
+  '/dashboard/users',
+  '/dashboard/kartu-ujian',
+  '/dashboard/monitor',
+  '/dashboard/config',
+];
+
+function isPathBlockedForGuru(path: string): boolean {
+  return GURU_BLOCKED_PATH_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
+}
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -43,8 +54,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (!raw) { router.replace('/login'); return; }
     const s: SessionUser = JSON.parse(raw);
     if (s.role === 'Siswa') { router.replace('/exam'); return; }
+    if (s.role === 'Guru' && isPathBlockedForGuru(pathname)) {
+      router.replace('/dashboard');
+      return;
+    }
     setSession(s);
-  }, [router]);
+  }, [pathname, router]);
 
   useEffect(() => {
     try {
@@ -151,7 +166,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
             <div>
               <p className="font-bold text-white text-sm leading-tight sidebar-header-text">Ujian Online</p>
-              <p className="text-indigo-300 text-xs sidebar-header-text">Admin Panel</p>
+              <p className="text-indigo-300 text-xs sidebar-header-text">{session?.role === 'Admin' ? 'Admin Panel' : 'Panel Guru'}</p>
             </div>
           </div>
         )}

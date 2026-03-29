@@ -3,13 +3,25 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { calculateScore } from '@/lib/scoring';
 import { verifySessionUser } from '@/lib/auth-session';
+import { canGuruAccessScope } from '@/lib/guru-scope';
 
 async function verifySession(userID: string, token: string) {
-  const user = await verifySessionUser(userID, token, {
+  return verifySessionUser(userID, token, {
     requireActive: true,
     denyRoles: ['Siswa'],
   });
-  return user?.role || null;
+}
+
+function canAccessExam(
+  user: { role: string; kelas: string | null },
+  exam: { subject: string | null; kelas: string | null } | null
+): boolean {
+  if (!exam) return false;
+  if (user.role === 'Admin') return true;
+  if (user.role === 'Guru') {
+    return canGuruAccessScope(user.kelas || '', exam.subject || '', exam.kelas || '');
+  }
+  return false;
 }
 
 // GET: Ambil detail jawaban siswa
@@ -23,6 +35,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
 
   const user = await verifySessionUser(userID, token, {
+    requireActive: true,
     denyRoles: ['Siswa'],
   });
   if (!user)
@@ -40,6 +53,9 @@ export async function GET(request: NextRequest) {
 
   const { data: exam } = await supabaseAdmin
     .from('exams').select('subject, kelas, start_date').eq('exam_id', response.exam_id).single();
+  if (!canAccessExam(user, exam)) {
+    return NextResponse.json({ error: 'Akses ditolak. Data ujian di luar assignment.' }, { status: 403 });
+  }
 
   return NextResponse.json({ response, student, questions: questions || [], exam });
 }
@@ -51,8 +67,8 @@ export async function PATCH(request: NextRequest) {
     const { userID, token, responseId, essayScores } = body;
     // essayScores: { [question_id]: number }
 
-    const role = await verifySession(userID, token);
-    if (!role)
+    const user = await verifySession(userID, token);
+    if (!user)
       return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
 
     if (!responseId || !essayScores || typeof essayScores !== 'object')
@@ -63,6 +79,15 @@ export async function PATCH(request: NextRequest) {
       .from('responses').select('*').eq('response_id', responseId).single();
     if (!response)
       return NextResponse.json({ success: false, message: 'Response tidak ditemukan.' });
+
+    const { data: exam } = await supabaseAdmin
+      .from('exams')
+      .select('subject, kelas')
+      .eq('exam_id', response.exam_id)
+      .maybeSingle();
+    if (!canAccessExam(user, exam)) {
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Data ujian di luar assignment.' });
+    }
 
     const { data: questions } = await supabaseAdmin
       .from('questions').select('*').eq('exam_id', response.exam_id);

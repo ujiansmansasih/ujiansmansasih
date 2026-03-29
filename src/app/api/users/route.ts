@@ -13,19 +13,26 @@ async function verifyAdmin(userID: string, token: string) {
   return Boolean(user);
 }
 
-function normalizeGuruMapel(value: string | undefined) {
-  const items = String(value || '')
+function normalizeGuruAssignment(value: string | undefined) {
+  const entries = String(value || '')
     .split(',')
     .map(v => v.trim())
     .filter(Boolean)
-    .map(v => v.split(':')[0]?.trim() || '')
+    .map((token) => {
+      const [subjectPart, ...kelasParts] = token.split(':');
+      const subject = String(subjectPart || '').trim();
+      const kelas = kelasParts.join(':').trim();
+      if (!subject || !kelas) return '';
+      return kelas ? `${subject}:${kelas}` : subject;
+    })
     .filter(Boolean);
-  return Array.from(new Set(items)).join(',');
+  const deduped = Array.from(new Map(entries.map(item => [item.toLowerCase(), item])).values());
+  return deduped.join(',');
 }
 
 function normalizeKelasByRole(role: string, kelas: string | undefined) {
   if (role === 'Guru') {
-    return normalizeGuruMapel(kelas) || '-';
+    return normalizeGuruAssignment(kelas) || '-';
   }
   return String(kelas || '-').trim() || '-';
 }
@@ -60,6 +67,10 @@ export async function POST(request: NextRequest) {
 
     const isAdmin = await verifyAdmin(adminID, token);
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+
+    if (role === 'Guru' && !normalizeGuruAssignment(kelas)) {
+      return NextResponse.json({ success: false, message: 'Assignment Guru wajib format Mapel:Kelas dan minimal 1 data.' });
+    }
 
     // Cek duplikasi ID
     const { data: existing } = await supabaseAdmin
@@ -96,6 +107,10 @@ export async function PUT(request: NextRequest) {
 
     const isAdmin = await verifyAdmin(adminID, token);
     if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+
+    if (String(role || '') === 'Guru' && !normalizeGuruAssignment(kelas)) {
+      return NextResponse.json({ success: false, message: 'Assignment Guru wajib format Mapel:Kelas dan minimal 1 data.' });
+    }
 
     const updates: Record<string, unknown> = {};
     if (typeof nama === 'string') updates.nama = nama;

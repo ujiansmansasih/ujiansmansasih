@@ -7,12 +7,13 @@ export async function DELETE(request: NextRequest) {
   try {
     const { userID, token, responseId } = await request.json();
 
-    // Verifikasi session Admin/Guru
+    // Hanya Admin boleh hapus response (membuka akses ujian ulang siswa)
     const user = await verifySessionUser(userID, token, {
-      denyRoles: ['Siswa'],
+      requireActive: true,
+      requiredRole: 'Admin',
     });
     if (!user) {
-      return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Hanya Admin yang dapat menghapus hasil ujian.' });
     }
 
     // Hapus response

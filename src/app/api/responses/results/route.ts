@@ -4,14 +4,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { canGuruAccessScope } from '@/lib/guru-scope';
 
 // Helper: verifikasi session Admin/Guru
 async function verifySession(userID: string, token: string) {
-  const user = await verifySessionUser(userID, token, {
+  return verifySessionUser(userID, token, {
     requireActive: true,
     denyRoles: ['Siswa'],
   });
-  return user?.role || null;
 }
 
 export async function GET(request: NextRequest) {
@@ -24,9 +24,22 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
   }
 
-  const role = await verifySession(userID, token);
-  if (!role) {
+  const user = await verifySession(userID, token);
+  if (!user) {
     return NextResponse.json({ error: 'Akses ditolak. Sesi tidak valid atau bukan Admin/Guru.' }, { status: 403 });
+  }
+
+  const { data: exam } = await supabaseAdmin
+    .from('exams')
+    .select('subject, kelas')
+    .eq('exam_id', examID)
+    .maybeSingle();
+  if (!exam) {
+    return NextResponse.json({ error: 'Ujian tidak ditemukan.' }, { status: 404 });
+  }
+
+  if (user.role === 'Guru' && !canGuruAccessScope(user.kelas || '', exam.subject, exam.kelas)) {
+    return NextResponse.json({ error: 'Akses ditolak. Ujian di luar mapel/kelas tugas Anda.' }, { status: 403 });
   }
 
   // Ambil semua respons + data user (join manual)

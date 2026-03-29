@@ -24,6 +24,8 @@ export interface Exam {
   duration: number;
   pin: string;
   dynamic_pin?: string;
+  dynamic_pin_phase?: 'initial' | 'dynamic';
+  initial_pin?: string;
   dynamic_pin_expires_at?: string;
   dynamic_pin_slot_minutes?: number;
   status: 'Aktif' | 'Non-Aktif' | 'Completed';
@@ -91,6 +93,7 @@ export interface SessionUser {
   username: string;
   role: UserRole;
   token: string;
+  kelas?: string;
   nip?: string;
   nis?: string;
   examData?: {

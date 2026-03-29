@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { SessionUser } from '@/types';
+import { parseGuruScopes } from '@/lib/guru-scope';
 
 interface BankQuestion {
   id: string;
@@ -247,6 +248,7 @@ export default function BankSoalPage() {
 
   // FITUR BARU: Download Word per mata pelajaran
   const [downloadingWord, setDownloadingWord] = useState<string | null>(null); // mapel yg sedang didownload
+  const isAdmin = session?.role === 'Admin';
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -262,6 +264,30 @@ export default function BankSoalPage() {
         const cfg = await cfgRes.json();
         nextMapel = normalizeStringList(cfg.listMapel);
         nextKelas = normalizeStringList(cfg.listKelas);
+
+        if (s.role === 'Guru') {
+          const scopes = parseGuruScopes(s.kelas || '');
+          if (scopes.length === 0) {
+            nextMapel = [];
+            nextKelas = [];
+          } else {
+            const scopeSubjects = Array.from(new Set(scopes.map(scope => scope.subject)));
+            const allowedMapel = new Set(scopeSubjects.map(value => value.toLowerCase()));
+            nextMapel = nextMapel.filter(mapel => allowedMapel.has(mapel.toLowerCase()));
+            if (nextMapel.length === 0) {
+              nextMapel = scopeSubjects;
+            }
+
+            const scopedClasses = Array.from(new Set(scopes.flatMap(scope => scope.kelas)));
+            if (scopedClasses.length > 0) {
+              const allowedKelas = new Set(scopedClasses.map(value => value.toLowerCase()));
+              nextKelas = nextKelas.filter(kelas => allowedKelas.has(kelas.toLowerCase()));
+              if (nextKelas.length === 0) {
+                nextKelas = scopedClasses;
+              }
+            }
+          }
+        }
       } catch {
         nextMapel = [];
         nextKelas = [];
@@ -272,7 +298,11 @@ export default function BankSoalPage() {
       setFilterSubject(initialSubject);
       setForm(f => ({ ...f, subject: initialSubject }));
       await loadQuestions(s, initialSubject, '', '');
-      await reloadExams(s);
+      if (s.role === 'Admin') {
+        await reloadExams(s);
+      } else {
+        setExams([]);
+      }
     }
 
     void loadInitialData();
@@ -514,7 +544,7 @@ export default function BankSoalPage() {
   }
 
   async function importToExam() {
-    if (!session || !selectedExam || selectedIds.size === 0) return;
+    if (!session || !isAdmin || !selectedExam || selectedIds.size === 0) return;
     setImporting(true);
     const res = await fetch('/api/question-bank/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userID: session.userID, token: session.token, examId: selectedExam, bankIds: Array.from(selectedIds) }) });
     const data = await res.json();
@@ -1061,7 +1091,7 @@ export default function BankSoalPage() {
               <i className="fas fa-layer-group" /> Edit Massal {selectedIds.size} Soal
             </button>
           )}
-          {selectedIds.size > 0 && (
+          {isAdmin && selectedIds.size > 0 && (
             <button onClick={() => {
               if (session) void reloadExams(session);
               setShowImport(true);
@@ -1674,7 +1704,7 @@ export default function BankSoalPage() {
       )}
 
       {/* Modal import ke ujian */}
-      {showImport && (
+      {showImport && isAdmin && (
         <ModalBox onClose={() => setShowImport(false)} maxWidth="max-w-md">
           <div className="p-6">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-2 flex items-center gap-2">

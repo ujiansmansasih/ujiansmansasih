@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'crypto';
 
 export const DYNAMIC_PIN_LENGTH = 6;
 export const DYNAMIC_PIN_SLOT_MINUTES = 15;
+export const INITIAL_PIN_WINDOW_MINUTES = DYNAMIC_PIN_SLOT_MINUTES;
 const PIN_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const PIN_SLOT_MS = DYNAMIC_PIN_SLOT_MINUTES * 60 * 1000;
 
@@ -41,6 +42,41 @@ function resolveRuntimeSeed(seed: unknown, examId: unknown): string {
   return `SEED${fallback}`;
 }
 
+function resolveSlotByExamStart(
+  now: Date,
+  examStart: Date,
+  slotOffset: number = 0
+): number {
+  const baseSlot = Math.floor((now.getTime() - examStart.getTime()) / PIN_SLOT_MS);
+  return baseSlot + Math.floor(slotOffset);
+}
+
+function getHashBasedToken(base: string): string {
+  const digest = createHash('sha256').update(base).digest();
+  let token = '';
+  for (let i = 0; i < DYNAMIC_PIN_LENGTH; i++) {
+    token += PIN_CHARSET[digest[i] % PIN_CHARSET.length];
+  }
+  return token;
+}
+
+function getResolvedStartDate(rawStartDate: unknown): Date | null {
+  if (!rawStartDate) return null;
+  const parsed = new Date(String(rawStartDate));
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed;
+}
+
+export function getInitialExamPin(
+  seed: unknown,
+  examId: unknown
+): string {
+  const resolvedSeed = resolveRuntimeSeed(seed, examId);
+  const normalized = normalizePinToken(resolvedSeed);
+  if (normalized.length === DYNAMIC_PIN_LENGTH) return normalized;
+  return getHashBasedToken(`${resolvedSeed}|${String(examId || '').toUpperCase()}|INITIAL`);
+}
+
 export function getPinSlot(now: Date = new Date(), slotOffset: number = 0): number {
   return Math.floor(now.getTime() / PIN_SLOT_MS) + Math.floor(slotOffset);
 }
@@ -49,34 +85,68 @@ export function generateDynamicExamPin(
   seed: unknown,
   examId: unknown,
   now: Date = new Date(),
-  slotOffset: number = 0
+  slotOffset: number = 0,
+  examStartDate?: unknown
 ): string {
   const resolvedExamId = String(examId || '').trim().toUpperCase();
   const resolvedSeed = resolveRuntimeSeed(seed, resolvedExamId);
-  const slot = getPinSlot(now, slotOffset);
+  const startDate = getResolvedStartDate(examStartDate);
+  const slot = startDate
+    ? resolveSlotByExamStart(now, startDate, slotOffset)
+    : getPinSlot(now, slotOffset);
   const base = `${resolvedSeed}|${resolvedExamId}|${slot}`;
-  const digest = createHash('sha256').update(base).digest();
-
-  let token = '';
-  for (let i = 0; i < DYNAMIC_PIN_LENGTH; i++) {
-    token += PIN_CHARSET[digest[i] % PIN_CHARSET.length];
-  }
-  return token;
+  return getHashBasedToken(base);
 }
 
 export function getDynamicPinInfo(
   seed: unknown,
   examId: unknown,
-  now: Date = new Date()
+  now: Date = new Date(),
+  examStartDate?: unknown
 ) {
-  const token = generateDynamicExamPin(seed, examId, now, 0);
+  const startDate = getResolvedStartDate(examStartDate);
+  const initialToken = getInitialExamPin(seed, examId);
+  if (!startDate) {
+    const token = generateDynamicExamPin(seed, examId, now, 0);
+    const nowMs = now.getTime();
+    const slotStartMs = Math.floor(nowMs / PIN_SLOT_MS) * PIN_SLOT_MS;
+    const slotEndMs = slotStartMs + PIN_SLOT_MS;
+    const remainingSeconds = Math.max(0, Math.floor((slotEndMs - nowMs) / 1000));
+    return {
+      token,
+      phase: 'dynamic' as const,
+      initial_token: initialToken,
+      slot_minutes: DYNAMIC_PIN_SLOT_MINUTES,
+      expires_at: new Date(slotEndMs).toISOString(),
+      remaining_seconds: remainingSeconds,
+    };
+  }
+
   const nowMs = now.getTime();
-  const slotStartMs = Math.floor(nowMs / PIN_SLOT_MS) * PIN_SLOT_MS;
-  const slotEndMs = slotStartMs + PIN_SLOT_MS;
+  const startMs = startDate.getTime();
+  const firstSwitchMs = startMs + PIN_SLOT_MS;
+
+  if (nowMs < firstSwitchMs) {
+    const remainingSeconds = Math.max(0, Math.floor((firstSwitchMs - nowMs) / 1000));
+    return {
+      token: initialToken,
+      phase: 'initial' as const,
+      initial_token: initialToken,
+      slot_minutes: DYNAMIC_PIN_SLOT_MINUTES,
+      expires_at: new Date(firstSwitchMs).toISOString(),
+      remaining_seconds: remainingSeconds,
+    };
+  }
+
+  const runtimeSlot = Math.max(1, resolveSlotByExamStart(now, startDate, 0));
+  const token = generateDynamicExamPin(seed, examId, now, 0, startDate.toISOString());
+  const slotEndMs = startMs + (runtimeSlot + 1) * PIN_SLOT_MS;
   const remainingSeconds = Math.max(0, Math.floor((slotEndMs - nowMs) / 1000));
 
   return {
     token,
+    phase: 'dynamic' as const,
+    initial_token: initialToken,
     slot_minutes: DYNAMIC_PIN_SLOT_MINUTES,
     expires_at: new Date(slotEndMs).toISOString(),
     remaining_seconds: remainingSeconds,
@@ -88,12 +158,36 @@ export function matchesDynamicExamPin(
   seed: unknown,
   examId: unknown,
   now: Date = new Date(),
-  graceSlots: number = 1
+  graceSlots: number = 1,
+  examStartDate?: unknown
 ): boolean {
   const token = normalizePinToken(inputToken);
   if (token.length !== DYNAMIC_PIN_LENGTH) return false;
 
+  const startDate = getResolvedStartDate(examStartDate);
+  const initialToken = getInitialExamPin(seed, examId);
+  if (startDate) {
+    const nowMs = now.getTime();
+    const firstSwitchMs = startDate.getTime() + PIN_SLOT_MS;
+    if (nowMs < firstSwitchMs) {
+      return token === initialToken;
+    }
+  }
+
   const safeGrace = Math.max(0, Math.floor(graceSlots));
+  if (startDate) {
+    const currentSlot = Math.max(1, resolveSlotByExamStart(now, startDate, 0));
+    for (let offset = 0; offset <= safeGrace; offset++) {
+      const slotOffset = -offset;
+      const expectedSlot = currentSlot + slotOffset;
+      if (expectedSlot < 1) continue;
+      const expected = generateDynamicExamPin(seed, examId, now, slotOffset, startDate.toISOString());
+      if (token === expected) return true;
+    }
+    return false;
+  }
+
+  if (token === initialToken) return true;
   for (let offset = 0; offset <= safeGrace; offset++) {
     const expected = generateDynamicExamPin(seed, examId, now, -offset);
     if (token === expected) return true;

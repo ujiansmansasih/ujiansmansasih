@@ -14,6 +14,8 @@ interface ExamMonitor {
   duration: number;
   pin: string;
   dynamic_pin?: string;
+  dynamic_pin_phase?: 'initial' | 'dynamic';
+  initial_pin?: string;
   dynamic_pin_expires_at?: string;
 }
 
@@ -704,9 +706,18 @@ export default function MonitorPage() {
                         <p className="text-xs text-slate-400 mt-0.5 font-mono">
                           PIN: {exam.dynamic_pin || '------'}
                         </p>
+                        <p className="text-[11px] mt-0.5">
+                          <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                            exam.dynamic_pin_phase === 'initial'
+                              ? 'bg-amber-100 text-amber-700'
+                              : 'bg-emerald-100 text-emerald-700'
+                          }`}>
+                            {exam.dynamic_pin_phase === 'initial' ? 'PIN Awal (0-15 menit)' : 'PIN Dinamis'}
+                          </span>
+                        </p>
                         {exam.dynamic_pin_expires_at && (
                           <p className="text-[11px] text-slate-400">
-                            Ganti {new Date(exam.dynamic_pin_expires_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                            {exam.dynamic_pin_phase === 'initial' ? 'Berakhir' : 'Ganti'} {new Date(exam.dynamic_pin_expires_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
                           </p>
                         )}
                       </div>

@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { getDynamicPinInfo, normalizePinSeed } from '@/lib/exam-pin';
+import { filterRowsByGuruScope } from '@/lib/guru-scope';
 
 type ExamScheduleRow = {
   exam_id: string;
@@ -88,41 +89,26 @@ async function findClassScheduleConflict(params: {
   return { hasConflict: false as const };
 }
 
-// Helper: cek akses user ke ujian tertentu
-async function checkUserAccess(userID: string, token: string, subject?: string, kelas?: string) {
+async function verifyAdminWriteAccess(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
     requireActive: true,
+    requiredRole: 'Admin',
   });
 
   if (!user) {
-    return { allowed: false, message: 'Sesi tidak valid.', role: null };
+    return { allowed: false as const, message: 'Akses ditolak. Hanya Admin yang dapat mengelola ujian.' };
   }
 
-  const role = user.role;
-  if (role === 'Admin') return { allowed: true, role };
-
-  if (role === 'Guru' && subject) {
-    const subjects = Array.from(new Set(
-      String(user.kelas || '')
-        .split(',')
-        .map((rule: string) => rule.trim())
-        .filter(Boolean)
-        .map((rule: string) => rule.split(':')[0]?.trim().toLowerCase() || '')
-        .filter((value: string) => Boolean(value) && value !== '-')
-    ));
-    const tSub = String(subject).toLowerCase().trim();
-    const isMatch = subjects.some((s: string) => tSub.includes(s));
-    return { allowed: isMatch, message: isMatch ? '' : 'Anda tidak memiliki akses ke Mata Pelajaran ini.', role };
-  }
-
-  return { allowed: false, message: 'Role tidak dikenali.', role };
+  return { allowed: true as const };
 }
 
 function mapExamWithDynamicPin(exam: Record<string, unknown>, now: Date) {
-  const info = getDynamicPinInfo(exam.pin, exam.exam_id, now);
+  const info = getDynamicPinInfo(exam.pin, exam.exam_id, now, exam.start_date);
   return {
     ...exam,
     dynamic_pin: info.token,
+    dynamic_pin_phase: info.phase,
+    initial_pin: info.initial_token,
     dynamic_pin_expires_at: info.expires_at,
     dynamic_pin_slot_minutes: info.slot_minutes,
   };
@@ -163,14 +149,12 @@ export async function GET(request: NextRequest) {
   let query = supabaseAdmin.from('exams').select('*').order('created_at', { ascending: false });
 
   if (user.role === 'Guru') {
-    const assignments = String(user.kelas || '')
-      .split(',')
-      .map((a: string) => a.split(':')[0]?.trim().toLowerCase())
-      .filter((value: string | undefined) => Boolean(value) && value !== '-');
-    // Guru lihat ujian mapelnya - filter sisi server sederhana
     const { data: exams } = await query;
-    const filtered = (exams || []).filter(e =>
-      assignments.some((a: string) => String(e.subject).toLowerCase().includes(a))
+    const filtered = filterRowsByGuruScope(
+      exams || [],
+      user.kelas || '',
+      (row) => (row as { subject?: string }).subject,
+      (row) => (row as { kelas?: string }).kelas
     );
     const nowForPin = new Date();
     return NextResponse.json(filtered.map((exam) => mapExamWithDynamicPin(exam as Record<string, unknown>, nowForPin)));
@@ -187,7 +171,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { userID, token, subject, kelas, date, endDate, duration, pin, shuffleConfig } = body;
 
-    const access = await checkUserAccess(userID, token, subject, kelas);
+    const access = await verifyAdminWriteAccess(userID, token);
     if (!access.allowed) {
       return NextResponse.json({ success: false, message: access.message });
     }
@@ -250,7 +234,7 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const { userID, token, examId, subject, kelas, date, endDate, duration, pin, shuffleConfig } = body;
 
-    const access = await checkUserAccess(userID, token, subject, kelas);
+    const access = await verifyAdminWriteAccess(userID, token);
     if (!access.allowed) {
       return NextResponse.json({ success: false, message: access.message });
     }
@@ -312,6 +296,7 @@ export async function DELETE(request: NextRequest) {
     // Verifikasi session
     const user = await verifySessionUser(userID, token, {
       requireActive: true,
+      requiredRole: 'Admin',
     });
     if (!user) {
       return NextResponse.json({ success: false, message: 'Sesi tidak valid.' });

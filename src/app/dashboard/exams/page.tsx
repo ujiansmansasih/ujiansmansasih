@@ -130,6 +130,9 @@ export default function ExamsPage() {
   const [qForm, setQForm] = useState<QuestionForm>({
     type: 'PG', content: '', options: [], correct_answer: '', is_required: true, point: ''
   });
+  const safeDuration = Number.isFinite(Number(examForm.duration)) && Number(examForm.duration) > 0
+    ? Number(examForm.duration)
+    : 60;
 
   const loadExams = useCallback(async (s: SessionUser) => {
     setLoading(true);
@@ -354,7 +357,7 @@ export default function ExamsPage() {
             ) : (
               <table className="table-modern">
                 <thead>
-                  <tr><th>Mata Pelajaran</th><th>Kelas</th><th>Status</th><th>PIN Dinamis</th><th>Aksi</th></tr>
+                  <tr><th>Mata Pelajaran</th><th>Kelas</th><th>Status</th><th>PIN Ujian</th><th>Aksi</th></tr>
                 </thead>
                 <tbody>
                   {exams.map(exam => (
@@ -376,8 +379,17 @@ export default function ExamsPage() {
                           <code className="bg-slate-100 px-2 py-1 rounded text-xs font-mono inline-block">
                             {exam.dynamic_pin || '------'}
                           </code>
+                          <p className="text-[11px]">
+                            <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                              exam.dynamic_pin_phase === 'initial'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-emerald-100 text-emerald-700'
+                            }`}>
+                              {exam.dynamic_pin_phase === 'initial' ? 'PIN Awal (0-15 menit)' : 'PIN Dinamis'}
+                            </span>
+                          </p>
                           <p className="text-[11px] text-slate-400">
-                            Ganti: {formatPinExpiry(exam.dynamic_pin_expires_at)}
+                            {exam.dynamic_pin_phase === 'initial' ? 'Berakhir:' : 'Ganti:'} {formatPinExpiry(exam.dynamic_pin_expires_at)}
                           </p>
                         </div>
                       </td>
@@ -550,8 +562,11 @@ export default function ExamsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-sm font-semibold text-slate-600 mb-1">Durasi (menit)</label>
-                    <input type="number" value={examForm.duration}
-                      onChange={e => setExamForm(f => ({ ...f, duration: parseInt(e.target.value) }))}
+                    <input type="number" value={safeDuration}
+                      onChange={e => {
+                        const parsed = Number.parseInt(e.target.value, 10);
+                        setExamForm(f => ({ ...f, duration: Number.isFinite(parsed) && parsed > 0 ? parsed : 1 }));
+                      }}
                       className="input-modern" min={1} />
                   </div>
                   <div>

@@ -73,6 +73,8 @@ export default function UsersPage() {
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [importing, setImporting] = useState(false);
   const fileImportRef = useRef<HTMLInputElement>(null);
+  const [guruAssignMapel, setGuruAssignMapel] = useState('');
+  const [guruAssignKelas, setGuruAssignKelas] = useState('');
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -106,48 +108,106 @@ export default function UsersPage() {
     setLoading(false);
   }
 
-  function extractGuruMapel(raw: string | undefined) {
-    if (!raw) return [] as string[];
-    const subjects = String(raw)
+  function normalizeGuruAssignment(raw: string | undefined) {
+    const entries = String(raw || '')
+      .split(',')
+      .map(v => v.trim())
+      .filter(Boolean)
+      .map((token) => {
+        const [subjectPart, ...kelasParts] = token.split(':');
+        const subject = String(subjectPart || '').trim();
+        const kelas = kelasParts.join(':').trim();
+        if (!subject || !kelas) return '';
+        return `${subject}:${kelas}`;
+      })
+      .filter(Boolean);
+    return Array.from(new Map(entries.map(item => [item.toLowerCase(), item])).values()).join(',');
+  }
+
+  function parseGuruAssignmentPairs(raw: string | undefined) {
+    return normalizeGuruAssignment(raw)
       .split(',')
       .map(x => x.trim())
       .filter(Boolean)
-      .map(item => item.split(':')[0]?.trim() || '')
-      .filter(Boolean);
-    return Array.from(new Set(subjects));
+      .map((item) => {
+        const [subjectPart, ...kelasParts] = item.split(':');
+        const subject = String(subjectPart || '').trim();
+        const kelas = kelasParts.join(':').trim();
+        return { subject, kelas };
+      })
+      .filter(pair => pair.subject && pair.kelas);
   }
 
-  function formatGuruMapel(subjects: string[]) {
-    return subjects.map(s => s.trim()).filter(Boolean).join(',');
+  function formatGuruAssignmentPairs(pairs: Array<{ subject: string; kelas: string }>) {
+    return normalizeGuruAssignment(pairs.map(pair => `${pair.subject}:${pair.kelas}`).join(','));
+  }
+
+  function addGuruAssignmentPair() {
+    const subject = String(guruAssignMapel || '').trim();
+    const kelas = String(guruAssignKelas || '').trim();
+    if (!subject || !kelas) {
+      alert('Pilih mapel dan kelas terlebih dahulu.');
+      return;
+    }
+
+    setForm(prev => {
+      const current = parseGuruAssignmentPairs(prev.kelas);
+      const exists = current.some(
+        pair => pair.subject.toLowerCase() === subject.toLowerCase() && pair.kelas.toLowerCase() === kelas.toLowerCase()
+      );
+      if (exists) return prev;
+      const next = [...current, { subject, kelas }];
+      return { ...prev, kelas: formatGuruAssignmentPairs(next) || '-' };
+    });
+  }
+
+  function removeGuruAssignmentPair(subject: string, kelas: string) {
+    setForm(prev => {
+      const current = parseGuruAssignmentPairs(prev.kelas);
+      const next = current.filter(
+        pair => !(pair.subject.toLowerCase() === subject.toLowerCase() && pair.kelas.toLowerCase() === kelas.toLowerCase())
+      );
+      return { ...prev, kelas: formatGuruAssignmentPairs(next) || '-' };
+    });
   }
 
   function splitUserKelas(kelas: string | undefined) {
     return String(kelas || '')
       .split(',')
       .map(v => v.trim())
+      .map((token) => {
+        const [subjectPart, ...kelasParts] = token.split(':');
+        const kelasValue = kelasParts.join(':').trim();
+        return kelasValue || subjectPart.trim();
+      })
       .filter(v => v && v !== '-');
   }
 
   function openNew() {
     setEditUser(null);
     setForm({ ...EMPTY_USER });
+    setGuruAssignMapel(listMapel[0] || '');
+    setGuruAssignKelas(listKelas[0] || '');
     setShowModal(true);
   }
 
   function openEdit(user: User) {
     setEditUser(user);
     const normalizedKelas = user.role === 'Guru'
-      ? formatGuruMapel(extractGuruMapel(user.kelas))
+      ? (normalizeGuruAssignment(user.kelas) || '-')
       : (user.kelas || '-');
     setForm({ ...user, kelas: normalizedKelas, password: '', nip: user.nip || '', nis: user.nis || '', _oldUserId: user.user_id } as typeof EMPTY_USER & { _oldUserId?: string });
+    const pairs = parseGuruAssignmentPairs(normalizedKelas);
+    setGuruAssignMapel(pairs[0]?.subject || listMapel[0] || '');
+    setGuruAssignKelas(pairs[0]?.kelas || listKelas[0] || '');
     setShowModal(true);
   }
 
   async function save() {
     if (!session) return;
     setSaving(true);
-    if (form.role === 'Guru' && extractGuruMapel(form.kelas).length === 0) {
-      alert('Pilih minimal satu mata pelajaran untuk Guru.');
+    if (form.role === 'Guru' && parseGuruAssignmentPairs(form.kelas).length === 0) {
+      alert('Tambahkan minimal satu assignment Guru (Mapel + Kelas).');
       setSaving(false);
       return;
     }
@@ -155,7 +215,7 @@ export default function UsersPage() {
     const autoPassword = form.role === 'Guru' ? form.nip : form.role === 'Siswa' ? form.nis : '';
     const finalPassword = form.password || autoPassword || '';
     const normalizedKelas = form.role === 'Guru'
-      ? formatGuruMapel(extractGuruMapel(form.kelas))
+      ? (formatGuruAssignmentPairs(parseGuruAssignmentPairs(form.kelas)) || '-')
       : (form.kelas || '-');
     const oldUserId = (form as typeof form & { _oldUserId?: string })._oldUserId;
     const payload = {
@@ -278,10 +338,10 @@ export default function UsersPage() {
     downloadTemplate('template_import_user_guru.csv', [
       'user_id,nama,password,role,mapel,nip',
       '# Template khusus Guru',
-      '# Kolom mapel diisi mata pelajaran yang diajar (bisa lebih dari satu, pisahkan koma).',
+      '# Kolom mapel diisi assignment guru wajib format Mapel:Kelas (pisahkan koma jika lebih dari satu).',
       '# NIP otomatis jadi password jika kolom password dikosongkan',
-      'GUR001,Siti Lestari S.Pd,,Guru,Matematika,197702142010011013',
-      "GUR002,Ahmad Rifa'i S.Pd,,Guru,Bahasa Indonesia,198305092011011004",
+      'GUR001,Siti Lestari S.Pd,,Guru,Matematika:X-A,197702142010011013',
+      "GUR002,Ahmad Rifa'i S.Pd,,Guru,Bahasa Indonesia:X-B,198305092011011004",
     ]);
   }
 
@@ -458,8 +518,18 @@ export default function UsersPage() {
     Siswa: 'bg-green-100 text-green-700',
   }[role] || 'bg-slate-100 text-slate-600');
 
-  const guruMapelSelected = extractGuruMapel(form.kelas);
-  const guruMapelOptions = Array.from(new Set([...listMapel, ...guruMapelSelected]));
+  const guruAssignmentPairs = parseGuruAssignmentPairs(form.kelas);
+  const guruMapelOptions = Array.from(new Set([
+    ...listMapel,
+    ...guruAssignmentPairs.map(pair => pair.subject),
+  ])).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  const guruKelasOptions = Array.from(new Set([
+    ...listKelas,
+    ...users
+      .filter(u => u.role === 'Siswa')
+      .flatMap(u => splitUserKelas(u.kelas)),
+    ...guruAssignmentPairs.map(pair => pair.kelas),
+  ])).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
   const kelasFromUsers = Array.from(new Set(
     users
       .filter(u => u.role === 'Siswa')
@@ -508,6 +578,7 @@ export default function UsersPage() {
         <div className="leading-relaxed">
           <span>Format template Guru:</span>{' '}
           <code className="bg-blue-100 px-1.5 py-0.5 rounded break-all">user_id, nama, password, role, mapel, nip</code>{' '}
+          <span className="mx-1">(<strong>mapel wajib</strong> format <code>Mapel:Kelas</code>)</span>
           <span className="mx-1">|</span>
           <span>Template Siswa:</span>{' '}
           <code className="bg-blue-100 px-1.5 py-0.5 rounded break-all">user_id, nama, password, role, kelas, nis</code>
@@ -845,7 +916,7 @@ export default function UsersPage() {
                     const nextRole = e.target.value as User['role'];
                     setForm(f => {
                       if (nextRole === 'Guru') {
-                        return { ...f, role: nextRole, kelas: formatGuruMapel(extractGuruMapel(f.kelas)) };
+                        return { ...f, role: nextRole, kelas: normalizeGuruAssignment(f.kelas) || '-' };
                       }
                       if (nextRole === 'Siswa') {
                         const nextKelas = String(f.kelas || '').trim();
@@ -853,6 +924,10 @@ export default function UsersPage() {
                       }
                       return { ...f, role: nextRole, kelas: '-' };
                     });
+                    if (nextRole === 'Guru') {
+                      setGuruAssignMapel(listMapel[0] || '');
+                      setGuruAssignKelas(listKelas[0] || '');
+                    }
                   }}
                   className="input-modern">
                   <option value="Siswa">Siswa</option>
@@ -862,7 +937,7 @@ export default function UsersPage() {
               </div>
               <div className={form.role === 'Guru' ? 'sm:col-span-2' : ''}>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">
-                  {form.role === 'Siswa' ? 'Kelas' : form.role === 'Guru' ? 'Tugas Mengajar (Pilih Mapel)' : 'Keterangan'}
+                  {form.role === 'Siswa' ? 'Kelas' : form.role === 'Guru' ? 'Assignment Guru (Mapel/Kelas)' : 'Keterangan'}
                 </label>
                 {form.role === 'Siswa' ? (
                   kelasOptions.length > 0 ? (
@@ -880,40 +955,59 @@ export default function UsersPage() {
                   )
                 ) : form.role === 'Guru' ? (
                   <div className="space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                      <select
+                        value={guruAssignMapel}
+                        onChange={e => setGuruAssignMapel(e.target.value)}
+                        className="input-modern"
+                      >
+                        <option value="">Pilih Mapel</option>
+                        {guruMapelOptions.map(mapel => <option key={mapel} value={mapel}>{mapel}</option>)}
+                      </select>
+                      <select
+                        value={guruAssignKelas}
+                        onChange={e => setGuruAssignKelas(e.target.value)}
+                        className="input-modern"
+                      >
+                        <option value="">Pilih Kelas</option>
+                        {guruKelasOptions.map(kelas => <option key={kelas} value={kelas}>{kelas}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={addGuruAssignmentPair}
+                        className="px-3 py-2 rounded-xl bg-blue-500 text-white text-sm font-semibold hover:bg-blue-600"
+                      >
+                        <i className="fas fa-plus mr-1" />
+                        Tambah
+                      </button>
+                    </div>
+
                     <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 min-h-[48px]">
-                      {guruMapelOptions.length === 0 ? (
-                        <span className="text-xs text-slate-400">Belum ada mapel di Pengaturan.</span>
+                      {guruAssignmentPairs.length === 0 ? (
+                        <span className="text-xs text-slate-400">Belum ada assignment mapel-kelas.</span>
                       ) : (
-                        guruMapelOptions.map(mapel => {
-                          const selected = guruMapelSelected.includes(mapel);
-                          return (
+                        guruAssignmentPairs.map(pair => (
+                          <span
+                            key={`${pair.subject}:${pair.kelas}`}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-100 text-blue-700 text-xs font-semibold"
+                          >
+                            {pair.subject} - {pair.kelas}
                             <button
-                              key={mapel}
                               type="button"
-                              onClick={() => {
-                                setForm(f => {
-                                  const current = extractGuruMapel(f.kelas);
-                                  const next = current.includes(mapel)
-                                    ? current.filter(m => m !== mapel)
-                                    : [...current, mapel];
-                                  return { ...f, kelas: formatGuruMapel(next) };
-                                });
-                              }}
-                              className={`px-3 py-1.5 rounded-lg border-2 text-xs font-semibold transition-all ${
-                                selected
-                                  ? 'bg-blue-500 border-blue-500 text-white'
-                                  : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
-                              }`}
+                              onClick={() => removeGuruAssignmentPair(pair.subject, pair.kelas)}
+                              className="text-blue-700 hover:text-blue-900"
+                              title="Hapus assignment"
                             >
-                              {selected && <i className="fas fa-check mr-1 text-[10px]" />}
-                              {mapel}
+                              <i className="fas fa-times" />
                             </button>
-                          );
-                        })
+                          </span>
+                        ))
                       )}
                     </div>
+
+                    <input type="text" value={form.kelas || '-'} readOnly className="input-modern bg-slate-50 text-slate-500" />
                     <p className="text-xs text-slate-500">
-                      Guru mapel berlaku untuk seluruh kelas.
+                      Assignment tersimpan otomatis dengan format <strong>Mapel:Kelas</strong>.
                     </p>
                   </div>
                 ) : (

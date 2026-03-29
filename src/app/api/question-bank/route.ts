@@ -2,16 +2,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { canGuruAccessScope, filterRowsByGuruScope } from '@/lib/guru-scope';
 
 // Helper verifikasi session
 async function verifySession(userID: string, token: string) {
-  const user = await verifySessionUser(userID, token, {
+  return verifySessionUser(userID, token, {
     requireActive: true,
     denyRoles: ['Siswa'],
     attempts: 6,
     baseDelayMs: 220,
   });
-  return user?.role || null;
 }
 
 function parseRequiredPoint(raw: unknown): number | null {
@@ -29,8 +29,8 @@ export async function GET(request: NextRequest) {
   const kelas = searchParams.get('kelas') || '';
   const type = searchParams.get('type') || '';
 
-  const role = await verifySession(userID, token);
-  if (!role) {
+  const user = await verifySession(userID, token);
+  if (!user) {
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
   }
 
@@ -43,6 +43,14 @@ export async function GET(request: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   let rows = data || [];
+  if (user.role === 'Guru') {
+    rows = filterRowsByGuruScope(
+      rows,
+      user.kelas || '',
+      (row) => (row as { subject?: string }).subject,
+      (row) => (row as { kelas?: string }).kelas
+    );
+  }
   if (kelas) {
     const target = kelas.trim().toLowerCase();
     rows = rows.filter((row: { kelas?: string }) => {
@@ -63,9 +71,12 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { userID, token, subject, kelas, type, content, image, options, correct, isRequired, point, tags } = body;
 
-    const role = await verifySession(userID, token);
-    if (!role) {
+    const user = await verifySession(userID, token);
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
+    }
+    if (user.role === 'Guru' && !canGuruAccessScope(user.kelas || '', subject, kelas)) {
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Soal di luar mapel/kelas yang ditugaskan admin.' });
     }
 
     if (!subject || !kelas || !type || !content) {
@@ -133,8 +144,8 @@ export async function PUT(request: NextRequest) {
       tags,
     } = body;
 
-    const role = await verifySession(userID, token);
-    if (!role) {
+    const user = await verifySession(userID, token);
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
     }
 
@@ -165,6 +176,37 @@ export async function PUT(request: NextRequest) {
       : [];
 
     if (targetBankIds.length > 0) {
+      const { data: existingRows } = await supabaseAdmin
+        .from('question_bank')
+        .select('bank_id, subject, kelas')
+        .in('bank_id', targetBankIds);
+      const existingList = existingRows || [];
+
+      if (existingList.length !== targetBankIds.length) {
+        return NextResponse.json({ success: false, message: 'Sebagian soal tidak ditemukan.' });
+      }
+
+      if (user.role === 'Guru') {
+        const unauthorizedSource = existingList.find((row) => !canGuruAccessScope(user.kelas || '', row.subject, row.kelas));
+        if (unauthorizedSource) {
+          return NextResponse.json({ success: false, message: 'Akses ditolak. Ada soal di luar mapel/kelas tugas Anda.' });
+        }
+
+        if (preserveKelas === false) {
+          const sourceForFallback = existingList[0];
+          const targetSubject = subject || sourceForFallback?.subject || '';
+          const targetKelas = kelas || sourceForFallback?.kelas || '';
+          if (!canGuruAccessScope(user.kelas || '', targetSubject, targetKelas)) {
+            return NextResponse.json({ success: false, message: 'Akses ditolak. Kelas tujuan di luar assignment admin.' });
+          }
+        } else {
+          const invalidTarget = existingList.find((row) => !canGuruAccessScope(user.kelas || '', subject || row.subject, row.kelas));
+          if (invalidTarget) {
+            return NextResponse.json({ success: false, message: 'Akses ditolak. Perubahan mapel tidak sesuai assignment kelas.' });
+          }
+        }
+      }
+
       // Bulk edit: default pertahankan kelas asli tiap soal agar aman lintas kelas.
       if (preserveKelas === false && !kelas) {
         return NextResponse.json({ success: false, message: 'Kelas tujuan wajib dipilih untuk update massal.' });
@@ -191,6 +233,24 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'bankId tidak ditemukan.' });
     }
 
+    const { data: existing } = await supabaseAdmin
+      .from('question_bank')
+      .select('bank_id, subject, kelas')
+      .eq('bank_id', bankId)
+      .maybeSingle();
+    if (!existing) {
+      return NextResponse.json({ success: false, message: 'Soal tidak ditemukan.' });
+    }
+
+    if (user.role === 'Guru') {
+      if (!canGuruAccessScope(user.kelas || '', existing.subject, existing.kelas)) {
+        return NextResponse.json({ success: false, message: 'Akses ditolak. Soal ini bukan wilayah tugas Anda.' });
+      }
+      if (!canGuruAccessScope(user.kelas || '', subject || existing.subject, kelas || existing.kelas)) {
+        return NextResponse.json({ success: false, message: 'Akses ditolak. Perubahan mapel/kelas tidak sesuai assignment admin.' });
+      }
+    }
+
     const { error } = await supabaseAdmin
       .from('question_bank')
       .update({ ...baseUpdate, kelas })
@@ -213,9 +273,22 @@ export async function DELETE(request: NextRequest) {
   try {
     const { userID, token, bankId } = await request.json();
 
-    const role = await verifySession(userID, token);
-    if (!role) {
+    const user = await verifySession(userID, token);
+    if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
+    }
+
+    const { data: existing } = await supabaseAdmin
+      .from('question_bank')
+      .select('subject, kelas')
+      .eq('bank_id', bankId)
+      .maybeSingle();
+    if (!existing) {
+      return NextResponse.json({ success: false, message: 'Soal tidak ditemukan.' });
+    }
+
+    if (user.role === 'Guru' && !canGuruAccessScope(user.kelas || '', existing.subject, existing.kelas)) {
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Soal ini bukan wilayah tugas Anda.' });
     }
 
     const { error } = await supabaseAdmin

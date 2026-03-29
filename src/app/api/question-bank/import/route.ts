@@ -4,22 +4,21 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 
 async function verifySession(userID: string, token: string) {
-  const user = await verifySessionUser(userID, token, {
+  return verifySessionUser(userID, token, {
     requireActive: true,
-    denyRoles: ['Siswa'],
+    requiredRole: 'Admin',
     attempts: 6,
     baseDelayMs: 220,
   });
-  return user?.role || null;
 }
 
 export async function POST(request: NextRequest) {
   try {
     const { userID, token, examId, bankIds } = await request.json();
 
-    const role = await verifySession(userID, token);
-    if (!role) {
-      return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
+    const user = await verifySession(userID, token);
+    if (!user) {
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Hanya Admin yang dapat import soal ke ujian.' });
     }
 
     if (!examId || !bankIds || bankIds.length === 0) {

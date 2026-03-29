@@ -22,6 +22,7 @@ export default function DashboardPage() {
     subject: string;
     kelas: string;
     dynamic_pin?: string;
+    dynamic_pin_phase?: 'initial' | 'dynamic';
     dynamic_pin_expires_at?: string;
     end_date: string;
   }>>([]);
@@ -69,6 +70,7 @@ export default function DashboardPage() {
   const isAdmin = session?.role === 'Admin';
   const now     = new Date();
   const greeting = now.getHours() < 11 ? 'Selamat Pagi' : now.getHours() < 15 ? 'Selamat Siang' : now.getHours() < 18 ? 'Selamat Sore' : 'Selamat Malam';
+  const examOverviewLink = isAdmin ? '/dashboard/exams' : '/dashboard/results';
 
   return (
     <div className="space-y-4 sm:space-y-5 fade-in">
@@ -96,8 +98,8 @@ export default function DashboardPage() {
       {/* Stat cards (kompak, 1 baris) */}
       <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3'}`}>
         {[
-          { label: 'Total Ujian',  val: stats.totalExams,  icon: 'fa-file-alt',    grad: 'from-blue-500 to-blue-600',   link: '/dashboard/exams'   },
-          { label: 'Ujian Aktif',  val: stats.activeExams, icon: 'fa-play-circle', grad: 'from-green-500 to-emerald-600', link: '/dashboard/exams' },
+          { label: 'Total Ujian',  val: stats.totalExams,  icon: 'fa-file-alt',    grad: 'from-blue-500 to-blue-600',   link: examOverviewLink   },
+          { label: 'Ujian Aktif',  val: stats.activeExams, icon: 'fa-play-circle', grad: 'from-green-500 to-emerald-600', link: examOverviewLink },
           { label: 'Rekap Nilai',  val: '->',               icon: 'fa-chart-bar',   grad: 'from-purple-500 to-purple-600', link: '/dashboard/results'},
           ...(isAdmin ? [{ label: 'Total User', val: stats.totalUsers, icon: 'fa-users', grad: 'from-orange-500 to-orange-600', link: '/dashboard/users' }] : []),
         ].map(c => (
@@ -126,7 +128,10 @@ export default function DashboardPage() {
           </div>
           <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
             {[
-              { href: '/dashboard/exams',    icon: 'fa-plus-circle', label: 'Buat Ujian',   color: 'text-blue-500   bg-blue-50'   },
+              ...(isAdmin
+                ? [{ href: '/dashboard/exams', icon: 'fa-plus-circle', label: 'Buat Ujian', color: 'text-blue-500 bg-blue-50' }]
+                : [{ href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Kisi-kisi Soal', color: 'text-blue-500 bg-blue-50' }]
+              ),
               { href: '/dashboard/bank-soal',icon: 'fa-database',    label: 'Bank Soal',    color: 'text-indigo-500 bg-indigo-50' },
               { href: '/dashboard/results',  icon: 'fa-chart-bar',   label: 'Rekap Nilai',  color: 'text-purple-500 bg-purple-50' },
               { href: '/dashboard/hasil',    icon: 'fa-clipboard-list', label: 'Hasil Ujian', color: 'text-green-500 bg-green-50' },
@@ -157,7 +162,7 @@ export default function DashboardPage() {
                 <i className="fas fa-play-circle text-green-500 text-sm" />
                 <h2 className="font-bold text-slate-700 text-sm font-heading">Ujian Sedang Aktif</h2>
               </div>
-              <Link href="/dashboard/exams" className="text-xs text-blue-500 hover:underline">Lihat semua</Link>
+              <Link href={examOverviewLink} className="text-xs text-blue-500 hover:underline">Lihat semua</Link>
             </div>
             <div className="p-3">
               {loading ? (
@@ -178,9 +183,16 @@ export default function DashboardPage() {
                         <span className="font-mono text-xs font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-lg">
                           PIN: {e.dynamic_pin || '------'}
                         </span>
+                        <span className={`text-[11px] px-1.5 py-0.5 rounded font-semibold ${
+                          e.dynamic_pin_phase === 'initial'
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-emerald-100 text-emerald-700'
+                        }`}>
+                          {e.dynamic_pin_phase === 'initial' ? 'PIN Awal' : 'PIN Dinamis'}
+                        </span>
                         {e.dynamic_pin_expires_at && (
                           <span className="text-[11px] text-green-700/80">
-                            ganti {new Date(e.dynamic_pin_expires_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                            {e.dynamic_pin_phase === 'initial' ? 'berakhir' : 'ganti'} {new Date(e.dynamic_pin_expires_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         )}
                       </div>
@@ -220,9 +232,9 @@ export default function DashboardPage() {
               </div>
               <div className="p-3 space-y-2">
                 {[
-                  { no: '1', color: 'bg-blue-100 text-blue-600',   text: 'Buat ujian di Manajemen Ujian, tambahkan soal dari Bank Soal.' },
-                  { no: '2', color: 'bg-green-100 text-green-600',  text: 'Bagikan PIN dinamis (6 karakter) kepada siswa sesuai mapel yang aktif.' },
-                  { no: '3', color: 'bg-purple-100 text-purple-600', text: 'Pantau dan download rekap nilai di menu Rekap Nilai.'          },
+                  { no: '1', color: 'bg-blue-100 text-blue-600',   text: 'Lengkapi data administrasi pada menu Kisi-kisi Soal sesuai assignment dari admin.' },
+                  { no: '2', color: 'bg-green-100 text-green-600',  text: 'Input soal ke Bank Soal sesuai mapel dan kelas tugas, lalu admin akan mengatur manajemen ujian.' },
+                  { no: '3', color: 'bg-purple-100 text-purple-600', text: 'Pantau hasil siswa dari Rekap Nilai dan Hasil Ujian sesuai mapel/kelas tugas Anda.'          },
                 ].map(p => (
                   <div key={p.no} className="flex gap-2 items-start">
                     <div className={`w-5 h-5 rounded-lg flex items-center justify-center flex-shrink-0 text-xs font-bold ${p.color}`}>{p.no}</div>
