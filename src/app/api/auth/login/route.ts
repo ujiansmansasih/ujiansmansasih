@@ -209,6 +209,15 @@ export async function POST(request: NextRequest) {
             message: 'Akses ujian ditutup oleh admin karena pelanggaran. Hubungi pengawas. Login ulang dibuka setelah data rekap dihapus admin.',
           });
         }
+        if (st === 'in progress') {
+          const activeSessionToken = String(user.session_token || '').trim();
+          if (activeSessionToken) {
+            return NextResponse.json({
+              success: false,
+              message: 'Sesi ujian Anda masih aktif. Login ulang dikunci. Hubungi admin untuk Reset di Monitor Ujian atau Hapus di Rekap Nilai.',
+            });
+          }
+        }
         if (st === 'completed' || st === 'selesai') {
           // Buat token baru
           const token = uuidv4();

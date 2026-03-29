@@ -283,14 +283,15 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleLogin} className="space-y-4" autoComplete="off" data-lpignore="true">
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 <i className="fas fa-id-card mr-2 text-blue-500" />ID Pengguna
               </label>
               <input type="text" name="userId" value={userId} onChange={e => setUserId(e.target.value)}
                 placeholder="Masukkan ID Pengguna" className="input-modern" required
-                autoComplete="username" style={{ userSelect: 'text' } as React.CSSProperties} />
+                autoComplete="off" autoCapitalize="none" spellCheck={false} data-lpignore="true"
+                style={{ userSelect: 'text' } as React.CSSProperties} />
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
@@ -299,7 +300,7 @@ export default function LoginPage() {
               <div className="relative">
                 <input type={showPass ? 'text' : 'password'} name="password" value={password}
                   onChange={e => setPassword(e.target.value)} placeholder="Masukkan Password"
-                  className="input-modern pr-10" required autoComplete="current-password"
+                  className="input-modern pr-10" required autoComplete="new-password" data-lpignore="true"
                   style={{ userSelect: 'text' } as React.CSSProperties} />
                 <button type="button" onClick={() => setShowPass(v => !v)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
