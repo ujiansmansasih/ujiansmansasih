@@ -169,7 +169,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { userID, token, subject, kelas, date, endDate, duration, pin, shuffleConfig } = body;
+    const { userID, token, subject, kelas, date, endDate, duration, shuffleConfig } = body;
 
     const access = await verifyAdminWriteAccess(userID, token);
     if (!access.allowed) {
@@ -206,7 +206,8 @@ export async function POST(request: NextRequest) {
     const initialStatus = now >= startDate && now <= endDateObj ? 'Aktif' : 'Non-Aktif';
 
     const defaultShuffle = { PG: true, PG_KOMPLEKS: true, BS: true, JODOH: true, Esai: true };
-    const pinSeed = normalizePinSeed(pin);
+    // Selalu buat seed PIN baru di server saat create exam (tanpa input manual dari form).
+    const pinSeed = normalizePinSeed('');
 
     const { error } = await supabaseAdmin.from('exams').insert({
       exam_id: examId,

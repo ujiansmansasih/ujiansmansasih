@@ -7,7 +7,7 @@ type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
 
 const EMPTY_EXAM = {
   subject: '', kelasList: [] as string[], date: '', endDate: '',
-  duration: 60, pin: '', shuffleConfig: {
+  duration: 60, shuffleConfig: {
     PG: true, PG_KOMPLEKS: true, BS: true, JODOH: true, Esai: true
   } as ShuffleConfig,
 };
@@ -211,7 +211,7 @@ export default function ExamsPage() {
       subject: exam.subject, kelasList,
       date: utcToWIBLocal(exam.start_date),
       endDate: utcToWIBLocal(exam.end_date),
-      duration: exam.duration, pin: exam.pin,
+      duration: exam.duration,
       shuffleConfig: exam.shuffle_config || { PG: true, PG_KOMPLEKS: true, BS: true, JODOH: true, Esai: true },
     });
     setShowExamModal(true);
@@ -223,11 +223,6 @@ export default function ExamsPage() {
     if (!examForm.subject) { alert('Mata pelajaran wajib dipilih.'); return; }
     if (examForm.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
     if (!examForm.date || !examForm.endDate) { alert('Waktu mulai dan selesai wajib diisi.'); return; }
-    const normalizedPinSeed = String(examForm.pin || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (normalizedPinSeed && normalizedPinSeed.length < 6) {
-      alert('Kunci token minimal 6 karakter (huruf kapital dan angka).');
-      return;
-    }
     setSaving(true);
     // Tambah offset WIB (+07:00) agar tersimpan dengan timezone yang benar
     const toWIB = (dt: string) => dt ? dt + ':00+07:00' : dt;
@@ -235,7 +230,7 @@ export default function ExamsPage() {
       userID: session.userID, token: session.token,
       subject: examForm.subject, kelas: examForm.kelasList.join(','),
       date: toWIB(examForm.date), endDate: toWIB(examForm.endDate),
-      duration: examForm.duration, pin: normalizedPinSeed,
+      duration: examForm.duration,
       shuffleConfig: examForm.shuffleConfig,
       ...(editExam ? { examId: editExam.exam_id } : {}),
     };
@@ -558,8 +553,8 @@ export default function ExamsPage() {
                   </div>
                 </div>
 
-                {/* Durasi & Kunci Token */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Durasi */}
+                <div className="grid grid-cols-1 gap-3">
                   <div>
                     <label className="block text-sm font-semibold text-slate-600 mb-1">Durasi (menit)</label>
                     <input type="number" value={safeDuration}
@@ -569,16 +564,9 @@ export default function ExamsPage() {
                       }}
                       className="input-modern" min={1} />
                   </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Token (Rahasia)</label>
-                    <input type="text" value={examForm.pin}
-                      onChange={e => setExamForm(f => ({ ...f, pin: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
-                      className="input-modern" placeholder="Opsional, otomatis bila kosong"
-                      style={{ userSelect: 'text' } as React.CSSProperties} />
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Sistem menghasilkan PIN dinamis 6 karakter tiap 15 menit dari kunci ini.
-                    </p>
-                  </div>
+                  <p className="text-xs text-slate-500">
+                    PIN ujian dibuat otomatis oleh sistem saat ujian disimpan. Tidak perlu input token manual.
+                  </p>
                 </div>
 
                 {/* Acak Soal */}
