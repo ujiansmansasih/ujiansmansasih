@@ -21,6 +21,18 @@ function parseRequiredPoint(raw: unknown): number | null {
   return parsed;
 }
 
+function normalizeDeleteFilterText(raw: unknown): string {
+  return String(raw || '').trim();
+}
+
+function normalizeSearchText(raw: unknown): string {
+  return String(raw || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function stripHtmlText(raw: unknown): string {
+  return String(raw || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 // GET: Ambil daftar soal dari bank
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -265,11 +277,127 @@ export async function PUT(request: NextRequest) {
 // DELETE: Hapus soal bank
 export async function DELETE(request: NextRequest) {
   try {
-    const { userID, token, bankId } = await request.json();
+    const body = await request.json();
+    const { userID, token, bankId } = body;
+    const bankIds = Array.isArray(body?.bankIds)
+      ? Array.from(new Set(body.bankIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)))
+      : [];
+    const deleteByFilter = body?.deleteByFilter === true;
+    const filterSubject = normalizeDeleteFilterText(body?.subject);
+    const filterKelas = normalizeDeleteFilterText(body?.kelas);
+    const filterType = normalizeDeleteFilterText(body?.type);
+    const filterSearch = normalizeSearchText(body?.search);
 
     const user = await verifySession(userID, token);
     if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
+    }
+
+    if (deleteByFilter) {
+      if (!filterSubject && !filterKelas && !filterType && !filterSearch) {
+        return NextResponse.json({
+          success: false,
+          message: 'Pilih minimal satu filter (mapel/kelas/tipe/pencarian) untuk hapus massal via server.',
+        });
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let query = supabaseAdmin.from('question_bank').select('bank_id, subject, kelas, type, content') as any;
+      if (filterSubject) query = query.ilike('subject', `%${filterSubject}%`);
+      if (filterType) query = query.eq('type', filterType);
+
+      const { data: candidates, error: queryError } = await query;
+      if (queryError) {
+        return NextResponse.json({ success: false, message: 'Gagal memuat data filter: ' + queryError.message });
+      }
+
+      let rows = candidates || [];
+      if (user.role === 'Guru') {
+        rows = filterRowsByGuruScope(
+          rows,
+          user.kelas || '',
+          (row) => (row as { subject?: string }).subject,
+          (row) => (row as { kelas?: string }).kelas
+        );
+      }
+      if (filterKelas) {
+        rows = rows.filter((row: { kelas?: string }) => matchesClassFilter(row.kelas, filterKelas));
+      }
+      if (filterSearch) {
+        rows = rows.filter((row: { content?: string; type?: string }) => {
+          const contentText = stripHtmlText(row.content).toLowerCase();
+          const typeText = String(row.type || '').toLowerCase();
+          return contentText.includes(filterSearch) || typeText.includes(filterSearch);
+        });
+      }
+
+      const targetIds = Array.from(
+        new Set(rows.map((row: { bank_id?: string }) => String(row.bank_id || '').trim()).filter(Boolean))
+      );
+
+      if (targetIds.length === 0) {
+        return NextResponse.json({
+          success: true,
+          bulk: true,
+          by_filter: true,
+          deleted: 0,
+          message: 'Tidak ada soal yang cocok dengan filter untuk dihapus.',
+        });
+      }
+
+      const CHUNK_SIZE = 500;
+      let deleted = 0;
+      for (let i = 0; i < targetIds.length; i += CHUNK_SIZE) {
+        const chunkIds = targetIds.slice(i, i + CHUNK_SIZE);
+        const { error: deleteError } = await supabaseAdmin
+          .from('question_bank')
+          .delete()
+          .in('bank_id', chunkIds);
+        if (deleteError) {
+          return NextResponse.json({ success: false, message: 'Gagal hapus massal: ' + deleteError.message });
+        }
+        deleted += chunkIds.length;
+      }
+
+      return NextResponse.json({ success: true, bulk: true, by_filter: true, deleted });
+    }
+
+    if (bankIds.length > 0) {
+      const { data: existingRows } = await supabaseAdmin
+        .from('question_bank')
+        .select('bank_id, subject, kelas')
+        .in('bank_id', bankIds);
+
+      const existingList = existingRows || [];
+      if (existingList.length === 0) {
+        return NextResponse.json({ success: false, message: 'Tidak ada soal yang ditemukan untuk dihapus.' });
+      }
+
+      if (existingList.length !== bankIds.length) {
+        return NextResponse.json({ success: false, message: 'Sebagian soal tidak ditemukan. Muat ulang data lalu coba lagi.' });
+      }
+
+      if (user.role === 'Guru') {
+        const unauthorized = existingList.find((row) => !canGuruAccessScope(user.kelas || '', row.subject, row.kelas));
+        if (unauthorized) {
+          return NextResponse.json({ success: false, message: 'Akses ditolak. Ada soal di luar wilayah tugas Anda.' });
+        }
+      }
+
+      const { error } = await supabaseAdmin
+        .from('question_bank')
+        .delete()
+        .in('bank_id', bankIds);
+
+      if (error) {
+        return NextResponse.json({ success: false, message: 'Gagal hapus massal: ' + error.message });
+      }
+
+      return NextResponse.json({ success: true, bulk: true, deleted: bankIds.length });
+    }
+
+    if (!bankId) {
+      return NextResponse.json({ success: false, message: 'bankId tidak ditemukan.' });
     }
 
     const { data: existing } = await supabaseAdmin

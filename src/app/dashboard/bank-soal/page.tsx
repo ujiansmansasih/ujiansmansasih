@@ -166,6 +166,17 @@ function normalizeStringList(raw: unknown): string[] {
   return [];
 }
 
+function parseKelasTokens(raw: unknown): string[] {
+  return Array.from(
+    new Set(
+      String(raw || '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    )
+  );
+}
+
 // Modal wrapper selalu muncul dari atas
 function ModalBox({ onClose, children, maxWidth = 'max-w-2xl' }: {
   onClose: () => void; children: React.ReactNode; maxWidth?: string;
@@ -212,6 +223,8 @@ export default function BankSoalPage() {
   const [bulkEditIds, setBulkEditIds] = useState<string[]>([]);
   const [selectedExam, setSelectedExam] = useState('');
   const [importing, setImporting] = useState(false);
+  const [deletingByFilter, setDeletingByFilter] = useState(false);
+  const [deletingByServerFilter, setDeletingByServerFilter] = useState(false);
 
   const [previewQ, setPreviewQ] = useState<BankQuestion | null>(null);
   const [showSelectedSubjectView, setShowSelectedSubjectView] = useState(false);
@@ -555,6 +568,124 @@ export default function BankSoalPage() {
     if (!session || !confirm('Hapus soal ini?')) return;
     await fetch('/api/question-bank', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userID: session.userID, token: session.token, bankId }) });
     loadQuestions(session, filterSubject, filterKelas, filterType);
+  }
+
+  async function deleteByFilter() {
+    if (!session) return;
+    if (hasPendingFilterChanges) {
+      alert('Perubahan filter belum diterapkan. Klik tombol Filter terlebih dahulu.');
+      return;
+    }
+
+    const targetIds = Array.from(new Set(filtered.map(q => String(q.bank_id || '').trim()).filter(Boolean)));
+    if (targetIds.length === 0) {
+      alert('Tidak ada soal pada hasil filter saat ini.');
+      return;
+    }
+
+    const activeFilters: string[] = [];
+    if (appliedFilterSubject) activeFilters.push(`Mapel: ${appliedFilterSubject}`);
+    if (appliedFilterKelas) activeFilters.push(`Kelas: ${appliedFilterKelas}`);
+    if (appliedFilterType) activeFilters.push(`Tipe: ${TYPE_LABELS[appliedFilterType] || appliedFilterType}`);
+    if (search.trim()) activeFilters.push(`Cari: "${search.trim()}"`);
+
+    const filterSummary = activeFilters.length > 0 ? activeFilters.join(' | ') : 'Semua mapel/kelas/tipe';
+    const confirmed = confirm(
+      `Hapus massal ${targetIds.length} butir soal?\n` +
+      `Filter aktif: ${filterSummary}\n\n` +
+      'Tindakan ini tidak bisa dibatalkan.'
+    );
+    if (!confirmed) return;
+
+    if (targetIds.length >= 50) {
+      const secondConfirm = confirm(`Konfirmasi ulang: ${targetIds.length} soal akan dihapus permanen. Lanjutkan?`);
+      if (!secondConfirm) return;
+    }
+
+    setDeletingByFilter(true);
+    try {
+      const res = await fetch('/api/question-bank', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userID: session.userID, token: session.token, bankIds: targetIds }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert(data.message || 'Gagal menghapus soal massal.');
+        return;
+      }
+
+      alert(`Berhasil menghapus ${Number(data.deleted || targetIds.length)} soal.`);
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        targetIds.forEach(id => next.delete(id));
+        return next;
+      });
+      await loadQuestions(session, filterSubject, filterKelas, filterType);
+    } finally {
+      setDeletingByFilter(false);
+    }
+  }
+
+  async function deleteByServerFilter() {
+    if (!session) return;
+
+    const subject = filterSubject.trim();
+    const kelas = filterKelas.trim();
+    const type = filterType.trim();
+    const searchTerm = search.trim();
+    if (!subject && !kelas && !type && !searchTerm) {
+      alert('Pilih minimal satu filter (mapel/kelas/tipe/pencarian) agar hapus massal lebih aman.');
+      return;
+    }
+
+    const activeFilters: string[] = [];
+    if (subject) activeFilters.push(`Mapel: ${subject}`);
+    if (kelas) activeFilters.push(`Kelas: ${kelas}`);
+    if (type) activeFilters.push(`Tipe: ${TYPE_LABELS[type] || type}`);
+    if (searchTerm) activeFilters.push(`Cari: "${searchTerm}"`);
+    const filterSummary = activeFilters.join(' | ');
+
+    const confirmed = confirm(
+      `Hapus massal berdasarkan filter server?\n` +
+      `Filter aktif: ${filterSummary}\n\n` +
+      'Server akan mencari ulang seluruh data yang cocok dengan filter ini, lalu menghapusnya permanen.'
+    );
+    if (!confirmed) return;
+
+    setDeletingByServerFilter(true);
+    try {
+      const res = await fetch('/api/question-bank', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          deleteByFilter: true,
+          subject,
+          kelas,
+          type,
+          search: searchTerm,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert(data.message || 'Gagal hapus massal via filter server.');
+        return;
+      }
+
+      const deletedCount = Number(data.deleted || 0);
+      if (deletedCount <= 0) {
+        alert(data.message || 'Tidak ada soal yang cocok dengan filter untuk dihapus.');
+      } else {
+        alert(`Berhasil menghapus ${deletedCount} soal berdasarkan filter server.`);
+      }
+
+      setSelectedIds(new Set());
+      await loadQuestions(session, filterSubject, filterKelas, filterType);
+    } finally {
+      setDeletingByServerFilter(false);
+    }
   }
 
   async function importToExam() {
@@ -1037,6 +1168,9 @@ export default function BankSoalPage() {
     filterSubject !== appliedFilterSubject ||
     filterKelas !== appliedFilterKelas ||
     filterType !== appliedFilterType;
+  const hasAnyDeleteFilter = Boolean(
+    filterSubject.trim() || filterKelas.trim() || filterType.trim() || search.trim()
+  );
 
   // FIX #3: Kelompokkan soal berdasarkan mata pelajaran, urutkan A-Z
   const groupedByMapel = filtered.reduce((acc: Record<string, BankQuestion[]>, q) => {
@@ -1050,13 +1184,21 @@ export default function BankSoalPage() {
   const effectiveCountByMapel: Record<string, number> = {};
   const duplicateRowsByMapel: Record<string, number> = {};
   const totalPoinByMapel: Record<string, number> = {};
+  const targetPoinByMapel: Record<string, number> = {};
 
   for (const mapel of sortedMapelKeys) {
     const list = groupedByMapel[mapel];
+    const classSet = new Set<string>();
+    for (const q of list) {
+      parseKelasTokens(q.kelas).forEach((kelasToken) => classSet.add(kelasToken));
+    }
+    const classMultiplier = Math.max(1, classSet.size);
+
     if (!dedupeAcrossClasses) {
       effectiveCountByMapel[mapel] = list.length;
       duplicateRowsByMapel[mapel] = 0;
       totalPoinByMapel[mapel] = list.reduce((s, q) => s + (q.point || 0), 0);
+      targetPoinByMapel[mapel] = classMultiplier * 100;
       continue;
     }
 
@@ -1074,6 +1216,7 @@ export default function BankSoalPage() {
     effectiveCountByMapel[mapel] = uniqueCount;
     duplicateRowsByMapel[mapel] = Math.max(0, list.length - uniqueCount);
     totalPoinByMapel[mapel] = uniquePoint;
+    targetPoinByMapel[mapel] = 100;
   }
   const totalDuplicateRows = Object.values(duplicateRowsByMapel).reduce((s, v) => s + v, 0);
 
@@ -1173,6 +1316,31 @@ export default function BankSoalPage() {
             Perubahan filter belum diterapkan. Klik tombol <strong>Filter</strong> agar daftar soal dan indikator poin sinkron.
           </p>
         )}
+        <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
+          <p className="text-xs text-slate-500">
+            Gunakan hapus berdasarkan hasil tampil atau langsung via filter server (mapel/kelas/tipe/pencarian).
+          </p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => void deleteByFilter()}
+              disabled={deletingByFilter || filtered.length === 0 || hasPendingFilterChanges}
+              className="text-xs px-3 py-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-semibold"
+              title={hasPendingFilterChanges ? 'Terapkan filter terlebih dahulu' : 'Hapus semua soal pada hasil filter saat ini'}
+            >
+              <i className={`fas ${deletingByFilter ? 'fa-circle-notch fa-spin' : 'fa-trash'}`} />
+              {deletingByFilter ? 'Menghapus...' : `Hapus Hasil Tampil (${filtered.length})`}
+            </button>
+            <button
+              onClick={() => void deleteByServerFilter()}
+              disabled={deletingByServerFilter || !hasAnyDeleteFilter}
+              className="text-xs px-3 py-2 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-semibold"
+              title={hasAnyDeleteFilter ? 'Hapus massal berdasarkan filter langsung dari server' : 'Set minimal satu filter atau pencarian'}
+            >
+              <i className={`fas ${deletingByServerFilter ? 'fa-circle-notch fa-spin' : 'fa-server'}`} />
+              {deletingByServerFilter ? 'Memproses Server...' : 'Hapus Via Filter Server'}
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Daftar soal dikelompokkan per mata pelajaran */}
@@ -1225,8 +1393,9 @@ export default function BankSoalPage() {
           <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-3 flex-wrap">
             {sortedMapelKeys.map(mapel => {
               const total = totalPoinByMapel[mapel] || 0;
-              const ok    = total === 100;
-              const over  = total > 100;
+              const target = targetPoinByMapel[mapel] || 100;
+              const ok    = total === target;
+              const over  = total > target;
               return (
                 <div key={mapel}
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border-2 transition-all
@@ -1235,16 +1404,21 @@ export default function BankSoalPage() {
                     :         'bg-amber-50 border-amber-300 text-amber-700'}`}>
                   <i className={`fas ${ok ? 'fa-check-circle' : over ? 'fa-exclamation-circle' : 'fa-clock'}`} />
                   <span>{mapel}</span>
-                  <span className="font-bold">{total} / 100 poin</span>
+                  <span className="font-bold">{total} / {target} poin</span>
                   {ok   && <span className="text-green-500">Lengkap</span>}
                   {over && <span className="text-red-500">! Melebihi</span>}
-                  {!ok && !over && <span className="opacity-70">Kurang {100 - total} poin</span>}
+                  {!ok && !over && <span className="opacity-70">Kurang {target - total} poin</span>}
                 </div>
               );
             })}
             {dedupeAcrossClasses && totalDuplicateRows > 0 && (
               <div className="text-xs text-slate-500">
                 Mode semua kelas aktif: poin dihitung per soal unik, tidak mengulang soal yang sama antar kelas.
+              </div>
+            )}
+            {!dedupeAcrossClasses && (
+              <div className="text-xs text-slate-500">
+                Target poin mengikuti jumlah kelas yang terjaring filter (contoh 2 kelas = target 200 poin).
               </div>
             )}
           </div>
@@ -1318,14 +1492,15 @@ export default function BankSoalPage() {
                       {/* Indikator total poin per mapel */}
                       {(() => {
                         const total = totalPoinByMapel[mapel] || 0;
-                        const ok    = total === 100;
-                        const over  = total > 100;
+                        const target = targetPoinByMapel[mapel] || 100;
+                        const ok    = total === target;
+                        const over  = total > target;
                         return (
                           <span className={`ml-1 text-xs font-bold px-2 py-0.5 rounded-full
                             ${ok   ? 'bg-green-500 text-white'
                             : over  ? 'bg-red-500 text-white'
                             :         'bg-amber-400 text-white'}`}>
-                            {total}/100 poin
+                            {total}/{target} poin
                           </span>
                         );
                       })()}
