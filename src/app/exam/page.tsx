@@ -17,7 +17,7 @@ interface Question {
 
 type Answers = Record<string, unknown>;
 
-const MAX_VIOLATIONS = 10;
+const MAX_VIOLATIONS = 3;
 
 type CachedQuestionPayload = {
   questions: Question[];
@@ -704,7 +704,7 @@ export default function ExamPage() {
 
   async function logAndForceSubmit() {
     await syncToServer(answersRef.current, false);
-    alert('[Error] Terlalu banyak pelanggaran. Ujian Anda dikumpulkan dan dilaporkan.');
+    alert(`[Error] Batas pelanggaran (${MAX_VIOLATIONS}x) tercapai. Ujian Anda dikumpulkan dan dilaporkan.`);
     await doSubmit('Curang');
   }
 

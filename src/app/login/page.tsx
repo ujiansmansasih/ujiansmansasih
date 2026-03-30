@@ -59,7 +59,7 @@ const DEFAULT_LOGIN_CONFIG: AppConfig = {
 // Konten tata tertib dan tata cara
 const TATA_TERTIB = [
   { icon: 'fa-mobile-alt',        color: 'text-red-500',    bg: 'bg-red-50',    text: 'Dilarang membuka buku, catatan, atau referensi lain selama ujian berlangsung.' },
-  { icon: 'fa-window-restore',    color: 'text-orange-500', bg: 'bg-orange-50', text: 'Dilarang membuka tab atau aplikasi lain selama ujian. Pelanggaran akan tercatat otomatis.' },
+  { icon: 'fa-window-restore',    color: 'text-orange-500', bg: 'bg-orange-50', text: 'Dilarang membuka tab atau aplikasi lain selama ujian. Maksimal 3 pelanggaran, setelah itu ujian dihentikan otomatis.' },
   { icon: 'fa-user-friends',      color: 'text-red-500',    bg: 'bg-red-50',    text: 'Dilarang bekerja sama atau mencontek jawaban peserta lain.' },
   { icon: 'fa-volume-mute',       color: 'text-blue-500',   bg: 'bg-blue-50',   text: 'Harap tenang dan tidak mengganggu peserta lain selama ujian.' },
   { icon: 'fa-sign-out-alt',      color: 'text-orange-500', bg: 'bg-orange-50', text: 'Dilarang keluar ruangan tanpa izin pengawas selama ujian berlangsung.' },
