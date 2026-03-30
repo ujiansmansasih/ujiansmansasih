@@ -109,6 +109,23 @@ function normalizeType(raw: string): TipeSoal | null {
   return null;
 }
 
+function resolveTypeHint(raw: string): TipeSoal | null {
+  const direct = normalizeType(raw);
+  if (direct) return direct;
+
+  const inParen = String(raw || '').match(/\(([^)]+)\)/);
+  if (inParen) {
+    const byParen = normalizeType(inParen[1]);
+    if (byParen) return byParen;
+  }
+
+  const normalized = String(raw || '')
+    .replace(/[^\w\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return normalizeType(normalized);
+}
+
 function parsePoint(raw: string): number | null {
   const value = String(raw || '').trim().replace(',', '.');
   if (!value) return null;
@@ -116,6 +133,9 @@ function parsePoint(raw: string): number | null {
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
   return parsed;
 }
+
+const DEFAULT_IMPORT_POINT = 1;
+const PLACEHOLDER_PG_KEY = '__WAJIB_SET_KUNCI_PG__';
 
 function toBenarSalah(raw: string): 'Benar' | 'Salah' {
   return raw.trim().toLowerCase() === 'benar' ? 'Benar' : 'Salah';
@@ -287,9 +307,18 @@ async function writeImportBatchLog(payload: ImportBatchLogPayload) {
 function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
   const blocks: ParsedBlock[] = [];
   let i = 0;
+  let currentTypeFromHeader: TipeSoal = 'PG';
 
   while (i < lines.length) {
-    const start = lines[i].match(/^SOAL\s+(\d+)/i);
+    const headerTypeMatch = lines[i].match(/^TIPE\s+SOAL\s*:\s*(.+)$/i);
+    if (headerTypeMatch) {
+      const resolvedType = resolveTypeHint(headerTypeMatch[1]);
+      if (resolvedType) currentTypeFromHeader = resolvedType;
+      i++;
+      continue;
+    }
+
+    const start = lines[i].match(/^SOAL(?:\s+NOMOR)?\s+(\d+)/i);
     if (!start) {
       i++;
       continue;
@@ -298,25 +327,37 @@ function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
     const nomor = Number.parseInt(start[1], 10) || blocks.length + 1;
     i++;
 
-    let tipe: TipeSoal = 'PG';
+    let tipe: TipeSoal = currentTypeFromHeader;
     let point: number | null = null;
     let content = '';
     let imageUrl = '';
     let kunci = '';
     const opsiBesar: Record<string, string> = {};
     const opsiKecil: Record<string, string> = {};
-    let inContent = false;
+    let inContent = true;
 
-    while (i < lines.length && !/^SOAL\s+\d+/i.test(lines[i])) {
+    while (i < lines.length && !/^SOAL(?:\s+NOMOR)?\s+\d+/i.test(lines[i])) {
       const line = lines[i].trim();
       if (!line) {
         i++;
         continue;
       }
 
+      const nextHeaderTypeMatch = line.match(/^TIPE\s+SOAL\s*:\s*(.+)$/i);
+      if (nextHeaderTypeMatch) {
+        const resolvedType = resolveTypeHint(nextHeaderTypeMatch[1]);
+        if (resolvedType) {
+          tipe = resolvedType;
+          currentTypeFromHeader = resolvedType;
+        }
+        inContent = false;
+        i++;
+        continue;
+      }
+
       const tipeMatch = line.match(/^Tipe\s*:\s*(.+)$/i);
       if (tipeMatch) {
-        tipe = normalizeType(tipeMatch[1]) || 'PG';
+        tipe = resolveTypeHint(tipeMatch[1]) || tipe;
         inContent = false;
         i++;
         continue;
@@ -394,9 +435,11 @@ function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
   return blocks;
 }
 
-function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { data?: InsertPayload; error?: string } {
+function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { data?: InsertPayload; error?: string; warning?: string } {
+  const warnings: string[] = [];
+  const resolvedPoint = block.point && block.point > 0 ? block.point : DEFAULT_IMPORT_POINT;
   if (!block.point || block.point <= 0) {
-    return { error: 'poin wajib diisi dan harus lebih dari 0.' };
+    warnings.push(`poin kosong, otomatis pakai default ${DEFAULT_IMPORT_POINT}`);
   }
 
   const optionsBesarByLetter: Record<string, string> = {};
@@ -411,12 +454,15 @@ function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { da
     content: block.content.replace(/\n/g, '<br>'),
     image_url: block.imageUrl,
     is_required: block.tipe !== 'Esai',
-    point: block.point,
+    point: resolvedPoint,
     tags: [],
   };
 
   if (block.tipe === 'Esai') {
-    return { data: { ...base, options: [], correct_answer: block.kunci || '' } };
+    return {
+      data: { ...base, options: [], correct_answer: block.kunci || '' },
+      warning: warnings.length > 0 ? warnings.join('; ') : undefined,
+    };
   }
 
   if (block.tipe === 'PG' || block.tipe === 'PG_KOMPLEKS') {
@@ -428,18 +474,29 @@ function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { da
 
     if (block.tipe === 'PG') {
       const keyLetter = block.kunci.trim().toUpperCase();
-      const correctAnswer = optionsBesarByLetter[keyLetter] || block.kunci.trim();
-      if (!correctAnswer) return { error: 'kunci jawaban PG belum diisi.' };
-      return { data: { ...base, options, correct_answer: correctAnswer } };
+      let correctAnswer = optionsBesarByLetter[keyLetter] || block.kunci.trim();
+      if (!correctAnswer) {
+        correctAnswer = PLACEHOLDER_PG_KEY;
+        warnings.push('kunci PG kosong, wajib diisi manual di Bank Soal');
+      }
+      return {
+        data: { ...base, options, correct_answer: correctAnswer },
+        warning: warnings.length > 0 ? warnings.join('; ') : undefined,
+      };
     }
 
     const rawKeys = block.kunci.split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
     const correctArray = rawKeys
       .map((key) => optionsBesarByLetter[key.toUpperCase()] || key)
       .filter(Boolean);
-    if (correctArray.length === 0) return { error: 'kunci PG_KOMPLEKS belum valid (contoh: A,C).' };
+    if (correctArray.length === 0) {
+      warnings.push('kunci PG_KOMPLEKS kosong, wajib diisi manual di Bank Soal');
+    }
 
-    return { data: { ...base, options, correct_answer: JSON.stringify(correctArray) } };
+    return {
+      data: { ...base, options, correct_answer: JSON.stringify(correctArray) },
+      warning: warnings.length > 0 ? warnings.join('; ') : undefined,
+    };
   }
 
   if (block.tipe === 'BS') {
@@ -457,9 +514,14 @@ function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { da
       if (idx === undefined) return;
       keyObj[String(idx)] = toBenarSalah(m[2]);
     });
-    if (Object.keys(keyObj).length === 0) return { error: 'kunci BS belum valid (contoh: A:Benar, B:Salah).' };
+    if (Object.keys(keyObj).length === 0) {
+      warnings.push('kunci BS kosong, wajib diisi manual di Bank Soal');
+    }
 
-    return { data: { ...base, options: statements, correct_answer: JSON.stringify(keyObj) } };
+    return {
+      data: { ...base, options: statements, correct_answer: JSON.stringify(keyObj) },
+      warning: warnings.length > 0 ? warnings.join('; ') : undefined,
+    };
   }
 
   if (block.tipe === 'JODOH') {
@@ -495,10 +557,16 @@ function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { da
         const answerText = answerList[idx] || '';
         if (item.text && answerText) pairs.push({ q: item.text, a: answerText });
       });
+      if (pairs.length > 0) {
+        warnings.push('kunci JODOH kosong, sementara dipasangkan otomatis berdasarkan urutan');
+      }
     }
 
     if (pairs.length < 2) return { error: 'format JODOH belum lengkap.' };
-    return { data: { ...base, options: pairs, correct_answer: 'Auto-Check' } };
+    return {
+      data: { ...base, options: pairs, correct_answer: 'Auto-Check' },
+      warning: warnings.length > 0 ? warnings.join('; ') : undefined,
+    };
   }
 
   return { error: 'tipe soal tidak dikenali.' };
@@ -536,6 +604,7 @@ function summarizeValidation(
       continue;
     }
 
+    const resolvedPoint = built.data.point;
     valid++;
     const signature = buildInsertPayloadSignature(built.data);
     const fileDuplicateWith = seenFileSignatures.get(signature);
@@ -544,7 +613,7 @@ function summarizeValidation(
       details.push({
         nomor: block.nomor,
         tipe: block.tipe,
-        point: block.point,
+        point: resolvedPoint,
         content,
         status: 'duplicate',
         message: `Duplikat dengan Soal ${fileDuplicateWith} pada file impor.`,
@@ -560,7 +629,7 @@ function summarizeValidation(
       details.push({
         nomor: block.nomor,
         tipe: block.tipe,
-        point: block.point,
+        point: resolvedPoint,
         content,
         status: 'duplicate',
         message: `Duplikat dengan bank soal existing (${existingIds[0]}).`,
@@ -571,19 +640,19 @@ function summarizeValidation(
     const detailIndex = details.push({
       nomor: block.nomor,
       tipe: block.tipe,
-      point: block.point,
+      point: resolvedPoint,
       content,
       status: 'valid',
-      message: 'Siap diimpor.',
+      message: built.warning ? `Siap diimpor. Catatan: ${built.warning}.` : 'Siap diimpor.',
     }) - 1;
 
     validItems.push({ block, data: built.data, detailIndex });
   }
 
-  const preview: PreviewQuestion[] = validItems.slice(0, 10).map(({ block }) => ({
+  const preview: PreviewQuestion[] = validItems.slice(0, 10).map(({ block, data }) => ({
     nomor: block.nomor,
     tipe: block.tipe,
-    point: block.point,
+    point: data.point,
     content: block.content.replace(/\s+/g, ' ').trim().slice(0, 110),
   }));
 
