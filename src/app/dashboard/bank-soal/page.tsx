@@ -1257,6 +1257,10 @@ export default function BankSoalPage() {
             </button>
           )}
 
+          <a href="/dashboard/bank-soal/progres-pengumpulan-soal"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-emerald-200 text-emerald-700 font-semibold text-sm hover:bg-emerald-50 transition-all">
+            <i className="fas fa-chart-line text-emerald-600" /> Progres Pengumpulan Soal
+          </a>
           <a href="/api/question-bank/template-soal"
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
             <i className="fas fa-file-word text-blue-600" /> Template Soal

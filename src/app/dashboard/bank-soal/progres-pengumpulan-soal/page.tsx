@@ -1,0 +1,529 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { matchesClassFilter, parseClassCsv } from '@/lib/class-utils';
+import { parseGuruScopes } from '@/lib/guru-scope';
+import { SessionUser } from '@/types';
+
+type ProgressQuestion = {
+  bankId: string;
+  subject: string;
+  kelas: string;
+  point: number;
+};
+
+type ClassProgress = {
+  kelas: string;
+  totalPoint: number;
+  targetPoint: number;
+  percent: number;
+  questionCount: number;
+};
+
+type SubjectProgress = {
+  subject: string;
+  totalPoint: number;
+  targetPoint: number;
+  percent: number;
+  questionCount: number;
+  classRows: ClassProgress[];
+};
+
+const TARGET_POINT_PER_CLASS = 100;
+const GRADIENT_LINE = 'linear-gradient(90deg, #ef4444 0%, #f59e0b 50%, #22c55e 100%)';
+
+const numberFormatter = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+
+function normalizeText(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+function uniqueSorted(values: string[]): string[] {
+  return Array.from(new Set(values.map((value) => value.trim()).filter(Boolean))).sort((a, b) =>
+    a.localeCompare(b, 'id', { sensitivity: 'base' })
+  );
+}
+
+function normalizeStringList(raw: unknown): string[] {
+  const uniq = (arr: string[]) => uniqueSorted(arr.map((value) => String(value || '')));
+  if (Array.isArray(raw)) return uniq(raw as string[]);
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return [];
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) return uniq(parsed as string[]);
+    } catch {
+      // fallback split string biasa
+    }
+    return uniq(text.split(','));
+  }
+  return [];
+}
+
+function parsePoint(raw: unknown): number {
+  const parsed = Number(String(raw ?? '').replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return parsed;
+}
+
+function clampProgress(percent: number): number {
+  if (!Number.isFinite(percent) || percent <= 0) return 0;
+  if (percent >= 100) return 100;
+  return percent;
+}
+
+function formatPercent(percent: number): string {
+  const safe = Number.isFinite(percent) ? percent : 0;
+  return `${safe.toFixed(1)}%`;
+}
+
+function formatPoint(point: number): string {
+  return numberFormatter.format(point || 0);
+}
+
+function getStatusClass(percent: number): string {
+  if (percent >= 100) return 'border border-green-200 bg-green-100 text-green-700';
+  if (percent >= 50) return 'border border-amber-200 bg-amber-50 text-amber-700';
+  return 'border border-rose-200 bg-rose-50 text-rose-700';
+}
+
+function getStatusLabel(percent: number): string {
+  if (percent >= 100) return 'Tuntas';
+  if (percent >= 75) return 'Mendekati Target';
+  if (percent >= 50) return 'Sedang Proses';
+  return 'Perlu Ditingkatkan';
+}
+
+function buildRingBackground(percent: number): string {
+  const safe = clampProgress(percent);
+  if (safe <= 0) {
+    return 'conic-gradient(from -90deg, #e2e8f0 0%, #e2e8f0 100%)';
+  }
+  if (safe < 50) {
+    return `conic-gradient(from -90deg, #ef4444 0%, #f59e0b ${safe}%, #e2e8f0 ${safe}%, #e2e8f0 100%)`;
+  }
+  if (safe < 100) {
+    return `conic-gradient(from -90deg, #ef4444 0%, #f59e0b 50%, #22c55e ${safe}%, #e2e8f0 ${safe}%, #e2e8f0 100%)`;
+  }
+  return 'conic-gradient(from -90deg, #ef4444 0%, #f59e0b 50%, #22c55e 100%)';
+}
+
+function ProgressRing({
+  percent,
+  size = 72,
+  thickness = 8,
+}: {
+  percent: number;
+  size?: number;
+  thickness?: number;
+}) {
+  const safe = clampProgress(percent);
+  const innerSize = Math.max(0, size - thickness * 2);
+  return (
+    <div
+      className="relative flex items-center justify-center rounded-full shadow-sm"
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        background: buildRingBackground(safe),
+      }}
+    >
+      <div
+        className="flex items-center justify-center rounded-full bg-white"
+        style={{ width: `${innerSize}px`, height: `${innerSize}px` }}
+      >
+        <span className="text-[11px] font-bold text-slate-700">{safe.toFixed(0)}%</span>
+      </div>
+    </div>
+  );
+}
+
+function GradientProgressBar({ percent, heightClass = 'h-2' }: { percent: number; heightClass?: string }) {
+  const safe = clampProgress(percent);
+  return (
+    <div className={`relative w-full rounded-full overflow-hidden bg-slate-100 ${heightClass}`}>
+      <div className="absolute inset-0" style={{ background: GRADIENT_LINE }} />
+      <div className="absolute inset-y-0 right-0 bg-slate-100" style={{ left: `${safe}%` }} />
+    </div>
+  );
+}
+
+export default function ProgresPengumpulanSoalPage() {
+  const [session, setSession] = useState<SessionUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [questions, setQuestions] = useState<ProgressQuestion[]>([]);
+  const [listMapel, setListMapel] = useState<string[]>([]);
+  const [listKelas, setListKelas] = useState<string[]>([]);
+  const [filterSubject, setFilterSubject] = useState('');
+  const [filterKelas, setFilterKelas] = useState('');
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+
+  const loadData = useCallback(async (activeSession: SessionUser) => {
+    setLoading(true);
+    setErrorMessage('');
+
+    try {
+      const [cfgRes, questionRes] = await Promise.all([
+        fetch('/api/config'),
+        fetch(`/api/question-bank?${new URLSearchParams({ userID: activeSession.userID, token: activeSession.token })}`),
+      ]);
+
+      const cfgPayload: Record<string, unknown> = cfgRes.ok ? await cfgRes.json() as Record<string, unknown> : {};
+      const questionPayload = questionRes.ok ? await questionRes.json() : [];
+
+      let nextMapel = normalizeStringList(cfgPayload.listMapel);
+      let nextKelas = normalizeStringList(cfgPayload.listKelas);
+
+      if (activeSession.role === 'Guru') {
+        const scopes = parseGuruScopes(activeSession.kelas || '');
+        if (scopes.length === 0) {
+          nextMapel = [];
+          nextKelas = [];
+        } else {
+          const scopeSubjects = uniqueSorted(scopes.map((scope) => scope.subject));
+          const allowedSubjects = new Set(scopeSubjects.map((subject) => normalizeText(subject)));
+          const scopedMapel = nextMapel.filter((subject) => allowedSubjects.has(normalizeText(subject)));
+          nextMapel = scopedMapel.length > 0 ? scopedMapel : scopeSubjects;
+
+          const explicitScopeKelas = uniqueSorted(scopes.flatMap((scope) => scope.kelas));
+          if (explicitScopeKelas.length > 0) {
+            const scopedKelas = nextKelas.filter((kelas) =>
+              explicitScopeKelas.some((scopeKelas) => matchesClassFilter(kelas, scopeKelas))
+            );
+            nextKelas = scopedKelas.length > 0 ? scopedKelas : explicitScopeKelas;
+          }
+        }
+      }
+
+      const parsedQuestions: ProgressQuestion[] = (Array.isArray(questionPayload) ? questionPayload : [])
+        .map((row: unknown) => {
+          const raw = row && typeof row === 'object' ? row as Record<string, unknown> : {};
+          return {
+            bankId: String(raw.bank_id || raw.id || '').trim(),
+            subject: String(raw.subject || '').trim(),
+            kelas: String(raw.kelas || '').trim(),
+            point: parsePoint(raw.point),
+          };
+        })
+        .filter((row) => row.subject);
+
+      const mapelFromData = uniqueSorted(parsedQuestions.map((row) => row.subject));
+      const kelasFromData = uniqueSorted(parsedQuestions.flatMap((row) => parseClassCsv(row.kelas)));
+
+      if (nextMapel.length === 0) nextMapel = mapelFromData;
+      else nextMapel = uniqueSorted([...nextMapel, ...mapelFromData]);
+
+      if (nextKelas.length === 0) nextKelas = kelasFromData;
+      else nextKelas = uniqueSorted([...nextKelas, ...kelasFromData]);
+
+      setQuestions(parsedQuestions);
+      setListMapel(nextMapel);
+      setListKelas(nextKelas);
+      setLastUpdatedAt(new Date());
+    } catch (err) {
+      setErrorMessage(`Gagal memuat data progres: ${String(err)}`);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const raw = sessionStorage.getItem('ujianSession');
+    if (!raw) return;
+    const nextSession = JSON.parse(raw) as SessionUser;
+    setSession(nextSession);
+    void loadData(nextSession);
+  }, [loadData]);
+
+  const subjectOptions = useMemo(() => {
+    if (listMapel.length > 0) return listMapel;
+    return uniqueSorted(questions.map((row) => row.subject));
+  }, [listMapel, questions]);
+
+  const classOptions = useMemo(() => {
+    if (listKelas.length > 0) return listKelas;
+    return uniqueSorted(questions.flatMap((row) => parseClassCsv(row.kelas)));
+  }, [listKelas, questions]);
+
+  useEffect(() => {
+    if (filterSubject && !subjectOptions.includes(filterSubject)) {
+      setFilterSubject('');
+    }
+  }, [filterSubject, subjectOptions]);
+
+  useEffect(() => {
+    if (filterKelas && !classOptions.includes(filterKelas)) {
+      setFilterKelas('');
+    }
+  }, [classOptions, filterKelas]);
+
+  const subjectProgressRows = useMemo(() => {
+    const filteredSubjects = subjectOptions.filter((subject) => {
+      if (!filterSubject) return true;
+      return normalizeText(subject) === normalizeText(filterSubject);
+    });
+
+    const filteredClasses = classOptions.filter((kelas) => {
+      if (!filterKelas) return true;
+      return normalizeText(kelas) === normalizeText(filterKelas);
+    });
+
+    const classTargets = filteredClasses.length > 0 ? filteredClasses : ['Semua Kelas'];
+
+    return filteredSubjects.map((subject): SubjectProgress => {
+      const subjectNorm = normalizeText(subject);
+      const subjectQuestions = questions.filter((row) => normalizeText(row.subject) === subjectNorm);
+
+      const classRows: ClassProgress[] = classTargets.map((kelas) => {
+        const matchedQuestions = kelas === 'Semua Kelas'
+          ? subjectQuestions
+          : subjectQuestions.filter((row) => matchesClassFilter(row.kelas, kelas));
+
+        const totalPoint = matchedQuestions.reduce((sum, row) => sum + row.point, 0);
+        const targetPoint = TARGET_POINT_PER_CLASS;
+        const percent = targetPoint > 0 ? (totalPoint / targetPoint) * 100 : 0;
+
+        return {
+          kelas,
+          totalPoint,
+          targetPoint,
+          percent,
+          questionCount: matchedQuestions.length,
+        };
+      });
+
+      const totalPoint = classRows.reduce((sum, row) => sum + row.totalPoint, 0);
+      const targetPoint = classRows.reduce((sum, row) => sum + row.targetPoint, 0);
+      const percent = targetPoint > 0 ? (totalPoint / targetPoint) * 100 : 0;
+
+      return {
+        subject,
+        totalPoint,
+        targetPoint,
+        percent,
+        questionCount: classRows.reduce((sum, row) => sum + row.questionCount, 0),
+        classRows,
+      };
+    });
+  }, [classOptions, filterKelas, filterSubject, questions, subjectOptions]);
+
+  const summary = useMemo(() => {
+    const totalMapel = subjectProgressRows.length;
+    const totalKelas = subjectProgressRows.reduce((sum, row) => sum + row.classRows.length, 0);
+    const totalPoint = subjectProgressRows.reduce((sum, row) => sum + row.totalPoint, 0);
+    const totalTarget = subjectProgressRows.reduce((sum, row) => sum + row.targetPoint, 0);
+    const percent = totalTarget > 0 ? (totalPoint / totalTarget) * 100 : 0;
+    const completedMapel = subjectProgressRows.filter((row) => row.percent >= 100).length;
+
+    return { totalMapel, totalKelas, totalPoint, totalTarget, percent, completedMapel };
+  }, [subjectProgressRows]);
+
+  async function handleRefresh() {
+    if (!session) return;
+    await loadData(session);
+  }
+
+  if (!session) {
+    return (
+      <div className="min-h-[40vh] flex items-center justify-center">
+        <i className="fas fa-circle-notch fa-spin text-3xl text-blue-500" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 fade-in">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800 font-heading">Progres Pengumpulan Soal</h1>
+          <p className="text-sm text-slate-500">
+            Pantau progres poin bank soal per mapel dan kelas berdasarkan target {TARGET_POINT_PER_CLASS}/{TARGET_POINT_PER_CLASS}.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/dashboard/bank-soal"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition-all"
+          >
+            <i className="fas fa-arrow-left" /> Kembali ke Bank Soal
+          </Link>
+          <button
+            onClick={handleRefresh}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all"
+            disabled={loading}
+          >
+            <i className={`fas ${loading ? 'fa-circle-notch fa-spin' : 'fa-rotate-right'}`} />
+            Muat Ulang
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-sm text-blue-700">
+        Target progres dihitung dari <strong>100 poin per kelas</strong>. Jika mapel dipakai di beberapa kelas, maka target mapel
+        otomatis menjadi kelipatan (contoh 2 kelas = 200 poin, 3 kelas = 300 poin).
+      </div>
+
+      <div className="dash-card p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Mapel Ditampilkan</p>
+            <p className="text-xl font-bold text-slate-800 mt-1">{summary.totalMapel}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Kelas Ditampilkan</p>
+            <p className="text-xl font-bold text-slate-800 mt-1">{summary.totalKelas}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Progres Total</p>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <p className="text-xl font-bold text-slate-800">{formatPoint(summary.totalPoint)} / {formatPoint(summary.totalTarget)} poin</p>
+              <ProgressRing percent={summary.percent} size={56} thickness={7} />
+            </div>
+            <div className="mt-2">
+              <GradientProgressBar percent={summary.percent} />
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Mapel Tuntas</p>
+            <p className="text-xl font-bold text-slate-800 mt-1">{summary.completedMapel} <span className="text-sm font-semibold text-slate-500">({formatPercent(summary.percent)})</span></p>
+          </div>
+        </div>
+      </div>
+
+      <div className="dash-card p-4">
+        <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <p className="text-sm font-semibold text-slate-700">Filter Tampilan</p>
+          <p className="text-xs text-slate-500">
+            {lastUpdatedAt ? `Terakhir diperbarui ${lastUpdatedAt.toLocaleTimeString('id-ID')}` : 'Belum ada waktu pembaruan'}
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
+            <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)} className="input-modern text-sm">
+              <option value="">Semua Mapel</option>
+              {subjectOptions.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
+            <select value={filterKelas} onChange={(e) => setFilterKelas(e.target.value)} className="input-modern text-sm">
+              <option value="">Semua Kelas</option>
+              {classOptions.map((kelas) => <option key={kelas} value={kelas}>{kelas}</option>)}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div className="dash-card p-4">
+        <p className="text-sm font-semibold text-slate-700 mb-3">Indikator Warna Progres</p>
+        <div className="space-y-2">
+          <GradientProgressBar percent={100} heightClass="h-3" />
+          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+            <span>0% (Merah)</span>
+            <span>50% (Kuning)</span>
+            <span>100% (Hijau)</span>
+          </div>
+        </div>
+      </div>
+
+      {errorMessage && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <i className="fas fa-circle-exclamation mr-2" />
+          {errorMessage}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="dash-card p-8 text-center">
+          <i className="fas fa-circle-notch fa-spin text-2xl text-blue-500" />
+          <p className="text-sm text-slate-500 mt-2">Memuat progres pengumpulan soal...</p>
+        </div>
+      ) : subjectProgressRows.length === 0 ? (
+        <div className="dash-card p-8 text-center">
+          <i className="fas fa-inbox text-3xl text-slate-300" />
+          <p className="text-sm text-slate-500 mt-2">Belum ada data mapel/kelas untuk ditampilkan.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {subjectProgressRows.map((subjectRow) => {
+            const statusClass = getStatusClass(subjectRow.percent);
+            const statusLabel = getStatusLabel(subjectRow.percent);
+            return (
+              <div key={subjectRow.subject} className="dash-card p-4">
+                <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-800">{subjectRow.subject}</h2>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {subjectRow.questionCount} butir terdata, total {formatPoint(subjectRow.totalPoint)} / {formatPoint(subjectRow.targetPoint)} poin.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <ProgressRing percent={subjectRow.percent} />
+                    <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${statusClass}`}>
+                      {statusLabel}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mb-3">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600 mb-1">
+                    <span>Progres mapel</span>
+                    <span>{formatPercent(subjectRow.percent)}</span>
+                  </div>
+                  <GradientProgressBar percent={subjectRow.percent} />
+                </div>
+
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="min-w-full text-sm">
+                    <thead className="bg-slate-50">
+                      <tr className="text-slate-600">
+                        <th className="text-left px-3 py-2 font-semibold">Kelas</th>
+                        <th className="text-left px-3 py-2 font-semibold">Butir Soal</th>
+                        <th className="text-left px-3 py-2 font-semibold">Poin</th>
+                        <th className="text-left px-3 py-2 font-semibold">Target</th>
+                        <th className="text-left px-3 py-2 font-semibold">Progres</th>
+                        <th className="text-left px-3 py-2 font-semibold">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {subjectRow.classRows.map((classRow) => {
+                        const classStatusClass = getStatusClass(classRow.percent);
+                        const classStatusLabel = getStatusLabel(classRow.percent);
+                        return (
+                          <tr key={`${subjectRow.subject}-${classRow.kelas}`} className="border-t border-slate-100">
+                            <td className="px-3 py-2 text-slate-700 font-medium">{classRow.kelas}</td>
+                            <td className="px-3 py-2 text-slate-600">{classRow.questionCount}</td>
+                            <td className="px-3 py-2 text-slate-700 font-semibold">{formatPoint(classRow.totalPoint)}</td>
+                            <td className="px-3 py-2 text-slate-600">{formatPoint(classRow.targetPoint)}</td>
+                            <td className="px-3 py-2 text-slate-700 font-semibold min-w-[180px]">
+                              <div className="space-y-1">
+                                <span>{formatPercent(classRow.percent)}</span>
+                                <GradientProgressBar percent={classRow.percent} heightClass="h-1.5" />
+                              </div>
+                            </td>
+                            <td className="px-3 py-2">
+                              <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${classStatusClass}`}>
+                                {classStatusLabel}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
