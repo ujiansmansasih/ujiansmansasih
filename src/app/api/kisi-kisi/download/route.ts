@@ -139,6 +139,8 @@ export async function POST(request: NextRequest) {
 
     const guruNama = normalizeText(profile?.nama) || user.user_id;
     const guruNip = normalizeText(profile?.nip) || '-';
+    const kepalaSekolahNama = normalizeText(process.env.PRINCIPAL_NAME || 'Muhlas Fauzi, S.Pd., M.Pd');
+    const kepalaSekolahNip = normalizeText(process.env.PRINCIPAL_NIP || '197702142010011013') || '-';
 
     const {
       Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
@@ -267,7 +269,8 @@ export async function POST(request: NextRequest) {
             const opsiLines = parseOpsiLines(item.opsi_jawaban || '');
             const opsiParagraphs = opsiLines.length > 0
               ? opsiLines.slice(0, 5).map((line, i) => new Paragraph({
-                  alignment: AlignmentType.LEFT,
+                  alignment: AlignmentType.JUSTIFIED,
+                  indent: { left: 300, hanging: 220 },
                   spacing: { after: 40 },
                   children: [
                     new TextRun({ text: `${optionLabelByIndex(i)}. `, font: 'Arial', size: 20, bold: true }),
@@ -279,7 +282,11 @@ export async function POST(request: NextRequest) {
             return new TableRow({
               children: values.map((value, idx) => {
                 const defaultParagraph = new Paragraph({
-                  alignment: idx === 0 ? AlignmentType.CENTER : AlignmentType.LEFT,
+                  alignment: idx === 0
+                    ? AlignmentType.CENTER
+                    : idx === 6
+                      ? AlignmentType.LEFT
+                      : AlignmentType.JUSTIFIED,
                   children: [new TextRun({ text: value, font: 'Arial', size: 20 })],
                 });
                 return new TableCell({
@@ -299,36 +306,53 @@ export async function POST(request: NextRequest) {
       new Paragraph({ spacing: { before: 360, after: 80 }, children: [new TextRun('')] }),
       new Table({
         width: { size: CONTENT_W, type: WidthType.DXA },
-        columnWidths: [Math.floor(CONTENT_W * 0.58), Math.floor(CONTENT_W * 0.42)],
+        columnWidths: [Math.floor(CONTENT_W * 0.5), CONTENT_W - Math.floor(CONTENT_W * 0.5)],
         rows: [
           new TableRow({
             children: [
               new TableCell({
                 borders: borderNone,
-                width: { size: Math.floor(CONTENT_W * 0.58), type: WidthType.DXA },
-                children: [new Paragraph({ children: [new TextRun('')] })],
+                width: { size: Math.floor(CONTENT_W * 0.5), type: WidthType.DXA },
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.LEFT,
+                    children: [new TextRun({ text: 'Mengetahui,', font: 'Arial', size: 22 })],
+                  }),
+                  new Paragraph({
+                    alignment: AlignmentType.LEFT,
+                    children: [new TextRun({ text: 'Kepala SMA Negeri 1 Sumberasih', font: 'Arial', size: 22 })],
+                  }),
+                  new Paragraph({ spacing: { before: 900 }, children: [new TextRun('')] }),
+                  new Paragraph({
+                    alignment: AlignmentType.LEFT,
+                    children: [new TextRun({ text: kepalaSekolahNama, font: 'Arial', size: 22 })],
+                  }),
+                  new Paragraph({
+                    alignment: AlignmentType.LEFT,
+                    children: [new TextRun({ text: `NIP. ${kepalaSekolahNip}`, font: 'Arial', size: 22 })],
+                  }),
+                ],
               }),
               new TableCell({
                 borders: borderNone,
-                width: { size: Math.floor(CONTENT_W * 0.42), type: WidthType.DXA },
+                width: { size: CONTENT_W - Math.floor(CONTENT_W * 0.5), type: WidthType.DXA },
                 children: [
                   new Paragraph({
-                    alignment: AlignmentType.CENTER,
+                    alignment: AlignmentType.LEFT,
                     children: [new TextRun({ text: `Sumberasih, ${formatTanggalIndonesia()}`, font: 'Arial', size: 22 })],
                   }),
                   new Paragraph({
-                    alignment: AlignmentType.CENTER,
-                    spacing: { before: 60 },
+                    alignment: AlignmentType.LEFT,
                     children: [new TextRun({ text: 'Guru Mata Pelajaran,', font: 'Arial', size: 22 })],
                   }),
-                  new Paragraph({ spacing: { before: 420 }, children: [new TextRun('')] }),
+                  new Paragraph({ spacing: { before: 900 }, children: [new TextRun('')] }),
                   new Paragraph({
-                    alignment: AlignmentType.CENTER,
-                    children: [new TextRun({ text: `[${guruNama}]`, bold: true, font: 'Arial', size: 22 })],
+                    alignment: AlignmentType.LEFT,
+                    children: [new TextRun({ text: guruNama, font: 'Arial', size: 22 })],
                   }),
                   new Paragraph({
-                    alignment: AlignmentType.CENTER,
-                    children: [new TextRun({ text: `[${guruNip}]`, font: 'Arial', size: 22 })],
+                    alignment: AlignmentType.LEFT,
+                    children: [new TextRun({ text: `NIP. ${guruNip}`, font: 'Arial', size: 22 })],
                   }),
                 ],
               }),

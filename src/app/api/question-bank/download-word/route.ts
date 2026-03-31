@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
     const {
       Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
-      ImageRun, AlignmentType, BorderStyle, WidthType,
+      ImageRun, AlignmentType, BorderStyle, WidthType, LineRuleType,
     } = await import('docx');
 
     // FIX #5: A4, semua margin 2 cm = 1134 DXA
@@ -41,9 +41,19 @@ export async function POST(req: NextRequest) {
     const borderNone = { top: border0, bottom: border0, left: border0, right: border0 };
     const borderThin = { style: BorderStyle.SINGLE, size: 1, color: 'CCCCCC' };
     const borderAll  = { top: borderThin, bottom: borderThin, left: borderThin, right: borderThin };
+    const FONT_NAME = 'Arial';
+    const BODY_SIZE = 24; // 12 pt
+    const BODY_LINE = 276; // 1.15
+    const bodyLineSpacing = { line: BODY_LINE, lineRule: LineRuleType.AUTO };
 
     const stripHtml = (s: string) =>
-      String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      String(s || '')
+        .replace(/<br\s*\/?>/gi, ' ')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;|&#160;|&#xA0;/gi, ' ')
+        .replace(/[\u00A0\u2007\u202F]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
     const emptyPara = (spacing = 0) =>
       new Paragraph({ spacing: { before: spacing, after: spacing }, children: [new TextRun('')] });
     const formatTanggalIndonesia = (date = new Date()) => {
@@ -61,11 +71,13 @@ export async function POST(req: NextRequest) {
           ? optText.toLowerCase() === stripHtml(correct).toLowerCase()
           : (correct || '').toUpperCase().split(',').map((c: string) => c.trim()).includes(letter);
         return new Paragraph({
-          spacing: { before: 40, after: 40 },
-          indent:  { left: 360 },
+          alignment: AlignmentType.JUSTIFIED,
+          spacing: { before: 40, after: 40, ...bodyLineSpacing },
+          // hanging indent agar baris ke-2 dst sejajar awal teks (setelah "A. ")
+          indent:  { left: 720, hanging: 240 },
           children: [
-            new TextRun({ text: `${letter}. `, bold: isCorrect, font: 'Arial', size: 22 }),
-            new TextRun({ text: optText,        bold: isCorrect, font: 'Arial', size: 22 }),
+            new TextRun({ text: `${letter}. `, bold: isCorrect, font: FONT_NAME, size: BODY_SIZE }),
+            new TextRun({ text: optText,        bold: isCorrect, font: FONT_NAME, size: BODY_SIZE }),
           ],
         });
       });
@@ -77,11 +89,13 @@ export async function POST(req: NextRequest) {
       return opts.map((stmt, i) => {
         const val = keyObj[i] || keyObj[String(i)] || '';
         return new Paragraph({
-          spacing: { before: 40, after: 40 }, indent: { left: 720 },
+          alignment: AlignmentType.JUSTIFIED,
+          spacing: { before: 40, after: 40, ...bodyLineSpacing },
+          indent: { left: 720, hanging: 240 },
           children: [
-            new TextRun({ text: `${i + 1}. `, font: 'Arial', size: 22 }),
-            new TextRun({ text: stripHtml(String(stmt)), font: 'Arial', size: 22 }),
-            val ? new TextRun({ text: `  -> ${val}`, bold: true, color: val === 'Benar' ? '1F7A4D' : 'C0392B', font: 'Arial', size: 22 }) : new TextRun(''),
+            new TextRun({ text: `${i + 1}. `, font: FONT_NAME, size: BODY_SIZE }),
+            new TextRun({ text: stripHtml(String(stmt)), font: FONT_NAME, size: BODY_SIZE }),
+            val ? new TextRun({ text: `  -> ${val}`, bold: true, color: val === 'Benar' ? '1F7A4D' : 'C0392B', font: FONT_NAME, size: BODY_SIZE }) : new TextRun(''),
           ],
         });
       });
@@ -95,10 +109,10 @@ export async function POST(req: NextRequest) {
         columnWidths: colW,
         indent: { size: 480, type: WidthType.DXA },
         rows: pairs.map((p, i) => new TableRow({ children: [
-          new TableCell({ borders: borderAll, width: { size: colW[0], type: WidthType.DXA }, margins: { top:80,bottom:80,left:80,right:80 }, children: [new Paragraph({ children: [new TextRun({ text: String.fromCharCode(65+i)+'.', font:'Arial', size:22 })] })] }),
-          new TableCell({ borders: borderAll, width: { size: colW[1], type: WidthType.DXA }, margins: { top:80,bottom:80,left:100,right:80 }, children: [new Paragraph({ children: [new TextRun({ text: p.q, font:'Arial', size:22 })] })] }),
-          new TableCell({ borders: borderAll, width: { size: colW[2], type: WidthType.DXA }, margins: { top:80,bottom:80,left:80,right:80 }, children: [new Paragraph({ children: [new TextRun({ text: String.fromCharCode(97+i)+'.', font:'Arial', size:22 })] })] }),
-          new TableCell({ borders: borderAll, width: { size: colW[3], type: WidthType.DXA }, margins: { top:80,bottom:80,left:100,right:80 }, children: [new Paragraph({ children: [new TextRun({ text: p.a, font:'Arial', size:22 })] })] }),
+          new TableCell({ borders: borderAll, width: { size: colW[0], type: WidthType.DXA }, margins: { top:80,bottom:80,left:80,right:80 }, children: [new Paragraph({ children: [new TextRun({ text: String.fromCharCode(65+i)+'.', font:FONT_NAME, size:BODY_SIZE })] })] }),
+          new TableCell({ borders: borderAll, width: { size: colW[1], type: WidthType.DXA }, margins: { top:80,bottom:80,left:100,right:80 }, children: [new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: bodyLineSpacing, children: [new TextRun({ text: p.q, font:FONT_NAME, size:BODY_SIZE })] })] }),
+          new TableCell({ borders: borderAll, width: { size: colW[2], type: WidthType.DXA }, margins: { top:80,bottom:80,left:80,right:80 }, children: [new Paragraph({ children: [new TextRun({ text: String.fromCharCode(97+i)+'.', font:FONT_NAME, size:BODY_SIZE })] })] }),
+          new TableCell({ borders: borderAll, width: { size: colW[3], type: WidthType.DXA }, margins: { top:80,bottom:80,left:100,right:80 }, children: [new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: bodyLineSpacing, children: [new TextRun({ text: p.a, font:FONT_NAME, size:BODY_SIZE })] })] }),
         ]})),
       });
     }
@@ -111,6 +125,8 @@ export async function POST(req: NextRequest) {
     const nipGuru = stripHtml(userNip || '-') || '-';
     const namaMapel = stripHtml(subject || '-') || '-';
     const namaKelas = stripHtml(kelas || '-') || '-';
+    const kepalaSekolahNama = stripHtml(process.env.PRINCIPAL_NAME || 'Muhlas Fauzi, S.Pd., M.Pd');
+    const kepalaSekolahNip = stripHtml(process.env.PRINCIPAL_NIP || '197702142010011013') || '-';
 
     // FIX #6: Logo sekolah paling atas
     const logoPath = path.join(process.cwd(), 'public', 'logosekolah.png');
@@ -161,17 +177,17 @@ export async function POST(req: NextRequest) {
             new TableCell({
               borders: borderNone,
               width: { size: 2200, type: WidthType.DXA },
-              children: [new Paragraph({ children: [new TextRun({ text: label, font: 'Arial', size: 22 })] })],
+              children: [new Paragraph({ spacing: bodyLineSpacing, children: [new TextRun({ text: label, font: FONT_NAME, size: BODY_SIZE })] })],
             }),
             new TableCell({
               borders: borderNone,
               width: { size: 220, type: WidthType.DXA },
-              children: [new Paragraph({ children: [new TextRun({ text: ':', font: 'Arial', size: 22 })] })],
+              children: [new Paragraph({ spacing: bodyLineSpacing, children: [new TextRun({ text: ':', font: FONT_NAME, size: BODY_SIZE })] })],
             }),
             new TableCell({
               borders: borderNone,
               width: { size: CONTENT_W - 2420, type: WidthType.DXA },
-              children: [new Paragraph({ children: [new TextRun({ text: value || '-', font: 'Arial', size: 22 })] })],
+              children: [new Paragraph({ spacing: bodyLineSpacing, children: [new TextRun({ text: value || '-', font: FONT_NAME, size: BODY_SIZE })] })],
             }),
           ],
         })),
@@ -202,17 +218,19 @@ export async function POST(req: NextRequest) {
       children.push(new Paragraph({
         spacing: { before: 280, after: 140 },
         border:  { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'CCCCCC', space: 1 } },
-        children: [new TextRun({ text: TYPE_LABELS[tipe], bold: true, color: '1F3864', size: 22, font: 'Arial' })],
+        children: [new TextRun({ text: TYPE_LABELS[tipe], bold: true, color: '1F3864', size: BODY_SIZE, font: FONT_NAME })],
       }));
 
       for (const q of soalList) {
         globalNo++;
         children.push(new Paragraph({
-          spacing: { before: 160, after: 60 },
-          indent:  { left: 480, hanging: 360 },
+          alignment: AlignmentType.JUSTIFIED,
+          spacing: { before: 160, after: 60, ...bodyLineSpacing },
+          // hanging indent agar baris lanjutan lurus di awal teks soal
+          indent:  { left: 720, hanging: 300 },
           children: [
-            new TextRun({ text: `${globalNo}. `, bold: true, font: 'Arial', size: 22 }),
-            new TextRun({ text: stripHtml(q.content), font: 'Arial', size: 22 }),
+            new TextRun({ text: `${globalNo}. `, bold: true, font: FONT_NAME, size: BODY_SIZE }),
+            new TextRun({ text: stripHtml(q.content), font: FONT_NAME, size: BODY_SIZE }),
           ],
         }));
 
@@ -227,8 +245,8 @@ export async function POST(req: NextRequest) {
           if (pairs.length > 0) { children.push(emptyPara(60)); children.push(renderJodoh(pairs)); children.push(emptyPara(60)); }
         } else if (tipe === 'Esai') {
           children.push(new Paragraph({
-            spacing: { before: 80, after: 40 }, indent: { left: 360 },
-            children: [new TextRun({ text: 'Jawaban: ', italics: true, color: '888888', size: 20, font: 'Arial' })],
+            spacing: { before: 80, after: 40, ...bodyLineSpacing }, indent: { left: 360 },
+            children: [new TextRun({ text: 'Jawaban: ', italics: true, color: '888888', size: BODY_SIZE, font: FONT_NAME })],
           }));
           for (let li = 0; li < 3; li++) {
             children.push(new Paragraph({
@@ -245,31 +263,42 @@ export async function POST(req: NextRequest) {
     // FOOTER TTD
     children.push(emptyPara(360));
     const tglStr = `Sumberasih, ${formatTanggalIndonesia()}`;
+    const leftSignWidth = Math.floor(CONTENT_W * 0.5);
+    const rightSignWidth = CONTENT_W - leftSignWidth;
+    const signGap = 900;
 
     children.push(new Table({
       width: { size: CONTENT_W, type: WidthType.DXA },
-      columnWidths: [Math.floor(CONTENT_W*0.58), Math.floor(CONTENT_W*0.42)],
+      columnWidths: [leftSignWidth, rightSignWidth],
       rows: [new TableRow({ children: [
-        new TableCell({ borders: borderNone, width: { size: Math.floor(CONTENT_W*0.58), type: WidthType.DXA }, children: [new Paragraph({ children: [new TextRun('')] })] }),
-        new TableCell({ borders: borderNone, width: { size: Math.floor(CONTENT_W*0.42), type: WidthType.DXA }, children: [
-          new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: tglStr, font: 'Arial', size: 22 })] }),
-          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60 }, children: [new TextRun({ text: 'Guru Mata Pelajaran,', font: 'Arial', size: 22 })] }),
-          new Paragraph({ spacing: { before: 420 }, children: [new TextRun('')] }),
-          new Paragraph({
-                    alignment: AlignmentType.CENTER,
-                    children: [new TextRun({ text: `[${namaGuru}]`, bold: true, font: 'Arial', size: 22 })],
-                  }),
-                  new Paragraph({
-                    alignment: AlignmentType.CENTER,
-                    children: [new TextRun({ text: `[${nipGuru}]`, font: 'Arial', size: 22 })],
-                  }),
-        ]}),
+        new TableCell({
+          borders: borderNone,
+          width: { size: leftSignWidth, type: WidthType.DXA },
+          children: [
+            new Paragraph({ alignment: AlignmentType.LEFT, spacing: bodyLineSpacing, children: [new TextRun({ text: 'Mengetahui,', font: FONT_NAME, size: BODY_SIZE })] }),
+            new Paragraph({ alignment: AlignmentType.LEFT, spacing: bodyLineSpacing, children: [new TextRun({ text: 'Kepala SMA Negeri 1 Sumberasih', font: FONT_NAME, size: BODY_SIZE })] }),
+            new Paragraph({ spacing: { before: signGap, after: 0 }, children: [new TextRun('')] }),
+            new Paragraph({ alignment: AlignmentType.LEFT, spacing: bodyLineSpacing, children: [new TextRun({ text: kepalaSekolahNama, font: FONT_NAME, size: BODY_SIZE })] }),
+            new Paragraph({ alignment: AlignmentType.LEFT, spacing: bodyLineSpacing, children: [new TextRun({ text: `NIP. ${kepalaSekolahNip}`, font: FONT_NAME, size: BODY_SIZE })] }),
+          ],
+        }),
+        new TableCell({
+          borders: borderNone,
+          width: { size: rightSignWidth, type: WidthType.DXA },
+          children: [
+            new Paragraph({ alignment: AlignmentType.LEFT, spacing: bodyLineSpacing, children: [new TextRun({ text: tglStr, font: FONT_NAME, size: BODY_SIZE })] }),
+            new Paragraph({ alignment: AlignmentType.LEFT, spacing: bodyLineSpacing, children: [new TextRun({ text: 'Guru Mata Pelajaran,', font: FONT_NAME, size: BODY_SIZE })] }),
+            new Paragraph({ spacing: { before: signGap, after: 0 }, children: [new TextRun('')] }),
+            new Paragraph({ alignment: AlignmentType.LEFT, spacing: bodyLineSpacing, children: [new TextRun({ text: namaGuru, font: FONT_NAME, size: BODY_SIZE })] }),
+            new Paragraph({ alignment: AlignmentType.LEFT, spacing: bodyLineSpacing, children: [new TextRun({ text: `NIP. ${nipGuru}`, font: FONT_NAME, size: BODY_SIZE })] }),
+          ],
+        }),
       ]})]
     }));
 
     // BUILD DOCUMENT
     const doc = new Document({
-      styles: { default: { document: { run: { font: 'Arial', size: 22 } } } },
+      styles: { default: { document: { run: { font: FONT_NAME, size: BODY_SIZE } } } },
       sections: [{ properties: { page: { size: { width: PAGE_W, height: PAGE_H }, margin: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN } } }, children }],
     });
 

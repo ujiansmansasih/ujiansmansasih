@@ -1053,6 +1053,31 @@ export default function BankSoalPage() {
   function stripHtml(str: string) {
     return String(str || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   }
+  function stripOptionPrefixForDisplay(optionHtml: string) {
+    let cleaned = String(optionHtml || '');
+
+    const patterns: RegExp[] = [
+      // A. ..., A) ..., (A) ...
+      /^(\s*)(?:\([A-Za-z]\)|[A-Za-z][\.\):])(?:\s|&nbsp;|\u00A0)*/i,
+      // <p>A. ...</p> atau <strong>A.</strong> ...
+      /^(\s*(?:<[^>]+>\s*)+)(?:\([A-Za-z]\)|[A-Za-z][\.\):])(?:\s|&nbsp;|\u00A0)*/i,
+    ];
+
+    for (const pattern of patterns) {
+      const next = cleaned.replace(pattern, '$1');
+      if (next !== cleaned) {
+        cleaned = next;
+        break;
+      }
+    }
+
+    // Jika masih ada huruf label terpisah via tag di awal, hapus juga.
+    cleaned = cleaned
+      .replace(/^(\s*)<(strong|b|span|font)[^>]*>\s*(?:\([A-Za-z]\)|[A-Za-z][\.\):])\s*<\/\2>(?:\s|&nbsp;|\u00A0)*/i, '$1')
+      .replace(/<(strong|b|span|font)[^>]*>\s*<\/\1>/gi, '');
+
+    return cleaned;
+  }
   function getQuestionOptions(raw: unknown): unknown[] {
     if (Array.isArray(raw)) return raw;
     if (typeof raw === 'string') {
@@ -2377,13 +2402,12 @@ export default function BankSoalPage() {
                             })()
                           ) : (
                             (options as unknown[]).map((opt, i) => {
-                              const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
                               const optionHtml = String(opt || '');
+                              const optionHtmlDisplay = stripOptionPrefixForDisplay(optionHtml);
                               const isKey = stripHtml(optionHtml).toLowerCase() === stripHtml(q.correct_answer).toLowerCase();
                               return (
                                 <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50' : 'border-slate-200'}`}>
-                                  <span className={`font-bold flex-shrink-0 ${isKey ? 'text-green-600' : 'text-blue-500'}`}>{letters[i] || `${i + 1}.`}</span>
-                                  <span dangerouslySetInnerHTML={{ __html: optionHtml }} />
+                                  <span dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
                                   {isKey && <i className="fas fa-check-circle text-green-500 ml-auto" />}
                                 </div>
                               );
@@ -2453,12 +2477,12 @@ export default function BankSoalPage() {
                     })()
                   ) : (
                     (previewQ.options as string[]).map((opt, i) => {
-                      const letters = ['A','B','C','D','E'];
-                      const isKey = stripHtml(String(opt)).toLowerCase() === stripHtml(previewQ.correct_answer).toLowerCase();
+                      const optionHtml = String(opt || '');
+                      const optionHtmlDisplay = stripOptionPrefixForDisplay(optionHtml);
+                      const isKey = stripHtml(optionHtml).toLowerCase() === stripHtml(previewQ.correct_answer).toLowerCase();
                       return (
                         <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50' : 'border-slate-200'}`}>
-                          <span className={`font-bold flex-shrink-0 ${isKey ? 'text-green-600' : 'text-blue-500'}`}>{letters[i]}</span>
-                          <span dangerouslySetInnerHTML={{ __html: String(opt) }} />
+                          <span dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
                           {isKey && <i className="fas fa-check-circle text-green-500 ml-auto" />}
                         </div>
                       );

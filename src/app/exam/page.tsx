@@ -949,7 +949,7 @@ export default function ExamPage() {
                   <i className={`fas fa-flag ${flagged.has(q.question_id) ? '' : 'far'}`} />
                 </button>
               </div>
-              <div className="question-content question-text text-slate-800 mb-5 sm:mb-6 text-sm sm:text-base leading-relaxed"
+              <div className="question-content question-text whitespace-pre-line text-slate-800 mb-5 sm:mb-6 text-sm sm:text-base leading-relaxed"
                 dangerouslySetInnerHTML={{ __html: q.content }} />
               {q.image_url && (
                 <div className="mb-5 sm:mb-6">
@@ -1133,6 +1133,29 @@ export default function ExamPage() {
   );
 }
 
+const OPTION_PREFIX_PATTERNS: RegExp[] = [
+  // Contoh: "A. ...", "A)...", "(A) ..."
+  /^(\s*)(?:\([A-Za-z]\)|[A-Za-z][\.\):])(?:\s|&nbsp;|\u00A0)*/i,
+  // Contoh: "<p>A. ...</p>", "<strong>A.</strong> ..."
+  /^(\s*(?:<[^>]+>\s*)+)(?:\([A-Za-z]\)|[A-Za-z][\.\):])(?:\s|&nbsp;|\u00A0)*/i,
+];
+
+function stripOptionPrefixForDisplay(optionHtml: string): string {
+  let cleaned = optionHtml;
+
+  for (const pattern of OPTION_PREFIX_PATTERNS) {
+    const next = cleaned.replace(pattern, '$1');
+    if (next !== cleaned) {
+      cleaned = next;
+      break;
+    }
+  }
+
+  // Bersihkan tag kosong sisa wrapper label, misal <strong></strong>
+  cleaned = cleaned.replace(/<(strong|b|span|font)[^>]*>\s*<\/\1>/gi, '');
+  return cleaned;
+}
+
 function QuestionInput({ q, answers, setAnswer }: {
   q: Question; answers: Answers; setAnswer: (id: string, v: unknown) => void;
 }) {
@@ -1143,13 +1166,14 @@ function QuestionInput({ q, answers, setAnswer }: {
       <div className="space-y-3">
         {opts.map((opt, i) => {
           const text = String(opt);
+          const displayText = stripOptionPrefixForDisplay(text);
           const isChecked = answers[q.question_id] === text;
           return (
             <label key={i} className={`option-label ${isChecked ? 'checked' : ''}`}>
               <input type="radio" name={q.question_id} value={text} checked={isChecked}
                 onChange={() => setAnswer(q.question_id, text)} className="sr-only" />
               <div className="custom-radio"><div className="custom-radio-dot" /></div>
-              <span className="question-content" dangerouslySetInnerHTML={{ __html: text }} />
+              <span className="question-content" dangerouslySetInnerHTML={{ __html: displayText }} />
             </label>
           );
         })}
@@ -1177,6 +1201,7 @@ function QuestionInput({ q, answers, setAnswer }: {
         </div>
         {opts.map((opt, i) => {
           const text = String(opt);
+          const displayText = stripOptionPrefixForDisplay(text);
           const isChecked = selected.includes(text);
           return (
             <label key={i} className={`option-label ${isChecked ? 'checked' : ''}`}>
@@ -1193,7 +1218,7 @@ function QuestionInput({ q, answers, setAnswer }: {
                   }
                 }} />
               <div className="custom-radio rounded-md"><div className="custom-radio-dot rounded-sm" /></div>
-              <span className="question-content" dangerouslySetInnerHTML={{ __html: text }} />
+              <span className="question-content" dangerouslySetInnerHTML={{ __html: displayText }} />
             </label>
           );
         })}
@@ -1218,9 +1243,11 @@ function QuestionInput({ q, answers, setAnswer }: {
     const bsAnswers = (answers[q.question_id] as Record<string, string>) || {};
     return (
       <div className="space-y-3">
-        {opts.map((stmt, i) => (
+        {opts.map((stmt, i) => {
+          const stmtText = stripOptionPrefixForDisplay(String(stmt));
+          return (
           <div key={i} className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 p-3 sm:p-4 bg-slate-50 rounded-xl border border-slate-200">
-            <div className="flex-1 question-content text-sm" dangerouslySetInnerHTML={{ __html: String(stmt) }} />
+            <div className="flex-1 question-content text-sm" dangerouslySetInnerHTML={{ __html: stmtText }} />
             <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto sm:flex-shrink-0">
               {['Benar', 'Salah'].map(val => (
                 <button key={val}
@@ -1233,7 +1260,7 @@ function QuestionInput({ q, answers, setAnswer }: {
               ))}
             </div>
           </div>
-        ))}
+        )})}
       </div>
     );
   }
