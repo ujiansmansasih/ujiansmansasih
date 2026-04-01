@@ -131,7 +131,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           async
         />
       </head>
-      <body className="font-sans bg-slate-50 text-slate-700 overflow-x-hidden">
+      <body className="font-sans bg-transparent text-slate-700 overflow-x-hidden antialiased">
         <DynamicFavicon />
         <PwaInstallPrompt />
         {children}

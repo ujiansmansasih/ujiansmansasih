@@ -160,29 +160,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const SidebarContent = () => (
     <>
       {/* Header */}
-      <div className={`flex items-center px-4 py-3 border-b border-white/10 ${collapsed ? 'justify-center' : 'justify-between'}`}>
+      <div className={`flex items-center px-3.5 py-3.5 border-b border-white/15 backdrop-blur-[1px] ${collapsed ? 'justify-center' : 'justify-between'}`}>
         {!collapsed && (
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-blue-500 rounded-xl flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-400 to-indigo-500 shadow-md shadow-blue-900/30 ring-1 ring-white/35 flex items-center justify-center">
               <i className="fas fa-graduation-cap text-white text-lg" />
             </div>
             <div>
-              <p className="font-bold text-white text-sm leading-tight sidebar-header-text">Ujian Online</p>
-              <p className="text-indigo-300 text-xs sidebar-header-text">{session?.role === 'Admin' ? 'Admin Panel' : 'Panel Guru'}</p>
+              <p className="font-bold text-white text-sm leading-tight tracking-wide sidebar-header-text">Ujian Online</p>
+              <p className="text-indigo-200/90 text-xs sidebar-header-text">{session?.role === 'Admin' ? 'Admin Panel' : 'Panel Guru'}</p>
             </div>
           </div>
         )}
         <button
           onClick={() => setCollapsed(v => !v)}
-          className="text-indigo-300 hover:text-white transition-colors hidden lg:block"
+          className="hidden lg:inline-flex w-7 h-7 items-center justify-center rounded-lg text-indigo-200 hover:text-white hover:bg-white/10 transition-all border border-white/0 hover:border-white/20"
         >
           <i className={`fas fa-${collapsed ? 'angle-right' : 'angle-left'}`} />
         </button>
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 px-3 py-2 overflow-y-auto">
-        {!collapsed && <p className="section-label text-xs text-indigo-400 font-semibold uppercase tracking-wider px-3 mb-1">Menu</p>}
+      <nav className="flex-1 px-2.5 py-2.5 overflow-y-auto">
+        {!collapsed && <p className="section-label text-[11px] text-indigo-200/75 font-semibold uppercase tracking-wider px-3 mb-1.5">Menu</p>}
         {menu.map(item => (
           <Link
             key={item.href}
@@ -197,7 +197,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </nav>
 
       {/* Logout */}
-      <div className="px-3 py-2 border-t border-white/10">
+      <div className="px-2.5 py-2.5 border-t border-white/15">
         <button onClick={handleLogout} className={`sidebar-item w-full text-left text-red-300 hover:text-red-200 hover:bg-red-500/10 ${collapsed ? 'justify-center' : ''}`}>
           <i className="fas fa-sign-out-alt" />
           <span className="sidebar-text">Keluar</span>
@@ -213,10 +213,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
+    <div className="flex h-screen bg-transparent overflow-hidden">
       {/* Desktop sidebar */}
       <aside
-        className={`sidebar-bg hidden lg:flex flex-col flex-shrink-0 overflow-hidden transition-all duration-300 ${collapsed ? 'w-20 sidebar-collapsed' : 'w-64'}`}
+        className={`relative sidebar-bg hidden lg:flex flex-col flex-shrink-0 overflow-hidden transition-all duration-300 ${collapsed ? 'w-20 sidebar-collapsed' : 'w-64'}`}
       >
         <SidebarContent />
       </aside>
@@ -224,28 +224,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Mobile sidebar overlay */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="relative sidebar-bg w-80 max-w-[85vw] flex flex-col">
+          <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} />
+          <aside className="relative sidebar-bg w-80 max-w-[85vw] flex flex-col shadow-2xl shadow-slate-900/40">
             <SidebarContent />
           </aside>
         </div>
       )}
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-transparent">
         {/* Top bar */}
-        <header className="bg-white border-b border-slate-200 px-3 sm:px-4 lg:px-6 py-3 sm:py-4 flex items-center justify-between flex-shrink-0 shadow-sm">
-          <button onClick={() => setMobileOpen(true)} className="lg:hidden text-slate-500 hover:text-slate-700 p-1.5 -ml-1">
+        <header className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-4 lg:px-6 py-3 sm:py-4 flex items-center justify-between flex-shrink-0 shadow-[0_8px_22px_-18px_rgba(15,23,42,0.45)]">
+          <button onClick={() => setMobileOpen(true)} className="lg:hidden text-slate-500 hover:text-slate-700 p-2 rounded-xl border border-slate-200 bg-white shadow-sm -ml-1">
             <i className="fas fa-bars text-xl" />
           </button>
           <div className="flex items-center gap-2 sm:gap-3 ml-auto min-w-0">
-            <div className="hidden md:flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+            <div className="hidden md:flex items-center rounded-2xl border border-slate-200 bg-white/90 p-1 shadow-sm">
               <button
                 onClick={() => setDensity('normal')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
                   density === 'normal'
-                    ? 'bg-white text-slate-700 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'bg-slate-100 text-slate-700 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/80'
                 }`}
               >
                 Normal
@@ -254,8 +254,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 onClick={() => setDensity('compact')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
                   density === 'compact'
-                    ? 'bg-blue-500 text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/80'
                 }`}
               >
                 Compact
@@ -264,8 +264,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 onClick={() => setDensity('super')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
                   density === 'super'
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'bg-gradient-to-r from-indigo-500 to-indigo-600 text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/80'
                 }`}
               >
                 Super
@@ -283,7 +283,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </span>
             <button
               onClick={cycleDensityMode}
-              className={`md:hidden w-8 h-8 rounded-lg border flex items-center justify-center transition-all ${mobileModeStyle}`}
+              className={`md:hidden w-9 h-9 rounded-xl border bg-white shadow-sm flex items-center justify-center transition-all ${mobileModeStyle}`}
               title={superFallbackNotice
                 ? 'Super Compact hanya aktif di Manajemen User, Rekap Nilai, dan Hasil Ujian'
                 : `Mode tampilan: ${density === 'super' ? 'Super Compact' : density === 'compact' ? 'Compact' : 'Normal'}`
@@ -291,20 +291,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             >
               <i className={`fas ${mobileModeIcon}`} />
             </button>
-            <span className="text-xs text-slate-400 hidden md:block truncate max-w-[180px]">
+            <span className="text-xs text-slate-500 font-medium hidden md:block truncate max-w-[180px]">
               {session.username}
             </span>
             <span className="text-sm text-slate-500 hidden sm:block">
               {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </span>
-            <div className="w-8 h-8 bg-gradient-to-br from-blue-400 to-purple-500 rounded-full flex items-center justify-center">
+            <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-full flex items-center justify-center shadow-sm">
               <span className="text-white font-bold text-xs">{session.username.charAt(0)}</span>
             </div>
           </div>
         </header>
 
         {/* Page content */}
-        <main className={`flex-1 overflow-y-auto ${mainPaddingClass} ${densityClass}`}>
+        <main className={`flex-1 overflow-y-auto ${mainPaddingClass} ${densityClass} bg-transparent`}>
           {children}
         </main>
       </div>
