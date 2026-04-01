@@ -4,6 +4,12 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope, filterRowsByGuruScope } from '@/lib/guru-scope';
 import { matchesClassFilter } from '@/lib/class-utils';
+import {
+  detectQuestionDifficulty,
+  detectQuestionLevel,
+  normalizeTagList,
+  removeWorkflowMetaTags,
+} from '@/lib/question-workflow';
 
 // Helper verifikasi session
 async function verifySession(userID: string, token: string) {
@@ -68,6 +74,17 @@ export async function GET(request: NextRequest) {
     rows = rows.filter((row: { kelas?: string }) => matchesClassFilter(row.kelas, kelas));
   }
 
+  rows = rows
+    .map((row: Record<string, unknown>) => {
+      const tags = normalizeTagList(row.tags);
+      return {
+        ...row,
+        tags: removeWorkflowMetaTags(tags),
+        question_level: detectQuestionLevel(tags),
+        question_difficulty: detectQuestionDifficulty(tags),
+      };
+    });
+
   return NextResponse.json(rows);
 }
 
@@ -75,7 +92,20 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { userID, token, subject, kelas, type, content, image, options, correct, isRequired, point, tags } = body;
+    const {
+      userID,
+      token,
+      subject,
+      kelas,
+      type,
+      content,
+      image,
+      options,
+      correct,
+      isRequired,
+      point,
+      tags,
+    } = body;
 
     const user = await verifySession(userID, token);
     if (!user) {
@@ -100,6 +130,7 @@ export async function POST(request: NextRequest) {
       try { parsedOptions = JSON.parse(options); } catch { parsedOptions = []; }
     }
     if (!Array.isArray(parsedOptions)) parsedOptions = [];
+    const cleanTags = removeWorkflowMetaTags(normalizeTagList(tags));
 
     const { error } = await supabaseAdmin.from('question_bank').insert({
       bank_id: bankId,
@@ -112,7 +143,7 @@ export async function POST(request: NextRequest) {
       correct_answer: correct || '',
       is_required: isRequired !== false,
       point: parsedPoint,
-      tags: Array.isArray(tags) ? tags : [],
+      tags: cleanTags,
       created_by: userID,
     });
 
@@ -164,6 +195,7 @@ export async function PUT(request: NextRequest) {
     if (parsedPoint === null) {
       return NextResponse.json({ success: false, message: 'Bobot nilai wajib diisi dan harus lebih dari 0.' });
     }
+    const baseUserTags = removeWorkflowMetaTags(normalizeTagList(tags));
 
     const baseUpdate = {
       subject,
@@ -174,7 +206,6 @@ export async function PUT(request: NextRequest) {
       correct_answer: correct || '',
       is_required: isRequired !== false,
       point: parsedPoint,
-      tags: Array.isArray(tags) ? tags : [],
     };
 
     const targetBankIds = Array.isArray(bankIds)
@@ -218,18 +249,20 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json({ success: false, message: 'Kelas tujuan wajib dipilih untuk update massal.' });
       }
 
-      const updatePayload = preserveKelas === false
-        ? { ...baseUpdate, kelas }
-        : baseUpdate;
+      for (const row of existingList as Array<{ bank_id: string; subject: string; kelas: string }>) {
+        const updatePayload = preserveKelas === false
+          ? { ...baseUpdate, kelas, tags: baseUserTags }
+          : { ...baseUpdate, tags: baseUserTags };
 
-      const { error } = await supabaseAdmin
-        .from('question_bank')
-        .update(updatePayload)
-        .in('bank_id', targetBankIds);
+        const { error } = await supabaseAdmin
+          .from('question_bank')
+          .update(updatePayload)
+          .eq('bank_id', row.bank_id);
 
-      if (error) {
-        console.error('Bulk update error:', error);
-        return NextResponse.json({ success: false, message: 'Gagal update massal: ' + error.message });
+        if (error) {
+          console.error('Bulk update error:', error);
+          return NextResponse.json({ success: false, message: 'Gagal update massal: ' + error.message });
+        }
       }
 
       return NextResponse.json({ success: true, updated: targetBankIds.length, bulk: true });
@@ -259,7 +292,7 @@ export async function PUT(request: NextRequest) {
 
     const { error } = await supabaseAdmin
       .from('question_bank')
-      .update({ ...baseUpdate, kelas })
+      .update({ ...baseUpdate, kelas, tags: baseUserTags })
       .eq('bank_id', bankId);
 
     if (error) {

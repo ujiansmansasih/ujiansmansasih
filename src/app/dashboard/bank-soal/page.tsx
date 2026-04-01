@@ -17,6 +17,8 @@ interface BankQuestion {
   is_required: boolean;
   point: number;
   tags: string[];
+  question_level?: 'C1' | 'C2' | 'C3' | 'C4' | 'C5' | 'C6' | '-';
+  question_difficulty?: 'mudah' | 'sedang' | 'sulit' | '-';
   created_by: string;
   created_at: string;
 }
@@ -37,7 +39,60 @@ interface FormState {
   subject: string; kelasList: string[]; type: string;
   content: string; image: string; options: string;
   correct: string; isRequired: boolean; point: string; tags: string;
-}
+};
+
+type BlueprintResponse = {
+  success: boolean;
+  message?: string;
+  selectedBankIds?: string[];
+  selectedPreview?: Array<{
+    bank_id: string;
+    type: string;
+    point: number;
+    content: string;
+  }>;
+  blueprint?: {
+    requestedTotal: number;
+    selectedTotal: number;
+    requestedByType: Record<string, number>;
+    requestedByLevel: Record<string, number>;
+    requestedByDifficulty: Record<string, number>;
+    selectedByType: Record<string, number>;
+    selectedByLevel: Record<string, number>;
+    selectedByDifficulty: Record<string, number>;
+    unmetByType: Record<string, number>;
+    unmetByLevel: Record<string, number>;
+    unmetByDifficulty: Record<string, number>;
+  };
+  poolSize?: number;
+};
+
+type ItemAnalysisResult = {
+  success: boolean;
+  message?: string;
+  exam?: { exam_id: string; subject: string; kelas: string };
+  participants?: { total: number; upperGroup: number; lowerGroup: number };
+  summary?: { avgPValue: number; avgDiscrimination: number };
+  items?: Array<{
+    no: number;
+    question_id: string;
+    type: string;
+    point: number;
+    content: string;
+    answeredCount: number;
+    correctCount: number;
+    incorrectCount: number;
+    pValue: number;
+    difficultyLabel: string;
+    discriminationIndex: number;
+    optionStats: Array<{
+      option: string;
+      selectedCount: number;
+      selectedPct: number;
+      isCorrect: boolean;
+    }>;
+  }>;
+};
 
 interface ImportSoalPreviewItem {
   nomor: number;
@@ -229,6 +284,28 @@ export default function BankSoalPage() {
   const [previewQ, setPreviewQ] = useState<BankQuestion | null>(null);
   const [showSelectedSubjectView, setShowSelectedSubjectView] = useState(false);
   const [loadingSelectedSubjectView, setLoadingSelectedSubjectView] = useState(false);
+  const [showBlueprint, setShowBlueprint] = useState(false);
+  const [generatingBlueprint, setGeneratingBlueprint] = useState(false);
+  const [blueprintTotal, setBlueprintTotal] = useState('40');
+  const [blueprintTypePG, setBlueprintTypePG] = useState('0');
+  const [blueprintTypePGK, setBlueprintTypePGK] = useState('0');
+  const [blueprintTypeBS, setBlueprintTypeBS] = useState('0');
+  const [blueprintTypeJodoh, setBlueprintTypeJodoh] = useState('0');
+  const [blueprintTypeEsai, setBlueprintTypeEsai] = useState('0');
+  const [blueprintLevelC1, setBlueprintLevelC1] = useState('0');
+  const [blueprintLevelC2, setBlueprintLevelC2] = useState('0');
+  const [blueprintLevelC3, setBlueprintLevelC3] = useState('0');
+  const [blueprintLevelC4, setBlueprintLevelC4] = useState('0');
+  const [blueprintLevelC5, setBlueprintLevelC5] = useState('0');
+  const [blueprintLevelC6, setBlueprintLevelC6] = useState('0');
+  const [blueprintDiffMudah, setBlueprintDiffMudah] = useState('0');
+  const [blueprintDiffSedang, setBlueprintDiffSedang] = useState('0');
+  const [blueprintDiffSulit, setBlueprintDiffSulit] = useState('0');
+  const [blueprintResult, setBlueprintResult] = useState<BlueprintResponse | null>(null);
+
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState<ItemAnalysisResult | null>(null);
 
   const importSoalFileRef = useRef<HTMLInputElement>(null);
   const [showImportSoal, setShowImportSoal] = useState(false);
@@ -411,12 +488,34 @@ export default function BankSoalPage() {
         setJodohPairs(pairs.length > 0 ? pairs : [{ q: '', a: '' }, { q: '', a: '' }]);
       } catch { setJodohPairs([{ q: '', a: '' }, { q: '', a: '' }]); }
       setBsAnswerMap({});
-      setForm({ subject: q.subject, kelasList: singleKelas, type: q.type, content: q.content, image: q.image_url || '', options: '', correct: q.correct_answer, isRequired: q.is_required, point: String(q.point ?? ''), tags: (q.tags || []).join(', ') });
+      setForm({
+        subject: q.subject,
+        kelasList: singleKelas,
+        type: q.type,
+        content: q.content,
+        image: q.image_url || '',
+        options: '',
+        correct: q.correct_answer,
+        isRequired: q.is_required,
+        point: String(q.point ?? ''),
+        tags: (q.tags || []).join(', '),
+      });
     } else {
       const opts = Array.isArray(q.options) ? (q.options as string[]).join('\n') : String(q.options || '');
       if (q.type === 'BS') setBsAnswerMap(parseBSCorrectAnswer(String(q.correct_answer || '')));
       else setBsAnswerMap({});
-      setForm({ subject: q.subject, kelasList: singleKelas, type: q.type, content: q.content, image: q.image_url || '', options: opts, correct: q.correct_answer, isRequired: q.is_required, point: String(q.point ?? ''), tags: (q.tags || []).join(', ') });
+      setForm({
+        subject: q.subject,
+        kelasList: singleKelas,
+        type: q.type,
+        content: q.content,
+        image: q.image_url || '',
+        options: opts,
+        correct: q.correct_answer,
+        isRequired: q.is_required,
+        point: String(q.point ?? ''),
+        tags: (q.tags || []).join(', '),
+      });
     }
     setShowModal(true);
   }
@@ -696,6 +795,99 @@ export default function BankSoalPage() {
     if (data.success) { alert(`${data.imported} soal berhasil diimport!`); setShowImport(false); setSelectedIds(new Set()); setSelectedExam(''); }
     else alert('Gagal: ' + data.message);
     setImporting(false);
+  }
+
+  function parseBlueprintCount(raw: string): number {
+    const n = Number(raw || 0);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.floor(n);
+  }
+
+  async function generateBlueprint() {
+    if (!session) return;
+    if (!filterSubject || !filterKelas) {
+      alert('Pilih filter Mapel dan Kelas terlebih dahulu untuk blueprint.');
+      return;
+    }
+
+    const total = Math.max(1, parseBlueprintCount(blueprintTotal) || 40);
+    const byType = {
+      PG: parseBlueprintCount(blueprintTypePG),
+      PG_KOMPLEKS: parseBlueprintCount(blueprintTypePGK),
+      BS: parseBlueprintCount(blueprintTypeBS),
+      JODOH: parseBlueprintCount(blueprintTypeJodoh),
+      Esai: parseBlueprintCount(blueprintTypeEsai),
+    };
+    const byLevel = {
+      C1: parseBlueprintCount(blueprintLevelC1),
+      C2: parseBlueprintCount(blueprintLevelC2),
+      C3: parseBlueprintCount(blueprintLevelC3),
+      C4: parseBlueprintCount(blueprintLevelC4),
+      C5: parseBlueprintCount(blueprintLevelC5),
+      C6: parseBlueprintCount(blueprintLevelC6),
+    };
+    const byDifficulty = {
+      mudah: parseBlueprintCount(blueprintDiffMudah),
+      sedang: parseBlueprintCount(blueprintDiffSedang),
+      sulit: parseBlueprintCount(blueprintDiffSulit),
+    };
+
+    setGeneratingBlueprint(true);
+    try {
+      const res = await fetch('/api/question-bank/blueprint', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          subject: filterSubject,
+          kelas: filterKelas,
+          totalQuestions: total,
+          byType,
+          byLevel,
+          byDifficulty,
+        }),
+      });
+      const data = await res.json() as BlueprintResponse;
+      setBlueprintResult(data);
+      if (!data.success) {
+        alert(data.message || 'Blueprint gagal dibuat.');
+        return;
+      }
+      const selected = Array.isArray(data.selectedBankIds) ? data.selectedBankIds : [];
+      if (selected.length === 0) {
+        alert('Blueprint selesai, tetapi belum ada soal yang bisa dipilih.');
+        return;
+      }
+      setSelectedIds(new Set(selected));
+      alert(`Blueprint selesai. ${selected.length} soal otomatis dipilih.`);
+    } finally {
+      setGeneratingBlueprint(false);
+    }
+  }
+
+  async function loadItemAnalysis() {
+    if (!session || !selectedExam) {
+      alert('Pilih ujian terlebih dahulu untuk melihat analitik butir.');
+      return;
+    }
+    setAnalysisLoading(true);
+    setShowAnalysis(true);
+    try {
+      const params = new URLSearchParams({
+        userID: session.userID,
+        token: session.token,
+        examId: selectedExam,
+      });
+      const res = await fetch(`/api/question-bank/item-analysis?${params.toString()}`);
+      const data = await res.json() as ItemAnalysisResult;
+      setAnalysisResult(data);
+      if (!data.success) {
+        alert(data.message || 'Gagal memuat analitik butir.');
+      }
+    } finally {
+      setAnalysisLoading(false);
+    }
   }
 
   function mapImportSoalResult(data: Record<string, unknown>): ImportSoalResult {
@@ -1005,7 +1197,7 @@ export default function BankSoalPage() {
       const mapped = mapImportSoalResult(data);
       setImportSoalResult(mapped);
       if (data.success && mapped.imported > 0) {
-        loadQuestions(session, filterSubject, filterKelas, filterType);
+    loadQuestions(session, filterSubject, filterKelas, filterType);
       } else if (!data.success && !data.mode) {
         alert('Import gagal: ' + String(data.message || 'Terjadi kesalahan.'));
       }
@@ -1280,6 +1472,37 @@ export default function BankSoalPage() {
             }} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-500 text-white font-semibold text-sm hover:bg-green-600 transition-all">
               <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
             </button>
+          )}
+          <button
+            onClick={() => {
+              setShowBlueprint(true);
+              setBlueprintResult(null);
+            }}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-indigo-200 text-indigo-700 font-semibold text-sm hover:bg-indigo-50 transition-all"
+            title="Rancang komposisi soal otomatis berdasarkan tipe, level, dan kesulitan"
+          >
+            <i className="fas fa-sliders-h text-indigo-600" /> Blueprint Ujian
+          </button>
+          {isAdmin && (
+            <>
+              <select
+                value={selectedExam}
+                onChange={e => setSelectedExam(e.target.value)}
+                className="input-modern text-sm min-w-[220px]"
+                title="Pilih ujian untuk analitik butir"
+              >
+                <option value="">Pilih Ujian (Analitik)</option>
+                {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>)}
+              </select>
+              <button
+                onClick={() => void loadItemAnalysis()}
+                disabled={!selectedExam || analysisLoading}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-fuchsia-200 text-fuchsia-700 font-semibold text-sm hover:bg-fuchsia-50 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <i className={`fas ${analysisLoading ? 'fa-circle-notch fa-spin' : 'fa-chart-line'} text-fuchsia-600`} />
+                Analitik Butir
+              </button>
+            </>
           )}
 
           <a href="/dashboard/bank-soal/progres-pengumpulan-soal"
@@ -1579,6 +1802,16 @@ export default function BankSoalPage() {
                                 </span>
                                 <span className="text-xs text-slate-400">Kelas {q.kelas}</span>
                                 <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
+                                {q.question_level && q.question_level !== '-' && (
+                                  <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
+                                    {q.question_level}
+                                  </span>
+                                )}
+                                {q.question_difficulty && q.question_difficulty !== '-' && (
+                                  <span className="text-xs px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold capitalize">
+                                    {q.question_difficulty}
+                                  </span>
+                                )}
                                 {q.created_by === 'system' && (
                                   <span className="text-xs px-2 py-0.5 bg-green-50 text-green-600 rounded-full font-semibold">
                                     <i className="fas fa-star text-yellow-400 mr-1" />Referensi
@@ -1890,7 +2123,7 @@ export default function BankSoalPage() {
               )}
 
               {/* Bobot & Tags */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Bobot Nilai</label>
                   <input
@@ -2425,6 +2658,285 @@ export default function BankSoalPage() {
                   );
                 })}
               </div>
+            )}
+          </div>
+        </ModalBox>
+      )}
+      {showBlueprint && (
+        <ModalBox onClose={() => setShowBlueprint(false)} maxWidth="max-w-6xl">
+          <div className="p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
+                  <i className="fas fa-sliders-h text-indigo-600" /> Blueprint Ujian
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Komposisi otomatis berdasarkan tipe, level kognitif, dan tingkat kesulitan.
+                </p>
+              </div>
+              <button onClick={() => setShowBlueprint(false)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
+                <i className="fas fa-times" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+                <p className="text-[11px] text-slate-500">Mapel</p>
+                <p className="text-sm font-semibold text-slate-700">{filterSubject || '-'}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+                <p className="text-[11px] text-slate-500">Kelas</p>
+                <p className="text-sm font-semibold text-slate-700">{filterKelas || '-'}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+                <p className="text-[11px] text-slate-500">Total Target Soal</p>
+                <input
+                  type="number"
+                  min={1}
+                  value={blueprintTotal}
+                  onChange={e => setBlueprintTotal(e.target.value)}
+                  className="input-modern text-sm mt-1"
+                />
+              </div>
+            </div>
+
+            {!filterSubject || !filterKelas ? (
+              <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 text-sm">
+                Pilih filter <strong>Mapel</strong> dan <strong>Kelas</strong> dulu di halaman utama, lalu generate blueprint.
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="rounded-xl border border-slate-200 p-4 space-y-2">
+                <p className="text-sm font-bold text-slate-700">Komposisi Tipe Soal</p>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <label>PG<input type="number" min={0} value={blueprintTypePG} onChange={e => setBlueprintTypePG(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>PG Kompleks<input type="number" min={0} value={blueprintTypePGK} onChange={e => setBlueprintTypePGK(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>Benar/Salah<input type="number" min={0} value={blueprintTypeBS} onChange={e => setBlueprintTypeBS(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>Menjodohkan<input type="number" min={0} value={blueprintTypeJodoh} onChange={e => setBlueprintTypeJodoh(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>Esai<input type="number" min={0} value={blueprintTypeEsai} onChange={e => setBlueprintTypeEsai(e.target.value)} className="input-modern mt-1" /></label>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 p-4 space-y-2">
+                <p className="text-sm font-bold text-slate-700">Komposisi Level Kognitif</p>
+                <div className="grid grid-cols-3 gap-2 text-sm">
+                  <label>C1<input type="number" min={0} value={blueprintLevelC1} onChange={e => setBlueprintLevelC1(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>C2<input type="number" min={0} value={blueprintLevelC2} onChange={e => setBlueprintLevelC2(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>C3<input type="number" min={0} value={blueprintLevelC3} onChange={e => setBlueprintLevelC3(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>C4<input type="number" min={0} value={blueprintLevelC4} onChange={e => setBlueprintLevelC4(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>C5<input type="number" min={0} value={blueprintLevelC5} onChange={e => setBlueprintLevelC5(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>C6<input type="number" min={0} value={blueprintLevelC6} onChange={e => setBlueprintLevelC6(e.target.value)} className="input-modern mt-1" /></label>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 p-4 space-y-2">
+                <p className="text-sm font-bold text-slate-700">Komposisi Kesulitan</p>
+                <div className="grid grid-cols-3 gap-2 text-sm">
+                  <label>Mudah<input type="number" min={0} value={blueprintDiffMudah} onChange={e => setBlueprintDiffMudah(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>Sedang<input type="number" min={0} value={blueprintDiffSedang} onChange={e => setBlueprintDiffSedang(e.target.value)} className="input-modern mt-1" /></label>
+                  <label>Sulit<input type="number" min={0} value={blueprintDiffSulit} onChange={e => setBlueprintDiffSulit(e.target.value)} className="input-modern mt-1" /></label>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => void generateBlueprint()}
+                disabled={generatingBlueprint || !filterSubject || !filterKelas}
+                className="btn-primary px-5 py-2.5 rounded-xl disabled:opacity-50 flex items-center gap-2"
+              >
+                <i className={`fas ${generatingBlueprint ? 'fa-circle-notch fa-spin' : 'fa-magic'}`} />
+                {generatingBlueprint ? 'Memproses Blueprint...' : 'Generate Blueprint'}
+              </button>
+              <button
+                onClick={() => setBlueprintResult(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm hover:bg-slate-50"
+              >
+                Reset Hasil
+              </button>
+            </div>
+
+            {blueprintResult && (
+              <div className={`rounded-xl border p-4 ${blueprintResult.success ? 'border-emerald-200 bg-emerald-50/50' : 'border-red-200 bg-red-50'}`}>
+                {!blueprintResult.success ? (
+                  <p className="text-sm text-red-700">{blueprintResult.message || 'Blueprint gagal diproses.'}</p>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 flex-wrap text-sm">
+                      <span className="font-semibold text-slate-700">Terpilih:</span>
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-bold">
+                        {blueprintResult.blueprint?.selectedTotal || 0}/{blueprintResult.blueprint?.requestedTotal || 0}
+                      </span>
+                      <span className="text-slate-500">Pool tersedia: {blueprintResult.poolSize || 0}</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="rounded-lg border border-slate-200 p-3 bg-white">
+                        <p className="font-bold text-slate-600 mb-1">Terpilih per Tipe</p>
+                        {Object.entries(blueprintResult.blueprint?.selectedByType || {}).length === 0 ? (
+                          <p className="text-slate-400">-</p>
+                        ) : (
+                          Object.entries(blueprintResult.blueprint?.selectedByType || {}).map(([key, value]) => (
+                            <p key={key} className="text-slate-600">{TYPE_LABELS[key] || key}: <strong>{value}</strong></p>
+                          ))
+                        )}
+                      </div>
+                      <div className="rounded-lg border border-slate-200 p-3 bg-white">
+                        <p className="font-bold text-slate-600 mb-1">Terpilih per Level</p>
+                        {Object.entries(blueprintResult.blueprint?.selectedByLevel || {}).length === 0 ? (
+                          <p className="text-slate-400">-</p>
+                        ) : (
+                          Object.entries(blueprintResult.blueprint?.selectedByLevel || {}).map(([key, value]) => (
+                            <p key={key} className="text-slate-600">{key === '-' ? 'Belum ditag' : key}: <strong>{value}</strong></p>
+                          ))
+                        )}
+                      </div>
+                      <div className="rounded-lg border border-slate-200 p-3 bg-white">
+                        <p className="font-bold text-slate-600 mb-1">Terpilih per Kesulitan</p>
+                        {Object.entries(blueprintResult.blueprint?.selectedByDifficulty || {}).length === 0 ? (
+                          <p className="text-slate-400">-</p>
+                        ) : (
+                          Object.entries(blueprintResult.blueprint?.selectedByDifficulty || {}).map(([key, value]) => (
+                            <p key={key} className="text-slate-600">{key === '-' ? 'Belum ditag' : key}: <strong>{value}</strong></p>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="text-xs text-amber-700">
+                      {Object.keys(blueprintResult.blueprint?.unmetByType || {}).length > 0 && (
+                        <p>Kekurangan Tipe: {Object.entries(blueprintResult.blueprint?.unmetByType || {}).map(([k, v]) => `${TYPE_LABELS[k] || k} (${v})`).join(', ')}</p>
+                      )}
+                      {Object.keys(blueprintResult.blueprint?.unmetByLevel || {}).length > 0 && (
+                        <p>Kekurangan Level: {Object.entries(blueprintResult.blueprint?.unmetByLevel || {}).map(([k, v]) => `${k} (${v})`).join(', ')}</p>
+                      )}
+                      {Object.keys(blueprintResult.blueprint?.unmetByDifficulty || {}).length > 0 && (
+                        <p>Kekurangan Kesulitan: {Object.entries(blueprintResult.blueprint?.unmetByDifficulty || {}).map(([k, v]) => `${k} (${v})`).join(', ')}</p>
+                      )}
+                    </div>
+
+                    <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                      <table className="w-full text-xs">
+                        <thead className="bg-slate-50 sticky top-0">
+                          <tr className="text-left text-slate-600">
+                            <th className="px-3 py-2">No</th>
+                            <th className="px-3 py-2">Tipe</th>
+                            <th className="px-3 py-2">Poin</th>
+                            <th className="px-3 py-2">Cuplikan Soal</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(blueprintResult.selectedPreview || []).map((item, idx) => (
+                            <tr key={item.bank_id} className="border-t border-slate-100 text-slate-700">
+                              <td className="px-3 py-2">{idx + 1}</td>
+                              <td className="px-3 py-2">{TYPE_LABELS[item.type] || item.type}</td>
+                              <td className="px-3 py-2">{item.point}</td>
+                              <td className="px-3 py-2">{stripHtml(item.content).slice(0, 120)}{stripHtml(item.content).length > 120 ? '...' : ''}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </ModalBox>
+      )}
+      {showAnalysis && (
+        <ModalBox onClose={() => setShowAnalysis(false)} maxWidth="max-w-6xl">
+          <div className="p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
+                  <i className="fas fa-chart-line text-fuchsia-600" /> Analitik Butir
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  {analysisResult?.exam ? `${analysisResult.exam.subject} - ${analysisResult.exam.kelas}` : 'Pilih ujian lalu jalankan analitik butir.'}
+                </p>
+              </div>
+              <button onClick={() => setShowAnalysis(false)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
+                <i className="fas fa-times" />
+              </button>
+            </div>
+
+            {analysisLoading ? (
+              <div className="py-10 text-center text-slate-400">
+                <i className="fas fa-circle-notch fa-spin text-3xl mb-2 block" />
+                Memuat analitik butir...
+              </div>
+            ) : !analysisResult?.success ? (
+              <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm">
+                {analysisResult?.message || 'Analitik belum tersedia.'}
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+                    <p className="text-xs text-slate-500">Peserta</p>
+                    <p className="font-bold text-slate-700">{analysisResult.participants?.total || 0}</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+                    <p className="text-xs text-slate-500">Kelompok Atas</p>
+                    <p className="font-bold text-slate-700">{analysisResult.participants?.upperGroup || 0}</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+                    <p className="text-xs text-slate-500">Rata-rata p-value</p>
+                    <p className="font-bold text-slate-700">{analysisResult.summary?.avgPValue ?? 0}</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+                    <p className="text-xs text-slate-500">Rata-rata D</p>
+                    <p className="font-bold text-slate-700">{analysisResult.summary?.avgDiscrimination ?? 0}</p>
+                  </div>
+                </div>
+
+                <div className="max-h-[65vh] overflow-y-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-xs">
+                    <thead className="sticky top-0 bg-slate-50 z-10">
+                      <tr className="text-left text-slate-600">
+                        <th className="px-3 py-2">No</th>
+                        <th className="px-3 py-2">Tipe</th>
+                        <th className="px-3 py-2">Diisi</th>
+                        <th className="px-3 py-2">Benar</th>
+                        <th className="px-3 py-2">p-value</th>
+                        <th className="px-3 py-2">Kategori</th>
+                        <th className="px-3 py-2">D</th>
+                        <th className="px-3 py-2">Distraktor</th>
+                        <th className="px-3 py-2">Cuplikan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(analysisResult.items || []).map((item) => (
+                        <tr key={item.question_id} className="border-t border-slate-100 text-slate-700 align-top">
+                          <td className="px-3 py-2">{item.no}</td>
+                          <td className="px-3 py-2">{TYPE_LABELS[item.type] || item.type}</td>
+                          <td className="px-3 py-2">{item.answeredCount}</td>
+                          <td className="px-3 py-2">{item.correctCount}</td>
+                          <td className="px-3 py-2">{item.pValue}</td>
+                          <td className="px-3 py-2 capitalize">{item.difficultyLabel}</td>
+                          <td className="px-3 py-2">{item.discriminationIndex}</td>
+                          <td className="px-3 py-2">
+                            {item.optionStats && item.optionStats.length > 0 ? (
+                              <div className="space-y-0.5">
+                                {item.optionStats.map((opt, idx) => (
+                                  <div key={`${item.question_id}-${idx}`} className={`text-[11px] ${opt.isCorrect ? 'text-green-700 font-semibold' : 'text-slate-600'}`}>
+                                    {stripHtml(opt.option).slice(0, 24)}{stripHtml(opt.option).length > 24 ? '...' : ''}: {opt.selectedCount} ({opt.selectedPct}%)
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">-</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2">{stripHtml(item.content).slice(0, 90)}{stripHtml(item.content).length > 90 ? '...' : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </ModalBox>
