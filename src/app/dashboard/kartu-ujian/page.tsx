@@ -464,7 +464,6 @@ export default function KartuUjianPage() {
               <div className="flex items-center gap-4 flex-wrap">
                 {ttdUrl ? (
                   <div className="flex items-center gap-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={ttdUrl}
                       alt="TTD"
@@ -699,7 +698,6 @@ function KartuCard({
           gap: "7px",
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={config.app_logo}
           alt="Logo"
@@ -893,7 +891,6 @@ function KartuCard({
               Kepala Sekolah,
             </div>
             {ttdUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={ttdUrl}
                 alt="TTD"

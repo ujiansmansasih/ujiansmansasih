@@ -381,7 +381,6 @@ function AssetUploader({
       </div>
 
       <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={previewUrl || fallbackUrl} alt={title} className={`w-full ${previewClassName}`} />
       </div>
 

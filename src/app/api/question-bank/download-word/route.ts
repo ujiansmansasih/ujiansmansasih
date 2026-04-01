@@ -117,7 +117,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const children: any[] = [];
 
     const namaKegiatan = (kegiatan || 'PSAJ').toUpperCase();

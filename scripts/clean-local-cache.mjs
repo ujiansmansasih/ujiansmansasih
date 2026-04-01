@@ -25,7 +25,6 @@ async function main() {
   for (const target of targets) {
     // Hapus cache build/dev yang aman dibuat ulang.
     // Tidak menyentuh source code, migration, atau data penting.
-    // eslint-disable-next-line no-await-in-loop
     const r = await removeTarget(target);
     results.push(r);
   }

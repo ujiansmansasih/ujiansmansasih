@@ -53,7 +53,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let query = supabaseAdmin.from('question_bank').select('*').order('created_at') as any;
   if (subject) query = query.ilike('subject', `%${subject}%`);
   if (type) query = query.eq('type', type);
@@ -334,7 +333,6 @@ export async function DELETE(request: NextRequest) {
         });
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let query = supabaseAdmin.from('question_bank').select('bank_id, subject, kelas, type, content') as any;
       if (filterSubject) query = query.ilike('subject', `%${filterSubject}%`);
       if (filterType) query = query.eq('type', filterType);

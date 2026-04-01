@@ -75,7 +75,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let query = supabaseAdmin.from('kisi_kisi').select('*').order('updated_at', { ascending: false }) as any;
   if (subject) query = query.ilike('subject', `%${subject}%`);
 

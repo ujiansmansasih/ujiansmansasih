@@ -953,7 +953,6 @@ export default function ExamPage() {
                 dangerouslySetInnerHTML={{ __html: q.content }} />
               {q.image_url && (
                 <div className="mb-5 sm:mb-6">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={q.image_url}
                     alt="Gambar soal"

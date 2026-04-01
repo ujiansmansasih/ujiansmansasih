@@ -375,7 +375,6 @@ export default function LoginPage() {
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
               <div className="w-30 h-30 flex items-center justify-center overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={config.app_logo} alt="Logo" className="w-20 h-20 object-contain" />
               </div>
             </div>
