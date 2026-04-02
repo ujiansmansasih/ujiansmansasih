@@ -222,7 +222,7 @@ export default function HasilUjianPage() {
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Laporan Hasil Ujian</title>
+  <title>Sertifikat Hasil Ujian</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: Arial, sans-serif; font-size: 10px; color: #1e293b; background: white; padding: 12px 16px; }
@@ -421,6 +421,37 @@ ${htmlContent}
     return { total, answered, unanswered: Math.max(0, total - answered), byType };
   }
 
+  function buildObjectiveTypeSummary(
+    questions: DetailData['questions'],
+    answers: Record<string, unknown>
+  ) {
+    const summaryMap = new Map<string, { type: string; correct: number; total: number }>();
+
+    for (const q of questions) {
+      if (q.type === 'Esai') continue;
+      const prev = summaryMap.get(q.type) || { type: q.type, correct: 0, total: 0 };
+      prev.total += 1;
+      const preview = getAnswerPreview(q, answers[q.question_id], answers);
+      if (preview.color === '#16a34a') prev.correct += 1;
+      summaryMap.set(q.type, prev);
+    }
+
+    const ordered = Array.from(summaryMap.values()).sort((a, b) => {
+      const order = ['PG', 'PG_KOMPLEKS', 'BS', 'JODOH'];
+      const idxA = order.indexOf(a.type);
+      const idxB = order.indexOf(b.type);
+      if (idxA === -1 && idxB === -1) return a.type.localeCompare(b.type);
+      if (idxA === -1) return 1;
+      if (idxB === -1) return -1;
+      return idxA - idxB;
+    });
+
+    const total = ordered.reduce((sum, item) => sum + item.total, 0);
+    const correct = ordered.reduce((sum, item) => sum + item.correct, 0);
+
+    return { items: ordered, total, correct };
+  }
+
   function isCorrectPG(q: DetailData['questions'][0], answer: string): boolean {
     const cleanAns = stripHtml(answer).toLowerCase();
     const cleanKey = stripHtml(q.correct_answer).toLowerCase();
@@ -461,20 +492,15 @@ ${htmlContent}
 
         const p = getPredikat(data.response.score);
         const answers = data.response.answers_json as Record<string, unknown>;
-        const pgBenar = (data.questions || []).filter((q: { question_id: string; type: string; options: unknown; correct_answer: string }) => {
-          const a = answers[q.question_id];
-          if (!a || q.type !== 'PG') return false;
-          const cleanAns = stripHtml(String(a)).toLowerCase();
-          const cleanKey = stripHtml(q.correct_answer).toLowerCase();
-          const letters = ['A', 'B', 'C', 'D', 'E'];
-          const keyIdx = letters.indexOf(cleanKey.toUpperCase());
-          if (keyIdx >= 0) {
-            const arr = Array.isArray(q.options) ? q.options as string[] : [];
-            return arr[keyIdx] ? cleanAns === stripHtml(String(arr[keyIdx])).toLowerCase() : false;
-          }
-          return cleanAns === cleanKey;
-        }).length;
-        const pgTotal = (data.questions || []).filter((q: { type: string }) => q.type === 'PG').length;
+        const objectiveSummary = buildObjectiveTypeSummary(data.questions || [], answers);
+        const objectiveTypeCards = objectiveSummary.items
+          .map((item) => `
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px;text-align:center;">
+              <div style="font-size:13px;font-weight:bold;color:#16a34a;">${item.correct}/${item.total}</div>
+              <div style="font-size:9px;color:#64748b;">${typeLabel(item.type)} Benar</div>
+            </div>
+          `)
+          .join('');
         const answerSummary = buildAnswerSummary(data.questions || [], answers);
         const typeSummaryRows = Object.entries(answerSummary.byType)
           .map(([t, count]) => `
@@ -507,7 +533,8 @@ ${htmlContent}
         htmlParts.push(`
           <div class="student-sheet" style="font-family:Arial,sans-serif;padding:14px 18px;">
             <div style="text-align:center;border-bottom:2px solid #1e3a8a;padding-bottom:8px;margin-bottom:10px;">
-              <div style="font-size:14px;font-weight:bold;color:#1e3a8a;">LAPORAN HASIL UJIAN</div>
+              <img src="/logosekolah.png" alt="Logo Sekolah" style="width:54px;height:54px;object-fit:contain;display:block;margin:0 auto 4px;" />
+              <div style="font-size:14px;font-weight:bold;color:#1e3a8a;">Sertifikat Hasil Ujian</div>
               <div style="font-size:14px;font-weight:bold;color:#1e3a8a;margin-top:1px;">SMA NEGERI 1 SUMBERASIH</div>
               <div style="font-size:12px;font-weight:bold;color:#1e293b;margin-top:2px;">
                 ${data.exam?.subject || ''} - Kelas ${data.exam?.kelas || ''}
@@ -536,7 +563,7 @@ ${htmlContent}
                 </tr>
               </tbody>
             </table>
-            <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <div style="display:flex;gap:8px;margin-bottom:10px;align-items:stretch;">
               <div style="flex:1;background:${p.bg};border:2px solid ${p.border};border-radius:8px;padding:8px;text-align:center;">
                 <div style="font-size:26px;font-weight:bold;color:${p.color};line-height:1;">${data.response.score}</div>
                 <div style="font-size:9px;color:#64748b;margin-top:2px;">NILAI AKHIR</div>
@@ -548,13 +575,8 @@ ${htmlContent}
                   <div style="width:${data.response.score}%;background:${p.color};height:5px;border-radius:4px;"></div>
                 </div>
               </div>
-              <div style="flex:1;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px;text-align:center;">
-                <div style="font-size:13px;font-weight:bold;color:#16a34a;">${pgBenar}/${pgTotal}</div>
-                <div style="font-size:9px;color:#64748b;">PG BENAR</div>
-              </div>
-              <div style="flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px;text-align:center;">
-                <div style="font-size:13px;font-weight:bold;color:#475569;">${(data.questions || []).length}</div>
-                <div style="font-size:9px;color:#64748b;">TOTAL SOAL</div>
+              <div style="flex:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">
+                ${objectiveTypeCards}
               </div>
             </div>
             <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:8px;align-items:start;">
@@ -601,8 +623,8 @@ ${htmlContent}
                 <div style="font-size:8px;color:#64748b;">Belum</div>
               </div>
               <div style="border:1px solid #bfdbfe;border-radius:7px;padding:6px;text-align:center;background:#eff6ff;">
-                <div style="font-size:13px;font-weight:bold;color:#2563eb;">${pgBenar}/${pgTotal}</div>
-                <div style="font-size:8px;color:#64748b;">PG Benar</div>
+                <div style="font-size:13px;font-weight:bold;color:#2563eb;">${objectiveSummary.correct}/${objectiveSummary.total}</div>
+                <div style="font-size:8px;color:#64748b;">Objektif Benar</div>
               </div>
             </div>
             <div style="font-size:10px;font-weight:bold;color:#1e3a8a;margin-top:8px;margin-bottom:5px;border-bottom:1px solid #1e3a8a;padding-bottom:3px;">
@@ -642,7 +664,7 @@ ${htmlContent}
       printWindow.document.write(`<!DOCTYPE html>
 <html lang="id"><head>
   <meta charset="UTF-8"/>
-  <title>Laporan Hasil Ujian - ${allDetails.length} Siswa</title>
+  <title>Sertifikat Hasil Ujian - ${allDetails.length} Siswa</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:Arial,sans-serif; background:white; }
@@ -886,11 +908,7 @@ ${htmlParts.join('')}
             ) : detailData && (() => {
               const p = getPredikat(detailData.response.score);
               const answers = detailData.response.answers_json as Record<string, unknown>;
-              const pgBenar = detailData.questions.filter(q => {
-                const a = answers[q.question_id];
-                return a && q.type === 'PG' && isCorrectPG(q, String(a));
-              }).length;
-              const pgTotal = detailData.questions.filter(q => q.type === 'PG').length;
+              const objectiveSummary = buildObjectiveTypeSummary(detailData.questions, answers);
               const answerSummary = buildAnswerSummary(detailData.questions, answers);
               const typeEntries = Object.entries(answerSummary.byType);
 
@@ -1006,7 +1024,8 @@ ${htmlParts.join('')}
                   <div id="print-content" style={{ fontFamily: 'Arial, sans-serif' }}>
                     <div style={{ padding: '16px 20px' }}>
                       <div style={{ textAlign: 'center', borderBottom: '2px solid #1e3a8a', paddingBottom: '8px', marginBottom: '10px' }}>
-                        <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1e3a8a' }}>LAPORAN HASIL UJIAN</div>
+                        <img src="/logosekolah.png" alt="Logo Sekolah" style={{ width: '54px', height: '54px', objectFit: 'contain', display: 'block', margin: '0 auto 4px' }} />
+                        <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1e3a8a' }}>Sertifikat Hasil Ujian</div>
                         <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1e3a8a', marginTop: '1px' }}>SMA NEGERI 1 SUMBERASIH</div>
                         <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#1e293b', marginTop: '2px' }}>
                           {detailData.exam?.subject} - Kelas {detailData.exam?.kelas}
@@ -1041,7 +1060,7 @@ ${htmlParts.join('')}
                         </tbody>
                       </table>
 
-                      <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+                      <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', alignItems: 'stretch' }}>
                         <div style={{ flex: 1, background: p.bg, border: `2px solid ${p.border}`, borderRadius: '8px', padding: '8px', textAlign: 'center' }}>
                           <div style={{ fontSize: '26px', fontWeight: 'bold', color: p.color, lineHeight: 1 }}>{detailData.response.score}</div>
                           <div style={{ fontSize: '9px', color: '#64748b', marginTop: '2px' }}>NILAI AKHIR</div>
@@ -1053,13 +1072,13 @@ ${htmlParts.join('')}
                             <div style={{ width: `${detailData.response.score}%`, background: p.color, height: '5px', borderRadius: '4px' }} />
                           </div>
                         </div>
-                        <div style={{ flex: 1, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '8px', textAlign: 'center' }}>
-                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#16a34a' }}>{pgBenar}/{pgTotal}</div>
-                          <div style={{ fontSize: '9px', color: '#64748b' }}>PG BENAR</div>
-                        </div>
-                        <div style={{ flex: 1, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px', textAlign: 'center' }}>
-                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>{detailData.questions.length}</div>
-                          <div style={{ fontSize: '9px', color: '#64748b' }}>TOTAL SOAL</div>
+                        <div style={{ flex: 2, display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: '6px' }}>
+                          {objectiveSummary.items.map((item, idx) => (
+                            <div key={`${item.type}-${idx}`} style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '8px', textAlign: 'center' }}>
+                              <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#16a34a' }}>{item.correct}/{item.total}</div>
+                              <div style={{ fontSize: '9px', color: '#64748b' }}>{typeLabel(item.type)} Benar</div>
+                            </div>
+                          ))}
                         </div>
                       </div>
 
@@ -1131,8 +1150,8 @@ ${htmlParts.join('')}
                           <div style={{ fontSize: '8px', color: '#64748b' }}>Belum</div>
                         </div>
                         <div style={{ border: '1px solid #bfdbfe', borderRadius: '7px', padding: '6px', textAlign: 'center', background: '#eff6ff' }}>
-                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#2563eb' }}>{pgBenar}/{pgTotal}</div>
-                          <div style={{ fontSize: '8px', color: '#64748b' }}>PG Benar</div>
+                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#2563eb' }}>{objectiveSummary.correct}/{objectiveSummary.total}</div>
+                          <div style={{ fontSize: '8px', color: '#64748b' }}>Objektif Benar</div>
                         </div>
                       </div>
 
