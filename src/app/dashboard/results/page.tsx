@@ -11,6 +11,7 @@ export default function ResultsPage() {
   const [selectedExam, setSelectedExam] = useState('');
   const [results, setResults] = useState<ExamResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
   const isAdmin = session?.role === 'Admin';
@@ -75,76 +76,54 @@ export default function ResultsPage() {
     setLoading(false);
   }
 
-  function exportExcel() {
-    if (!results.length) return;
+  function parseDownloadFilename(contentDisposition: string | null, fallback: string) {
+    if (!contentDisposition) return fallback;
+    const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+    if (utf8Match?.[1]) return decodeURIComponent(utf8Match[1]);
+    const simpleMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+    return simpleMatch?.[1] || fallback;
+  }
 
-    // Cari nama ujian dari daftar exams
-    const exam = exams.find(e => e.exam_id === selectedExam);
-    const examLabel = exam ? `${exam.subject}_${exam.kelas}` : selectedExam;
-
-    // Header CSV
-    const headers = ['No','Nama Siswa','Kelas','ID Siswa','Nilai','Predikat','Mulai','Selesai','Status'];
-
-    // Fungsi predikat lokal
-    const predikat = (score: number) =>
-      score >= 90 ? 'A - Sangat Baik'
-      : score >= 80 ? 'B - Baik'
-      : score >= 75 ? 'C - Cukup'
-      : score >= 60 ? 'D - Kurang'
-      : 'E - Sangat Kurang';
-
-    // Data rows
-    const rows = filtered.map((r, i) => [
-      i + 1,
-      r.name,
-      r.class,
-      r.studentId,
-      r.score,
-      predikat(r.score),
-      r.startTime,
-      r.submitTime || '-',
-      r.status,
-    ]);
-
-    // Statistik di bawah
-    const completedScores = filtered.filter(r => r.status === 'Completed').map(r => r.score);
-    const avg = completedScores.length
-      ? Math.round(completedScores.reduce((a, b) => a + b, 0) / completedScores.length) : 0;
-    const highest = completedScores.length ? Math.max(...completedScores) : 0;
-    const lowest  = completedScores.length ? Math.min(...completedScores) : 0;
-    const lulus   = completedScores.filter(s => s >= 75).length;
-
-    const allRows = [
-      [`REKAP NILAI UJIAN - ${examLabel.toUpperCase()}`],
-      [],
-      headers,
-      ...rows,
-      [],
-      ['STATISTIK'],
-      ['Total Peserta', filtered.length],
-      ['Rata-rata Nilai', avg],
-      ['Nilai Tertinggi', highest],
-      ['Nilai Terendah', lowest],
-      ['Lulus (>=75)', `${lulus} / ${completedScores.length}`],
-      [`Tidak Lulus`, `${completedScores.length - lulus} / ${completedScores.length}`],
-      [`Persentase Lulus`, completedScores.length
-        ? `${Math.round((lulus / completedScores.length) * 100)}%` : '0%'],
-    ];
-
-    // Build CSV dengan BOM agar Excel baca UTF-8 dengan benar
-    const csv = '\uFEFF' + allRows
-      .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    a.href     = url;
-    a.download = `rekap_nilai_${examLabel.toLowerCase().replace(/\s+/g,'_')}_${new Date().toISOString().slice(0,10)}.csv`;
+  function downloadBlobFile(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  }
+
+  async function exportExcel() {
+    if (!results.length || !selectedExam || !session) return;
+    setExporting(true);
+    try {
+      const res = await fetch(
+        `/api/responses/export-excel?examId=${encodeURIComponent(selectedExam)}&userID=${encodeURIComponent(session.userID)}&token=${encodeURIComponent(session.token)}`
+      );
+
+      if (!res.ok) {
+        let message = 'Gagal mengekspor file Excel.';
+        try {
+          const data = await res.json();
+          if (data?.error) message = data.error;
+        } catch {}
+        alert(message);
+        return;
+      }
+
+      const exam = exams.find(e => e.exam_id === selectedExam);
+      const examLabel = exam ? `${exam.subject}_${exam.kelas}` : selectedExam;
+      const fallback = `rekap_nilai_${examLabel.toLowerCase().replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      const filename = parseDownloadFilename(res.headers.get('content-disposition'), fallback);
+      const blob = await res.blob();
+      downloadBlobFile(blob, filename);
+    } catch {
+      alert('Terjadi kesalahan saat mengekspor file Excel.');
+    } finally {
+      setExporting(false);
+    }
   }
 
   async function deleteResult(responseId: string, studentName: string) {
@@ -198,8 +177,11 @@ export default function ResultsPage() {
           </div>
           {results.length > 0 && (
             <button onClick={exportExcel}
-              className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white font-semibold text-sm hover:bg-green-700 transition-all w-full sm:w-auto">
-              <i className="fas fa-file-excel" /> Export Excel
+              disabled={exporting}
+              className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white font-semibold text-sm hover:bg-green-700 transition-all w-full sm:w-auto disabled:opacity-60 disabled:cursor-not-allowed">
+              {exporting
+                ? <><i className="fas fa-circle-notch fa-spin" /> Menyiapkan Excel...</>
+                : <><i className="fas fa-file-excel" /> Export Excel</>}
             </button>
           )}
         </div>
@@ -212,12 +194,6 @@ export default function ResultsPage() {
               <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>
             ))}
           </select>
-          {results.length > 0 && (
-            <button onClick={exportExcel}
-              className="px-5 py-2 rounded-xl border-2 border-green-200 text-green-700 font-semibold hover:bg-green-50 flex items-center justify-center gap-2 transition-all w-full sm:w-auto text-sm">
-              <i className="fas fa-file-excel" /> Export CSV
-            </button>
-          )}
         </div>
       </div>
 
