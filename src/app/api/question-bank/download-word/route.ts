@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
       kelas: string;
       questions: Array<{
         bank_id: string; subject: string; kelas: string; type: string;
-        content: string; options: unknown; correct_answer: string;
+        content: string; image_url?: string; options: unknown; correct_answer: string;
         point: number; created_by: string;
       }>;
       userName: string;
@@ -45,15 +45,157 @@ export async function POST(req: NextRequest) {
     const BODY_SIZE = 24; // 12 pt
     const BODY_LINE = 276; // 1.15
     const bodyLineSpacing = { line: BODY_LINE, lineRule: LineRuleType.AUTO };
+    type DocxImageType = 'png' | 'jpg' | 'gif' | 'bmp';
+    const requestOrigin = req.nextUrl.origin;
 
     const stripHtml = (s: string) =>
       String(s || '')
+        .replace(/<img[^>]*>/gi, ' ')
         .replace(/<br\s*\/?>/gi, ' ')
         .replace(/<[^>]*>/g, ' ')
         .replace(/&nbsp;|&#160;|&#xA0;/gi, ' ')
         .replace(/[\u00A0\u2007\u202F]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
+    const extractImageSources = (html: string): string[] => {
+      const srcList: string[] = [];
+      const regex = /<img\b[^>]*\bsrc\s*=\s*(["'])(.*?)\1[^>]*>/gi;
+      let match: RegExpExecArray | null = null;
+      while ((match = regex.exec(String(html || ''))) !== null) {
+        const src = String(match[2] || '').trim();
+        if (src) srcList.push(src);
+      }
+      return Array.from(new Set(srcList));
+    };
+    const imageTypeFromMime = (mime: string): DocxImageType => {
+      const m = String(mime || '').toLowerCase();
+      if (m.includes('png')) return 'png';
+      if (m.includes('gif')) return 'gif';
+      if (m.includes('bmp')) return 'bmp';
+      return 'jpg';
+    };
+    const imageTypeFromUrl = (src: string): DocxImageType => {
+      const lower = String(src || '').toLowerCase();
+      if (lower.includes('.png')) return 'png';
+      if (lower.includes('.gif')) return 'gif';
+      if (lower.includes('.bmp')) return 'bmp';
+      return 'jpg';
+    };
+    const resolveImageData = async (src: string): Promise<{ data: Buffer; type: DocxImageType } | null> => {
+      const cleanSrc = String(src || '').trim();
+      if (!cleanSrc) return null;
+
+      const dataUri = cleanSrc.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
+      if (dataUri) {
+        try {
+          const mime = dataUri[1];
+          const b64 = dataUri[2];
+          const data = Buffer.from(b64, 'base64');
+          if (!data.length) return null;
+          return { data, type: imageTypeFromMime(mime) };
+        } catch {
+          return null;
+        }
+      }
+
+      try {
+        let absoluteUrl = cleanSrc;
+        if (cleanSrc.startsWith('//')) {
+          absoluteUrl = `https:${cleanSrc}`;
+        } else if (cleanSrc.startsWith('/')) {
+          absoluteUrl = new URL(cleanSrc, requestOrigin).toString();
+        } else {
+          try {
+            absoluteUrl = new URL(cleanSrc).toString();
+          } catch {
+            absoluteUrl = new URL(cleanSrc, requestOrigin).toString();
+          }
+        }
+
+        const res = await fetch(absoluteUrl, { cache: 'no-store' });
+        if (!res.ok) return null;
+
+        const arr = await res.arrayBuffer();
+        const data = Buffer.from(arr);
+        if (!data.length) return null;
+
+        const contentType = res.headers.get('content-type') || '';
+        const type = contentType.startsWith('image/')
+          ? imageTypeFromMime(contentType)
+          : imageTypeFromUrl(absoluteUrl);
+        return { data, type };
+      } catch {
+        return null;
+      }
+    };
+    const renderImagesFromHtml = async (html: string, leftIndent = 720): Promise<InstanceType<typeof Paragraph>[]> => {
+      const imageSources = extractImageSources(html);
+      if (imageSources.length === 0) return [];
+
+      const out: InstanceType<typeof Paragraph>[] = [];
+      for (const src of imageSources) {
+        const img = await resolveImageData(src);
+        if (!img) {
+          out.push(new Paragraph({
+            spacing: { before: 40, after: 40, ...bodyLineSpacing },
+            indent: { left: leftIndent },
+            children: [
+              new TextRun({
+                text: '[Gambar tidak dapat dimuat]',
+                italics: true,
+                color: '888888',
+                font: FONT_NAME,
+                size: BODY_SIZE - 2,
+              }),
+            ],
+          }));
+          continue;
+        }
+
+        out.push(new Paragraph({
+          spacing: { before: 60, after: 80 },
+          indent: { left: leftIndent },
+          children: [
+            new ImageRun({
+              data: img.data,
+              type: img.type,
+              transformation: { width: 360, height: 220 },
+            }),
+          ],
+        }));
+      }
+      return out;
+    };
+    const renderSingleImageSource = async (src: string, leftIndent = 720): Promise<InstanceType<typeof Paragraph>[]> => {
+      const img = await resolveImageData(src);
+      if (!img) {
+        return [new Paragraph({
+          spacing: { before: 40, after: 40, ...bodyLineSpacing },
+          indent: { left: leftIndent },
+          children: [
+            new TextRun({
+              text: '[Gambar tidak dapat dimuat]',
+              italics: true,
+              color: '888888',
+              font: FONT_NAME,
+              size: BODY_SIZE - 2,
+            }),
+          ],
+        })];
+      }
+
+      return [new Paragraph({
+        spacing: { before: 60, after: 80 },
+        indent: { left: leftIndent },
+        children: [
+          new ImageRun({
+            data: img.data,
+            type: img.type,
+            transformation: { width: 360, height: 220 },
+          }),
+        ],
+      })];
+    };
     const emptyPara = (spacing = 0) =>
       new Paragraph({ spacing: { before: spacing, after: spacing }, children: [new TextRun('')] });
     const formatTanggalIndonesia = (date = new Date()) => {
@@ -62,15 +204,17 @@ export async function POST(req: NextRequest) {
     };
 
     // FIX #4: render opsi - kunci BOLD, tanpa teks "Kunci:"
-    function renderOptions(opts: string[], type: string, correct: string) {
+    async function renderOptions(opts: string[], type: string, correct: string) {
       const letters = ['A','B','C','D','E'];
-      return opts.map((opt, i) => {
+      const out: InstanceType<typeof Paragraph>[] = [];
+      for (const [i, opt] of opts.entries()) {
         const letter    = letters[i] || String(i + 1);
-        const optText   = stripHtml(String(opt));
+        const optHtml = String(opt || '');
+        const optText   = stripHtml(optHtml);
         const isCorrect = type === 'PG'
           ? optText.toLowerCase() === stripHtml(correct).toLowerCase()
           : (correct || '').toUpperCase().split(',').map((c: string) => c.trim()).includes(letter);
-        return new Paragraph({
+        out.push(new Paragraph({
           alignment: AlignmentType.JUSTIFIED,
           spacing: { before: 40, after: 40, ...bodyLineSpacing },
           // hanging indent agar baris ke-2 dst sejajar awal teks (setelah "A. ")
@@ -79,26 +223,34 @@ export async function POST(req: NextRequest) {
             new TextRun({ text: `${letter}. `, bold: isCorrect, font: FONT_NAME, size: BODY_SIZE }),
             new TextRun({ text: optText,        bold: isCorrect, font: FONT_NAME, size: BODY_SIZE }),
           ],
-        });
-      });
+        }));
+        const optionImages = await renderImagesFromHtml(optHtml, 960);
+        optionImages.forEach((p) => out.push(p));
+      }
+      return out;
     }
 
-    function renderBS(opts: string[], correct: string) {
+    async function renderBS(opts: string[], correct: string) {
       let keyObj: Record<string, string> = {};
       try { keyObj = JSON.parse(correct); } catch { /* empty */ }
-      return opts.map((stmt, i) => {
+      const out: InstanceType<typeof Paragraph>[] = [];
+      for (const [i, stmt] of opts.entries()) {
+        const stmtHtml = String(stmt || '');
         const val = keyObj[i] || keyObj[String(i)] || '';
-        return new Paragraph({
+        out.push(new Paragraph({
           alignment: AlignmentType.JUSTIFIED,
           spacing: { before: 40, after: 40, ...bodyLineSpacing },
           indent: { left: 720, hanging: 240 },
           children: [
             new TextRun({ text: `${i + 1}. `, font: FONT_NAME, size: BODY_SIZE }),
-            new TextRun({ text: stripHtml(String(stmt)), font: FONT_NAME, size: BODY_SIZE }),
+            new TextRun({ text: stripHtml(stmtHtml), font: FONT_NAME, size: BODY_SIZE }),
             val ? new TextRun({ text: `  -> ${val}`, bold: true, color: val === 'Benar' ? '1F7A4D' : 'C0392B', font: FONT_NAME, size: BODY_SIZE }) : new TextRun(''),
           ],
-        });
-      });
+        }));
+        const stmtImages = await renderImagesFromHtml(stmtHtml, 960);
+        stmtImages.forEach((p) => out.push(p));
+      }
+      return out;
     }
 
     function renderJodoh(pairs: Array<{ q: string; a: string }>) {
@@ -222,6 +374,7 @@ export async function POST(req: NextRequest) {
 
       for (const q of soalList) {
         globalNo++;
+        const soalText = stripHtml(String(q.content || ''));
         children.push(new Paragraph({
           alignment: AlignmentType.JUSTIFIED,
           spacing: { before: 160, after: 60, ...bodyLineSpacing },
@@ -229,16 +382,21 @@ export async function POST(req: NextRequest) {
           indent:  { left: 720, hanging: 300 },
           children: [
             new TextRun({ text: `${globalNo}. `, bold: true, font: FONT_NAME, size: BODY_SIZE }),
-            new TextRun({ text: stripHtml(q.content), font: FONT_NAME, size: BODY_SIZE }),
+            new TextRun({ text: soalText, font: FONT_NAME, size: BODY_SIZE }),
           ],
         }));
+        const soalImages = await renderImagesFromHtml(String(q.content || ''), 720);
+        soalImages.forEach((p) => children.push(p));
+        if (q.image_url) {
+          (await renderSingleImageSource(String(q.image_url), 720)).forEach((p) => children.push(p));
+        }
 
         const opts = Array.isArray(q.options) ? q.options as string[] : [];
 
         if (tipe === 'PG' || tipe === 'PG_KOMPLEKS') {
-          renderOptions(opts, tipe, q.correct_answer).forEach(p => children.push(p));
+          (await renderOptions(opts, tipe, q.correct_answer)).forEach(p => children.push(p));
         } else if (tipe === 'BS') {
-          renderBS(opts, q.correct_answer).forEach(p => children.push(p));
+          (await renderBS(opts, q.correct_answer)).forEach(p => children.push(p));
         } else if (tipe === 'JODOH') {
           const pairs = Array.isArray(q.options) ? q.options as Array<{ q: string; a: string }> : [];
           if (pairs.length > 0) { children.push(emptyPara(60)); children.push(renderJodoh(pairs)); children.push(emptyPara(60)); }
