@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
+import { formatDateTimeWib } from '@/lib/timezone';
 
 // Helper: verifikasi session Admin/Guru
 async function verifySession(userID: string, token: string) {
@@ -70,8 +71,8 @@ export async function GET(request: NextRequest) {
       examId: r.exam_id,
       answers: r.answers_json,
       score: r.score,
-      startTime: r.start_time ? new Date(r.start_time).toLocaleString('id-ID') : '-',
-      submitTime: r.submit_time ? new Date(r.submit_time).toLocaleString('id-ID') : '-',
+      startTime: formatDateTimeWib(r.start_time),
+      submitTime: formatDateTimeWib(r.submit_time),
       status: r.status,
     };
   });

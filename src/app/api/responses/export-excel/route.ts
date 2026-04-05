@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { formatDateTimeWib } from '@/lib/timezone';
 
 type ResponseRow = {
   response_id: string;
@@ -30,13 +31,6 @@ function predikatLabel(score: number): string {
   if (score >= 80) return 'B - Baik';
   if (score >= 75) return 'C - Cukup';
   return 'D - Kurang';
-}
-
-function formatDateTime(raw: string | null): string {
-  if (!raw) return '-';
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return '-';
-  return d.toLocaleString('id-ID').replace(/:/g, '.');
 }
 
 async function verifySession(userID: string, token: string) {
@@ -102,8 +96,8 @@ export async function GET(request: NextRequest) {
         idSiswa: r.user_id,
         nilai: score,
         predikat: predikatLabel(score),
-        mulai: formatDateTime(r.start_time),
-        selesai: formatDateTime(r.submit_time),
+        mulai: formatDateTimeWib(r.start_time, { useDotTimeSeparator: true }),
+        selesai: formatDateTimeWib(r.submit_time, { useDotTimeSeparator: true }),
         status: r.status || '-',
       };
     });

@@ -31,6 +31,7 @@ function formatDateTimeId(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleString('id-ID', {
+    timeZone: 'Asia/Jakarta',
     year: 'numeric',
     month: 'short',
     day: '2-digit',

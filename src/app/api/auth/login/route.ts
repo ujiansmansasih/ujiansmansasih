@@ -3,19 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { v4 as uuidv4 } from 'uuid';
 import { DYNAMIC_PIN_LENGTH, matchesDynamicExamPin, normalizePinToken } from '@/lib/exam-pin';
-
-function getWibDateKey(date: Date): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
-  const y = parts.find((p) => p.type === 'year')?.value || '0000';
-  const m = parts.find((p) => p.type === 'month')?.value || '00';
-  const d = parts.find((p) => p.type === 'day')?.value || '00';
-  return `${y}-${m}-${d}`;
-}
+import { getWibDateKey } from '@/lib/timezone';
 
 // Validasi PIN dinamis 6 karakter untuk siswa.
 async function validateExamPIN(pin: string, userKelas: string) {

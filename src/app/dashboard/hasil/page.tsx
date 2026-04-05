@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { SessionUser, Exam } from '@/types';
 import { getPredikat } from '@/lib/scoring';
+import { formatDateTimeWib } from '@/lib/timezone';
 
 interface StudentResult {
   responseId: string;
@@ -556,10 +557,10 @@ ${htmlContent}
                 <tr>
                   <td style="color:#64748b;">Waktu Mulai</td>
                   <td>:</td>
-                  <td style="color:#1e293b;">${data.response.start_time ? new Date(data.response.start_time).toLocaleString('id-ID') : '-'}</td>
+                  <td style="color:#1e293b;">${formatDateTimeWib(data.response.start_time)}</td>
                   <td style="color:#64748b;">Waktu Selesai</td>
                   <td>:</td>
-                  <td style="color:#1e293b;">${data.response.submit_time ? new Date(data.response.submit_time).toLocaleString('id-ID') : '-'}</td>
+                  <td style="color:#1e293b;">${formatDateTimeWib(data.response.submit_time)}</td>
                 </tr>
               </tbody>
             </table>
@@ -642,7 +643,7 @@ ${htmlContent}
               <tbody>${detailRows}</tbody>
             </table>
             <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:flex-end;">
-              <div style="font-size:8px;color:#94a3b8;">Dicetak: ${new Date().toLocaleString('id-ID')} - PSAJ SMANSASIH</div>
+              <div style="font-size:8px;color:#94a3b8;">Dicetak: ${formatDateTimeWib(new Date())} - PSAJ SMANSASIH</div>
               <div style="text-align:center;">
                 <div style="font-size:9px;color:#64748b;margin-bottom:28px;">Tanda Tangan Guru</div>
                 <div style="border-top:1px solid #334155;width:120px;font-size:8px;color:#64748b;padding-top:2px;">(________________)</div>
@@ -1049,12 +1050,12 @@ ${htmlParts.join('')}
                             <td style={{ color: '#64748b' }}>Waktu Mulai</td>
                             <td>:</td>
                             <td style={{ color: '#1e293b' }}>
-                              {detailData.response.start_time ? new Date(detailData.response.start_time).toLocaleString('id-ID') : '-'}
+                              {formatDateTimeWib(detailData.response.start_time)}
                             </td>
                             <td style={{ color: '#64748b' }}>Waktu Selesai</td>
                             <td>:</td>
                             <td style={{ color: '#1e293b' }}>
-                              {detailData.response.submit_time ? new Date(detailData.response.submit_time).toLocaleString('id-ID') : '-'}
+                              {formatDateTimeWib(detailData.response.submit_time)}
                             </td>
                           </tr>
                         </tbody>
@@ -1193,7 +1194,7 @@ ${htmlParts.join('')}
 
                       <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                         <div style={{ fontSize: '8px', color: '#94a3b8' }}>
-                          Dicetak: {new Date().toLocaleString('id-ID')} - PSAJ SMANSASIH
+                          Dicetak: {formatDateTimeWib(new Date())} - PSAJ SMANSASIH
                         </div>
                         <div style={{ textAlign: 'center' }}>
                           <div style={{ fontSize: '9px', color: '#64748b', marginBottom: '28px' }}>Tanda Tangan Guru</div>
