@@ -87,6 +87,7 @@ export default function MonitorPage() {
   const [selectedExam, setSelectedExam]   = useState<ExamMonitor | null>(null);
   const [students, setStudents]           = useState<StudentStatus[]>([]);
   const [monitorMode, setMonitorMode]     = useState<'single' | 'all-active'>('single');
+  const [showExamSelector, setShowExamSelector] = useState(true);
   const [activeExamSummary, setActiveExamSummary] = useState<ActiveExamSummary[]>([]);
   const [activeSummaryTotals, setActiveSummaryTotals] = useState<ActiveExamSummaryTotals | null>(null);
   const [loadingExams, setLoadingExams]   = useState(true);
@@ -633,6 +634,14 @@ export default function MonitorPage() {
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
               <i className={`fas fa-sync ${(monitorMode === 'all-active' ? loadingActiveSummary : loadingStudents) ? 'fa-spin' : ''}`} /> Refresh
             </button>
+            {monitorMode === 'single' && (
+              <button
+                onClick={() => setShowExamSelector((prev) => !prev)}
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-violet-200 text-violet-700 bg-violet-50 hover:bg-violet-100 transition-all">
+                <i className={`fas ${showExamSelector ? 'fa-angle-double-left' : 'fa-angle-double-right'}`} />
+                {showExamSelector ? 'Sembunyikan Pilih Ujian' : 'Tampilkan Pilih Ujian'}
+              </button>
+            )}
             {selectedExam && monitorMode === 'single' && (
               <button
                 onClick={() => { void openAuditModal(); }}
@@ -670,73 +679,96 @@ export default function MonitorPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Kiri: Daftar Ujian */}
-        <div className="dash-card">
-          <div className="p-4 border-b border-slate-100">
-            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 text-sm">
-              <i className="fas fa-list text-purple-500" /> Pilih Ujian
-            </h2>
-          </div>
-          {loadingExams ? (
-            <div className="p-8 text-center text-slate-400">
-              <i className="fas fa-circle-notch fa-spin text-2xl" />
+      <div className={`grid grid-cols-1 gap-5 ${showExamSelector ? 'lg:grid-cols-3' : 'lg:grid-cols-1'}`}>
+        {showExamSelector && (
+          <div className="dash-card">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
+              <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 text-sm">
+                <i className="fas fa-list text-purple-500" /> Pilih Ujian
+              </h2>
+              <button
+                onClick={() => setShowExamSelector(false)}
+                className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-100 text-xs font-semibold transition-all">
+                <i className="fas fa-angle-double-left" />
+                Sembunyikan
+              </button>
             </div>
-          ) : exams.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-sm">Tidak ada ujian tersedia</div>
-          ) : (
-            <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
-              {exams.map(exam => {
-                const isSelected = selectedExam?.exam_id === exam.exam_id;
-                const statusColor = {
-                  'Aktif':     'bg-green-100 text-green-700',
-                  'aktif':     'bg-green-100 text-green-700',
-                  'Non-Aktif': 'bg-slate-100 text-slate-500',
-                  'Completed': 'bg-blue-100 text-blue-700',
-                }[exam.status] || 'bg-slate-100 text-slate-500';
+            {loadingExams ? (
+              <div className="p-8 text-center text-slate-400">
+                <i className="fas fa-circle-notch fa-spin text-2xl" />
+              </div>
+            ) : exams.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 text-sm">Tidak ada ujian tersedia</div>
+            ) : (
+              <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
+                {exams.map(exam => {
+                  const isSelected = selectedExam?.exam_id === exam.exam_id;
+                  const statusColor = {
+                    'Aktif':     'bg-green-100 text-green-700',
+                    'aktif':     'bg-green-100 text-green-700',
+                    'Non-Aktif': 'bg-slate-100 text-slate-500',
+                    'Completed': 'bg-blue-100 text-blue-700',
+                  }[exam.status] || 'bg-slate-100 text-slate-500';
 
-                return (
-                  <button key={exam.exam_id} onClick={() => selectExam(exam)}
-                    className={`w-full text-left p-4 hover:bg-slate-50 transition-all
-                      ${isSelected ? 'bg-blue-50 border-l-4 border-blue-500' : ''}`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-sm text-slate-800 truncate">{exam.subject}</p>
-                        <p className="text-xs text-slate-500 mt-0.5">Kelas {exam.kelas} - {exam.duration} menit</p>
-                        <p className="text-xs text-slate-400 mt-0.5 font-mono">
-                          PIN: {exam.dynamic_pin || '------'}
-                        </p>
-                        <p className="text-[11px] mt-0.5">
-                          <span className={`px-1.5 py-0.5 rounded font-semibold ${
-                            exam.dynamic_pin_phase === 'initial'
-                              ? 'bg-amber-100 text-amber-700'
-                              : 'bg-emerald-100 text-emerald-700'
-                          }`}>
-                            {exam.dynamic_pin_phase === 'initial' ? 'PIN Awal (0-15 menit)' : 'PIN Dinamis'}
-                          </span>
-                        </p>
-                        {exam.dynamic_pin_expires_at && (
-                          <p className="text-[11px] text-slate-400">
-                            {exam.dynamic_pin_phase === 'initial' ? 'Berakhir' : 'Ganti'} {new Date(exam.dynamic_pin_expires_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                  return (
+                    <button key={exam.exam_id} onClick={() => selectExam(exam)}
+                      className={`w-full text-left p-4 hover:bg-slate-50 transition-all
+                        ${isSelected ? 'bg-blue-50 border-l-4 border-blue-500' : ''}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm text-slate-800 truncate">{exam.subject}</p>
+                          <p className="text-xs text-slate-500 mt-0.5">Kelas {exam.kelas} - {exam.duration} menit</p>
+                          <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                            PIN: {exam.dynamic_pin || '------'}
                           </p>
-                        )}
+                          <p className="text-[11px] mt-0.5">
+                            <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                              exam.dynamic_pin_phase === 'initial'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-emerald-100 text-emerald-700'
+                            }`}>
+                              {exam.dynamic_pin_phase === 'initial' ? 'PIN Awal (0-15 menit)' : 'PIN Dinamis'}
+                            </span>
+                          </p>
+                          {exam.dynamic_pin_expires_at && (
+                            <p className="text-[11px] text-slate-400">
+                              {exam.dynamic_pin_phase === 'initial' ? 'Berakhir' : 'Ganti'} {new Date(exam.dynamic_pin_expires_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                            </p>
+                          )}
+                        </div>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-semibold flex-shrink-0 ${statusColor}`}>
+                          {exam.status}
+                        </span>
                       </div>
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-semibold flex-shrink-0 ${statusColor}`}>
-                        {exam.status}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-1">
-                      {new Date(exam.start_date).toLocaleDateString('id-ID', {day:'2-digit',month:'short',year:'numeric'})}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                      <p className="text-xs text-slate-400 mt-1">
+                        {new Date(exam.start_date).toLocaleDateString('id-ID', {day:'2-digit',month:'short',year:'numeric'})}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Kanan: Monitor Siswa */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className={`${showExamSelector ? 'lg:col-span-2' : 'lg:col-span-1'} space-y-4`}>
+          {!showExamSelector && (
+            <div className="dash-card p-3 sm:p-4 border border-violet-200 bg-violet-50/70">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="text-xs sm:text-sm text-violet-700 font-semibold flex items-center gap-2">
+                  <i className="fas fa-columns" />
+                  Panel Pilih Ujian sedang disembunyikan agar area monitor lebih lega.
+                </div>
+                <button
+                  onClick={() => setShowExamSelector(true)}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-violet-200 text-violet-700 bg-white hover:bg-violet-100 text-xs font-semibold transition-all">
+                  <i className="fas fa-angle-double-right" />
+                  Tampilkan Panel Pilih Ujian
+                </button>
+              </div>
+            </div>
+          )}
           {monitorMode === 'all-active' ? (
             <>
               <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
@@ -826,7 +858,7 @@ export default function MonitorPage() {
                     </div>
 
                     <div className="hidden md:block overflow-x-auto">
-                      <table className="table-modern min-w-[980px]">
+                      <table className={`table-modern ${showExamSelector ? 'min-w-[980px]' : 'min-w-[920px]'}`}>
                         <thead>
                           <tr>
                             <th>Ujian</th>
@@ -1031,7 +1063,7 @@ export default function MonitorPage() {
                     </div>
 
                     <div className="hidden md:block overflow-x-auto">
-                      <table className="table-modern min-w-[980px]">
+                      <table className={`table-modern ${showExamSelector ? 'min-w-[980px]' : 'min-w-[860px]'}`}>
                         <thead>
                           <tr>
                             <th>Siswa</th>
