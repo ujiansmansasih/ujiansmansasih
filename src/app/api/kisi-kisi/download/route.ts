@@ -144,11 +144,11 @@ export async function POST(request: NextRequest) {
 
     const {
       Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
-      ImageRun, AlignmentType, BorderStyle, WidthType, PageOrientation,
+      ImageRun, AlignmentType, BorderStyle, WidthType,
     } = await import('docx');
 
-    const PAGE_W = 16838; // A4 landscape
-    const PAGE_H = 11906;
+    const PAGE_W = 11906; // A4 base size (portrait), orientation set to landscape below
+    const PAGE_H = 16838;
     const MARGIN_TOP = 850; // 1.5 cm
     const MARGIN_SIDE = 850; // 1.5 cm
     const MARGIN_BOTTOM = 567; // 1 cm
@@ -366,7 +366,7 @@ export async function POST(request: NextRequest) {
         {
           properties: {
             page: {
-              size: { width: PAGE_W, height: PAGE_H, orientation: PageOrientation.LANDSCAPE },
+              size: { width: PAGE_W, height: PAGE_H, orientation: 'landscape' },
               margin: { top: MARGIN_TOP, right: MARGIN_SIDE, bottom: MARGIN_BOTTOM, left: MARGIN_SIDE },
             },
           },
