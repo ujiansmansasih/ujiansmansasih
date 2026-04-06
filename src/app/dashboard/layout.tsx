@@ -29,6 +29,7 @@ const menuGuru = [
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
+  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Ujian' },
 ];
 const menuKepalaSekolah = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
