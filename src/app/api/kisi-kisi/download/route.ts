@@ -144,13 +144,15 @@ export async function POST(request: NextRequest) {
 
     const {
       Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
-      ImageRun, AlignmentType, BorderStyle, WidthType,
+      ImageRun, AlignmentType, BorderStyle, WidthType, PageOrientation,
     } = await import('docx');
 
-    const PAGE_W = 11906; // A4 portrait
-    const PAGE_H = 16838;
-    const MARGIN = 1134; // 2cm
-    const CONTENT_W = PAGE_W - MARGIN * 2;
+    const PAGE_W = 16838; // A4 landscape
+    const PAGE_H = 11906;
+    const MARGIN_TOP = 850; // 1.5 cm
+    const MARGIN_SIDE = 850; // 1.5 cm
+    const MARGIN_BOTTOM = 567; // 1 cm
+    const CONTENT_W = PAGE_W - MARGIN_SIDE * 2;
 
     const thin = { style: BorderStyle.SINGLE, size: 1, color: '444444' };
     const borderAll = { top: thin, bottom: thin, left: thin, right: thin };
@@ -191,7 +193,7 @@ export async function POST(request: NextRequest) {
       new Paragraph({
         alignment: AlignmentType.CENTER,
         spacing: { after: 80 },
-        children: [new TextRun({ text: 'KISI-KISI & BUTIR SOAL', bold: true, size: 28, font: 'Arial' })],
+        children: [new TextRun({ text: 'KISI-KISI & KARTU SOAL', bold: true, size: 28, font: 'Arial' })],
       }),
       new Paragraph({
         alignment: AlignmentType.CENTER,
@@ -216,17 +218,17 @@ export async function POST(request: NextRequest) {
             new TableCell({
               borders: borderNone,
               width: { size: 2200, type: WidthType.DXA },
-              children: [new Paragraph({ children: [new TextRun({ text: `${label}`, font: 'Arial', size: 22 })] })],
+              children: [new Paragraph({ alignment: AlignmentType.LEFT, children: [new TextRun({ text: `${label}`, font: 'Arial', size: 22 })] })],
             }),
             new TableCell({
               borders: borderNone,
               width: { size: 220, type: WidthType.DXA },
-              children: [new Paragraph({ children: [new TextRun({ text: ':', font: 'Arial', size: 22 })] })],
+              children: [new Paragraph({ alignment: AlignmentType.LEFT, children: [new TextRun({ text: ':', font: 'Arial', size: 22 })] })],
             }),
             new TableCell({
               borders: borderNone,
               width: { size: CONTENT_W - 2420, type: WidthType.DXA },
-              children: [new Paragraph({ children: [new TextRun({ text: value || '-', font: 'Arial', size: 22 })] })],
+              children: [new Paragraph({ alignment: AlignmentType.LEFT, children: [new TextRun({ text: value || '-', font: 'Arial', size: 22 })] })],
             }),
           ],
         })),
@@ -249,7 +251,7 @@ export async function POST(request: NextRequest) {
               margins: { top: 80, bottom: 80, left: 80, right: 80 },
               children: [
                 new Paragraph({
-                  alignment: AlignmentType.CENTER,
+                  alignment: AlignmentType.LEFT,
                   children: [new TextRun({ text: label, bold: true, font: 'Arial', size: 21 })],
                 }),
               ],
@@ -269,7 +271,7 @@ export async function POST(request: NextRequest) {
             const opsiLines = parseOpsiLines(item.opsi_jawaban || '');
             const opsiParagraphs = opsiLines.length > 0
               ? opsiLines.slice(0, 5).map((line, i) => new Paragraph({
-                  alignment: AlignmentType.JUSTIFIED,
+                  alignment: AlignmentType.LEFT,
                   indent: { left: 300, hanging: 220 },
                   spacing: { after: 40 },
                   children: [
@@ -282,11 +284,7 @@ export async function POST(request: NextRequest) {
             return new TableRow({
               children: values.map((value, idx) => {
                 const defaultParagraph = new Paragraph({
-                  alignment: idx === 0
-                    ? AlignmentType.CENTER
-                    : idx === 6
-                      ? AlignmentType.LEFT
-                      : AlignmentType.JUSTIFIED,
+                  alignment: AlignmentType.LEFT,
                   children: [new TextRun({ text: value, font: 'Arial', size: 20 })],
                 });
                 return new TableCell({
@@ -368,8 +366,8 @@ export async function POST(request: NextRequest) {
         {
           properties: {
             page: {
-              size: { width: PAGE_W, height: PAGE_H },
-              margin: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN },
+              size: { width: PAGE_W, height: PAGE_H, orientation: PageOrientation.LANDSCAPE },
+              margin: { top: MARGIN_TOP, right: MARGIN_SIDE, bottom: MARGIN_BOTTOM, left: MARGIN_SIDE },
             },
           },
           children,
