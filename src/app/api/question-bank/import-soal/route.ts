@@ -84,6 +84,11 @@ interface ImportBatchLogPayload {
   message: string;
 }
 
+interface QuestionStartInfo {
+  nomor: number;
+  typeHint: TipeSoal | null;
+}
+
 async function verifySession(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
     requireActive: true,
@@ -102,7 +107,12 @@ function normalizeType(raw: string): TipeSoal | null {
   if (!clean) return null;
 
   if (clean === 'pg' || clean === 'pilihan_ganda') return 'PG';
-  if (clean === 'pg_kompleks' || clean === 'pgkompleks' || clean === 'pilihan_ganda_kompleks') return 'PG_KOMPLEKS';
+  if (
+    clean === 'kompleks' ||
+    clean === 'pg_kompleks' ||
+    clean === 'pgkompleks' ||
+    clean === 'pilihan_ganda_kompleks'
+  ) return 'PG_KOMPLEKS';
   if (clean === 'bs' || clean === 'benar_salah') return 'BS';
   if (clean === 'jodoh' || clean === 'menjodohkan') return 'JODOH';
   if (clean === 'esai' || clean === 'essay' || clean === 'uraian') return 'Esai';
@@ -149,6 +159,77 @@ function normalizeTextForSignature(raw: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
+}
+
+function normalizeInputLine(raw: string): string {
+  return String(raw || '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/^[\u2022\u25CF\u25AA\u25E6]+\s*/g, '')
+    .replace(/\t+/g, ' ')
+    .trim();
+}
+
+function parseQuestionStart(rawLine: string): QuestionStartInfo | null {
+  const line = normalizeInputLine(rawLine);
+  if (!line) return null;
+  const typeCode = '(PG|KOMPLEKS|PG_KOMPLEKS|BS|JODOH|ESAI)';
+
+  // Format template baku:
+  // 1 - PG
+  // 2 - KOMPLEKS
+  // 3.            (tipe boleh diisi lewat baris "Tipe:")
+  // 4. PG         (opsional)
+  const withDash = line.match(new RegExp(`^(\\d+)\\s*[-\\u2013\\u2014]\\s*${typeCode}\\s*$`, 'i'));
+  if (withDash) {
+    const nomor = Number.parseInt(withDash[1], 10);
+    if (!Number.isFinite(nomor) || nomor <= 0) return null;
+    return {
+      nomor,
+      typeHint: resolveTypeHint(withDash[2] || ''),
+    };
+  }
+
+  const withDot = line.match(new RegExp(`^(\\d+)\\s*[\\.\\)]\\s*(?:${typeCode})?\\s*$`, 'i'));
+  if (withDot) {
+    const nomor = Number.parseInt(withDot[1], 10);
+    if (!Number.isFinite(nomor) || nomor <= 0) return null;
+    return {
+      nomor,
+      typeHint: resolveTypeHint(withDot[2] || ''),
+    };
+  }
+
+  return null;
+}
+
+function inferQuestionType(input: {
+  typeHint: TipeSoal | null;
+  opsiBesar: Record<string, string>;
+  opsiKecil: Record<string, string>;
+  kunci: string;
+}): TipeSoal {
+  if (input.typeHint) return input.typeHint;
+
+  const upperCount = Object.keys(input.opsiBesar).length;
+  const lowerCount = Object.keys(input.opsiKecil).length;
+  if (upperCount === 0 && lowerCount === 0) return 'Esai';
+  if (upperCount > 0 && lowerCount > 0) return 'JODOH';
+
+  const key = String(input.kunci || '').trim();
+  if (key) {
+    if (/[A-E]/i.test(key) && /\b(?:benar|salah)\b/i.test(key)) return 'BS';
+    const chunks = key.split(/[,;]+/).map((item) => item.trim()).filter(Boolean);
+    if (chunks.length > 1) return 'PG_KOMPLEKS';
+  }
+
+  return 'PG';
+}
+
+function appendInline(current: string, fragment: string): string {
+  const next = fragment.trim();
+  if (!next) return current.trim();
+  return current ? `${current} ${next}`.trim() : next;
 }
 
 function normalizeMaybeJson(raw: unknown): unknown {
@@ -307,10 +388,10 @@ async function writeImportBatchLog(payload: ImportBatchLogPayload) {
 function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
   const blocks: ParsedBlock[] = [];
   let i = 0;
-  let currentTypeFromHeader: TipeSoal = 'PG';
+  let currentTypeFromHeader: TipeSoal | null = null;
 
   while (i < lines.length) {
-    const headerTypeMatch = lines[i].match(/^TIPE\s+SOAL\s*:\s*(.+)$/i);
+    const headerTypeMatch = lines[i].match(/^(?:TIPE|JENIS)\s+SOAL\s*[:=\-]?\s*(.+)$/i);
     if (headerTypeMatch) {
       const resolvedType = resolveTypeHint(headerTypeMatch[1]);
       if (resolvedType) currentTypeFromHeader = resolvedType;
@@ -318,16 +399,16 @@ function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
       continue;
     }
 
-    const start = lines[i].match(/^SOAL(?:\s+NOMOR)?\s+(\d+)/i);
+    const start = parseQuestionStart(lines[i]);
     if (!start) {
       i++;
       continue;
     }
 
-    const nomor = Number.parseInt(start[1], 10) || blocks.length + 1;
+    const nomor = start.nomor || blocks.length + 1;
     i++;
 
-    let tipe: TipeSoal = currentTypeFromHeader;
+    let typeHint: TipeSoal | null = start.typeHint || currentTypeFromHeader;
     let point: number | null = null;
     let content = '';
     let imageUrl = '';
@@ -335,90 +416,134 @@ function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
     const opsiBesar: Record<string, string> = {};
     const opsiKecil: Record<string, string> = {};
     let inContent = true;
+    let lastTarget:
+      | { kind: 'content' }
+      | { kind: 'kunci' }
+      | { kind: 'image' }
+      | { kind: 'opsiBesar'; key: string }
+      | { kind: 'opsiKecil'; key: string }
+      | null = { kind: 'content' };
 
-    while (i < lines.length && !/^SOAL(?:\s+NOMOR)?\s+\d+/i.test(lines[i])) {
-      const line = lines[i].trim();
+    while (i < lines.length && !parseQuestionStart(lines[i])) {
+      const line = normalizeInputLine(lines[i]);
       if (!line) {
         i++;
         continue;
       }
 
-      const nextHeaderTypeMatch = line.match(/^TIPE\s+SOAL\s*:\s*(.+)$/i);
+      const nextHeaderTypeMatch = line.match(/^(?:TIPE|JENIS)\s+SOAL\s*[:=\-]?\s*(.+)$/i);
       if (nextHeaderTypeMatch) {
         const resolvedType = resolveTypeHint(nextHeaderTypeMatch[1]);
         if (resolvedType) {
-          tipe = resolvedType;
+          typeHint = resolvedType;
           currentTypeFromHeader = resolvedType;
         }
         inContent = false;
+        lastTarget = null;
         i++;
         continue;
       }
 
-      const tipeMatch = line.match(/^Tipe\s*:\s*(.+)$/i);
+      const tipeMatch = line.match(/^(?:Tipe|Jenis)(?:\s+Soal)?\s*[:=\-]?\s*(.+)$/i);
       if (tipeMatch) {
-        tipe = resolveTypeHint(tipeMatch[1]) || tipe;
-        inContent = false;
+        typeHint = resolveTypeHint(tipeMatch[1]) || typeHint;
+        inContent = true;
+        lastTarget = { kind: 'content' };
         i++;
         continue;
       }
 
-      const poinMatch = line.match(/^Poin\s*:\s*(.+)$/i);
+      const poinMatch = line.match(/^(?:Poin|Point|Nilai|Skor)\s*[:=\-]?\s*(.+)$/i);
       if (poinMatch) {
         point = parsePoint(poinMatch[1]);
-        inContent = false;
+        inContent = true;
+        lastTarget = { kind: 'content' };
         i++;
         continue;
       }
 
-      const soalMatch = line.match(/^Soal\s*:\s*(.*)$/i);
+      const soalMatch = line.match(/^(?:Soal|Pertanyaan|Question)\s*[:=\-]?\s*(.*)$/i);
       if (soalMatch) {
         content = soalMatch[1].trim();
         inContent = true;
+        lastTarget = { kind: 'content' };
         i++;
         continue;
       }
 
-      const gambarMatch = line.match(/^Gambar\s*:\s*(.*)$/i);
+      const gambarMatch = line.match(/^(?:Gambar|Image|Img)\s*[:=\-]?\s*(.*)$/i);
       if (gambarMatch) {
         imageUrl = gambarMatch[1].trim();
         inContent = false;
+        lastTarget = { kind: 'image' };
         i++;
         continue;
       }
 
-      const kunciMatch = line.match(/^Kunci\s*:\s*(.*)$/i);
+      const kunciMatch = line.match(/^(?:Kunci(?:\s+Jawaban)?|Jawaban)\s*[:=\-]?\s*(.*)$/i);
       if (kunciMatch) {
         kunci = kunciMatch[1].trim();
         inContent = false;
+        lastTarget = { kind: 'kunci' };
         i++;
         continue;
       }
 
-      const opsiBesarMatch = line.match(/^([A-E])[\.:\)\-]\s*(.+)$/);
+      const opsiBesarMatch = line.match(/^\(?([A-E])\)?(?:\s*[\.\):\-]\s*|\s+)(.*)$/);
       if (opsiBesarMatch) {
-        opsiBesar[opsiBesarMatch[1]] = opsiBesarMatch[2].trim();
+        const key = opsiBesarMatch[1].toUpperCase();
+        opsiBesar[key] = opsiBesarMatch[2].trim();
         inContent = false;
+        lastTarget = { kind: 'opsiBesar', key };
         i++;
         continue;
       }
 
-      const opsiKecilMatch = line.match(/^([a-e])[\.:\)\-]\s*(.+)$/);
+      const opsiKecilMatch = line.match(/^\(?([a-e])\)?(?:\s*[\.\):\-]\s*|\s+)(.*)$/);
       if (opsiKecilMatch) {
-        opsiKecil[opsiKecilMatch[1]] = opsiKecilMatch[2].trim();
+        const key = opsiKecilMatch[1].toLowerCase();
+        opsiKecil[key] = opsiKecilMatch[2].trim();
         inContent = false;
+        lastTarget = { kind: 'opsiKecil', key };
+        i++;
+        continue;
+      }
+
+      let usedAsContinuation = false;
+      if (lastTarget?.kind === 'opsiBesar') {
+        opsiBesar[lastTarget.key] = appendInline(opsiBesar[lastTarget.key] || '', line);
+        usedAsContinuation = true;
+      } else if (lastTarget?.kind === 'opsiKecil') {
+        opsiKecil[lastTarget.key] = appendInline(opsiKecil[lastTarget.key] || '', line);
+        usedAsContinuation = true;
+      } else if (lastTarget?.kind === 'kunci') {
+        kunci = appendInline(kunci, line);
+        usedAsContinuation = true;
+      } else if (lastTarget?.kind === 'image') {
+        imageUrl = appendInline(imageUrl, line);
+        usedAsContinuation = true;
+      }
+
+      if (usedAsContinuation) {
         i++;
         continue;
       }
 
       if (inContent) {
         content = content ? `${content}\n${line}` : line;
+        lastTarget = { kind: 'content' };
       }
 
       i++;
     }
 
     if (content.trim()) {
+      const tipe = inferQuestionType({
+        typeHint,
+        opsiBesar,
+        opsiKecil,
+        kunci,
+      });
       blocks.push({
         nomor,
         tipe,
@@ -446,6 +571,15 @@ function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { da
   ['A', 'B', 'C', 'D', 'E'].forEach((letter) => {
     if (block.opsiBesar[letter]) optionsBesarByLetter[letter] = block.opsiBesar[letter];
   });
+  if (Object.keys(optionsBesarByLetter).length === 0 && block.tipe !== 'JODOH') {
+    ['a', 'b', 'c', 'd', 'e'].forEach((letter) => {
+      const val = block.opsiKecil[letter];
+      if (val) optionsBesarByLetter[letter.toUpperCase()] = val;
+    });
+    if (Object.keys(optionsBesarByLetter).length > 0) {
+      warnings.push('opsi ditulis huruf kecil (a-e), otomatis dibaca sebagai A-E');
+    }
+  }
 
   const base: Omit<InsertPayload, 'options' | 'correct_answer'> = {
     type: block.tipe,
@@ -466,15 +600,30 @@ function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { da
   }
 
   if (block.tipe === 'PG' || block.tipe === 'PG_KOMPLEKS') {
-    const options = ['A', 'B', 'C', 'D', 'E']
-      .map((letter) => optionsBesarByLetter[letter] || '')
-      .filter(Boolean);
+    const requiredLetters = ['A', 'B', 'C', 'D', 'E'];
+    const missingLetters = requiredLetters.filter((letter) => !String(optionsBesarByLetter[letter] || '').trim());
+    if (missingLetters.length > 0) {
+      return {
+        error: `PG/PG_KOMPLEKS wajib 5 opsi A-E. Opsi kosong: ${missingLetters.join(', ')}.`,
+      };
+    }
+    const options = requiredLetters.map((letter) => optionsBesarByLetter[letter].trim());
+    const findLetterFromToken = (rawToken: string): string | null => {
+      const token = String(rawToken || '').trim();
+      if (!token) return null;
+      const upper = token.toUpperCase();
+      if (/^[A-E]$/.test(upper)) return upper;
 
-    if (options.length < 2) return { error: 'minimal 2 opsi A-E harus diisi.' };
+      const normalizedToken = token.toLowerCase();
+      const matched = requiredLetters.find((letter) => (
+        String(optionsBesarByLetter[letter] || '').trim().toLowerCase() === normalizedToken
+      ));
+      return matched || null;
+    };
 
     if (block.tipe === 'PG') {
-      const keyLetter = block.kunci.trim().toUpperCase();
-      let correctAnswer = optionsBesarByLetter[keyLetter] || block.kunci.trim();
+      const keyLetter = findLetterFromToken(block.kunci);
+      let correctAnswer = keyLetter || block.kunci.trim();
       if (!correctAnswer) {
         correctAnswer = PLACEHOLDER_PG_KEY;
         warnings.push('kunci PG kosong, wajib diisi manual di Bank Soal');
@@ -486,15 +635,17 @@ function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { da
     }
 
     const rawKeys = block.kunci.split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
-    const correctArray = rawKeys
-      .map((key) => optionsBesarByLetter[key.toUpperCase()] || key)
-      .filter(Boolean);
-    if (correctArray.length === 0) {
+    const correctLetters = Array.from(new Set(
+      rawKeys
+        .map((key) => findLetterFromToken(key))
+        .filter((key): key is string => Boolean(key))
+    ));
+    if (correctLetters.length === 0) {
       warnings.push('kunci PG_KOMPLEKS kosong, wajib diisi manual di Bank Soal');
     }
 
     return {
-      data: { ...base, options, correct_answer: JSON.stringify(correctArray) },
+      data: { ...base, options, correct_answer: correctLetters.join(', ') },
       warning: warnings.length > 0 ? warnings.join('; ') : undefined,
     };
   }
@@ -586,7 +737,24 @@ function summarizeValidation(
   let invalid = 0;
   let duplicate = 0;
 
-  for (const block of blocks) {
+  for (let idx = 0; idx < blocks.length; idx++) {
+    const block = blocks[idx];
+    const expectedNomor = idx + 1;
+    if (block.nomor !== expectedNomor) {
+      const message = `nomor soal harus berurutan (${expectedNomor}). Ditemukan: ${block.nomor}.`;
+      errors.push(`Soal ${block.nomor}: ${message}`);
+      invalid++;
+      details.push({
+        nomor: block.nomor,
+        tipe: block.tipe,
+        point: block.point,
+        content: block.content.replace(/\s+/g, ' ').trim().slice(0, 110),
+        status: 'invalid',
+        message,
+      });
+      continue;
+    }
+
     const built = buildQuestion(block, subject, kelas);
     const content = block.content.replace(/\s+/g, ' ').trim().slice(0, 110);
     if (!built.data) {
@@ -692,14 +860,14 @@ export async function POST(request: NextRequest) {
     const lines = result.value
       .replace(/\r/g, '')
       .split('\n')
-      .map((line) => line.trim())
+      .map((line) => normalizeInputLine(line))
       .filter(Boolean);
 
     const blocks = parseQuestionBlocks(lines);
     if (blocks.length === 0) {
       return NextResponse.json({
         success: false,
-        message: 'Format dokumen tidak sesuai. Gunakan Template Soal Universal.',
+        message: 'Format dokumen belum sesuai template. Awali soal dengan format "1 - PG" (atau "1.").',
       });
     }
 

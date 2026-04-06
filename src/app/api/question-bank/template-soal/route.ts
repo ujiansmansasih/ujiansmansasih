@@ -3,93 +3,84 @@ import { NextResponse } from 'next/server';
 
 export async function GET() {
   try {
-    const { Document, Packer, Paragraph, TextRun, HeadingLevel, BorderStyle } = await import('docx');
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel } = await import('docx');
 
     const PAGE_W = 11906; // A4 portrait
     const PAGE_H = 16838;
     const MARGIN = 1134; // 2 cm
 
-    const borderDark = { style: BorderStyle.SINGLE, size: 8, color: '334155' };
-    const borderSoft = { style: BorderStyle.SINGLE, size: 6, color: '94A3B8' };
-
-    const line = (text: string, bold = false) =>
+    const line = (text: string, bold = false, size = 22) =>
       new Paragraph({
-        spacing: { before: 20, after: 20 },
-        children: [new TextRun({ text, bold, font: 'Calibri', size: 22 })],
+        spacing: { before: 18, after: 18 },
+        children: [new TextRun({ text, bold, font: 'Calibri', size })],
       });
 
-    const divider = () =>
+    const spacer = () =>
       new Paragraph({
-        spacing: { before: 140, after: 140 },
-        border: { bottom: borderSoft },
+        spacing: { before: 40, after: 40 },
         children: [new TextRun({ text: '', font: 'Calibri', size: 22 })],
       });
 
-    const typeHeader = (text: string) =>
+    const section = (text: string) =>
       new Paragraph({
-        spacing: { before: 160, after: 80 },
-        border: { top: borderDark, bottom: borderDark },
+        spacing: { before: 90, after: 50 },
         children: [new TextRun({ text, bold: true, font: 'Calibri', size: 24 })],
       });
 
     const children = [
       new Paragraph({
         heading: HeadingLevel.TITLE,
-        children: [new TextRun({ text: 'Template Soal Ujian Smansasih', bold: true, font: 'Calibri', size: 34 })],
+        children: [new TextRun({ text: 'Template Soal Word', bold: true, font: 'Calibri', size: 34 })],
       }),
-      line('PANDUAN SINGKATAN', true),
-      line('1. Setiap butir diawali: SOAL NOMOR 1, SOAL NOMOR 2, dan seterusnya.'),
-      line('2. Tidak perlu menulis Tipe, Soal, dan Gambar pada butir karena sudah dipisah per header tipe soal.'),
-      line('3. Poin dan kunci jawaban dilengkapi manual di menu Bank Soal setelah impor.'),
-      line('4. Contoh PG: SOAL NOMOR 1 | [isi pertanyaan] | A. ... | B. ... | C. ... | D. ... | E. ...'),
-      line('5. Contoh PG_KOMPLEKS: SOAL NOMOR 1 | [isi pertanyaan] | A. ... | B. ... | C. ... | D. ... | E. ...'),
-      line('6. Contoh BS: SOAL NOMOR 1 | [isi pertanyaan] | A. ... | B. ... | C. ...'),
-      line('7. Contoh JODOH: SOAL NOMOR 1 | [isi pertanyaan] | A. ... B. ... C. ... | a. ... b. ... c. ...'),
-      line('8. Contoh Esai: SOAL NOMOR 1 | [isi pertanyaan esai]'),
-      divider(),
+      spacer(),
 
-      typeHeader('TIPE SOAL: PILIHAN GANDA (PG)'),
-      line('SOAL NOMOR 1', true),
-      line('[Tulis pertanyaan di sini]'),
-      line('A. [Pilihan A]'),
-      line('B. [Pilihan B]'),
-      line('C. [Pilihan C]'),
-      line('D. [Pilihan D]'),
-      line('E. [Pilihan E]'),
-      divider(),
+      section('FORMAT PALING AMAN'),
+      line('1. Awali setiap soal dengan "1." "2.\u201D dst'),
+      line('2. Tipe opsional: Tipe: PG / KOMPLEKS / BS / JODOH / ESAI. Jika kosong akan dideteksi otomatis.'),
+      line('3. Khusus PG dan PG_KOMPLEKS (jenjang SMA): wajib isi 5 opsi A, B, C, D, E.'),
+      line('4. Opsi boleh ditulis A. / A) / (A) / A: (huruf kecil juga tetap dibaca).'),
+      line('5. Kunci dan poin opsional saat impor, bisa dilengkapi setelah tersimpan di Bank Soal.'),
+      line('6. Contoh field tambahan: Kunci: B, Poin: 2'),
+      spacer(),
 
-      typeHeader('TIPE SOAL: PILIHAN GANDA KOMPLEKS (PG_KOMPLEKS)'),
-      line('SOAL NOMOR 1', true),
-      line('[Tulis pertanyaan di sini]'),
-      line('A. [Pilihan A]'),
-      line('B. [Pilihan B]'),
-      line('C. [Pilihan C]'),
-      line('D. [Pilihan D]'),
-      line('E. [Pilihan E]'),
-      divider(),
+      line('1 - PG', true),
+      line('Ibu kota Indonesia adalah ...'),
+      line('A. Bandung'),
+      line('B. Jakarta'),
+      line('C. Surabaya'),
+      line('D. Malang'),
+      line('E. Probolinggo'),
+      line('Kunci: B'),
+      spacer(),
 
-      typeHeader('TIPE SOAL: BENAR / SALAH (BS)'),
-      line('SOAL NOMOR 1', true),
-      line('[Tulis pertanyaan di sini]'),
-      line('A. [Pernyataan A]'),
-      line('B. [Pernyataan B]'),
-      line('C. [Pernyataan C]'),
-      divider(),
+      line('2 \u2013 KOMPLEKS', true),
+      line('Pilih semua bilangan prima berikut.'),
+      line('A. 2'),
+      line('B. 4'),
+      line('C. 5'),
+      line('D. 7'),
+      line('E. 9'),
+      line('Kunci: A, C, D'),
+      spacer(),
 
-      typeHeader('TIPE SOAL: MENJODOHKAN (JODOH)'),
-      line('SOAL NOMOR 1', true),
-      line('[Tulis pertanyaan di sini]'),
-      line('A. [Pernyataan A]'),
-      line('B. [Pernyataan B]'),
-      line('C. [Pernyataan C]'),
-      line('a. [Pasangan a]'),
-      line('b. [Pasangan b]'),
-      line('c. [Pasangan c]'),
-      divider(),
+      line('3 - BS', true),
+      line('Tentukan benar atau salah setiap pernyataan berikut.'),
+      line('A. Matahari terbit dari timur'),
+      line('B. Air mendidih pada 50 derajat Celsius (tekanan normal)'),
+      line('Kunci: A-Benar; B-Salah'),
+      spacer(),
 
-      typeHeader('TIPE SOAL: ESAI'),
-      line('SOAL NOMOR 1', true),
-      line('[Tulis pertanyaan esai di sini]'),
+      line('4 - JODOH', true),
+      line('Pasangkan negara dengan ibu kotanya.'),
+      line('A. Indonesia'),
+      line('B. Jepang'),
+      line('a. Tokyo'),
+      line('b. Jakarta'),
+      line('Kunci: A-b; B-a'),
+      spacer(),
+
+      line('5 - ESAI', true),
+      line('Jelaskan proses fotosintesis secara singkat.'),
     ];
 
     const doc = new Document({

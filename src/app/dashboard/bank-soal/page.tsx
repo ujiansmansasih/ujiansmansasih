@@ -1529,6 +1529,8 @@ export default function BankSoalPage() {
         <div className="text-sm text-blue-700">
           <strong>Bank Soal</strong> - Tambah soal manual atau gunakan <strong>Impor Soal</strong> dari file Word template universal.
           Download <strong>Template Soal Universal</strong> agar format impor konsisten dan lebih mudah diisi guru.
+          Format baku: awali tiap butir dengan <strong>1 - PG</strong> (atau <strong>1.</strong>), lalu isi pertanyaan.
+          Khusus <strong>PG/KOMPLEKS</strong> wajib lengkap <strong>5 opsi A-E</strong>.
         </div>
       </div>
 
@@ -2220,6 +2222,12 @@ export default function BankSoalPage() {
                   <div className="text-xs text-blue-700">
                     Belum punya template?{' '}
                     <a href="/api/question-bank/template-soal" className="font-bold underline text-blue-600">Download Template Soal Universal</a>
+                    <div className="mt-1">
+                      Format baku: <strong>1 - PG</strong> atau <strong>1.</strong>, lalu isi pertanyaan dan opsi.
+                    </div>
+                    <div className="mt-1">
+                      Khusus <strong>PG/KOMPLEKS</strong> wajib isi <strong>5 opsi A, B, C, D, E</strong>.
+                    </div>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
