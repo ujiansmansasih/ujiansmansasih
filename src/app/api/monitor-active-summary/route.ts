@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
     const user = await verifySessionUser(userID, token, {
       requireActive: true,
-      requiredRole: 'Admin',
+      allowRoles: ['Admin', 'Kepala Sekolah'],
     });
     if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' }, { status: 403 });
@@ -179,4 +179,3 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, message: String(err) }, { status: 500 });
   }
 }
-

@@ -6,7 +6,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 async function verifySession(userID: string, token: string) {
   return verifySessionUser(userID, token, {
     requireActive: true,
-    requiredRole: 'Admin',
+    allowRoles: ['Admin', 'Kepala Sekolah'],
     attempts: 6,
     baseDelayMs: 220,
   });
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
 
     const user = await verifySession(userID, token);
     if (!user) {
-      return NextResponse.json({ success: false, message: 'Akses ditolak. Hanya Admin yang dapat import soal ke ujian.' });
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Hanya Admin/Kepala Sekolah yang dapat import soal ke ujian.' });
     }
 
     if (!examId || !bankIds || bankIds.length === 0) {

@@ -12,8 +12,9 @@ const EMPTY_USER: Partial<User> & { password: string; _oldUserId?: string } = {
 
 const ROLE_PRIORITY: Record<string, number> = {
   Admin: 0,
-  Guru: 1,
-  Siswa: 2,
+  'Kepala Sekolah': 1,
+  Guru: 2,
+  Siswa: 3,
 };
 
 function normalizeStringList(raw: unknown): string[] {
@@ -220,7 +221,7 @@ export default function UsersPage() {
       return;
     }
     // NIP/NIS otomatis jadi password jika password kosong
-    const autoPassword = form.role === 'Guru' ? form.nip : form.role === 'Siswa' ? form.nis : '';
+    const autoPassword = form.role === 'Guru' || form.role === 'Kepala Sekolah' ? form.nip : form.role === 'Siswa' ? form.nis : '';
     const finalPassword = form.password || autoPassword || '';
     const normalizedKelas = form.role === 'Guru'
       ? (formatGuruAssignmentPairs(parseGuruAssignmentPairs(form.kelas)) || '-')
@@ -404,6 +405,7 @@ export default function UsersPage() {
     const value = String(raw || '').trim().toLowerCase();
     if (!value) return '';
     if (value === 'admin') return 'Admin';
+    if (['kepala sekolah', 'kepsek', 'headmaster', 'principal'].includes(value)) return 'Kepala Sekolah';
     if (['guru', 'teacher', 'pengajar'].includes(value)) return 'Guru';
     if (['siswa', 'student', 'murid'].includes(value)) return 'Siswa';
     return raw.trim();
@@ -522,6 +524,7 @@ export default function UsersPage() {
 
   const roleBadge = (role: string) => ({
     Admin: 'bg-purple-100 text-purple-700',
+    'Kepala Sekolah': 'bg-indigo-100 text-indigo-700',
     Guru: 'bg-blue-100 text-blue-700',
     Siswa: 'bg-green-100 text-green-700',
   }[role] || 'bg-slate-100 text-slate-600');
@@ -555,7 +558,7 @@ export default function UsersPage() {
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Manajemen User</h1>
-          <p className="text-slate-500 text-sm">Kelola akun Admin, Guru, dan Siswa</p>
+          <p className="text-slate-500 text-sm">Kelola akun Admin, Kepala Sekolah, Guru, dan Siswa</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex items-stretch sm:items-center gap-2 w-full xl:w-auto">
           <button onClick={downloadTemplateGuru}
@@ -595,7 +598,7 @@ export default function UsersPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        {['Admin', 'Guru', 'Siswa'].map(role => (
+        {['Admin', 'Kepala Sekolah', 'Guru', 'Siswa'].map(role => (
           <div key={role} className="dash-card p-2.5 sm:p-3 flex items-center justify-between gap-2.5">
             <div>
               <p className="text-xs text-slate-500 uppercase tracking-wide">Jumlah</p>
@@ -636,6 +639,7 @@ export default function UsersPage() {
             >
               <option value="Semua">Semua Role</option>
               <option value="Admin">Admin</option>
+              <option value="Kepala Sekolah">Kepala Sekolah</option>
               <option value="Guru">Guru</option>
               <option value="Siswa">Siswa</option>
             </select>
@@ -753,7 +757,7 @@ export default function UsersPage() {
                       <div className="rounded-lg bg-slate-50 p-2">
                         <p className="text-slate-400 mb-1">NIP / NIS</p>
                         <p className="font-mono text-slate-600 break-all">
-                          {user.role === 'Guru' && user.nip
+                          {(user.role === 'Guru' || user.role === 'Kepala Sekolah') && user.nip
                             ? user.nip
                             : user.role === 'Siswa' && user.nis
                               ? user.nis
@@ -819,7 +823,7 @@ export default function UsersPage() {
                         </td>
                         <td><span className={`badge ${roleBadge(user.role)}`}>{user.role}</span></td>
                         <td className="text-sm text-slate-500">
-                          {user.role === 'Guru' && user.nip
+                          {(user.role === 'Guru' || user.role === 'Kepala Sekolah') && user.nip
                             ? <span className="font-mono text-xs">{user.nip}</span>
                             : user.role === 'Siswa' && user.nis
                               ? <span className="font-mono text-xs">{user.nis}</span>
@@ -880,7 +884,7 @@ export default function UsersPage() {
                   className="input-modern" placeholder="Nama lengkap"
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
-              {form.role === 'Guru' && (
+              {(form.role === 'Guru' || form.role === 'Kepala Sekolah') && (
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-semibold text-slate-600 mb-1">
                     NIP <span className="text-blue-500 font-normal">(otomatis jadi password)</span>
@@ -907,14 +911,14 @@ export default function UsersPage() {
               <div className="sm:col-span-2">
                 <label className="block text-sm font-semibold text-slate-600 mb-1">
                   Password
-                  {form.role === 'Guru' && <span className="text-slate-400 font-normal ml-1">(terisi otomatis dari NIP)</span>}
+                  {(form.role === 'Guru' || form.role === 'Kepala Sekolah') && <span className="text-slate-400 font-normal ml-1">(terisi otomatis dari NIP)</span>}
                   {form.role === 'Siswa' && <span className="text-slate-400 font-normal ml-1">(terisi otomatis dari NIS)</span>}
                   {editUser && <span className="text-slate-400 font-normal ml-1">(kosongkan jika tidak diubah)</span>}
                 </label>
                 <input type="text" value={form.password || ''}
                   onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                   className="input-modern"
-                  placeholder={form.role === 'Guru' ? 'Otomatis dari NIP' : form.role === 'Siswa' ? 'Otomatis dari NIS' : 'Password'}
+                  placeholder={(form.role === 'Guru' || form.role === 'Kepala Sekolah') ? 'Otomatis dari NIP' : form.role === 'Siswa' ? 'Otomatis dari NIS' : 'Password'}
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
               <div>
@@ -940,6 +944,7 @@ export default function UsersPage() {
                   className="input-modern">
                   <option value="Siswa">Siswa</option>
                   <option value="Guru">Guru</option>
+                  <option value="Kepala Sekolah">Kepala Sekolah</option>
                   <option value="Admin">Admin</option>
                 </select>
               </div>

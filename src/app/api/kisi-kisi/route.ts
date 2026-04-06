@@ -25,6 +25,10 @@ type KisiKisiRow = {
   updated_at: string;
 };
 
+type KisiKisiResponseRow = KisiKisiRow & {
+  created_by_name: string;
+};
+
 async function verifyTeacherOrAdmin(userID: string, token: string) {
   return verifySessionUser(userID, token, {
     requireActive: true,
@@ -50,6 +54,10 @@ function nowIso() {
 
 function generateKisiId() {
   return `KISI-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+function kepalaSekolahReadOnlyMessage() {
+  return 'Role Kepala Sekolah hanya dapat melihat data Administrasi Soal hasil input Guru.';
 }
 
 function mapKisiSchemaError(message: string): string {
@@ -86,16 +94,52 @@ export async function GET(request: NextRequest) {
   let rows = (data || []) as KisiKisiRow[];
   if (user.role === 'Guru') {
     rows = filterRowsByGuruScope(rows, user.kelas || '', row => row.subject, row => row.kelas) as KisiKisiRow[];
+  } else if (user.role === 'Kepala Sekolah') {
+    const { data: guruUsers, error: guruError } = await supabaseAdmin
+      .from('users')
+      .select('user_id')
+      .eq('role', 'Guru');
+    if (guruError) {
+      return NextResponse.json({ error: `Gagal membaca data guru: ${guruError.message}` }, { status: 500 });
+    }
+    const guruIds = new Set((guruUsers || []).map(row => normalizeText((row as { user_id?: string }).user_id)));
+    rows = rows.filter(row => guruIds.has(normalizeText(row.created_by)));
   }
   if (kelas) {
     rows = rows.filter((row) => matchesClassFilter(row.kelas, kelas));
   }
-  rows = rows.map((row) => ({
-    ...row,
-    kelas: toJenjangClassLabel(row.kelas),
-  }));
 
-  return NextResponse.json(rows);
+  const creatorIds = Array.from(
+    new Set(rows.map((row) => normalizeText(row.created_by)).filter(Boolean))
+  );
+  const creatorNameMap = new Map<string, string>();
+  if (creatorIds.length > 0) {
+    const { data: creatorUsers, error: creatorUsersError } = await supabaseAdmin
+      .from('users')
+      .select('user_id, nama')
+      .in('user_id', creatorIds);
+    if (creatorUsersError) {
+      return NextResponse.json({ error: `Gagal memuat nama penginput: ${creatorUsersError.message}` }, { status: 500 });
+    }
+    for (const row of creatorUsers || []) {
+      const userId = normalizeText((row as { user_id?: string }).user_id);
+      const fullName = normalizeText((row as { nama?: string }).nama);
+      if (userId && fullName) {
+        creatorNameMap.set(userId, fullName);
+      }
+    }
+  }
+
+  const responseRows: KisiKisiResponseRow[] = rows.map((row) => {
+    const creatorId = normalizeText(row.created_by);
+    return {
+      ...row,
+      kelas: toJenjangClassLabel(row.kelas),
+      created_by_name: creatorNameMap.get(creatorId) || creatorId || '-',
+    };
+  });
+
+  return NextResponse.json(responseRows);
 }
 
 export async function POST(request: NextRequest) {
@@ -122,6 +166,9 @@ export async function POST(request: NextRequest) {
     const user = await verifyTeacherOrAdmin(userID, token);
     if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
+    }
+    if (user.role === 'Kepala Sekolah') {
+      return NextResponse.json({ success: false, message: kepalaSekolahReadOnlyMessage() });
     }
 
     const cleanSubject = normalizeText(subject);
@@ -203,6 +250,9 @@ export async function PUT(request: NextRequest) {
     const user = await verifyTeacherOrAdmin(userID, token);
     if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
+    }
+    if (user.role === 'Kepala Sekolah') {
+      return NextResponse.json({ success: false, message: kepalaSekolahReadOnlyMessage() });
     }
 
     const cleanKisiId = normalizeText(kisiId);
@@ -289,6 +339,9 @@ export async function DELETE(request: NextRequest) {
     const user = await verifyTeacherOrAdmin(userID, token);
     if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
+    }
+    if (user.role === 'Kepala Sekolah') {
+      return NextResponse.json({ success: false, message: kepalaSekolahReadOnlyMessage() });
     }
     if (!kisiId) {
       return NextResponse.json({ success: false, message: 'kisiId wajib diisi.' });

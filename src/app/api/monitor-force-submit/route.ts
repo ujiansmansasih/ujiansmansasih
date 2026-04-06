@@ -10,7 +10,7 @@ import { encodeExamLog } from '@/lib/exam-log';
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
     requireActive: true,
-    requiredRole: 'Admin',
+    allowRoles: ['Admin', 'Kepala Sekolah'],
   });
   return Boolean(user);
 }
@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
       details: encodeExamLog({
         eventType: 'MONITOR_FORCE_SUBMIT',
         source: 'monitor-admin',
-        message: `Ujian dipaksa selesai (indikasi curang) oleh Admin (${userID}). Nilai auto-score: ${score}. Login ulang diblokir sampai response dihapus.`,
+        message: `Ujian dipaksa selesai (indikasi curang) oleh petugas (${userID}). Nilai auto-score: ${score}. Login ulang diblokir sampai response dihapus.`,
         meta: {
           adminUserID: userID,
           score,

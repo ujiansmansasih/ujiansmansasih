@@ -170,7 +170,7 @@ export default function LoginPage() {
           router.replace('/exam');
           return;
         }
-        if (s?.role === 'Admin' || s?.role === 'Guru') {
+        if (s?.role === 'Admin' || s?.role === 'Guru' || s?.role === 'Kepala Sekolah') {
           router.replace('/dashboard');
           return;
         }

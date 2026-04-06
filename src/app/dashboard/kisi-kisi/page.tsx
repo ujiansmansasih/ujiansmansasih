@@ -21,6 +21,7 @@ type KisiKisiItem = {
   bobot: number;
   catatan: string;
   created_by: string;
+  created_by_name?: string;
   updated_at: string;
 };
 
@@ -357,18 +358,22 @@ export default function KisiKisiPage() {
   if (session.role === 'Siswa') {
     return (
       <div className="dash-card p-6 text-center text-slate-500">
-        Menu ini hanya untuk Admin dan Guru.
+        Menu ini hanya untuk Admin, Kepala Sekolah, dan Guru.
       </div>
     );
   }
+
+  const isKepalaSekolah = session.role === 'Kepala Sekolah';
 
   return (
     <div className="space-y-4 sm:space-y-5 fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 font-heading">Kisi-kisi Soal</h1>
+          <h1 className="text-2xl font-bold text-slate-800 font-heading">Kartu dan Kisi-Kisi Soal</h1>
           <p className="text-slate-500 text-sm">
-            Input administrasi kisi-kisi berdasarkan mapel dan kelas assignment admin.
+            {isKepalaSekolah
+              ? 'Menampilkan hasil input Kartu dan Kisi-Kisi Soal oleh Guru untuk supervisi Kepala Sekolah.'
+              : 'Input Kartu dan Kisi-Kisi Soal berdasarkan mapel dan kelas assignment admin.'}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -390,163 +395,165 @@ export default function KisiKisiPage() {
         </div>
       </div>
 
-      <div className="dash-card p-4 sm:p-5 space-y-3">
-        <h2 className="font-bold text-slate-700 text-sm font-heading flex items-center gap-2">
-          <i className="fas fa-pen-to-square text-blue-500" />
-          {editingId ? 'Edit Administrasi Kisi-kisi' : 'Tambah Administrasi Kisi-kisi'}
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
-            <select
-              value={form.subject}
-              onChange={e => setForm(prev => ({ ...prev, subject: e.target.value }))}
-              className="input-modern"
-            >
-              <option value="">Pilih Mapel</option>
-              {listMapel.map(mapel => <option key={mapel} value={mapel}>{mapel}</option>)}
-            </select>
+      {!isKepalaSekolah && (
+        <div className="dash-card p-4 sm:p-5 space-y-3">
+          <h2 className="font-bold text-slate-700 text-sm font-heading flex items-center gap-2">
+            <i className="fas fa-pen-to-square text-blue-500" />
+            {editingId ? 'Edit Kartu dan Kisi-Kisi Soal' : 'Tambah Kartu dan Kisi-Kisi Soal'}
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
+              <select
+                value={form.subject}
+                onChange={e => setForm(prev => ({ ...prev, subject: e.target.value }))}
+                className="input-modern"
+              >
+                <option value="">Pilih Mapel</option>
+                {listMapel.map(mapel => <option key={mapel} value={mapel}>{mapel}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
+              <select
+                value={form.kelas}
+                onChange={e => setForm(prev => ({ ...prev, kelas: e.target.value }))}
+                className="input-modern"
+              >
+                <option value="">Pilih Kelas</option>
+                {listKelas.map(kelas => <option key={kelas} value={kelas}>{kelas}</option>)}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Tujuan Pembelajaran</label>
+              <textarea
+                value={form.tujuanPembelajaran}
+                onChange={e => setForm(prev => ({ ...prev, tujuanPembelajaran: e.target.value }))}
+                className="input-modern min-h-[74px]"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Materi Pokok</label>
+              <textarea
+                value={form.materiPokok}
+                onChange={e => setForm(prev => ({ ...prev, materiPokok: e.target.value }))}
+                className="input-modern min-h-[74px]"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Indikator Soal</label>
+              <textarea
+                value={form.indikatorSoal}
+                onChange={e => setForm(prev => ({ ...prev, indikatorSoal: e.target.value }))}
+                className="input-modern min-h-[74px]"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Soal</label>
+              <textarea
+                value={form.soal}
+                onChange={e => setForm(prev => ({ ...prev, soal: e.target.value }))}
+                className="input-modern min-h-[92px]"
+                placeholder="Tuliskan isi soal..."
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Opsi Jawaban</label>
+              <textarea
+                value={form.opsiJawaban}
+                onChange={e => setForm(prev => ({ ...prev, opsiJawaban: e.target.value }))}
+                className="input-modern min-h-[92px]"
+                placeholder={'Contoh:\nA. ...\nB. ...\nC. ...\nD. ...'}
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Kunci Jawaban</label>
+              <input
+                type="text"
+                value={form.kunciJawaban}
+                onChange={e => setForm(prev => ({ ...prev, kunciJawaban: e.target.value }))}
+                className="input-modern"
+                placeholder="Contoh: B atau penjelasan jawaban"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Level Kognitif</label>
+              <select
+                value={form.levelKognitif}
+                onChange={e => setForm(prev => ({ ...prev, levelKognitif: e.target.value }))}
+                className="input-modern"
+              >
+                {['C1', 'C2', 'C3', 'C4', 'C5', 'C6'].map(level => <option key={level} value={level}>{level}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Bentuk Soal</label>
+              <select
+                value={form.bentukSoal}
+                onChange={e => setForm(prev => ({ ...prev, bentukSoal: e.target.value }))}
+                className="input-modern"
+              >
+                {['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'].map(type => <option key={type} value={type}>{type}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Nomor Soal</label>
+              <input
+                type="text"
+                value={form.nomorSoal}
+                onChange={e => setForm(prev => ({ ...prev, nomorSoal: e.target.value }))}
+                className="input-modern"
+                placeholder="Contoh: 1-5"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Bobot</label>
+              <input
+                type="number"
+                min="0"
+                step="0.5"
+                value={form.bobot}
+                onChange={e => setForm(prev => ({ ...prev, bobot: e.target.value }))}
+                className="input-modern"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Catatan</label>
+              <textarea
+                value={form.catatan}
+                onChange={e => setForm(prev => ({ ...prev, catatan: e.target.value }))}
+                className="input-modern min-h-[64px]"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
-            <select
-              value={form.kelas}
-              onChange={e => setForm(prev => ({ ...prev, kelas: e.target.value }))}
-              className="input-modern"
-            >
-              <option value="">Pilih Kelas</option>
-              {listKelas.map(kelas => <option key={kelas} value={kelas}>{kelas}</option>)}
-            </select>
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Tujuan Pembelajaran</label>
-            <textarea
-              value={form.tujuanPembelajaran}
-              onChange={e => setForm(prev => ({ ...prev, tujuanPembelajaran: e.target.value }))}
-              className="input-modern min-h-[74px]"
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Materi Pokok</label>
-            <textarea
-              value={form.materiPokok}
-              onChange={e => setForm(prev => ({ ...prev, materiPokok: e.target.value }))}
-              className="input-modern min-h-[74px]"
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Indikator Soal</label>
-            <textarea
-              value={form.indikatorSoal}
-              onChange={e => setForm(prev => ({ ...prev, indikatorSoal: e.target.value }))}
-              className="input-modern min-h-[74px]"
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Soal</label>
-            <textarea
-              value={form.soal}
-              onChange={e => setForm(prev => ({ ...prev, soal: e.target.value }))}
-              className="input-modern min-h-[92px]"
-              placeholder="Tuliskan isi soal..."
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Opsi Jawaban</label>
-            <textarea
-              value={form.opsiJawaban}
-              onChange={e => setForm(prev => ({ ...prev, opsiJawaban: e.target.value }))}
-              className="input-modern min-h-[92px]"
-              placeholder={'Contoh:\nA. ...\nB. ...\nC. ...\nD. ...'}
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Kunci Jawaban</label>
-            <input
-              type="text"
-              value={form.kunciJawaban}
-              onChange={e => setForm(prev => ({ ...prev, kunciJawaban: e.target.value }))}
-              className="input-modern"
-              placeholder="Contoh: B atau penjelasan jawaban"
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Level Kognitif</label>
-            <select
-              value={form.levelKognitif}
-              onChange={e => setForm(prev => ({ ...prev, levelKognitif: e.target.value }))}
-              className="input-modern"
-            >
-              {['C1', 'C2', 'C3', 'C4', 'C5', 'C6'].map(level => <option key={level} value={level}>{level}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Bentuk Soal</label>
-            <select
-              value={form.bentukSoal}
-              onChange={e => setForm(prev => ({ ...prev, bentukSoal: e.target.value }))}
-              className="input-modern"
-            >
-              {['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'].map(type => <option key={type} value={type}>{type}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Nomor Soal</label>
-            <input
-              type="text"
-              value={form.nomorSoal}
-              onChange={e => setForm(prev => ({ ...prev, nomorSoal: e.target.value }))}
-              className="input-modern"
-              placeholder="Contoh: 1-5"
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Bobot</label>
-            <input
-              type="number"
-              min="0"
-              step="0.5"
-              value={form.bobot}
-              onChange={e => setForm(prev => ({ ...prev, bobot: e.target.value }))}
-              className="input-modern"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Catatan</label>
-            <textarea
-              value={form.catatan}
-              onChange={e => setForm(prev => ({ ...prev, catatan: e.target.value }))}
-              className="input-modern min-h-[64px]"
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
-          </div>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <button
-            onClick={saveKisiKisi}
-            disabled={saving}
-            className="btn-primary px-4 py-2.5 disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {saving ? <i className="fas fa-circle-notch fa-spin" /> : <i className="fas fa-save" />}
-            {editingId ? 'Simpan Perubahan' : 'Simpan Kisi-kisi'}
-          </button>
-          {editingId && (
+          <div className="flex flex-col sm:flex-row gap-2">
             <button
-              onClick={resetForm}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+              onClick={saveKisiKisi}
+              disabled={saving}
+              className="btn-primary px-4 py-2.5 disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              Batal Edit
+              {saving ? <i className="fas fa-circle-notch fa-spin" /> : <i className="fas fa-save" />}
+              {editingId ? 'Simpan Perubahan' : 'Simpan Kisi-kisi'}
             </button>
-          )}
+            {editingId && (
+              <button
+                onClick={resetForm}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                Batal Edit
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="dash-card p-4 sm:p-5 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -594,7 +601,7 @@ export default function KisiKisiPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-modern min-w-[1320px]">
+            <table className={`table-modern ${isKepalaSekolah ? 'min-w-[1240px]' : 'min-w-[1320px]'}`}>
               <thead>
                 <tr>
                   <th>No</th>
@@ -610,7 +617,8 @@ export default function KisiKisiPage() {
                   <th>Bentuk</th>
                   <th>Nomor</th>
                   <th>Bobot</th>
-                  <th>Aksi</th>
+                  <th>Input Oleh</th>
+                  {!isKepalaSekolah && <th>Aksi</th>}
                 </tr>
               </thead>
               <tbody>
@@ -629,24 +637,27 @@ export default function KisiKisiPage() {
                     <td>{item.bentuk_soal}</td>
                     <td>{item.nomor_soal || '-'}</td>
                     <td>{item.bobot ?? 0}</td>
-                    <td>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => startEdit(item)}
-                          className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50"
-                          title="Edit"
-                        >
-                          <i className="fas fa-edit" />
-                        </button>
-                        <button
-                          onClick={() => deleteKisiKisi(item.kisi_id)}
-                          className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
-                          title="Hapus"
-                        >
-                          <i className="fas fa-trash" />
-                        </button>
-                      </div>
-                    </td>
+                    <td>{item.created_by_name || item.created_by || '-'}</td>
+                    {!isKepalaSekolah && (
+                      <td>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => startEdit(item)}
+                            className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50"
+                            title="Edit"
+                          >
+                            <i className="fas fa-edit" />
+                          </button>
+                          <button
+                            onClick={() => deleteKisiKisi(item.kisi_id)}
+                            className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
+                            title="Hapus"
+                          >
+                            <i className="fas fa-trash" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

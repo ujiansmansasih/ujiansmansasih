@@ -160,9 +160,9 @@ export async function POST(request: NextRequest) {
     const role = user.role;
 
     // Validasi tipe login - otomatis berdasarkan role
-    // isAdminLogin = false untuk siswa (dengan PIN), true untuk admin/guru (tanpa PIN)
-    const isAdmin = role === 'Admin' || role === 'Guru';
-    if (isAdmin && role === 'Siswa') {
+    // isAdminLogin = false untuk siswa (dengan PIN), true untuk admin/guru/kepala sekolah (tanpa PIN)
+    const isStaffRole = role === 'Admin' || role === 'Guru' || role === 'Kepala Sekolah';
+    if (isAdminLogin && !isStaffRole) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 

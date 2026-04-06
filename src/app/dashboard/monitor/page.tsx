@@ -110,13 +110,14 @@ export default function MonitorPage() {
   const [cleaningLocalCache, setCleaningLocalCache] = useState(false);
   const requestSeqRef = useRef(0);
   const inFlightRef = useRef(false);
+  const canMonitorAdminAccess = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    if (s.role !== 'Admin') return;
+    if (s.role !== 'Admin' && s.role !== 'Kepala Sekolah') return;
     void loadExams(s);
     const intervalId = window.setInterval(() => {
       void loadExams(s);
@@ -540,12 +541,12 @@ export default function MonitorPage() {
     setResetting(null);
   }
 
-  if (session?.role !== 'Admin') {
+  if (!canMonitorAdminAccess) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center text-slate-400">
           <i className="fas fa-lock text-5xl mb-3 block" />
-          Halaman ini hanya untuk Admin.
+          Halaman ini hanya untuk Admin dan Kepala Sekolah.
         </div>
       </div>
     );
@@ -588,7 +589,7 @@ export default function MonitorPage() {
           </h1>
           <p className="text-slate-500 text-sm">Pantau jalannya ujian siswa secara real-time</p>
         </div>
-        {session?.role === 'Admin' && (
+        {canMonitorAdminAccess && (
           <div className="w-full md:w-auto flex flex-wrap items-center gap-2">
             <div className="w-full sm:w-auto flex rounded-xl border-2 border-slate-200 bg-white p-1">
               <button

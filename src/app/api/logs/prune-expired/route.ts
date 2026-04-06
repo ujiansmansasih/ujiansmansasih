@@ -67,7 +67,7 @@ function classifyViolation(row: LogRow): boolean {
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
     requireActive: true,
-    requiredRole: 'Admin',
+    allowRoles: ['Admin', 'Kepala Sekolah'],
   });
   return Boolean(user);
 }

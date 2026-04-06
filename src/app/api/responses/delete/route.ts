@@ -10,10 +10,10 @@ export async function DELETE(request: NextRequest) {
     // Hanya Admin boleh hapus response (membuka akses ujian ulang siswa)
     const user = await verifySessionUser(userID, token, {
       requireActive: true,
-      requiredRole: 'Admin',
+      allowRoles: ['Admin', 'Kepala Sekolah'],
     });
     if (!user) {
-      return NextResponse.json({ success: false, message: 'Akses ditolak. Hanya Admin yang dapat menghapus hasil ujian.' });
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Hanya Admin/Kepala Sekolah yang dapat menghapus hasil ujian.' });
     }
 
     // Hapus response

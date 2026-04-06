@@ -67,6 +67,34 @@ type BlueprintResponse = {
   poolSize?: number;
 };
 
+type BlueprintDraft = {
+  subject: string;
+  kelas: string;
+  total: string;
+  byType: {
+    PG: string;
+    PG_KOMPLEKS: string;
+    BS: string;
+    JODOH: string;
+    Esai: string;
+  };
+  byLevel: {
+    C1: string;
+    C2: string;
+    C3: string;
+    C4: string;
+    C5: string;
+    C6: string;
+  };
+  byDifficulty: {
+    mudah: string;
+    sedang: string;
+    sulit: string;
+  };
+  selectedBankIds: string[];
+  savedAt: string;
+};
+
 type ItemAnalysisResult = {
   success: boolean;
   message?: string;
@@ -232,6 +260,42 @@ function parseKelasTokens(raw: unknown): string[] {
   );
 }
 
+function pickOptionCaseInsensitive(options: string[], raw: unknown): string {
+  const target = String(raw || '').trim().toLowerCase();
+  if (!target) return '';
+  return options.find((item) => item.toLowerCase() === target) || '';
+}
+
+function normalizeBankIdList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw
+        .map((item) => String(item || '').trim())
+        .filter(Boolean)
+    )
+  );
+}
+
+function getBlueprintDraftStorageKey(userID: string): string {
+  return `bank-soal-blueprint-draft:${userID}`;
+}
+
+function clearLegacyBlueprintDrafts(activeUserID = '') {
+  const prefix = 'bank-soal-blueprint-draft:';
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith(prefix)) keysToRemove.push(key);
+    }
+    if (activeUserID) keysToRemove.push(getBlueprintDraftStorageKey(activeUserID));
+    Array.from(new Set(keysToRemove)).forEach((key) => sessionStorage.removeItem(key));
+  } catch {
+    // abaikan jika sessionStorage tidak tersedia
+  }
+}
+
 // Modal wrapper selalu muncul dari atas
 function ModalBox({ onClose, children, maxWidth = 'max-w-2xl' }: {
   onClose: () => void; children: React.ReactNode; maxWidth?: string;
@@ -285,6 +349,8 @@ export default function BankSoalPage() {
   const [showSelectedSubjectView, setShowSelectedSubjectView] = useState(false);
   const [loadingSelectedSubjectView, setLoadingSelectedSubjectView] = useState(false);
   const [showBlueprint, setShowBlueprint] = useState(false);
+  const [blueprintSubject, setBlueprintSubject] = useState('');
+  const [blueprintKelas, setBlueprintKelas] = useState('');
   const [generatingBlueprint, setGeneratingBlueprint] = useState(false);
   const [blueprintTotal, setBlueprintTotal] = useState('40');
   const [blueprintTypePG, setBlueprintTypePG] = useState('0');
@@ -302,6 +368,7 @@ export default function BankSoalPage() {
   const [blueprintDiffSedang, setBlueprintDiffSedang] = useState('0');
   const [blueprintDiffSulit, setBlueprintDiffSulit] = useState('0');
   const [blueprintResult, setBlueprintResult] = useState<BlueprintResponse | null>(null);
+  const [blueprintSavedAt, setBlueprintSavedAt] = useState('');
 
   const [showAnalysis, setShowAnalysis] = useState(false);
   const [analysisLoading, setAnalysisLoading] = useState(false);
@@ -339,7 +406,7 @@ export default function BankSoalPage() {
 
   // FITUR BARU: Download Word per mata pelajaran
   const [downloadingWord, setDownloadingWord] = useState<string | null>(null); // mapel yg sedang didownload
-  const isAdmin = session?.role === 'Admin';
+  const isAdmin = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -401,8 +468,22 @@ export default function BankSoalPage() {
       // sementara filter daftar default menampilkan semua data.
       setForm(f => ({ ...f, subject: nextMapel[0] || '' }));
 
+      const nextBlueprintSubject = defaultSubjectFilter || nextMapel[0] || '';
+      const nextBlueprintKelas = defaultKelasFilter || nextKelas[0] || '';
+      if (s.userID) {
+        clearLegacyBlueprintDrafts(s.userID);
+      }
+      setShowBlueprint(false);
+      setShowAnalysis(false);
+      setBlueprintResult(null);
+      setAnalysisResult(null);
+      setBlueprintSavedAt('');
+      setSelectedIds(new Set());
+      setBlueprintSubject(nextBlueprintSubject);
+      setBlueprintKelas(nextBlueprintKelas);
+
       await loadQuestions(s, defaultSubjectFilter, defaultKelasFilter, defaultTypeFilter);
-      if (s.role === 'Admin') {
+      if (s.role === 'Admin' || s.role === 'Kepala Sekolah') {
         await reloadExams(s);
       } else {
         setExams([]);
@@ -445,6 +526,26 @@ export default function BankSoalPage() {
       setForm(f => ({ ...f, subject: listMapel[0] || '' }));
     }
   }, [form.subject, listMapel]);
+
+  useEffect(() => {
+    if (blueprintSubject && listMapel.length > 0 && !listMapel.includes(blueprintSubject)) {
+      setBlueprintSubject(listMapel[0] || '');
+      return;
+    }
+    if (!blueprintSubject && listMapel.length > 0) {
+      setBlueprintSubject(filterSubject || listMapel[0] || '');
+    }
+  }, [blueprintSubject, filterSubject, listMapel]);
+
+  useEffect(() => {
+    if (blueprintKelas && listKelas.length > 0 && !listKelas.includes(blueprintKelas)) {
+      setBlueprintKelas(listKelas[0] || '');
+      return;
+    }
+    if (!blueprintKelas && listKelas.length > 0) {
+      setBlueprintKelas(filterKelas || listKelas[0] || '');
+    }
+  }, [blueprintKelas, filterKelas, listKelas]);
 
   function applyFilter() {
     if (session) loadQuestions(session, filterSubject, filterKelas, filterType);
@@ -803,10 +904,101 @@ export default function BankSoalPage() {
     return Math.floor(n);
   }
 
+  function persistBlueprintDraft(selectedBankIds?: string[]): boolean {
+    if (!session?.userID) return false;
+    const payload: BlueprintDraft = {
+      subject: blueprintSubject,
+      kelas: blueprintKelas,
+      total: blueprintTotal,
+      byType: {
+        PG: blueprintTypePG,
+        PG_KOMPLEKS: blueprintTypePGK,
+        BS: blueprintTypeBS,
+        JODOH: blueprintTypeJodoh,
+        Esai: blueprintTypeEsai,
+      },
+      byLevel: {
+        C1: blueprintLevelC1,
+        C2: blueprintLevelC2,
+        C3: blueprintLevelC3,
+        C4: blueprintLevelC4,
+        C5: blueprintLevelC5,
+        C6: blueprintLevelC6,
+      },
+      byDifficulty: {
+        mudah: blueprintDiffMudah,
+        sedang: blueprintDiffSedang,
+        sulit: blueprintDiffSulit,
+      },
+      selectedBankIds: normalizeBankIdList(selectedBankIds ?? Array.from(selectedIds)),
+      savedAt: new Date().toISOString(),
+    };
+
+    try {
+      sessionStorage.setItem(getBlueprintDraftStorageKey(session.userID), JSON.stringify(payload));
+      setBlueprintSavedAt(payload.savedAt);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function saveBlueprintDraft() {
+    if (!session) return;
+    const selectedFromResult = normalizeBankIdList(blueprintResult?.selectedBankIds);
+    const selected = selectedFromResult.length > 0 ? selectedFromResult : Array.from(selectedIds);
+    const saved = persistBlueprintDraft(selected);
+    if (saved) {
+      alert('Draft blueprint berhasil disimpan.');
+    } else {
+      alert('Gagal menyimpan draft blueprint di browser ini.');
+    }
+  }
+
+  async function saveGeneratedBlueprint() {
+    if (!session) return;
+    if (!blueprintResult?.success) {
+      alert('Generate blueprint terlebih dahulu.');
+      return;
+    }
+
+    const selected = normalizeBankIdList(blueprintResult.selectedBankIds);
+    if (selected.length === 0) {
+      alert('Tidak ada soal hasil generate yang dapat disimpan.');
+      return;
+    }
+
+    setSelectedIds(new Set(selected));
+    const saved = persistBlueprintDraft(selected);
+
+    setFilterSubject(blueprintSubject);
+    setFilterKelas(blueprintKelas);
+    await loadQuestions(session, blueprintSubject, blueprintKelas, filterType);
+
+    alert(
+      saved
+        ? `Hasil blueprint tersimpan. ${selected.length} soal menjadi pilihan aktif.`
+        : `Hasil blueprint diterapkan (${selected.length} soal), namun draft browser gagal disimpan.`
+    );
+  }
+
+  function formatBlueprintSavedAt(raw: string): string {
+    if (!raw) return '-';
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return '-';
+    return date.toLocaleString('id-ID', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
   async function generateBlueprint() {
     if (!session) return;
-    if (!filterSubject || !filterKelas) {
-      alert('Pilih filter Mapel dan Kelas terlebih dahulu untuk blueprint.');
+    if (!blueprintSubject || !blueprintKelas) {
+      alert('Pilih Mapel dan Kelas pada blueprint terlebih dahulu.');
       return;
     }
 
@@ -840,8 +1032,8 @@ export default function BankSoalPage() {
         body: JSON.stringify({
           userID: session.userID,
           token: session.token,
-          subject: filterSubject,
-          kelas: filterKelas,
+          subject: blueprintSubject,
+          kelas: blueprintKelas,
           totalQuestions: total,
           byType,
           byLevel,
@@ -859,8 +1051,7 @@ export default function BankSoalPage() {
         alert('Blueprint selesai, tetapi belum ada soal yang bisa dipilih.');
         return;
       }
-      setSelectedIds(new Set(selected));
-      alert(`Blueprint selesai. ${selected.length} soal otomatis dipilih.`);
+      alert(`Blueprint selesai. ${selected.length} soal siap disimpan. Klik "Simpan Hasil Generate".`);
     } finally {
       setGeneratingBlueprint(false);
     }
@@ -1473,38 +1664,6 @@ export default function BankSoalPage() {
               <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
             </button>
           )}
-          <button
-            onClick={() => {
-              setShowBlueprint(true);
-              setBlueprintResult(null);
-            }}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-indigo-200 text-indigo-700 font-semibold text-sm hover:bg-indigo-50 transition-all"
-            title="Rancang komposisi soal otomatis berdasarkan tipe, level, dan kesulitan"
-          >
-            <i className="fas fa-sliders-h text-indigo-600" /> Blueprint Ujian
-          </button>
-          {isAdmin && (
-            <>
-              <select
-                value={selectedExam}
-                onChange={e => setSelectedExam(e.target.value)}
-                className="input-modern text-sm min-w-[220px]"
-                title="Pilih ujian untuk analitik butir"
-              >
-                <option value="">Pilih Ujian (Analitik)</option>
-                {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>)}
-              </select>
-              <button
-                onClick={() => void loadItemAnalysis()}
-                disabled={!selectedExam || analysisLoading}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-fuchsia-200 text-fuchsia-700 font-semibold text-sm hover:bg-fuchsia-50 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <i className={`fas ${analysisLoading ? 'fa-circle-notch fa-spin' : 'fa-chart-line'} text-fuchsia-600`} />
-                Analitik Butir
-              </button>
-            </>
-          )}
-
           <a href="/dashboard/bank-soal/progres-pengumpulan-soal"
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-emerald-200 text-emerald-700 font-semibold text-sm hover:bg-emerald-50 transition-all">
             <i className="fas fa-chart-line text-emerald-600" /> Progres Pengumpulan Soal
@@ -1520,17 +1679,6 @@ export default function BankSoalPage() {
           <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
             <i className="fas fa-plus" /> Tulis Soal
           </button>
-        </div>
-      </div>
-
-      {/* Info */}
-      <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
-        <i className="fas fa-lightbulb text-blue-500 mt-0.5" />
-        <div className="text-sm text-blue-700">
-          <strong>Bank Soal</strong> - Tambah soal manual atau gunakan <strong>Impor Soal</strong> dari file Word template universal.
-          Download <strong>Template Soal Universal</strong> agar format impor konsisten dan lebih mudah diisi guru.
-          Format baku: awali tiap butir dengan <strong>1 - PG</strong> (atau <strong>1.</strong>), lalu isi pertanyaan.
-          Khusus <strong>PG/KOMPLEKS</strong> wajib lengkap <strong>5 opsi A-E</strong>.
         </div>
       </div>
 
@@ -2690,11 +2838,29 @@ export default function BankSoalPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
                 <p className="text-[11px] text-slate-500">Mapel</p>
-                <p className="text-sm font-semibold text-slate-700">{filterSubject || '-'}</p>
+                <select
+                  value={blueprintSubject}
+                  onChange={e => setBlueprintSubject(e.target.value)}
+                  className="input-modern text-sm mt-1"
+                >
+                  <option value="">Pilih Mapel</option>
+                  {listMapel.map(mapel => (
+                    <option key={mapel} value={mapel}>{mapel}</option>
+                  ))}
+                </select>
               </div>
               <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
                 <p className="text-[11px] text-slate-500">Kelas</p>
-                <p className="text-sm font-semibold text-slate-700">{filterKelas || '-'}</p>
+                <select
+                  value={blueprintKelas}
+                  onChange={e => setBlueprintKelas(e.target.value)}
+                  className="input-modern text-sm mt-1"
+                >
+                  <option value="">Pilih Kelas</option>
+                  {listKelas.map(kelas => (
+                    <option key={kelas} value={kelas}>{kelas}</option>
+                  ))}
+                </select>
               </div>
               <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
                 <p className="text-[11px] text-slate-500">Total Target Soal</p>
@@ -2708,9 +2874,9 @@ export default function BankSoalPage() {
               </div>
             </div>
 
-            {!filterSubject || !filterKelas ? (
+            {!blueprintSubject || !blueprintKelas ? (
               <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 text-sm">
-                Pilih filter <strong>Mapel</strong> dan <strong>Kelas</strong> dulu di halaman utama, lalu generate blueprint.
+                Pilih <strong>Mapel</strong> dan <strong>Kelas</strong> pada form blueprint terlebih dahulu.
               </div>
             ) : null}
 
@@ -2748,14 +2914,29 @@ export default function BankSoalPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               <button
                 onClick={() => void generateBlueprint()}
-                disabled={generatingBlueprint || !filterSubject || !filterKelas}
+                disabled={generatingBlueprint || !blueprintSubject || !blueprintKelas}
                 className="btn-primary px-5 py-2.5 rounded-xl disabled:opacity-50 flex items-center gap-2"
               >
                 <i className={`fas ${generatingBlueprint ? 'fa-circle-notch fa-spin' : 'fa-magic'}`} />
                 {generatingBlueprint ? 'Memproses Blueprint...' : 'Generate Blueprint'}
+              </button>
+              <button
+                onClick={saveBlueprintDraft}
+                className="px-4 py-2.5 rounded-xl border border-blue-200 text-blue-700 text-sm hover:bg-blue-50 flex items-center gap-2"
+              >
+                <i className="fas fa-save" />
+                Simpan Draft Blueprint
+              </button>
+              <button
+                onClick={() => void saveGeneratedBlueprint()}
+                disabled={!blueprintResult?.success}
+                className="px-4 py-2.5 rounded-xl border border-emerald-200 text-emerald-700 text-sm hover:bg-emerald-50 disabled:opacity-50 flex items-center gap-2"
+              >
+                <i className="fas fa-check-circle" />
+                Simpan Hasil Generate
               </button>
               <button
                 onClick={() => setBlueprintResult(null)}
@@ -2763,6 +2944,11 @@ export default function BankSoalPage() {
               >
                 Reset Hasil
               </button>
+              {blueprintSavedAt && (
+                <span className="text-xs text-slate-500">
+                  Draft tersimpan: {formatBlueprintSavedAt(blueprintSavedAt)}
+                </span>
+              )}
             </div>
 
             {blueprintResult && (
@@ -2869,6 +3055,46 @@ export default function BankSoalPage() {
                 <i className="fas fa-times" />
               </button>
             </div>
+
+            {isAdmin && (
+              <div className="rounded-xl border border-fuchsia-100 bg-fuchsia-50/50 p-3">
+                <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_auto] gap-2">
+                  <select
+                    value={selectedExam}
+                    onChange={e => setSelectedExam(e.target.value)}
+                    className="input-modern text-sm"
+                    title="Pilih ujian untuk analitik butir"
+                  >
+                    <option value="">Pilih Ujian (Analitik)</option>
+                    {exams.map(exam => (
+                      <option key={exam.exam_id} value={exam.exam_id}>{exam.subject} - {exam.kelas}</option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => void loadItemAnalysis()}
+                    disabled={!selectedExam || analysisLoading}
+                    className="px-4 py-2 rounded-xl border border-fuchsia-200 text-fuchsia-700 bg-white hover:bg-fuchsia-50 text-sm font-semibold disabled:opacity-50"
+                  >
+                    {analysisLoading ? (
+                      <><i className="fas fa-circle-notch fa-spin mr-1" /> Memuat...</>
+                    ) : (
+                      <><i className="fas fa-chart-line mr-1" /> Tampilkan Analisis</>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => { if (session) void reloadExams(session); }}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 text-sm font-semibold"
+                  >
+                    <i className="fas fa-rotate-right mr-1" /> Muat Ulang Ujian
+                  </button>
+                </div>
+                {exams.length === 0 && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    Belum ada daftar ujian untuk dianalisis.
+                  </p>
+                )}
+              </div>
+            )}
 
             {analysisLoading ? (
               <div className="py-10 text-center text-slate-400">

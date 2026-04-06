@@ -9,7 +9,7 @@ import { encodeExamLog } from '@/lib/exam-log';
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
     requireActive: true,
-    allowRoles: ['Admin', 'Guru'],
+    allowRoles: ['Admin', 'Kepala Sekolah', 'Guru'],
   });
   return Boolean(user);
 }

@@ -9,13 +9,14 @@ interface Stats {
   totalExams: number;
   activeExams: number;
   totalUsers: number;
+  totalKepala: number;
   totalSiswa: number;
   totalGuru: number;
 }
 
 export default function DashboardPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
-  const [stats, setStats]     = useState<Stats>({ totalExams: 0, activeExams: 0, totalUsers: 0, totalSiswa: 0, totalGuru: 0 });
+  const [stats, setStats]     = useState<Stats>({ totalExams: 0, activeExams: 0, totalUsers: 0, totalKepala: 0, totalSiswa: 0, totalGuru: 0 });
   const [loading, setLoading] = useState(true);
   const [activeExamList, setActiveExamList] = useState<Array<{
     exam_id: string;
@@ -39,7 +40,7 @@ export default function DashboardPage() {
         const exams = await examsRes.json();
         let users: unknown = [];
 
-        if (s.role === 'Admin') {
+        if (s.role === 'Admin' || s.role === 'Kepala Sekolah') {
           const usersRes = await fetch(`/api/users?userID=${s.userID}&token=${s.token}`);
           users = await usersRes.json();
         }
@@ -52,6 +53,7 @@ export default function DashboardPage() {
           totalExams: examList.length,
           activeExams: active.length,
           totalUsers: userList.length,
+          totalKepala: userList.filter(u => u.role === 'Kepala Sekolah').length,
           totalSiswa: userList.filter(u => u.role === 'Siswa').length,
           totalGuru: userList.filter(u => u.role === 'Guru').length,
         });
@@ -68,9 +70,11 @@ export default function DashboardPage() {
   }, []);
 
   const isAdmin = session?.role === 'Admin';
+  const isKepalaSekolah = session?.role === 'Kepala Sekolah';
+  const isAdminLike = isAdmin || isKepalaSekolah;
   const now     = new Date();
   const greeting = now.getHours() < 11 ? 'Selamat Pagi' : now.getHours() < 15 ? 'Selamat Siang' : now.getHours() < 18 ? 'Selamat Sore' : 'Selamat Malam';
-  const examOverviewLink = isAdmin ? '/dashboard/exams' : '/dashboard/results';
+  const examOverviewLink = isAdmin ? '/dashboard/exams' : isKepalaSekolah ? '/dashboard/monitor' : '/dashboard/results';
 
   return (
     <div className="space-y-4 sm:space-y-5 fade-in">
@@ -82,7 +86,7 @@ export default function DashboardPage() {
             {greeting}, {session?.username}!
           </h1>
           <p className="text-blue-100 text-xs mt-0.5 leading-relaxed">
-            {isAdmin ? 'Administrator' : 'Guru'} - {now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+            {isAdmin ? 'Administrator' : isKepalaSekolah ? 'Kepala Sekolah' : 'Guru'} - {now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
@@ -96,12 +100,12 @@ export default function DashboardPage() {
       </div>
 
       {/* Stat cards (kompak, 1 baris) */}
-      <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3'}`}>
+      <div className={`grid gap-3 ${isAdminLike ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3'}`}>
         {[
           { label: 'Total Ujian',  val: stats.totalExams,  icon: 'fa-file-alt',    grad: 'from-blue-500 to-blue-600',   link: examOverviewLink   },
           { label: 'Ujian Aktif',  val: stats.activeExams, icon: 'fa-play-circle', grad: 'from-green-500 to-emerald-600', link: examOverviewLink },
           { label: 'Rekap Nilai',  val: '->',               icon: 'fa-chart-bar',   grad: 'from-purple-500 to-purple-600', link: '/dashboard/results'},
-          ...(isAdmin ? [{ label: 'Total User', val: stats.totalUsers, icon: 'fa-users', grad: 'from-orange-500 to-orange-600', link: '/dashboard/users' }] : []),
+          ...(isAdminLike ? [{ label: 'Total User', val: stats.totalUsers, icon: 'fa-users', grad: 'from-orange-500 to-orange-600', link: isAdmin ? '/dashboard/users' : '/dashboard/results' }] : []),
         ].map(c => (
           <Link key={c.label} href={c.link}>
             <div className="dash-card p-3 sm:p-3.5 cursor-pointer hover:shadow-md transition-shadow">
@@ -130,13 +134,15 @@ export default function DashboardPage() {
             {[
               ...(isAdmin
                 ? [{ href: '/dashboard/exams', icon: 'fa-plus-circle', label: 'Buat Ujian', color: 'text-blue-500 bg-blue-50' }]
-                : [{ href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Kisi-kisi Soal', color: 'text-blue-500 bg-blue-50' }]
+                : [{ href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal', color: 'text-blue-500 bg-blue-50' }]
               ),
               { href: '/dashboard/bank-soal',icon: 'fa-database',    label: 'Bank Soal',    color: 'text-indigo-500 bg-indigo-50' },
               { href: '/dashboard/results',  icon: 'fa-chart-bar',   label: 'Rekap Nilai',  color: 'text-purple-500 bg-purple-50' },
               { href: '/dashboard/hasil',    icon: 'fa-clipboard-list', label: 'Hasil Ujian', color: 'text-green-500 bg-green-50' },
               ...(isAdmin ? [
                 { href: '/dashboard/users',   icon: 'fa-user-plus',       label: 'Kelola User',  color: 'text-orange-500 bg-orange-50' },
+                { href: '/dashboard/monitor', icon: 'fa-satellite-dish',  label: 'Monitor',      color: 'text-teal-500   bg-teal-50'   },
+              ] : isKepalaSekolah ? [
                 { href: '/dashboard/monitor', icon: 'fa-satellite-dish',  label: 'Monitor',      color: 'text-teal-500   bg-teal-50'   },
               ] : []),
             ].map(a => (
@@ -204,15 +210,16 @@ export default function DashboardPage() {
           </div>
 
           {/* Admin: Statistik User / Guru: Panduan Singkat */}
-          {isAdmin ? (
+          {isAdminLike ? (
             <div className="dash-card">
               <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
                 <i className="fas fa-users text-blue-500 text-sm" />
                 <h2 className="font-bold text-slate-700 text-sm font-heading">Statistik User</h2>
               </div>
-              <div className="p-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="p-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
-                  { label: 'Admin',  val: stats.totalUsers - stats.totalSiswa - stats.totalGuru, color: 'text-purple-600 bg-purple-50', icon: 'fa-user-shield' },
+                  { label: 'Admin',  val: stats.totalUsers - stats.totalSiswa - stats.totalGuru - stats.totalKepala, color: 'text-purple-600 bg-purple-50', icon: 'fa-user-shield' },
+                  { label: 'Kepsek', val: stats.totalKepala, color: 'text-indigo-600  bg-indigo-50', icon: 'fa-school' },
                   { label: 'Guru',   val: stats.totalGuru,  color: 'text-blue-600   bg-blue-50',   icon: 'fa-chalkboard-teacher' },
                   { label: 'Siswa',  val: stats.totalSiswa, color: 'text-green-600  bg-green-50',  icon: 'fa-user-graduate'     },
                 ].map(u => (
@@ -232,7 +239,7 @@ export default function DashboardPage() {
               </div>
               <div className="p-3 space-y-2">
                 {[
-                  { no: '1', color: 'bg-blue-100 text-blue-600',   text: 'Lengkapi data administrasi pada menu Kisi-kisi Soal sesuai assignment dari admin.' },
+                  { no: '1', color: 'bg-blue-100 text-blue-600',   text: 'Lengkapi data administrasi pada menu Administrasi Soal sesuai assignment dari admin.' },
                   { no: '2', color: 'bg-green-100 text-green-600',  text: 'Input soal ke Bank Soal sesuai mapel dan kelas tugas, lalu admin akan mengatur manajemen ujian.' },
                   { no: '3', color: 'bg-purple-100 text-purple-600', text: 'Pantau hasil siswa dari Rekap Nilai dan Hasil Ujian sesuai mapel/kelas tugas Anda.'          },
                 ].map(p => (

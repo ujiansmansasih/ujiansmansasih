@@ -24,11 +24,21 @@ const menuAdmin = [
 
 const menuGuru = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
-  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Kisi-kisi Soal' },
+  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal' },
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
+];
+const menuKepalaSekolah = [
+  { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
+  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal' },
+  { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
+  { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
+  { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
+  { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Ujian' },
+  { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
+  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Ujian' },
 ];
 const SUPER_COMPACT_ROUTES = new Set(['/dashboard/users', '/dashboard/results', '/dashboard/hasil']);
 const GURU_BLOCKED_PATH_PREFIXES = [
@@ -38,9 +48,19 @@ const GURU_BLOCKED_PATH_PREFIXES = [
   '/dashboard/monitor',
   '/dashboard/config',
 ];
+const KEPALA_SEKOLAH_BLOCKED_PATH_PREFIXES = [
+  '/dashboard/exams',
+  '/dashboard/users',
+  '/dashboard/kartu-ujian',
+  '/dashboard/config',
+];
 
 function isPathBlockedForGuru(path: string): boolean {
   return GURU_BLOCKED_PATH_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+function isPathBlockedForKepalaSekolah(path: string): boolean {
+  return KEPALA_SEKOLAH_BLOCKED_PATH_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -57,6 +77,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const s: SessionUser = JSON.parse(raw);
     if (s.role === 'Siswa') { router.replace('/exam'); return; }
     if (s.role === 'Guru' && isPathBlockedForGuru(pathname)) {
+      router.replace('/dashboard');
+      return;
+    }
+    if (s.role === 'Kepala Sekolah' && isPathBlockedForKepalaSekolah(pathname)) {
       router.replace('/dashboard');
       return;
     }
@@ -96,7 +120,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }
 
-  const menu = session?.role === 'Admin' ? menuAdmin : menuGuru;
+  const menu =
+    session?.role === 'Admin'
+      ? menuAdmin
+      : session?.role === 'Kepala Sekolah'
+        ? menuKepalaSekolah
+        : menuGuru;
   const superCompactActiveOnPage = SUPER_COMPACT_ROUTES.has(pathname);
   const effectiveDensity: DensityMode = density === 'super' && !superCompactActiveOnPage ? 'compact' : density;
   const superFallbackNotice = density === 'super' && !superCompactActiveOnPage;
@@ -168,7 +197,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
             <div>
               <p className="font-bold text-white text-sm leading-tight tracking-wide sidebar-header-text">Ujian Online</p>
-              <p className="text-indigo-200/90 text-xs sidebar-header-text">{session?.role === 'Admin' ? 'Admin Panel' : 'Panel Guru'}</p>
+              <p className="text-indigo-200/90 text-xs sidebar-header-text">
+                {session?.role === 'Admin'
+                  ? 'Admin Panel'
+                  : session?.role === 'Kepala Sekolah'
+                    ? 'Panel Kepala Sekolah'
+                    : 'Panel Guru'}
+              </p>
             </div>
           </div>
         )}

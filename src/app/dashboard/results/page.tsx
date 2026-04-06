@@ -14,7 +14,7 @@ export default function ResultsPage() {
   const [exporting, setExporting] = useState(false);
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
-  const isAdmin = session?.role === 'Admin';
+  const isAdmin = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
   
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');

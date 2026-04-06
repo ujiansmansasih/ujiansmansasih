@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 
-type NormalizedRole = 'Admin' | 'Guru' | 'Siswa';
+type NormalizedRole = 'Admin' | 'Guru' | 'Kepala Sekolah' | 'Siswa';
 
 function normalizeGuruAssignment(value: string | undefined) {
   const entries = String(value || '')
@@ -26,6 +26,7 @@ function normalizeRole(value: unknown): NormalizedRole | null {
   const raw = String(value || '').trim().toLowerCase();
   if (!raw) return null;
   if (['admin'].includes(raw)) return 'Admin';
+  if (['kepala sekolah', 'kepsek', 'headmaster', 'principal'].includes(raw)) return 'Kepala Sekolah';
   if (['guru', 'teacher', 'pengajar'].includes(raw)) return 'Guru';
   if (['siswa', 'student', 'murid'].includes(raw)) return 'Siswa';
   return null;
@@ -73,13 +74,13 @@ export async function POST(request: NextRequest) {
         continue;
       }
       if (!role) {
-        errors.push(`${rowLabel}: Role tidak valid untuk user ${userId}. Gunakan Admin/Guru/Siswa.`);
+        errors.push(`${rowLabel}: Role tidak valid untuk user ${userId}. Gunakan Admin/Kepala Sekolah/Guru/Siswa.`);
         skipped++;
         continue;
       }
 
       // NIP/NIS otomatis jadi password jika password kosong.
-      const autoPassword = role === 'Guru' ? nipVal : role === 'Siswa' ? nisVal : '';
+      const autoPassword = role === 'Guru' || role === 'Kepala Sekolah' ? nipVal : role === 'Siswa' ? nisVal : '';
       const finalPassword = String(passwordRaw || autoPassword).trim();
       if (!finalPassword) {
         errors.push(`${rowLabel}: Password kosong untuk user ${userId}. Isi password atau NIP/NIS.`);

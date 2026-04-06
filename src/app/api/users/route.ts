@@ -7,14 +7,23 @@ import { verifySessionUser } from '@/lib/auth-session';
 
 const ROLE_PRIORITY: Record<string, number> = {
   Admin: 0,
-  Guru: 1,
-  Siswa: 2,
+  'Kepala Sekolah': 1,
+  Guru: 2,
+  Siswa: 3,
 };
 
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
     requireActive: true,
     requiredRole: 'Admin',
+  });
+  return Boolean(user);
+}
+
+async function verifyAdminOrKepalaSekolah(userID: string, token: string) {
+  const user = await verifySessionUser(userID, token, {
+    requireActive: true,
+    allowRoles: ['Admin', 'Kepala Sekolah'],
   });
   return Boolean(user);
 }
@@ -70,8 +79,8 @@ export async function GET(request: NextRequest) {
 
   if (!userID || !token) return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
 
-  const isAdmin = await verifyAdmin(userID, token);
-  if (!isAdmin) return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
+  const allowed = await verifyAdminOrKepalaSekolah(userID, token);
+  if (!allowed) return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
 
   const { data, error } = await supabaseAdmin
     .from('users')
