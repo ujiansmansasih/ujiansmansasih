@@ -296,6 +296,36 @@ function clearLegacyBlueprintDrafts(activeUserID = '') {
   }
 }
 
+type MassDeleteConfirmConfig = {
+  actionLabel: string;
+  filterSummary: string;
+  typedCode: string;
+  warning?: string;
+};
+
+function askMassDeleteConfirmation(config: MassDeleteConfirmConfig): boolean {
+  const { actionLabel, filterSummary, typedCode, warning } = config;
+  const confirmed = confirm(
+    `Konfirmasi hapus massal (${actionLabel})?\n` +
+    `Filter aktif: ${filterSummary}\n\n` +
+    `${warning ? `${warning}\n` : ''}` +
+    `Langkah berikutnya wajib ketik kode: ${typedCode}\n` +
+    'Tindakan ini tidak bisa dibatalkan.'
+  );
+  if (!confirmed) return false;
+
+  const typed = prompt(
+    `Ketik persis kode berikut untuk lanjut hapus permanen:\n${typedCode}\n\n` +
+    'Klik Cancel jika ingin membatalkan.'
+  );
+  if (typed === null) return false;
+  if (typed.trim().toUpperCase() !== typedCode.toUpperCase()) {
+    alert('Kode konfirmasi tidak cocok. Hapus dibatalkan.');
+    return false;
+  }
+  return true;
+}
+
 // Modal wrapper selalu muncul dari atas
 function ModalBox({ onClose, children, maxWidth = 'max-w-2xl' }: {
   onClose: () => void; children: React.ReactNode; maxWidth?: string;
@@ -343,7 +373,6 @@ export default function BankSoalPage() {
   const [selectedExam, setSelectedExam] = useState('');
   const [importing, setImporting] = useState(false);
   const [deletingByFilter, setDeletingByFilter] = useState(false);
-  const [deletingByServerFilter, setDeletingByServerFilter] = useState(false);
 
   const [previewQ, setPreviewQ] = useState<BankQuestion | null>(null);
   const [showSelectedSubjectView, setShowSelectedSubjectView] = useState(false);
@@ -790,17 +819,13 @@ export default function BankSoalPage() {
     if (search.trim()) activeFilters.push(`Cari: "${search.trim()}"`);
 
     const filterSummary = activeFilters.length > 0 ? activeFilters.join(' | ') : 'Semua mapel/kelas/tipe';
-    const confirmed = confirm(
-      `Hapus massal ${targetIds.length} butir soal?\n` +
-      `Filter aktif: ${filterSummary}\n\n` +
-      'Tindakan ini tidak bisa dibatalkan.'
-    );
+    const confirmed = askMassDeleteConfirmation({
+      actionLabel: `${targetIds.length} butir soal hasil tampil`,
+      filterSummary,
+      typedCode: `HAPUS-${targetIds.length}`,
+      warning: targetIds.length >= 100 ? `PERINGATAN: ${targetIds.length} soal akan dihapus permanen.` : undefined,
+    });
     if (!confirmed) return;
-
-    if (targetIds.length >= 50) {
-      const secondConfirm = confirm(`Konfirmasi ulang: ${targetIds.length} soal akan dihapus permanen. Lanjutkan?`);
-      if (!secondConfirm) return;
-    }
 
     setDeletingByFilter(true);
     try {
@@ -824,67 +849,6 @@ export default function BankSoalPage() {
       await loadQuestions(session, filterSubject, filterKelas, filterType);
     } finally {
       setDeletingByFilter(false);
-    }
-  }
-
-  async function deleteByServerFilter() {
-    if (!session) return;
-
-    const subject = filterSubject.trim();
-    const kelas = filterKelas.trim();
-    const type = filterType.trim();
-    const searchTerm = search.trim();
-    if (!subject && !kelas && !type && !searchTerm) {
-      alert('Pilih minimal satu filter (mapel/kelas/tipe/pencarian) agar hapus massal lebih aman.');
-      return;
-    }
-
-    const activeFilters: string[] = [];
-    if (subject) activeFilters.push(`Mapel: ${subject}`);
-    if (kelas) activeFilters.push(`Kelas: ${kelas}`);
-    if (type) activeFilters.push(`Tipe: ${TYPE_LABELS[type] || type}`);
-    if (searchTerm) activeFilters.push(`Cari: "${searchTerm}"`);
-    const filterSummary = activeFilters.join(' | ');
-
-    const confirmed = confirm(
-      `Hapus massal berdasarkan filter server?\n` +
-      `Filter aktif: ${filterSummary}\n\n` +
-      'Server akan mencari ulang seluruh data yang cocok dengan filter ini, lalu menghapusnya permanen.'
-    );
-    if (!confirmed) return;
-
-    setDeletingByServerFilter(true);
-    try {
-      const res = await fetch('/api/question-bank', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userID: session.userID,
-          token: session.token,
-          deleteByFilter: true,
-          subject,
-          kelas,
-          type,
-          search: searchTerm,
-        }),
-      });
-      const data = await res.json();
-      if (!data.success) {
-        alert(data.message || 'Gagal hapus massal via filter server.');
-        return;
-      }
-
-      const deletedCount = Number(data.deleted || 0);
-      if (deletedCount <= 0) {
-        alert(data.message || 'Tidak ada soal yang cocok dengan filter untuk dihapus.');
-      } else {
-        alert(`Berhasil menghapus ${deletedCount} soal berdasarkan filter server.`);
-      }
-
-      setSelectedIds(new Set());
-      await loadQuestions(session, filterSubject, filterKelas, filterType);
-    } finally {
-      setDeletingByServerFilter(false);
     }
   }
 
@@ -1576,10 +1540,6 @@ export default function BankSoalPage() {
     filterSubject !== appliedFilterSubject ||
     filterKelas !== appliedFilterKelas ||
     filterType !== appliedFilterType;
-  const hasAnyDeleteFilter = Boolean(
-    filterSubject.trim() || filterKelas.trim() || filterType.trim() || search.trim()
-  );
-
   // FIX #3: Kelompokkan soal berdasarkan mata pelajaran, urutkan A-Z
   const groupedByMapel = filtered.reduce((acc: Record<string, BankQuestion[]>, q) => {
     const mapel = q.subject || 'Lainnya';
@@ -1720,7 +1680,7 @@ export default function BankSoalPage() {
         )}
         <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
           <p className="text-xs text-slate-500">
-            Gunakan hapus berdasarkan hasil tampil atau langsung via filter server (mapel/kelas/tipe/pencarian).
+            Hapus massal hanya lewat hasil tampil dan tetap wajib konfirmasi kode ketik.
           </p>
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -1731,15 +1691,6 @@ export default function BankSoalPage() {
             >
               <i className={`fas ${deletingByFilter ? 'fa-circle-notch fa-spin' : 'fa-trash'}`} />
               {deletingByFilter ? 'Menghapus...' : `Hapus Hasil Tampil (${filtered.length})`}
-            </button>
-            <button
-              onClick={() => void deleteByServerFilter()}
-              disabled={deletingByServerFilter || !hasAnyDeleteFilter}
-              className="text-xs px-3 py-2 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-semibold"
-              title={hasAnyDeleteFilter ? 'Hapus massal berdasarkan filter langsung dari server' : 'Set minimal satu filter atau pencarian'}
-            >
-              <i className={`fas ${deletingByServerFilter ? 'fa-circle-notch fa-spin' : 'fa-server'}`} />
-              {deletingByServerFilter ? 'Memproses Server...' : 'Hapus Via Filter Server'}
             </button>
           </div>
         </div>
