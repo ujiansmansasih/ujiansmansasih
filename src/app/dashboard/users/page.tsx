@@ -583,34 +583,6 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {/* Info template */}
-      <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 flex gap-2 text-xs sm:text-sm text-blue-700">
-        <i className="fas fa-info-circle text-blue-500 flex-shrink-0 mt-0.5" />
-        <div className="leading-relaxed">
-          <span>Format template Guru:</span>{' '}
-          <code className="bg-blue-100 px-1.5 py-0.5 rounded break-all">user_id, nama, password, role, mapel, nip</code>{' '}
-          <span className="mx-1">(<strong>mapel wajib</strong> format <code>Mapel:Kelas</code>)</span>
-          <span className="mx-1">|</span>
-          <span>Template Siswa:</span>{' '}
-          <code className="bg-blue-100 px-1.5 py-0.5 rounded break-all">user_id, nama, password, role, kelas, nis</code>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        {['Admin', 'Kepala Sekolah', 'Guru', 'Siswa'].map(role => (
-          <div key={role} className="dash-card p-2.5 sm:p-3 flex items-center justify-between gap-2.5">
-            <div>
-              <p className="text-xs text-slate-500 uppercase tracking-wide">Jumlah</p>
-              <div className="text-2xl font-bold font-heading text-slate-800">
-                {users.filter(u => u.role === role).length}
-              </div>
-            </div>
-            <div className={`text-xs font-semibold badge ${roleBadge(role)}`}>{role}</div>
-          </div>
-        ))}
-      </div>
-
       {/* Table */}
       <div className="dash-card">
         <div className="p-3 border-b border-slate-100 space-y-2.5">
