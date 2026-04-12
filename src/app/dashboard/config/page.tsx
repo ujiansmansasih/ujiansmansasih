@@ -3,24 +3,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 
-type AssetType = 'logo' | 'background' | 'favicon';
-type ConfigKey = 'app_logo' | 'app_background' | 'app_favicon';
+type AssetType = 'logo' | 'background' | 'favicon' | 'app_icon';
+type ConfigKey = 'app_logo' | 'app_background' | 'app_favicon' | 'app_icon';
 
 interface ConfigForm {
   app_name: string;
-  app_subtitle: string;
+  exam_name: string;
+  app_sidebar_name: string;
   app_logo: string;
+  app_icon: string;
   app_background: string;
   app_favicon: string;
+  footer_name: string;
   show_exam_result: string;
 }
 
 const DEFAULT_CONFIG: ConfigForm = {
   app_name: '',
-  app_subtitle: '',
+  exam_name: '',
+  app_sidebar_name: '',
   app_logo: '/logosekolah.png',
+  app_icon: '/logosekolah.png',
   app_background: '/fotosekolah.png',
   app_favicon: '/favicon.ico',
+  footer_name: 'UJIAN ONLINE SMANSASIH',
   show_exam_result: 'true',
 };
 
@@ -39,6 +45,12 @@ function normalizeStringList(raw: unknown): string[] {
     return uniq(text.split(','));
   }
   return [];
+}
+
+function toSafeString(raw: unknown, fallback = ''): string {
+  if (typeof raw === 'string') return raw;
+  if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
+  return fallback;
 }
 
 function updateFaviconNow(url: string) {
@@ -75,6 +87,7 @@ export default function ConfigPage() {
   const [saved, setSaved] = useState(false);
   const [uploading, setUploading] = useState<Record<ConfigKey, boolean>>({
     app_logo: false,
+    app_icon: false,
     app_background: false,
     app_favicon: false,
   });
@@ -91,12 +104,15 @@ export default function ConfigPage() {
         if (d.config) {
           setConfig(c => ({
             ...c,
-            app_name: d.config.app_name || c.app_name,
-            app_subtitle: d.config.app_subtitle || c.app_subtitle,
-            app_logo: d.config.app_logo || c.app_logo,
-            app_background: d.config.app_background || c.app_background,
-            app_favicon: d.config.app_favicon || c.app_favicon,
-            show_exam_result: d.config.show_exam_result ?? c.show_exam_result,
+            app_name: toSafeString(d.config.app_name, c.app_name),
+            exam_name: toSafeString(d.config.exam_name, toSafeString(d.config.app_subtitle, c.exam_name)),
+            app_sidebar_name: toSafeString(d.config.app_sidebar_name, toSafeString(d.config.app_subtitle, c.app_sidebar_name)),
+            app_logo: toSafeString(d.config.app_logo, c.app_logo),
+            app_icon: toSafeString(d.config.app_icon, toSafeString(d.config.app_logo, c.app_icon)),
+            app_background: toSafeString(d.config.app_background, c.app_background),
+            app_favicon: toSafeString(d.config.app_favicon, c.app_favicon),
+            footer_name: toSafeString(d.config.footer_name, c.footer_name),
+            show_exam_result: toSafeString(d.config.show_exam_result, c.show_exam_result) === 'false' ? 'false' : 'true',
           }));
         }
         setListKelas(normalizeStringList(d.listKelas));
@@ -207,7 +223,7 @@ export default function ConfigPage() {
     <div className="space-y-4 sm:space-y-5 fade-in max-w-5xl">
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Pengaturan Aplikasi</h1>
-        <p className="text-slate-500 text-sm">Kelola identitas sekolah, background login, favicon, dan data master.</p>
+        <p className="text-slate-500 text-sm">Kelola nama sekolah/login, nama aplikasi sidebar, logo, favicon, dan data master.</p>
       </div>
 
       <div className="dash-card p-4 sm:p-5 space-y-4">
@@ -217,39 +233,74 @@ export default function ConfigPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Aplikasi</label>
+            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Sekolah (Form Login)</label>
             <input
               type="text"
-              value={config.app_name}
+              value={config.app_name ?? ''}
               onChange={e => setConfig(c => ({ ...c, app_name: e.target.value }))}
               className="input-modern"
-              placeholder="Contoh: PSAJ SMANSASIH"
+              placeholder="Contoh: SMA Negeri 1 Sumberasih"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-600 mb-1">Subtitle</label>
+            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Ujian (Form Login)</label>
             <input
               type="text"
-              value={config.app_subtitle}
-              onChange={e => setConfig(c => ({ ...c, app_subtitle: e.target.value }))}
+              value={config.exam_name ?? ''}
+              onChange={e => setConfig(c => ({ ...c, exam_name: e.target.value }))}
               className="input-modern"
-              placeholder="Contoh: Sistem Ujian Online Terintegrasi"
+              placeholder="Contoh: PSAJ Online 2026"
+              style={{ userSelect: 'text' } as React.CSSProperties}
+            />
+          </div>
+
+          <div className="lg:col-span-2">
+            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Aplikasi (Sidebar)</label>
+            <input
+              type="text"
+              value={config.app_sidebar_name ?? ''}
+              onChange={e => setConfig(c => ({ ...c, app_sidebar_name: e.target.value }))}
+              className="input-modern"
+              placeholder="Contoh: Aplikasi Ujian SMANSASIH"
+              style={{ userSelect: 'text' } as React.CSSProperties}
+            />
+          </div>
+
+          <div className="lg:col-span-2">
+            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Footer</label>
+            <input
+              type="text"
+              value={config.footer_name ?? ''}
+              onChange={e => setConfig(c => ({ ...c, footer_name: e.target.value }))}
+              className="input-modern"
+              placeholder="Contoh: UJIAN ONLINE SMANSASIH"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4">
           <AssetUploader
-            title="Logo Sekolah"
+            title="Logo Sekolah (Form Login)"
             hint="Rekomendasi PNG/JPG rasio 1:1, otomatis dikompres WebP"
             previewUrl={config.app_logo}
             fallbackUrl="/logosekolah.png"
             uploading={uploading.app_logo}
             onFile={file => uploadAsset('logo', 'app_logo', file)}
             previewClassName="h-28 object-contain bg-slate-50"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+          />
+
+          <AssetUploader
+            title="Logo Aplikasi (Sidebar)"
+            hint="Ikon brand di sidebar admin/guru/kepala sekolah"
+            previewUrl={config.app_icon}
+            fallbackUrl={config.app_logo || '/logosekolah.png'}
+            uploading={uploading.app_icon}
+            onFile={file => uploadAsset('app_icon', 'app_icon', file)}
+            previewClassName="h-28 object-contain bg-slate-50 p-4"
             accept="image/png,image/jpeg,image/webp,image/gif"
           />
 
@@ -296,7 +347,7 @@ export default function ConfigPage() {
                   type="radio"
                   name="show_result"
                   value={opt.val}
-                  checked={config.show_exam_result === opt.val}
+                  checked={(config.show_exam_result ?? 'true') === opt.val}
                   onChange={() => setConfig(c => ({ ...c, show_exam_result: opt.val }))}
                 />
                 <span>{opt.label}</span>
@@ -445,7 +496,7 @@ function ListEditor({
       <div className="flex gap-2">
         <input
           type="text"
-          value={value}
+          value={value ?? ''}
           onChange={e => onChange(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Enter') {

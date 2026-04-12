@@ -6,10 +6,15 @@ import { useRouter } from 'next/navigation';
 
 interface AppConfig {
   app_name: string;
-  app_subtitle: string;
+  exam_name: string;
   app_logo: string;
   app_background: string;
+  footer_name: string;
 }
+
+type LegacyLoginConfigCache = Partial<AppConfig> & {
+  app_subtitle?: string;
+};
 
 interface LoginCredentials {
   userId: string;
@@ -50,10 +55,11 @@ const CONFIG_FETCH_TIMEOUT_MS = 2500;
 
 const DEFAULT_LOGIN_CONFIG: AppConfig = {
   app_name: 'SMA NEGERI 1 SUMBERASIH',
-  app_subtitle: 'Ujian Online Sekolah Terintegrasi',
+  exam_name: 'Ujian Online Sekolah Terintegrasi',
   app_logo: '/logosekolah.png',
   // Kosongkan default background agar tidak terjadi flash gambar lama.
   app_background: '',
+  footer_name: 'UJIAN ONLINE SMANSASIH',
 };
 
 // Konten tata tertib dan tata cara
@@ -102,6 +108,12 @@ function getRemainingSeconds(info: StudentPinPhaseInfo | null, nowMs: number): n
     return Math.max(0, Math.floor((target - nowMs) / 1000));
   }
   return Math.max(0, Math.floor(Number(info.secondsToStart || 0)));
+}
+
+function toSafeString(raw: unknown, fallback = ''): string {
+  if (typeof raw === 'string') return raw;
+  if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
+  return fallback;
 }
 
 export default function LoginPage() {
@@ -185,13 +197,14 @@ export default function LoginPage() {
       try {
         const cached = localStorage.getItem('public_app_config_cache');
         if (cached) {
-          const parsed = JSON.parse(cached) as Partial<AppConfig>;
+          const parsed = JSON.parse(cached) as LegacyLoginConfigCache;
           if (!cancelled) {
             setConfig({
-              app_name: parsed.app_name || DEFAULT_LOGIN_CONFIG.app_name,
-              app_subtitle: parsed.app_subtitle || DEFAULT_LOGIN_CONFIG.app_subtitle,
-              app_logo: parsed.app_logo || DEFAULT_LOGIN_CONFIG.app_logo,
-              app_background: parsed.app_background || '',
+              app_name: toSafeString(parsed.app_name, DEFAULT_LOGIN_CONFIG.app_name),
+              exam_name: toSafeString(parsed.exam_name, toSafeString(parsed.app_subtitle, DEFAULT_LOGIN_CONFIG.exam_name)),
+              app_logo: toSafeString(parsed.app_logo, DEFAULT_LOGIN_CONFIG.app_logo),
+              app_background: toSafeString(parsed.app_background, ''),
+              footer_name: toSafeString(parsed.footer_name, DEFAULT_LOGIN_CONFIG.footer_name),
             });
           }
         }
@@ -207,10 +220,11 @@ export default function LoginPage() {
         const d = await res.json();
         if (d.config) {
           const latestConfig: AppConfig = {
-            app_name: d.config.app_name || DEFAULT_LOGIN_CONFIG.app_name,
-            app_subtitle: d.config.app_subtitle || DEFAULT_LOGIN_CONFIG.app_subtitle,
-            app_logo: d.config.app_logo || DEFAULT_LOGIN_CONFIG.app_logo,
-            app_background: d.config.app_background || '',
+            app_name: toSafeString(d.config.app_name, DEFAULT_LOGIN_CONFIG.app_name),
+            exam_name: toSafeString(d.config.exam_name, toSafeString(d.config.app_subtitle, DEFAULT_LOGIN_CONFIG.exam_name)),
+            app_logo: toSafeString(d.config.app_logo, DEFAULT_LOGIN_CONFIG.app_logo),
+            app_background: toSafeString(d.config.app_background, ''),
+            footer_name: toSafeString(d.config.footer_name, DEFAULT_LOGIN_CONFIG.footer_name),
           };
           if (!cancelled) setConfig(latestConfig);
           try {
@@ -379,7 +393,7 @@ export default function LoginPage() {
               </div>
             </div>
             <h1 className="text-lg font-bold text-slate-800 font-heading">{config.app_name}</h1>
-            <p className="text-black text-sm mt-[-5] font-medium">{config.app_subtitle}</p>
+            <p className="text-black text-sm mt-[-5] font-medium">{config.exam_name}</p>
           </div>
 
           {error && (
@@ -393,7 +407,7 @@ export default function LoginPage() {
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 <i className="fas fa-id-card mr-2 text-blue-500" />ID Pengguna
               </label>
-              <input type="text" name="userId" value={userId} onChange={e => setUserId(e.target.value)}
+              <input type="text" name="userId" value={userId ?? ''} onChange={e => setUserId(e.target.value)}
                 placeholder="Masukkan ID Pengguna" className="input-modern" required
                 autoComplete="off" autoCapitalize="none" spellCheck={false} data-lpignore="true"
                 style={{ userSelect: 'text' } as React.CSSProperties} />
@@ -403,7 +417,7 @@ export default function LoginPage() {
                 <i className="fas fa-lock mr-2 text-blue-500" />Password
               </label>
               <div className="relative">
-                <input type={showPass ? 'text' : 'password'} name="password" value={password}
+                <input type={showPass ? 'text' : 'password'} name="password" value={password ?? ''}
                   onChange={e => setPassword(e.target.value)} placeholder="Masukkan Password"
                   className="input-modern pr-10" required autoComplete="new-password" data-lpignore="true"
                   style={{ userSelect: 'text' } as React.CSSProperties} />
@@ -423,7 +437,7 @@ export default function LoginPage() {
           </form>
 
           <div className="mt-6 text-center">
-            <span className="text-grey text-[7px] font-semibold">UJIAN ONLINE SMANSASIH</span>
+            <span className="text-grey text-[7px] font-semibold">{config.footer_name || DEFAULT_LOGIN_CONFIG.footer_name}</span>
           </div>
         </div>
       </div>
@@ -644,7 +658,7 @@ export default function LoginPage() {
             )}
 
             <form onSubmit={handlePinSubmit} className="space-y-4">
-              <input type="text" value={pin} onChange={e => setPin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+              <input type="text" value={pin ?? ''} onChange={e => setPin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
                 placeholder="Contoh: AB12CD"
                 className="input-modern tracking-widest text-center text-2xl font-bold"
                 maxLength={6} autoFocus

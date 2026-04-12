@@ -1,5 +1,6 @@
 // src/app/layout.tsx
 import type { Metadata, Viewport } from 'next';
+import Script from 'next/script';
 import './globals.css';
 import DynamicFavicon from './dynamic-favicon';
 import PwaInstallPrompt from './pwa-install-prompt';
@@ -115,7 +116,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
           rel="stylesheet"
         />
-        <script
+      </head>
+      <body className="font-sans bg-transparent text-slate-700 overflow-x-hidden antialiased">
+        <Script
+          id="mathjax-config"
+          strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
             __html: `
               window.MathJax = {
@@ -125,13 +130,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             `,
           }}
         />
-        <script
+        <Script
           src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"
           id="MathJax-script"
-          async
+          strategy="lazyOnload"
         />
-      </head>
-      <body className="font-sans bg-transparent text-slate-700 overflow-x-hidden antialiased">
         <DynamicFavicon />
         <PwaInstallPrompt />
         {children}

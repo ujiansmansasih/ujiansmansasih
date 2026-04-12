@@ -82,8 +82,13 @@ export interface Response {
 export interface Config {
   app_name: string;
   app_subtitle: string;
+  exam_name: string;
+  app_sidebar_name: string;
   app_logo: string;
+  app_icon: string;
   app_background: string;
+  app_favicon: string;
+  footer_name: string;
   show_exam_result: string;
   [key: string]: string;
 }

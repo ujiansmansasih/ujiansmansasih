@@ -5,23 +5,25 @@ import { optimizeUploadedImage, type OptimizeProfile } from '@/lib/image-optimiz
 
 const BUCKET = 'exam-images';
 
-type AssetType = 'logo' | 'background' | 'favicon';
+type AssetType = 'logo' | 'background' | 'favicon' | 'app_icon';
 
-const ASSET_TO_CONFIG_KEY: Record<AssetType, 'app_logo' | 'app_background' | 'app_favicon'> = {
+const ASSET_TO_CONFIG_KEY: Record<AssetType, 'app_logo' | 'app_background' | 'app_favicon' | 'app_icon'> = {
   logo: 'app_logo',
   background: 'app_background',
   favicon: 'app_favicon',
+  app_icon: 'app_icon',
 };
 
 const ASSET_TO_PROFILE: Record<AssetType, OptimizeProfile> = {
   logo: 'logo',
   background: 'background',
   favicon: 'favicon',
+  app_icon: 'logo',
 };
 
 function getAssetType(raw: FormDataEntryValue | null): AssetType | null {
   const v = String(raw || '').trim().toLowerCase();
-  if (v === 'logo' || v === 'background' || v === 'favicon') return v;
+  if (v === 'logo' || v === 'background' || v === 'favicon' || v === 'app_icon') return v;
   return null;
 }
 
@@ -108,4 +110,3 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, message: String(err) }, { status: 500 });
   }
 }
-

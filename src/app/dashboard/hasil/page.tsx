@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, Exam } from '@/types';
 import { getPredikat } from '@/lib/scoring';
 import { formatDateTimeWib } from '@/lib/timezone';
@@ -465,10 +465,13 @@ ${htmlContent}
     return cleanAns === cleanKey;
   }
 
-  const filtered = results.filter(r =>
-    r.name?.toLowerCase().includes(search.toLowerCase()) ||
-    r.studentId?.toLowerCase().includes(search.toLowerCase())
-  );
+  const normalizedSearch = search.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    return results.filter((r) =>
+      r.name?.toLowerCase().includes(normalizedSearch) ||
+      r.studentId?.toLowerCase().includes(normalizedSearch)
+    );
+  }, [results, normalizedSearch]);
 
   async function printBatch(responseIds: string[]) {
     if (!session || responseIds.length === 0) return;

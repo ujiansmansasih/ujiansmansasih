@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
 import { buildClassOptionsWithJenjang } from '@/lib/class-utils';
@@ -1522,71 +1522,109 @@ export default function BankSoalPage() {
     });
   }
 
-  const filtered = questions.filter(q =>
-    search === '' || stripHtml(q.content).toLowerCase().includes(search.toLowerCase()) || q.type.toLowerCase().includes(search.toLowerCase())
-  );
+  const normalizedSearch = search.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (normalizedSearch === '') return questions;
+    return questions.filter((q) =>
+      stripHtml(q.content).toLowerCase().includes(normalizedSearch) ||
+      q.type.toLowerCase().includes(normalizedSearch)
+    );
+  }, [questions, normalizedSearch]);
+
   const normalizedFilterSubject = filterSubject.trim().toLowerCase();
-  const selectedSubjectQuestions = normalizedFilterSubject
-    ? (() => {
-      const exactMatch = questions.filter(q => String(q.subject || '').trim().toLowerCase() === normalizedFilterSubject);
-      return exactMatch.length > 0 ? exactMatch : questions;
-    })()
-    : [];
-  const selectedSubjectTotalPoint = selectedSubjectQuestions.reduce((sum, q) => sum + (q.point || 0), 0);
+  const selectedSubjectQuestions = useMemo(() => {
+    if (!normalizedFilterSubject) return [];
+    const exactMatch = questions.filter(
+      (q) => String(q.subject || '').trim().toLowerCase() === normalizedFilterSubject
+    );
+    return exactMatch.length > 0 ? exactMatch : questions;
+  }, [questions, normalizedFilterSubject]);
+
+  const selectedSubjectTotalPoint = useMemo(
+    () => selectedSubjectQuestions.reduce((sum, q) => sum + (q.point || 0), 0),
+    [selectedSubjectQuestions]
+  );
   const isBulkEdit = bulkEditIds.length > 0;
   const isSingleEdit = Boolean(editQ) && !isBulkEdit;
-  const bsStatements = form.options.split('\n').map(o => o.trim()).filter(Boolean);
+  const bsStatements = useMemo(
+    () => form.options.split('\n').map((o) => o.trim()).filter(Boolean),
+    [form.options]
+  );
   const hasPendingFilterChanges =
     filterSubject !== appliedFilterSubject ||
     filterKelas !== appliedFilterKelas ||
     filterType !== appliedFilterType;
-  // FIX #3: Kelompokkan soal berdasarkan mata pelajaran, urutkan A-Z
-  const groupedByMapel = filtered.reduce((acc: Record<string, BankQuestion[]>, q) => {
-    const mapel = q.subject || 'Lainnya';
-    if (!acc[mapel]) acc[mapel] = [];
-    acc[mapel].push(q);
-    return acc;
-  }, {});
-  const sortedMapelKeys = Object.keys(groupedByMapel).sort();
-  const dedupeAcrossClasses = !appliedFilterKelas;
-  const effectiveCountByMapel: Record<string, number> = {};
-  const duplicateRowsByMapel: Record<string, number> = {};
-  const totalPoinByMapel: Record<string, number> = {};
-  const targetPoinByMapel: Record<string, number> = {};
 
-  for (const mapel of sortedMapelKeys) {
-    const list = groupedByMapel[mapel];
-    const classSet = new Set<string>();
-    for (const q of list) {
-      parseKelasTokens(q.kelas).forEach((kelasToken) => classSet.add(kelasToken));
+  const {
+    groupedByMapel,
+    sortedMapelKeys,
+    dedupeAcrossClasses,
+    effectiveCountByMapel,
+    duplicateRowsByMapel,
+    totalPoinByMapel,
+    targetPoinByMapel,
+    totalDuplicateRows,
+  } = useMemo(() => {
+    // FIX #3: Kelompokkan soal berdasarkan mata pelajaran, urutkan A-Z
+    const grouped = filtered.reduce((acc: Record<string, BankQuestion[]>, q) => {
+      const mapel = q.subject || 'Lainnya';
+      if (!acc[mapel]) acc[mapel] = [];
+      acc[mapel].push(q);
+      return acc;
+    }, {});
+
+    const sortedKeys = Object.keys(grouped).sort();
+    const dedupe = !appliedFilterKelas;
+    const effective: Record<string, number> = {};
+    const duplicates: Record<string, number> = {};
+    const totalPoin: Record<string, number> = {};
+    const targetPoin: Record<string, number> = {};
+
+    for (const mapel of sortedKeys) {
+      const list = grouped[mapel];
+      const classSet = new Set<string>();
+      for (const q of list) {
+        parseKelasTokens(q.kelas).forEach((kelasToken) => classSet.add(kelasToken));
+      }
+      const classMultiplier = Math.max(1, classSet.size);
+
+      if (!dedupe) {
+        effective[mapel] = list.length;
+        duplicates[mapel] = 0;
+        totalPoin[mapel] = list.reduce((s, q) => s + (q.point || 0), 0);
+        targetPoin[mapel] = classMultiplier * 100;
+        continue;
+      }
+
+      const seen = new Set<string>();
+      let uniqueCount = 0;
+      let uniquePoint = 0;
+      for (const q of list) {
+        const sig = buildQuestionSignature(q);
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        uniqueCount += 1;
+        uniquePoint += q.point || 0;
+      }
+
+      effective[mapel] = uniqueCount;
+      duplicates[mapel] = Math.max(0, list.length - uniqueCount);
+      totalPoin[mapel] = uniquePoint;
+      targetPoin[mapel] = 100;
     }
-    const classMultiplier = Math.max(1, classSet.size);
 
-    if (!dedupeAcrossClasses) {
-      effectiveCountByMapel[mapel] = list.length;
-      duplicateRowsByMapel[mapel] = 0;
-      totalPoinByMapel[mapel] = list.reduce((s, q) => s + (q.point || 0), 0);
-      targetPoinByMapel[mapel] = classMultiplier * 100;
-      continue;
-    }
-
-    const seen = new Set<string>();
-    let uniqueCount = 0;
-    let uniquePoint = 0;
-    for (const q of list) {
-      const sig = buildQuestionSignature(q);
-      if (seen.has(sig)) continue;
-      seen.add(sig);
-      uniqueCount += 1;
-      uniquePoint += q.point || 0;
-    }
-
-    effectiveCountByMapel[mapel] = uniqueCount;
-    duplicateRowsByMapel[mapel] = Math.max(0, list.length - uniqueCount);
-    totalPoinByMapel[mapel] = uniquePoint;
-    targetPoinByMapel[mapel] = 100;
-  }
-  const totalDuplicateRows = Object.values(duplicateRowsByMapel).reduce((s, v) => s + v, 0);
+    const totalDuplicates = Object.values(duplicates).reduce((s, v) => s + v, 0);
+    return {
+      groupedByMapel: grouped,
+      sortedMapelKeys: sortedKeys,
+      dedupeAcrossClasses: dedupe,
+      effectiveCountByMapel: effective,
+      duplicateRowsByMapel: duplicates,
+      totalPoinByMapel: totalPoin,
+      targetPoinByMapel: targetPoin,
+      totalDuplicateRows: totalDuplicates,
+    };
+  }, [filtered, appliedFilterKelas]);
 
   // Warna badge per mata pelajaran (cycling)
   const MAPEL_COLORS = [

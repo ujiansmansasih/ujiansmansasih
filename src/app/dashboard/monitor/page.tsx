@@ -1,7 +1,7 @@
 'use client';
 // src/app/dashboard/monitor/page.tsx - Monitor Ujian Real-time
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { SessionUser } from '@/types';
 
 interface ExamMonitor {
@@ -552,32 +552,37 @@ export default function MonitorPage() {
     );
   }
 
-  const filtered = students.filter(s => {
-    const matchSearch = !search ||
-      s.nama.toLowerCase().includes(search.toLowerCase()) ||
-      s.user_id.toLowerCase().includes(search.toLowerCase()) ||
-      s.kelas.toLowerCase().includes(search.toLowerCase());
-    const matchStatus = !filterStatus || s.status === filterStatus;
-    return matchSearch && matchStatus;
-  });
+  const normalizedSearch = search.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    return students.filter((s) => {
+      const matchSearch = !normalizedSearch ||
+        s.nama.toLowerCase().includes(normalizedSearch) ||
+        s.user_id.toLowerCase().includes(normalizedSearch) ||
+        s.kelas.toLowerCase().includes(normalizedSearch);
+      const matchStatus = !filterStatus || s.status === filterStatus;
+      return matchSearch && matchStatus;
+    });
+  }, [students, normalizedSearch, filterStatus]);
 
-  const stats = {
-    total:      students.length,
-    inProgress: students.filter(s => s.status === 'In Progress').length,
-    completed:  students.filter(s => s.status === 'Completed').length,
-    curang:     students.filter(s => s.status === 'Curang').length,
-    belumMulai: students.filter(s => s.status === 'Belum Mulai').length,
-  };
+  const stats = useMemo(() => ({
+    total: students.length,
+    inProgress: students.filter((s) => s.status === 'In Progress').length,
+    completed: students.filter((s) => s.status === 'Completed').length,
+    curang: students.filter((s) => s.status === 'Curang').length,
+    belumMulai: students.filter((s) => s.status === 'Belum Mulai').length,
+  }), [students]);
 
-  const filteredAuditItems = auditItems.filter((item) => {
-    const keyword = auditSearch.trim().toLowerCase();
-    if (!keyword) return true;
-    return (
-      item.nama.toLowerCase().includes(keyword) ||
-      item.user_id.toLowerCase().includes(keyword) ||
-      item.kelas.toLowerCase().includes(keyword)
-    );
-  });
+  const normalizedAuditSearch = auditSearch.trim().toLowerCase();
+  const filteredAuditItems = useMemo(() => {
+    return auditItems.filter((item) => {
+      if (!normalizedAuditSearch) return true;
+      return (
+        item.nama.toLowerCase().includes(normalizedAuditSearch) ||
+        item.user_id.toLowerCase().includes(normalizedAuditSearch) ||
+        item.kelas.toLowerCase().includes(normalizedAuditSearch)
+      );
+    });
+  }, [auditItems, normalizedAuditSearch]);
 
   return (
     <div className="space-y-4 sm:space-y-5 fade-in">

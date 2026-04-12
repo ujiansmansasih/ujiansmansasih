@@ -8,6 +8,17 @@ import { SessionUser } from '@/types';
 
 type DensityMode = 'normal' | 'compact' | 'super';
 const DENSITY_STORAGE_KEY = 'psaj_dashboard_density_mode';
+const BRAND_CONFIG_CACHE_KEY = 'public_brand_config_cache';
+
+interface SidebarBrandConfig {
+  appTitle: string;
+  appIcon: string;
+}
+
+const DEFAULT_SIDEBAR_BRAND_CONFIG: SidebarBrandConfig = {
+  appTitle: 'Ujian Online',
+  appIcon: '/logosekolah.png',
+};
 
 const menuAdmin = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
@@ -71,6 +82,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [density, setDensity] = useState<DensityMode>('compact');
+  const [brandConfig, setBrandConfig] = useState<SidebarBrandConfig>(DEFAULT_SIDEBAR_BRAND_CONFIG);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -106,6 +118,56 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       // abaikan error localStorage di environment tertentu
     }
   }, [density]);
+
+  useEffect(() => {
+    let active = true;
+
+    try {
+      const cached = localStorage.getItem(BRAND_CONFIG_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as Partial<SidebarBrandConfig>;
+        if (active) {
+          setBrandConfig({
+            appTitle: String(parsed.appTitle || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle),
+            appIcon: String(parsed.appIcon || DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon),
+          });
+        }
+      }
+    } catch {
+      // abaikan cache error agar sidebar tetap dapat tampil
+    }
+
+    async function loadBrandConfig() {
+      try {
+        const res = await fetch('/api/config', { cache: 'no-store' });
+        const data = await res.json();
+        const appTitleRaw = String(
+          data?.config?.app_sidebar_name || data?.config?.app_subtitle || data?.config?.app_name || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle
+        ).trim();
+        const appIconRaw = String(
+          data?.config?.app_icon || data?.config?.app_logo || DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon
+        ).trim();
+        const nextConfig: SidebarBrandConfig = {
+          appTitle: appTitleRaw || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle,
+          appIcon: appIconRaw || DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon,
+        };
+        if (!active) return;
+        setBrandConfig(nextConfig);
+        try {
+          localStorage.setItem(BRAND_CONFIG_CACHE_KEY, JSON.stringify(nextConfig));
+        } catch {
+          // abaikan cache write error
+        }
+      } catch {
+        // abaikan kegagalan load config agar dashboard tidak terblokir
+      }
+    }
+
+    void loadBrandConfig();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleLogout() {
     if (!session) return;
@@ -190,14 +252,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const SidebarContent = () => (
     <>
       {/* Header */}
-      <div className={`flex items-center px-3.5 py-3.5 border-b border-white/15 backdrop-blur-[1px] ${collapsed ? 'justify-center' : 'justify-between'}`}>
-        {!collapsed && (
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-400 to-indigo-500 shadow-md shadow-blue-900/30 ring-1 ring-white/35 flex items-center justify-center">
-              <i className="fas fa-graduation-cap text-white text-lg" />
-            </div>
-            <div>
-              <p className="font-bold text-white text-sm leading-tight tracking-wide sidebar-header-text">Ujian Online</p>
+      <div className="flex items-center justify-between px-3.5 py-3.5 border-b border-white/15 backdrop-blur-[1px]">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-white/10 shadow-md shadow-blue-900/20 ring-1 ring-white/35 overflow-hidden flex items-center justify-center flex-shrink-0">
+            <img
+              src={brandConfig.appIcon || DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon}
+              alt="Logo aplikasi"
+              className="w-full h-full object-contain p-1"
+              onError={(e) => {
+                e.currentTarget.src = DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon;
+              }}
+            />
+          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <p className="font-bold text-white text-sm leading-tight tracking-wide sidebar-header-text truncate">
+                {brandConfig.appTitle || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle}
+              </p>
               <p className="text-indigo-200/90 text-xs sidebar-header-text">
                 {session?.role === 'Admin'
                   ? 'Admin Panel'
@@ -206,8 +277,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     : 'Panel Guru'}
               </p>
             </div>
-          </div>
-        )}
+          )}
+        </div>
         <button
           onClick={() => setCollapsed(v => !v)}
           className="hidden lg:inline-flex w-7 h-7 items-center justify-center rounded-lg text-indigo-200 hover:text-white hover:bg-white/10 transition-all border border-white/0 hover:border-white/20"
