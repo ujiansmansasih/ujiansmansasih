@@ -541,17 +541,6 @@ export default function MonitorPage() {
     setResetting(null);
   }
 
-  if (!canMonitorAdminAccess) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center text-slate-400">
-          <i className="fas fa-lock text-5xl mb-3 block" />
-          Halaman ini hanya untuk Admin dan Kepala Sekolah.
-        </div>
-      </div>
-    );
-  }
-
   const normalizedSearch = search.trim().toLowerCase();
   const filtered = useMemo(() => {
     return students.filter((s) => {
@@ -583,6 +572,17 @@ export default function MonitorPage() {
       );
     });
   }, [auditItems, normalizedAuditSearch]);
+
+  if (!canMonitorAdminAccess) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center text-slate-400">
+          <i className="fas fa-lock text-5xl mb-3 block" />
+          Halaman ini hanya untuk Admin dan Kepala Sekolah.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 sm:space-y-5 fade-in">
