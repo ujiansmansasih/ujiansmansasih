@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
+import { parseGuruScopes } from '@/lib/guru-scope';
 
 interface ExamSummary {
   exam_id: string;
@@ -19,6 +20,7 @@ interface Stats {
   totalUsers: number;
   totalSubjects: number;
   totalClasses: number;
+  totalParticipants: number;
 }
 
 interface SubjectExecutionSummary {
@@ -91,6 +93,17 @@ function shortenLabel(label: string, maxLength = 12): string {
   return `${text.slice(0, maxLength - 1)}...`;
 }
 
+function extractGuruAssignedSubjects(raw: unknown): string[] {
+  const byKey = new Map<string, string>();
+  for (const scope of parseGuruScopes(raw)) {
+    const label = normalizeSubjectName(scope.subject);
+    if (!label) continue;
+    const key = label.toLowerCase();
+    if (!byKey.has(key)) byKey.set(key, label);
+  }
+  return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+}
+
 function buildSubjectExecutionSummary(exams: ExamSummary[], allSubjects: string[], now: Date): SubjectExecutionSummary {
   const perSubject = new Map<string, { label: string; executed: boolean }>();
   for (const subject of allSubjects) {
@@ -138,6 +151,7 @@ export default function DashboardPage() {
     totalUsers: 0,
     totalSubjects: 0,
     totalClasses: 0,
+    totalParticipants: 0,
   });
   const [examList, setExamList] = useState<ExamSummary[]>([]);
   const [masterSubjects, setMasterSubjects] = useState<string[]>([]);
@@ -156,10 +170,15 @@ export default function DashboardPage() {
 
     async function loadDashboardData() {
       try {
-        const [examsRes, configRes, scoreStatsRes] = await Promise.all([
+        const isGuru = s.role === 'Guru';
+        const guruAssignedSubjects = isGuru ? extractGuruAssignedSubjects(s.kelas || '') : [];
+        const [examsRes, configRes, scoreStatsRes, guruOverviewRes] = await Promise.all([
           fetch(`/api/exams?userID=${s.userID}&token=${s.token}`),
-          fetch('/api/config', { cache: 'no-store' }),
+          isGuru ? Promise.resolve(null) : fetch('/api/config', { cache: 'no-store' }),
           fetch(`/api/dashboard/subject-score-stats?userID=${s.userID}&token=${s.token}`, { cache: 'no-store' }),
+          isGuru
+            ? fetch(`/api/dashboard/guru-overview-stats?userID=${s.userID}&token=${s.token}`, { cache: 'no-store' })
+            : Promise.resolve(null),
         ]);
 
         const examsData = await examsRes.json();
@@ -179,7 +198,7 @@ export default function DashboardPage() {
 
         let listMapel: string[] = [];
         let listKelas: string[] = [];
-        if (configRes.ok) {
+        if (configRes?.ok) {
           try {
             const configData = await configRes.json();
             listMapel = normalizeStringList((configData as { listMapel?: unknown }).listMapel);
@@ -210,8 +229,38 @@ export default function DashboardPage() {
         );
 
         const activeExams = examRows.filter((item) => item.status === 'Aktif').length;
-        const totalSubjects = listMapel.length > 0 ? listMapel.length : uniqueSubjects.size;
-        const totalClasses = listKelas.length > 0 ? listKelas.length : uniqueClasses.size;
+        const fallbackGuruSubjects = Array.from(
+          new Set(
+            examRows
+              .map((item) => normalizeSubjectName(item.subject))
+              .filter(Boolean)
+          )
+        ).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+        const visibleSubjects = isGuru
+          ? (guruAssignedSubjects.length > 0 ? guruAssignedSubjects : fallbackGuruSubjects)
+          : listMapel;
+        const totalSubjects = isGuru
+          ? visibleSubjects.length
+          : listMapel.length > 0
+            ? listMapel.length
+            : uniqueSubjects.size;
+        let totalClasses = listKelas.length > 0 ? listKelas.length : uniqueClasses.size;
+        let totalParticipants = 0;
+        if (isGuru && guruOverviewRes?.ok) {
+          try {
+            const guruOverview = await guruOverviewRes.json() as {
+              totalClasses?: unknown;
+              totalParticipants?: unknown;
+            };
+            const parsedClasses = Number(guruOverview.totalClasses);
+            const parsedParticipants = Number(guruOverview.totalParticipants);
+            totalClasses = Number.isFinite(parsedClasses) ? Math.max(0, Math.floor(parsedClasses)) : uniqueClasses.size;
+            totalParticipants = Number.isFinite(parsedParticipants) ? Math.max(0, Math.floor(parsedParticipants)) : 0;
+          } catch {
+            totalClasses = uniqueClasses.size;
+            totalParticipants = 0;
+          }
+        }
         let nextSubjectScoreStats: SubjectScoreStat[] = [];
         if (scoreStatsRes.ok) {
           try {
@@ -236,7 +285,7 @@ export default function DashboardPage() {
         }
 
         setExamList(examRows);
-        setMasterSubjects(listMapel);
+        setMasterSubjects(visibleSubjects);
         setSubjectScoreStats(nextSubjectScoreStats);
         setStats({
           totalExams: examRows.length,
@@ -244,6 +293,7 @@ export default function DashboardPage() {
           totalUsers,
           totalSubjects,
           totalClasses,
+          totalParticipants,
         });
       } finally {
         setLoading(false);
@@ -294,6 +344,59 @@ export default function DashboardPage() {
   const scoreBarGap = Math.max(3, Math.min(8, scoreBarWidth * 0.35));
   const scoreGroupWidth = scoreBarWidth * 3 + scoreBarGap * 2;
   const scoreTicks = [0, 20, 40, 60, 80, 100];
+  const summaryCards = isAdminLike
+    ? [
+      {
+        label: 'User',
+        value: stats.totalUsers,
+        icon: 'fa-users',
+        iconClass: 'text-blue-600 bg-blue-50',
+      },
+      {
+        label: 'Mata Pelajaran',
+        value: stats.totalSubjects,
+        icon: 'fa-book-open',
+        iconClass: 'text-emerald-600 bg-emerald-50',
+      },
+      {
+        label: 'Kelas',
+        value: stats.totalClasses,
+        icon: 'fa-school',
+        iconClass: 'text-amber-600 bg-amber-50',
+      },
+      {
+        label: 'Ujian',
+        value: stats.totalExams,
+        icon: 'fa-file-alt',
+        iconClass: 'text-purple-600 bg-purple-50',
+      },
+    ]
+    : [
+      {
+        label: 'Mata Pelajaran',
+        value: stats.totalSubjects,
+        icon: 'fa-book-open',
+        iconClass: 'text-emerald-600 bg-emerald-50',
+      },
+      {
+        label: 'Kelas Diujikan',
+        value: stats.totalClasses,
+        icon: 'fa-school',
+        iconClass: 'text-amber-600 bg-amber-50',
+      },
+      {
+        label: 'Siswa Mengikuti',
+        value: stats.totalParticipants,
+        icon: 'fa-user-graduate',
+        iconClass: 'text-cyan-600 bg-cyan-50',
+      },
+      {
+        label: 'Ujian',
+        value: stats.totalExams,
+        icon: 'fa-file-alt',
+        iconClass: 'text-purple-600 bg-purple-50',
+      },
+    ];
 
   return (
     <div className="space-y-4 sm:space-y-5 fade-in">
@@ -323,32 +426,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-        {[
-          {
-            label: 'User',
-            value: isAdminLike ? stats.totalUsers : '-',
-            icon: 'fa-users',
-            iconClass: 'text-blue-600 bg-blue-50',
-          },
-          {
-            label: 'Mata Pelajaran',
-            value: stats.totalSubjects,
-            icon: 'fa-book-open',
-            iconClass: 'text-emerald-600 bg-emerald-50',
-          },
-          {
-            label: 'Kelas',
-            value: stats.totalClasses,
-            icon: 'fa-school',
-            iconClass: 'text-amber-600 bg-amber-50',
-          },
-          {
-            label: 'Ujian',
-            value: stats.totalExams,
-            icon: 'fa-file-alt',
-            iconClass: 'text-purple-600 bg-purple-50',
-          },
-        ].map((card) => (
+        {summaryCards.map((card) => (
           <div key={card.label} className="dash-card px-3 sm:px-3.5 py-2.5 sm:py-3 flex items-center gap-2.5 shadow-sm">
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${card.iconClass}`}>
               <i className={`fas ${card.icon} text-sm`} />
