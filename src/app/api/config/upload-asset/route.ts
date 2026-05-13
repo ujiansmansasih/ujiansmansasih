@@ -37,16 +37,32 @@ function extractStoragePathFromPublicUrl(publicUrl: string | undefined): string 
   return decodeURIComponent(path);
 }
 
+function pickFormValue(formData: FormData, candidates: string[]): string {
+  for (const key of candidates) {
+    const value = formData.get(key);
+    const text = String(value || '').trim();
+    if (text) return text;
+  }
+  return '';
+}
+
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
-    const adminID = String(formData.get('adminID') || '');
-    const token = String(formData.get('token') || '');
+    const adminID = pickFormValue(formData, ['adminID', 'userID', 'userId', 'user_id']);
+    const token = pickFormValue(formData, ['token', 'session_token', 'sessionToken']);
     const file = formData.get('file') as File | null;
     const assetType = getAssetType(formData.get('assetType'));
 
     if (!assetType) {
       return NextResponse.json({ success: false, message: 'Tipe aset tidak valid.' }, { status: 400 });
+    }
+
+    if (!adminID || !token) {
+      return NextResponse.json(
+        { success: false, message: 'Sesi tidak valid. Silakan login ulang.' },
+        { status: 401 }
+      );
     }
 
     const user = await verifySessionUser(adminID, token, {

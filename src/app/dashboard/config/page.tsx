@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { SessionUser } from '@/types';
+import { SessionUser, UserRole } from '@/types';
 
 type AssetType = 'logo' | 'background' | 'favicon' | 'app_icon';
 type ConfigKey = 'app_logo' | 'app_background' | 'app_favicon' | 'app_icon';
@@ -30,6 +30,12 @@ const DEFAULT_CONFIG: ConfigForm = {
   show_exam_result: 'true',
 };
 
+const STAFF_ROLES: UserRole[] = ['Admin', 'Guru', 'Kepala Sekolah', 'Siswa'];
+
+function isUserRole(value: string): value is UserRole {
+  return STAFF_ROLES.includes(value as UserRole);
+}
+
 function normalizeStringList(raw: unknown): string[] {
   const uniq = (arr: string[]) => Array.from(new Set(arr.map(v => v.trim()).filter(Boolean)));
   if (Array.isArray(raw)) return uniq(raw.map(v => String(v || '')));
@@ -51,6 +57,36 @@ function toSafeString(raw: unknown, fallback = ''): string {
   if (typeof raw === 'string') return raw;
   if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
   return fallback;
+}
+
+function normalizeSessionFromStorage(raw: string | null): SessionUser | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<SessionUser> & Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const userID = toSafeString(
+      parsed.userID ?? parsed.user_id ?? parsed.userId ?? parsed.adminID,
+      ''
+    ).trim();
+    const token = toSafeString(
+      parsed.token ?? parsed.session_token ?? parsed.sessionToken,
+      ''
+    ).trim();
+    const roleRaw = toSafeString(parsed.role, '').trim();
+
+    if (!userID || !token || !isUserRole(roleRaw)) return null;
+
+    return {
+      ...(parsed as SessionUser),
+      userID,
+      token,
+      role: roleRaw,
+      username: toSafeString(parsed.username ?? parsed.nama, userID).trim() || userID,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function updateFaviconNow(url: string) {
@@ -94,8 +130,9 @@ export default function ConfigPage() {
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
-    if (!raw) return;
-    setSession(JSON.parse(raw));
+    const nextSession = normalizeSessionFromStorage(raw);
+    if (!nextSession) return;
+    setSession(nextSession);
 
     async function loadConfig() {
       try {
@@ -136,14 +173,19 @@ export default function ConfigPage() {
   );
 
   async function save() {
-    if (!session) return;
+    if (!session?.userID || !session?.token) {
+      alert('Sesi admin tidak valid. Silakan login ulang.');
+      return;
+    }
     setSaving(true);
     const res = await fetch('/api/config', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         adminID: session.userID,
+        userID: session.userID,
         token: session.token,
+        session_token: session.token,
         updates: config,
         listKelas: sortedKelas,
         listMapel: sortedMapel,
@@ -174,12 +216,18 @@ export default function ConfigPage() {
   }
 
   async function uploadAsset(assetType: AssetType, key: ConfigKey, file: File | null) {
-    if (!session || !file) return;
+    if (!session?.userID || !session?.token || !file) {
+      if (!file) return;
+      alert('Sesi admin tidak valid. Silakan login ulang.');
+      return;
+    }
     setUploading(prev => ({ ...prev, [key]: true }));
 
     const fd = new FormData();
     fd.append('adminID', session.userID);
+    fd.append('userID', session.userID);
     fd.append('token', session.token);
+    fd.append('session_token', session.token);
     fd.append('assetType', assetType);
     fd.append('file', file);
 

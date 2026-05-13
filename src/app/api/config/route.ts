@@ -52,6 +52,20 @@ function buildMasterConsensus(
   return { listKelas, listMapel };
 }
 
+function pickString(raw: unknown): string {
+  if (typeof raw === 'string') return raw.trim();
+  if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw).trim();
+  return '';
+}
+
+function resolveCredential(input: Record<string, unknown>, candidates: string[]): string {
+  for (const key of candidates) {
+    const value = pickString(input[key]);
+    if (value) return value;
+  }
+  return '';
+}
+
 // GET: Ambil semua config + master data
 export async function GET() {
   const withTimeout = <T>(promise: Promise<T>, fallback: T, timeoutMs = CONFIG_QUERY_TIMEOUT_MS) => (
@@ -105,19 +119,32 @@ export async function GET() {
 // PUT: Update config (Admin only)
 export async function PUT(request: NextRequest) {
   try {
-    const { adminID, token, updates, listKelas, listMapel } = await request.json();
+    const body = await request.json() as Record<string, unknown>;
+    const adminID = resolveCredential(body, ['adminID', 'userID', 'userId', 'user_id']);
+    const token = resolveCredential(body, ['token', 'session_token', 'sessionToken']);
+    const updates = body.updates;
+    const listKelas = body.listKelas;
+    const listMapel = body.listMapel;
+
+    if (!adminID || !token) {
+      return NextResponse.json(
+        { success: false, message: 'Sesi tidak valid. Silakan login ulang.' },
+        { status: 401 }
+      );
+    }
 
     // Verifikasi admin
     const user = await verifySessionUser(adminID, token, {
       requiredRole: 'Admin',
+      requireActive: true,
     });
     if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 
     // Update config keys
-    if (updates) {
-      for (const [key, value] of Object.entries(updates)) {
+    if (updates && typeof updates === 'object' && !Array.isArray(updates)) {
+      for (const [key, value] of Object.entries(updates as Record<string, unknown>)) {
         await supabaseAdmin
           .from('config')
           .upsert({ key, value: String(value) }, { onConflict: 'key' });

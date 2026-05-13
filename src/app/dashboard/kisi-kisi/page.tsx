@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
-import { buildJenjangClassOptions, toJenjangClassLabel } from '@/lib/class-utils';
+import { buildJenjangClassOptions, matchesClassFilter, toJenjangClassLabel } from '@/lib/class-utils';
 
 type KisiKisiItem = {
   kisi_id: string;
@@ -25,9 +25,26 @@ type KisiKisiItem = {
   updated_at: string;
 };
 
+type BankQuestion = {
+  bank_id: string;
+  subject: string;
+  kelas: string;
+  type: string;
+  content: string;
+  options: unknown;
+  correct_answer: string;
+  point: number;
+  created_at: string;
+};
+
+type NumberedBankQuestion = BankQuestion & {
+  nomor: number;
+};
+
 type FormState = {
   subject: string;
   kelas: string;
+  bankId: string;
   tujuanPembelajaran: string;
   materiPokok: string;
   indikatorSoal: string;
@@ -44,6 +61,7 @@ type FormState = {
 const EMPTY_FORM: FormState = {
   subject: '',
   kelas: '',
+  bankId: '',
   tujuanPembelajaran: '',
   materiPokok: '',
   indikatorSoal: '',
@@ -74,12 +92,116 @@ function normalizeStringList(raw: unknown): string[] {
   return [];
 }
 
+function normalizeText(raw: unknown): string {
+  return String(raw || '').trim();
+}
+
+function normalizeForMatch(raw: unknown): string {
+  return String(raw || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function safeJsonParse(raw: unknown): unknown {
+  if (typeof raw !== 'string') return raw;
+  const text = raw.trim();
+  if (!text) return raw;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return raw;
+  }
+}
+
+function parseOptionsList(raw: unknown): unknown[] {
+  const parsed = safeJsonParse(raw);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function optionLabel(index: number): string {
+  if (index >= 0 && index < 26) return String.fromCharCode(65 + index);
+  return String(index + 1);
+}
+
+function formatBankOptions(optionsRaw: unknown, typeRaw: unknown): string {
+  const type = normalizeText(typeRaw).toUpperCase();
+  const options = parseOptionsList(optionsRaw);
+  if (options.length === 0) return normalizeText(optionsRaw);
+
+  if (type === 'JODOH') {
+    const lines = options
+      .map((item, index) => {
+        const obj = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+        const q = normalizeText(obj.q);
+        const a = normalizeText(obj.a);
+        if (!q && !a) return '';
+        return `${index + 1}. ${q || '-'} -> ${a || '-'}`;
+      })
+      .filter(Boolean);
+    return lines.join('\n');
+  }
+
+  if (type === 'BS') {
+    const lines = options
+      .map((item, index) => {
+        const text = normalizeText(item);
+        if (!text) return '';
+        return `${index + 1}. ${text}`;
+      })
+      .filter(Boolean);
+    return lines.join('\n');
+  }
+
+  const lines = options
+    .map((item, index) => {
+      const text = normalizeText(item);
+      if (!text) return '';
+      return `${optionLabel(index)}. ${text}`;
+    })
+    .filter(Boolean);
+  return lines.join('\n');
+}
+
+function formatBankCorrectAnswer(correctRaw: unknown, typeRaw: unknown): string {
+  const type = normalizeText(typeRaw).toUpperCase();
+  const rawText = normalizeText(correctRaw);
+
+  if (type === 'BS') {
+    const parsed = safeJsonParse(correctRaw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const lines = Object.entries(parsed as Record<string, unknown>)
+        .map(([key, value]) => {
+          const idx = Number(key);
+          const label = Number.isInteger(idx) ? String(idx + 1) : key;
+          const answer = normalizeText(value);
+          if (!answer) return '';
+          return `${label}. ${answer}`;
+        })
+        .filter(Boolean);
+      if (lines.length > 0) return lines.join('\n');
+    }
+  }
+
+  if (type === 'JODOH' && !rawText) return 'Auto-Check';
+  return rawText || '-';
+}
+
+function stripHtml(raw: string): string {
+  return String(raw || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function shortenText(raw: string, max = 90): string {
+  const text = stripHtml(raw);
+  if (text.length <= max) return text;
+  return `${text.slice(0, max - 1)}...`;
+}
+
 export default function KisiKisiPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
   const [listMapel, setListMapel] = useState<string[]>([]);
   const [listKelas, setListKelas] = useState<string[]>([]);
   const [items, setItems] = useState<KisiKisiItem[]>([]);
+  const [bankQuestions, setBankQuestions] = useState<BankQuestion[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingBankQuestions, setLoadingBankQuestions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [normalizingJenjang, setNormalizingJenjang] = useState(false);
@@ -87,17 +209,21 @@ export default function KisiKisiPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [filterSubject, setFilterSubject] = useState('');
   const [filterKelas, setFilterKelas] = useState('');
+  const isGuru = session?.role === 'Guru';
 
-  const scopes = useMemo(() => parseGuruScopes(session?.kelas || ''), [session?.kelas]);
-
-  const scopeSubjects = useMemo(
-    () => Array.from(new Set(scopes.map(scope => scope.subject))),
-    [scopes]
-  );
-  const scopeClasses = useMemo(
-    () => Array.from(new Set(scopes.flatMap(scope => scope.kelas))),
-    [scopes]
-  );
+  const numberedBankQuestions = useMemo<NumberedBankQuestion[]>(() => {
+    return [...bankQuestions]
+      .filter((row) => matchesClassFilter(row.kelas, form.kelas || row.kelas))
+      .sort((a, b) => {
+        const aTime = new Date(String(a.created_at || '')).getTime();
+        const bTime = new Date(String(b.created_at || '')).getTime();
+        const safeATime = Number.isFinite(aTime) ? aTime : 0;
+        const safeBTime = Number.isFinite(bTime) ? bTime : 0;
+        if (safeATime !== safeBTime) return safeATime - safeBTime;
+        return normalizeText(a.bank_id).localeCompare(normalizeText(b.bank_id), 'id', { sensitivity: 'base' });
+      })
+      .map((row, idx) => ({ ...row, nomor: idx + 1 }));
+  }, [bankQuestions, form.kelas]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -105,58 +231,173 @@ export default function KisiKisiPage() {
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
 
+    let active = true;
     async function loadConfigAndData() {
+      let nextMapel: string[] = [];
+      let nextKelas: string[] = [];
       try {
         const cfgRes = await fetch('/api/config');
         const cfg = await cfgRes.json();
-        let nextMapel = normalizeStringList(cfg.listMapel);
-        let nextKelas = normalizeStringList(cfg.listKelas);
+        nextMapel = normalizeStringList(cfg.listMapel);
+        nextKelas = normalizeStringList(cfg.listKelas);
 
         if (s.role === 'Guru') {
-          if (scopeSubjects.length === 0) {
+          const scopes = parseGuruScopes(s.kelas || '');
+          if (scopes.length === 0) {
             nextMapel = [];
-          }
-          if (scopeSubjects.length > 0) {
-            const allowMapel = new Set(scopeSubjects.map(v => v.toLowerCase()));
-            nextMapel = nextMapel.filter(v => allowMapel.has(v.toLowerCase()));
-            if (nextMapel.length === 0) nextMapel = [...scopeSubjects];
-          }
-          if (scopeClasses.length > 0) {
-            const scopeJenjang = buildJenjangClassOptions(scopeClasses);
-            const configJenjang = buildJenjangClassOptions(nextKelas);
-            const allowKelas = new Set(scopeJenjang.map(v => v.toLowerCase()));
-            nextKelas = configJenjang.filter(v => allowKelas.has(v.toLowerCase()));
-            if (nextKelas.length === 0) nextKelas = [...scopeJenjang];
+            nextKelas = [];
+          } else {
+            const scopedSubjects = Array.from(new Set(scopes.map((scope) => scope.subject)));
+            const allowMapel = new Set(scopedSubjects.map((value) => value.toLowerCase()));
+            nextMapel = nextMapel.filter((value) => allowMapel.has(value.toLowerCase()));
+            if (nextMapel.length === 0) nextMapel = scopedSubjects;
+
+            const scopedClasses = Array.from(new Set(scopes.flatMap((scope) => scope.kelas)));
+            if (scopedClasses.length > 0) {
+              const scopeJenjang = buildJenjangClassOptions(scopedClasses);
+              const configJenjang = buildJenjangClassOptions(nextKelas);
+              const allowKelas = new Set(scopeJenjang.map((value) => value.toLowerCase()));
+              nextKelas = configJenjang.filter((value) => allowKelas.has(value.toLowerCase()));
+              if (nextKelas.length === 0) nextKelas = scopeJenjang;
+            } else {
+              nextKelas = [];
+            }
           }
         }
 
         // Kisi-kisi diterapkan per jenjang kelas (X/XI/XII), bukan per rombel.
         nextKelas = buildJenjangClassOptions(nextKelas);
-
-        setListMapel(nextMapel);
-        setListKelas(nextKelas);
-        setForm(prev => ({
-          ...prev,
-          subject: prev.subject || nextMapel[0] || '',
-          kelas: prev.kelas || nextKelas[0] || '',
-        }));
-        // Default tampilkan semua data agar item yang sudah tersimpan
-        // tidak tersembunyi oleh filter mapel/kelas pertama.
-        setFilterSubject('');
-        setFilterKelas('');
       } catch {
-        setListMapel([]);
-        setListKelas([]);
+        nextMapel = [];
+        nextKelas = [];
       }
+
+      if (!active) return;
+      setListMapel(nextMapel);
+      setListKelas(nextKelas);
+      setForm((prev) => ({
+        ...prev,
+        subject: (prev.subject && nextMapel.includes(prev.subject)) ? prev.subject : (nextMapel[0] || ''),
+        kelas: (prev.kelas && nextKelas.includes(prev.kelas)) ? prev.kelas : (nextKelas[0] || ''),
+      }));
+      // Default tampilkan semua data agar item yang sudah tersimpan
+      // tidak tersembunyi oleh filter mapel/kelas pertama.
+      setFilterSubject('');
+      setFilterKelas('');
     }
 
     void loadConfigAndData();
-  }, [scopeClasses, scopeSubjects]);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!session) return;
     void loadItems(session, filterSubject, filterKelas);
   }, [session, filterSubject, filterKelas]);
+
+  useEffect(() => {
+    if (!session || session.role !== 'Guru') {
+      setBankQuestions([]);
+      return;
+    }
+    const activeSession = session;
+
+    const subject = normalizeText(form.subject);
+    const kelas = normalizeText(form.kelas);
+    if (!subject || !kelas) {
+      setBankQuestions([]);
+      return;
+    }
+
+    let active = true;
+    async function loadBankQuestions() {
+      setLoadingBankQuestions(true);
+      try {
+        const params = new URLSearchParams({
+          userID: activeSession.userID,
+          token: activeSession.token,
+          subject,
+          kelas,
+        });
+        const res = await fetch(`/api/question-bank?${params.toString()}`);
+        const data = await res.json();
+        if (!active) return;
+        const rows = (Array.isArray(data) ? data : [])
+          .map((item) => {
+            const row = item as Record<string, unknown>;
+            return {
+              bank_id: normalizeText(row.bank_id),
+              subject: normalizeText(row.subject),
+              kelas: normalizeText(row.kelas),
+              type: normalizeText(row.type),
+              content: normalizeText(row.content),
+              options: row.options,
+              correct_answer: normalizeText(row.correct_answer),
+              point: Number(row.point) || 0,
+              created_at: normalizeText(row.created_at),
+            } as BankQuestion;
+          })
+          .filter((row) => row.bank_id);
+        setBankQuestions(rows);
+      } catch {
+        if (!active) return;
+        setBankQuestions([]);
+      } finally {
+        if (active) setLoadingBankQuestions(false);
+      }
+    }
+
+    void loadBankQuestions();
+    return () => {
+      active = false;
+    };
+  }, [session, form.subject, form.kelas]);
+
+  function applyBankQuestionToForm(bankId: string) {
+    const selected = numberedBankQuestions.find((row) => row.bank_id === bankId);
+    if (!selected) {
+      setForm((prev) => ({
+        ...prev,
+        bankId: '',
+        ...(editingId
+          ? {}
+          : {
+            soal: '',
+            opsiJawaban: '',
+            kunciJawaban: '',
+            bentukSoal: 'PG',
+            nomorSoal: '',
+            bobot: '0',
+          }),
+      }));
+      return;
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      bankId: selected.bank_id,
+      subject: selected.subject || prev.subject,
+      soal: selected.content || '',
+      opsiJawaban: formatBankOptions(selected.options, selected.type),
+      kunciJawaban: formatBankCorrectAnswer(selected.correct_answer, selected.type),
+      bentukSoal: selected.type || '-',
+      nomorSoal: String(selected.nomor),
+      bobot: String(selected.point ?? 0),
+    }));
+  }
+
+  useEffect(() => {
+    if (!isGuru || !editingId || form.bankId || numberedBankQuestions.length === 0) return;
+    const matched = numberedBankQuestions.find((row) =>
+      normalizeForMatch(row.content) === normalizeForMatch(form.soal) &&
+      normalizeForMatch(row.type) === normalizeForMatch(form.bentukSoal) &&
+      Number(row.point || 0) === Number(form.bobot || 0)
+    );
+    if (!matched) return;
+    applyBankQuestionToForm(matched.bank_id);
+  }, [isGuru, editingId, form.bankId, form.soal, form.bentukSoal, form.bobot, numberedBankQuestions]);
 
   async function loadItems(s: SessionUser, subject: string, kelas: string) {
     setLoading(true);
@@ -191,6 +432,7 @@ export default function KisiKisiPage() {
     setForm({
       subject: item.subject || '',
       kelas: toJenjangClassLabel(item.kelas || ''),
+      bankId: '',
       tujuanPembelajaran: item.tujuan_pembelajaran || '',
       materiPokok: item.materi_pokok || '',
       indikatorSoal: item.indikator_soal || '',
@@ -207,8 +449,16 @@ export default function KisiKisiPage() {
 
   async function saveKisiKisi() {
     if (!session) return;
-    if (!form.subject || !form.kelas || !form.tujuanPembelajaran || !form.materiPokok || !form.indikatorSoal || !form.soal) {
-      alert('Subject, kelas, tujuan, materi, indikator, dan soal wajib diisi.');
+    if (!form.subject || !form.kelas || !form.tujuanPembelajaran || !form.materiPokok || !form.indikatorSoal) {
+      alert('Subject, kelas, tujuan, materi, dan indikator wajib diisi.');
+      return;
+    }
+    if (isGuru && !editingId && !form.bankId) {
+      alert('Guru wajib memilih nomor soal dari Bank Soal.');
+      return;
+    }
+    if (!isGuru && !form.soal) {
+      alert('Soal wajib diisi.');
       return;
     }
 
@@ -373,7 +623,9 @@ export default function KisiKisiPage() {
           <p className="text-slate-500 text-sm">
             {isKepalaSekolah
               ? 'Menampilkan hasil input Kartu dan Kisi-Kisi Soal oleh Guru untuk supervisi Kepala Sekolah.'
-              : 'Input Kartu dan Kisi-Kisi Soal berdasarkan mapel dan kelas assignment admin.'}
+              : isGuru
+                ? 'Data soal otomatis ditarik dari Bank Soal sesuai mapel dan kelas assignment admin.'
+                : 'Input Kartu dan Kisi-Kisi Soal berdasarkan mapel dan kelas assignment admin.'}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -406,7 +658,21 @@ export default function KisiKisiPage() {
               <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
               <select
                 value={form.subject}
-                onChange={e => setForm(prev => ({ ...prev, subject: e.target.value }))}
+                onChange={e => setForm(prev => ({
+                  ...prev,
+                  subject: e.target.value,
+                  ...(isGuru
+                    ? {
+                      bankId: '',
+                      soal: '',
+                      opsiJawaban: '',
+                      kunciJawaban: '',
+                      bentukSoal: 'PG',
+                      nomorSoal: '',
+                      bobot: '0',
+                    }
+                    : {}),
+                }))}
                 className="input-modern"
               >
                 <option value="">Pilih Mapel</option>
@@ -417,7 +683,21 @@ export default function KisiKisiPage() {
               <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
               <select
                 value={form.kelas}
-                onChange={e => setForm(prev => ({ ...prev, kelas: e.target.value }))}
+                onChange={e => setForm(prev => ({
+                  ...prev,
+                  kelas: e.target.value,
+                  ...(isGuru
+                    ? {
+                      bankId: '',
+                      soal: '',
+                      opsiJawaban: '',
+                      kunciJawaban: '',
+                      bentukSoal: 'PG',
+                      nomorSoal: '',
+                      bobot: '0',
+                    }
+                    : {}),
+                }))}
                 className="input-modern"
               >
                 <option value="">Pilih Kelas</option>
@@ -451,37 +731,99 @@ export default function KisiKisiPage() {
                 style={{ userSelect: 'text' } as React.CSSProperties}
               />
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Soal</label>
-              <textarea
-                value={form.soal}
-                onChange={e => setForm(prev => ({ ...prev, soal: e.target.value }))}
-                className="input-modern min-h-[92px]"
-                placeholder="Tuliskan isi soal..."
-                style={{ userSelect: 'text' } as React.CSSProperties}
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Opsi Jawaban</label>
-              <textarea
-                value={form.opsiJawaban}
-                onChange={e => setForm(prev => ({ ...prev, opsiJawaban: e.target.value }))}
-                className="input-modern min-h-[92px]"
-                placeholder={'Contoh:\nA. ...\nB. ...\nC. ...\nD. ...'}
-                style={{ userSelect: 'text' } as React.CSSProperties}
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Kunci Jawaban</label>
-              <input
-                type="text"
-                value={form.kunciJawaban}
-                onChange={e => setForm(prev => ({ ...prev, kunciJawaban: e.target.value }))}
-                className="input-modern"
-                placeholder="Contoh: B atau penjelasan jawaban"
-                style={{ userSelect: 'text' } as React.CSSProperties}
-              />
-            </div>
+            {isGuru ? (
+              <>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Nomor Soal (Tarik dari Bank Soal)</label>
+                  <select
+                    value={form.bankId}
+                    onChange={e => applyBankQuestionToForm(e.target.value)}
+                    className="input-modern"
+                    disabled={!form.subject || !form.kelas || loadingBankQuestions}
+                  >
+                    <option value="">
+                      {loadingBankQuestions
+                        ? 'Memuat soal bank...'
+                        : editingId
+                          ? 'Pilih nomor soal bank (atau pertahankan soal lama)'
+                          : 'Pilih nomor soal bank'}
+                    </option>
+                    {numberedBankQuestions.map((row) => (
+                      <option key={row.bank_id} value={row.bank_id}>
+                        #{row.nomor} [{row.type}] {shortenText(row.content, 85)}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Guru hanya menambah tujuan, materi, indikator, dan level kognitif. Soal, opsi, kunci, tipe, nomor, dan bobot ditarik otomatis dari Bank Soal.
+                  </p>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Soal (Otomatis)</label>
+                  <textarea
+                    value={form.soal}
+                    readOnly
+                    className="input-modern min-h-[92px] bg-slate-50"
+                    placeholder="Pilih nomor soal dari bank..."
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Opsi Jawaban (Otomatis)</label>
+                  <textarea
+                    value={form.opsiJawaban}
+                    readOnly
+                    className="input-modern min-h-[92px] bg-slate-50"
+                    placeholder="Opsi jawaban akan muncul otomatis"
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Kunci Jawaban (Otomatis)</label>
+                  <textarea
+                    value={form.kunciJawaban}
+                    readOnly
+                    className="input-modern min-h-[72px] bg-slate-50"
+                    placeholder="Kunci jawaban akan muncul otomatis"
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Soal</label>
+                  <textarea
+                    value={form.soal}
+                    onChange={e => setForm(prev => ({ ...prev, soal: e.target.value }))}
+                    className="input-modern min-h-[92px]"
+                    placeholder="Tuliskan isi soal..."
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Opsi Jawaban</label>
+                  <textarea
+                    value={form.opsiJawaban}
+                    onChange={e => setForm(prev => ({ ...prev, opsiJawaban: e.target.value }))}
+                    className="input-modern min-h-[92px]"
+                    placeholder={'Contoh:\nA. ...\nB. ...\nC. ...\nD. ...'}
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Kunci Jawaban</label>
+                  <input
+                    type="text"
+                    value={form.kunciJawaban}
+                    onChange={e => setForm(prev => ({ ...prev, kunciJawaban: e.target.value }))}
+                    className="input-modern"
+                    placeholder="Contoh: B atau penjelasan jawaban"
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                </div>
+              </>
+            )}
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1">Level Kognitif</label>
               <select
@@ -492,38 +834,48 @@ export default function KisiKisiPage() {
                 {['C1', 'C2', 'C3', 'C4', 'C5', 'C6'].map(level => <option key={level} value={level}>{level}</option>)}
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Bentuk Soal</label>
-              <select
-                value={form.bentukSoal}
-                onChange={e => setForm(prev => ({ ...prev, bentukSoal: e.target.value }))}
-                className="input-modern"
-              >
-                {['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'].map(type => <option key={type} value={type}>{type}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Nomor Soal</label>
-              <input
-                type="text"
-                value={form.nomorSoal}
-                onChange={e => setForm(prev => ({ ...prev, nomorSoal: e.target.value }))}
-                className="input-modern"
-                placeholder="Contoh: 1-5"
-                style={{ userSelect: 'text' } as React.CSSProperties}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Bobot</label>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                value={form.bobot}
-                onChange={e => setForm(prev => ({ ...prev, bobot: e.target.value }))}
-                className="input-modern"
-              />
-            </div>
+            {isGuru ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+                <p><span className="font-semibold text-slate-700">Bentuk:</span> {form.bentukSoal || '-'}</p>
+                <p><span className="font-semibold text-slate-700">Nomor:</span> {form.nomorSoal || '-'}</p>
+                <p><span className="font-semibold text-slate-700">Bobot:</span> {form.bobot || '0'}</p>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Bentuk Soal</label>
+                  <select
+                    value={form.bentukSoal}
+                    onChange={e => setForm(prev => ({ ...prev, bentukSoal: e.target.value }))}
+                    className="input-modern"
+                  >
+                    {['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'].map(type => <option key={type} value={type}>{type}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Nomor Soal</label>
+                  <input
+                    type="text"
+                    value={form.nomorSoal}
+                    onChange={e => setForm(prev => ({ ...prev, nomorSoal: e.target.value }))}
+                    className="input-modern"
+                    placeholder="Contoh: 1-5"
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">Bobot</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={form.bobot}
+                    onChange={e => setForm(prev => ({ ...prev, bobot: e.target.value }))}
+                    className="input-modern"
+                  />
+                </div>
+              </>
+            )}
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-500 mb-1">Catatan</label>
               <textarea
