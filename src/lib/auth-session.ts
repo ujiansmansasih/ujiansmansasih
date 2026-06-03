@@ -41,37 +41,54 @@ export async function verifySessionUser(
     return true;
   };
 
+  let lastReadError: unknown = null;
+  let hasSuccessfulRead = false;
+
   for (let attempt = 1; attempt <= attempts; attempt++) {
     // Coba cocokkan langsung user_id + session_token untuk mempercepat validasi token aktif.
-    const { data: exactData } = await supabaseAdmin
+    const { data: exactData, error: exactError } = await supabaseAdmin
       .from('users')
       .select('user_id, role, kelas, session_token, is_active')
       .eq('user_id', uid)
       .eq('session_token', tkn)
       .limit(1);
 
-    const exactUser = (exactData?.[0] || null) as SessionUser | null;
-    if (exactUser && isAllowed(exactUser)) {
-      return exactUser;
+    if (exactError) {
+      lastReadError = exactError;
+    } else {
+      hasSuccessfulRead = true;
+      const exactUser = (exactData?.[0] || null) as SessionUser | null;
+      if (exactUser && isAllowed(exactUser)) {
+        return exactUser;
+      }
     }
 
     // Fallback: cek berdasarkan user_id jika replika belum langsung sinkron.
-    const { data } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from('users')
       .select('user_id, role, kelas, session_token, is_active')
       .eq('user_id', uid)
       .limit(1);
 
-    const user = (data?.[0] || null) as SessionUser | null;
+    if (error) {
+      lastReadError = error;
+    } else {
+      hasSuccessfulRead = true;
+      const user = (data?.[0] || null) as SessionUser | null;
 
-    if (user && String(user.session_token || '') === tkn) {
-      if (isAllowed(user)) return user;
-      return null;
+      if (user && String(user.session_token || '') === tkn) {
+        if (isAllowed(user)) return user;
+        return null;
+      }
     }
 
     if (attempt < attempts) {
       await delay(baseDelayMs * attempt);
     }
+  }
+
+  if (!hasSuccessfulRead && lastReadError) {
+    throw new Error(`Gagal memverifikasi sesi: ${String(lastReadError)}`);
   }
 
   return null;

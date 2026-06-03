@@ -15,7 +15,8 @@ export async function POST(request: NextRequest) {
     }
 
     const session = await verifySessionUser(String(userID), String(token), {
-      attempts: 1,
+      attempts: 4,
+      baseDelayMs: 180,
       requireActive: true,
       requiredRole: 'Siswa',
     });

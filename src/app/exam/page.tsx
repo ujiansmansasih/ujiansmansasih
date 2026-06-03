@@ -18,6 +18,10 @@ interface Question {
 type Answers = Record<string, unknown>;
 
 const MAX_VIOLATIONS = 3;
+const HEARTBEAT_INTERVAL_MS = 15000;
+const INVALID_SESSION_LOGOUT_GRACE = 3;
+
+type LogoutReason = 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown';
 
 type CachedQuestionPayload = {
   questions: Question[];
@@ -48,6 +52,19 @@ function getExamStorageKeys(examId: string, userId: string) {
     pendingSyncKey: `pending_sync_${examId}_${userId}`,
     violationCountKey: `violation_count_${examId}_${userId}`,
   };
+}
+
+function normalizeLogoutReason(input: unknown): LogoutReason {
+  const reasonRaw = String(input || 'invalid_session');
+  return reasonRaw === 'reset'
+    ? 'reset'
+    : reasonRaw === 'force_submit'
+      ? 'force_submit'
+      : reasonRaw === 'blocked_curang'
+        ? 'blocked_curang'
+        : reasonRaw === 'invalid_session'
+          ? 'invalid_session'
+          : 'unknown';
 }
 
 export default function ExamPage() {
@@ -87,6 +104,7 @@ export default function ExamPage() {
   const violationThrottleRef = useRef<Record<string, number>>({});
   const forceSubmitByViolationRef = useRef(false);
   const kickedOutRef = useRef(false);
+  const invalidSessionFailuresRef = useRef(0);
 
   const clearExamRecoveryCache = useCallback((s: SessionUser) => {
     if (!s.examData) return;
@@ -105,7 +123,7 @@ export default function ExamPage() {
 
   const forceLogoutToLogin = useCallback((
     message: string,
-    reason: 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown' = 'unknown'
+    reason: LogoutReason = 'unknown'
   ) => {
     if (kickedOutRef.current) return;
     kickedOutRef.current = true;
@@ -128,6 +146,27 @@ export default function ExamPage() {
     if (message) alert(message);
     router.replace('/login');
   }, [clearExamRecoveryCache, router]);
+
+  const handleSessionLogoutSignal = useCallback((
+    payload: Record<string, unknown>,
+    defaultMessage: string
+  ): boolean => {
+    const reason = normalizeLogoutReason(payload.reason);
+    const message = String(payload.message || defaultMessage);
+
+    if (reason === 'invalid_session') {
+      invalidSessionFailuresRef.current += 1;
+      if (invalidSessionFailuresRef.current < INVALID_SESSION_LOGOUT_GRACE) {
+        setSyncStatus('offline');
+        return false;
+      }
+    } else {
+      invalidSessionFailuresRef.current = 0;
+    }
+
+    forceLogoutToLogin(message, reason);
+    return true;
+  }, [forceLogoutToLogin]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -325,21 +364,16 @@ export default function ExamPage() {
           { cache: 'no-store' }
         );
         const data = await res.json();
-        if (!res.ok || !data) return;
+        if (!data) return;
+
+        if (data.action === 'keepalive') {
+          invalidSessionFailuresRef.current = 0;
+        }
+
+        if (!res.ok) return;
 
         if (data.action === 'logout') {
-          const reasonRaw = String(data.reason || 'invalid_session');
-          const reason: 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown' =
-            reasonRaw === 'reset'
-              ? 'reset'
-              : reasonRaw === 'force_submit'
-                ? 'force_submit'
-                : reasonRaw === 'blocked_curang'
-                  ? 'blocked_curang'
-                  : reasonRaw === 'invalid_session'
-                    ? 'invalid_session'
-                    : 'unknown';
-          forceLogoutToLogin(String(data.message || 'Sesi ujian berakhir. Silakan login ulang.'), reason);
+          handleSessionLogoutSignal(data, 'Sesi ujian berakhir. Silakan login ulang.');
         }
       } catch {
         // Jika heartbeat gagal sesekali, biarkan retry interval berikutnya.
@@ -347,12 +381,12 @@ export default function ExamPage() {
     };
 
     void checkSessionState();
-    const id = window.setInterval(() => { void checkSessionState(); }, 5000);
+    const id = window.setInterval(() => { void checkSessionState(); }, HEARTBEAT_INTERVAL_MS);
     return () => {
       stopped = true;
       window.clearInterval(id);
     };
-  }, [forceLogoutToLogin, loading, session]);
+  }, [handleSessionLogoutSignal, loading, session]);
 
   const syncToServer = useCallback(async (currentAnswers: Answers, showStatus = true) => {
     const s = sessionRef.current;
@@ -402,21 +436,8 @@ export default function ExamPage() {
 
       const statusText = String(data.status || '');
       if (data.action === 'logout' || statusText === 'session_invalid' || statusText === 'blocked') {
-        const reasonRaw = String(data.reason || 'invalid_session');
-        const reason: 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown' =
-          reasonRaw === 'reset'
-            ? 'reset'
-            : reasonRaw === 'force_submit'
-              ? 'force_submit'
-              : reasonRaw === 'blocked_curang'
-                ? 'blocked_curang'
-                : reasonRaw === 'invalid_session'
-                  ? 'invalid_session'
-                  : 'unknown';
-        forceLogoutToLogin(
-          String(data.message || 'Sesi ujian tidak valid. Silakan login ulang.'),
-          reason
-        );
+        const didLogout = handleSessionLogoutSignal(data, 'Sesi ujian tidak valid. Silakan login ulang.');
+        if (!didLogout) markPendingSync();
         return;
       }
 
@@ -451,6 +472,8 @@ export default function ExamPage() {
         throw new Error(String(data.message || 'Sync gagal.'));
       }
 
+      invalidSessionFailuresRef.current = 0;
+
       try {
         localStorage.removeItem(keys.pendingSyncKey);
       } catch {
@@ -465,7 +488,7 @@ export default function ExamPage() {
       markPendingSync();
       if (showStatus) setSyncStatus('offline');
     }
-  }, [forceLogoutToLogin, router]);
+  }, [handleSessionLogoutSignal, router]);
 
   async function reportViolation(params: {
     reasonKey: string;
@@ -744,7 +767,14 @@ export default function ExamPage() {
     } else {
       const code = String(data?.code || '');
       if (code === 'SESSION_INVALID') {
-        forceLogoutToLogin(String(data.message || 'Sesi ujian tidak valid. Silakan login ulang.'), 'invalid_session');
+        const didLogout = handleSessionLogoutSignal(
+          { reason: 'invalid_session', message: data.message },
+          'Sesi ujian tidak valid. Silakan login ulang.'
+        );
+        if (!didLogout) {
+          alert('Verifikasi sesi belum stabil. Jawaban tetap disimpan lokal, silakan coba kumpulkan lagi beberapa saat.');
+          setSubmitting(false);
+        }
         return;
       }
       if (code === 'EXAM_ACCESS_BLOCKED') {

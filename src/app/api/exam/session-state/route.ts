@@ -23,24 +23,27 @@ export async function GET(request: NextRequest) {
     }
 
     const session = await verifySessionUser(userID, token, {
-      attempts: 1,
+      attempts: 4,
+      baseDelayMs: 180,
       requireActive: true,
       requiredRole: 'Siswa',
     });
 
-    const { data: response } = await supabaseAdmin
+    const { data: response, error: responseError } = await supabaseAdmin
       .from('responses')
       .select('status')
       .eq('user_id', userID)
       .eq('exam_id', examID)
       .maybeSingle();
+    if (responseError) throw responseError;
     const status = toLowerStatus(response?.status as ResponseStatus | undefined);
 
-    const { data: userRow } = await supabaseAdmin
+    const { data: userRow, error: userError } = await supabaseAdmin
       .from('users')
       .select('session_token')
       .eq('user_id', userID)
       .maybeSingle();
+    if (userError) throw userError;
     const latestToken = String(userRow?.session_token || '').trim();
 
     if (!session) {
@@ -79,12 +82,13 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ success: true, action: 'keepalive' });
   } catch (err) {
+    console.error('Session state verification error:', err);
     return NextResponse.json({
       success: false,
-      action: 'logout',
-      reason: 'invalid_session',
-      message: 'Gagal memverifikasi sesi ujian. Silakan login ulang.',
+      action: 'keepalive',
+      reason: 'verification_unavailable',
+      message: 'Verifikasi sesi sementara gagal. Sistem akan mencoba lagi.',
       detail: String(err),
-    });
+    }, { status: 503 });
   }
 }
