@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
-import { buildClassOptionsWithJenjang } from '@/lib/class-utils';
+import { buildClassOptionsWithJenjang, isJenjangClass } from '@/lib/class-utils';
 
 interface BankQuestion {
   id: string;
@@ -249,15 +249,9 @@ function normalizeStringList(raw: unknown): string[] {
   return [];
 }
 
-function parseKelasTokens(raw: unknown): string[] {
-  return Array.from(
-    new Set(
-      String(raw || '')
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean)
-    )
-  );
+function isAggregateClassFilter(raw: unknown): boolean {
+  const value = String(raw || '').trim();
+  return !value || isJenjangClass(value);
 }
 
 function pickOptionCaseInsensitive(options: string[], raw: unknown): string {
@@ -1394,8 +1388,15 @@ export default function BankSoalPage() {
     setSelectedIds(prev => { const next = new Set(prev); if (next.has(bankId)) next.delete(bankId); else next.add(bankId); return next; });
   }
   function selectAll() {
-    if (selectedIds.size === filtered.length) setSelectedIds(new Set());
-    else setSelectedIds(new Set(filtered.map(q => q.bank_id)));
+    if (allVisibleQuestionsSelected) {
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        visibleQuestionIds.forEach(id => next.delete(id));
+        return next;
+      });
+    } else {
+      setSelectedIds(prev => new Set([...prev, ...visibleQuestionIds]));
+    }
   }
   function stripHtml(str: string) {
     return String(str || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1452,6 +1453,7 @@ export default function BankSoalPage() {
       String(q.subject || '').toLowerCase().trim(),
       String(q.type || '').toUpperCase().trim(),
       cleanContent,
+      String(q.image_url || '').trim(),
       opt,
       stripHtml(String(q.correct_answer || '')).toLowerCase().replace(/\s+/g, ' ').trim(),
       String(normalizedPoint),
@@ -1558,73 +1560,77 @@ export default function BankSoalPage() {
   const {
     groupedByMapel,
     sortedMapelKeys,
+    visibleQuestions,
     dedupeAcrossClasses,
-    effectiveCountByMapel,
     duplicateRowsByMapel,
     totalPoinByMapel,
     targetPoinByMapel,
     totalDuplicateRows,
   } = useMemo(() => {
     // FIX #3: Kelompokkan soal berdasarkan mata pelajaran, urutkan A-Z
-    const grouped = filtered.reduce((acc: Record<string, BankQuestion[]>, q) => {
+    const rawGrouped = filtered.reduce((acc: Record<string, BankQuestion[]>, q) => {
       const mapel = q.subject || 'Lainnya';
       if (!acc[mapel]) acc[mapel] = [];
       acc[mapel].push(q);
       return acc;
     }, {});
 
-    const sortedKeys = Object.keys(grouped).sort();
-    const dedupe = !appliedFilterKelas;
-    const effective: Record<string, number> = {};
+    const sortedKeys = Object.keys(rawGrouped).sort();
+    const dedupe = isAggregateClassFilter(appliedFilterKelas);
+    const displayGrouped: Record<string, BankQuestion[]> = {};
+    const visible: BankQuestion[] = [];
     const duplicates: Record<string, number> = {};
     const totalPoin: Record<string, number> = {};
     const targetPoin: Record<string, number> = {};
 
     for (const mapel of sortedKeys) {
-      const list = grouped[mapel];
-      const classSet = new Set<string>();
-      for (const q of list) {
-        parseKelasTokens(q.kelas).forEach((kelasToken) => classSet.add(kelasToken));
-      }
-      const classMultiplier = Math.max(1, classSet.size);
+      const list = rawGrouped[mapel];
 
       if (!dedupe) {
-        effective[mapel] = list.length;
+        displayGrouped[mapel] = list;
+        visible.push(...list);
         duplicates[mapel] = 0;
         totalPoin[mapel] = list.reduce((s, q) => s + (q.point || 0), 0);
-        targetPoin[mapel] = classMultiplier * 100;
+        targetPoin[mapel] = 100;
         continue;
       }
 
       const seen = new Set<string>();
-      let uniqueCount = 0;
+      const uniqueList: BankQuestion[] = [];
       let uniquePoint = 0;
       for (const q of list) {
         const sig = buildQuestionSignature(q);
         if (seen.has(sig)) continue;
         seen.add(sig);
-        uniqueCount += 1;
+        uniqueList.push(q);
         uniquePoint += q.point || 0;
       }
 
-      effective[mapel] = uniqueCount;
-      duplicates[mapel] = Math.max(0, list.length - uniqueCount);
+      displayGrouped[mapel] = uniqueList;
+      visible.push(...uniqueList);
+      duplicates[mapel] = Math.max(0, list.length - uniqueList.length);
       totalPoin[mapel] = uniquePoint;
       targetPoin[mapel] = 100;
     }
 
     const totalDuplicates = Object.values(duplicates).reduce((s, v) => s + v, 0);
     return {
-      groupedByMapel: grouped,
+      groupedByMapel: displayGrouped,
       sortedMapelKeys: sortedKeys,
+      visibleQuestions: visible,
       dedupeAcrossClasses: dedupe,
-      effectiveCountByMapel: effective,
       duplicateRowsByMapel: duplicates,
       totalPoinByMapel: totalPoin,
       targetPoinByMapel: targetPoin,
       totalDuplicateRows: totalDuplicates,
     };
   }, [filtered, appliedFilterKelas]);
+  const visibleQuestionIds = useMemo(
+    () => visibleQuestions.map(q => q.bank_id).filter(Boolean),
+    [visibleQuestions]
+  );
+  const allVisibleQuestionsSelected =
+    visibleQuestionIds.length > 0 && visibleQuestionIds.every(id => selectedIds.has(id));
 
   // Warna badge per mata pelajaran (cycling)
   const MAPEL_COLORS = [
@@ -1740,11 +1746,11 @@ export default function BankSoalPage() {
           <div className="flex items-center gap-3">
             <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
               <i className="fas fa-database text-purple-500" /> Daftar Soal
-              <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
+              <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{visibleQuestions.length}</span>
             </h2>
-            {filtered.length > 0 && (
+            {visibleQuestions.length > 0 && (
               <button onClick={selectAll} className="text-xs px-3 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
-                {selectedIds.size === filtered.length ? 'Batal Semua' : 'Pilih Semua'}
+                {allVisibleQuestionsSelected ? 'Batal Semua' : 'Pilih Semua'}
               </button>
             )}
             {/* Tombol Expand/Collapse semua mapel */}
@@ -1804,12 +1810,12 @@ export default function BankSoalPage() {
             })}
             {dedupeAcrossClasses && totalDuplicateRows > 0 && (
               <div className="text-xs text-slate-500">
-                Mode semua kelas aktif: poin dihitung per soal unik, tidak mengulang soal yang sama antar kelas.
+                Mode kelas gabungan aktif: jumlah soal dan poin dihitung per soal unik, tidak mengulang soal yang sama antar kelas.
               </div>
             )}
             {!dedupeAcrossClasses && (
               <div className="text-xs text-slate-500">
-                Target poin mengikuti jumlah kelas yang terjaring filter (contoh 2 kelas = target 200 poin).
+                Target poin untuk kelas terpilih adalah 100 poin.
               </div>
             )}
           </div>
@@ -1872,7 +1878,7 @@ export default function BankSoalPage() {
                       </span>
                       {dedupeAcrossClasses && duplicateRowsByMapel[mapel] > 0 && (
                         <span className="text-[11px] text-slate-500">
-                          ({effectiveCountByMapel[mapel]} unik)
+                          ({duplicateRowsByMapel[mapel]} duplikat kelas digabung)
                         </span>
                       )}
                       {someMapelSelected && (

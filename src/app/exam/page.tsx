@@ -18,8 +18,11 @@ interface Question {
 type Answers = Record<string, unknown>;
 
 const MAX_VIOLATIONS = 3;
-const HEARTBEAT_INTERVAL_MS = 15000;
-const INVALID_SESSION_LOGOUT_GRACE = 3;
+const HEARTBEAT_MIN_MS = 25000;
+const HEARTBEAT_MAX_MS = 45000;
+const AUTO_SYNC_MIN_MS = 25000;
+const AUTO_SYNC_MAX_MS = 45000;
+const INVALID_SESSION_WARNING_GRACE = 3;
 
 type LogoutReason = 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown';
 
@@ -67,6 +70,10 @@ function normalizeLogoutReason(input: unknown): LogoutReason {
           : 'unknown';
 }
 
+function randomBetweenMs(min: number, max: number): number {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
 export default function ExamPage() {
   const router = useRouter();
   const [session, setSession] = useState<SessionUser | null>(null);
@@ -105,6 +112,7 @@ export default function ExamPage() {
   const forceSubmitByViolationRef = useRef(false);
   const kickedOutRef = useRef(false);
   const invalidSessionFailuresRef = useRef(0);
+  const invalidSessionNoticeShownRef = useRef(false);
 
   const clearExamRecoveryCache = useCallback((s: SessionUser) => {
     if (!s.examData) return;
@@ -129,7 +137,7 @@ export default function ExamPage() {
     kickedOutRef.current = true;
 
     if (timerRef.current) clearInterval(timerRef.current);
-    if (syncRef.current) clearInterval(syncRef.current);
+    if (syncRef.current) clearTimeout(syncRef.current);
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
 
     const s = sessionRef.current;
@@ -156,12 +164,23 @@ export default function ExamPage() {
 
     if (reason === 'invalid_session') {
       invalidSessionFailuresRef.current += 1;
-      if (invalidSessionFailuresRef.current < INVALID_SESSION_LOGOUT_GRACE) {
-        setSyncStatus('offline');
-        return false;
+      setSyncStatus('offline');
+
+      if (
+        invalidSessionFailuresRef.current >= INVALID_SESSION_WARNING_GRACE &&
+        !invalidSessionNoticeShownRef.current
+      ) {
+        invalidSessionNoticeShownRef.current = true;
+        alert(
+          'Verifikasi sesi sempat gagal beberapa kali. Jawaban tetap disimpan lokal dan sistem akan mencoba sinkron otomatis. ' +
+          'Tetap lanjutkan ujian; hubungi pengawas jika status tersimpan tidak kembali normal.'
+        );
       }
+
+      return false;
     } else {
       invalidSessionFailuresRef.current = 0;
+      invalidSessionNoticeShownRef.current = false;
     }
 
     forceLogoutToLogin(message, reason);
@@ -345,10 +364,21 @@ export default function ExamPage() {
 
   useEffect(() => {
     if (!session || loading) return;
-    syncRef.current = setInterval(() => {
-      syncToServer(answersRef.current, false);
-    }, 20000);
-    return () => { if (syncRef.current) clearInterval(syncRef.current); };
+    let stopped = false;
+
+    const scheduleAutoSync = () => {
+      syncRef.current = setTimeout(() => {
+        if (stopped) return;
+        void syncToServer(answersRef.current, false);
+        scheduleAutoSync();
+      }, randomBetweenMs(AUTO_SYNC_MIN_MS, AUTO_SYNC_MAX_MS));
+    };
+
+    scheduleAutoSync();
+    return () => {
+      stopped = true;
+      if (syncRef.current) clearTimeout(syncRef.current);
+    };
   }, [session, loading]);
 
   useEffect(() => {
@@ -368,6 +398,7 @@ export default function ExamPage() {
 
         if (data.action === 'keepalive') {
           invalidSessionFailuresRef.current = 0;
+          invalidSessionNoticeShownRef.current = false;
         }
 
         if (!res.ok) return;
@@ -381,10 +412,18 @@ export default function ExamPage() {
     };
 
     void checkSessionState();
-    const id = window.setInterval(() => { void checkSessionState(); }, HEARTBEAT_INTERVAL_MS);
+    let heartbeatTimeout: number | null = null;
+    const scheduleHeartbeat = () => {
+      heartbeatTimeout = window.setTimeout(() => {
+        if (stopped) return;
+        void checkSessionState();
+        scheduleHeartbeat();
+      }, randomBetweenMs(HEARTBEAT_MIN_MS, HEARTBEAT_MAX_MS));
+    };
+    scheduleHeartbeat();
     return () => {
       stopped = true;
-      window.clearInterval(id);
+      if (heartbeatTimeout !== null) window.clearTimeout(heartbeatTimeout);
     };
   }, [handleSessionLogoutSignal, loading, session]);
 
