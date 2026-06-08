@@ -91,8 +91,9 @@ Steps:
    - ❌ **Failed** = Ada error (akan diberitahu)
 
 ### Production URL
-- **Main:** `https://psaj-smansasih.vercel.app` (or your custom domain)
-- **Check deployment:** Wait 2-5 minutes for Vercel to complete build
+- **Primary:** `https://www.ujiansmansasih.online` ✅ LIVE
+- **Backup:** `https://psaj-smansasih.vercel.app`
+- **Check deployment:** Custom domain active, production ready
 
 ---
 

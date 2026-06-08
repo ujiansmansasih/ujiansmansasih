@@ -12,21 +12,25 @@
 
 ### **Main Application URL**
 ```
-https://psaj-smansasih.vercel.app
-Status: 200 OK ✅ LIVE
+Primary:   https://www.ujiansmansasih.online ✅ LIVE
+Backup:    https://psaj-smansasih.vercel.app
+Status:    Custom domain configured & working
+HTTPS:     Enabled (HTTP → HTTPS redirect)
+SSL/TLS:   Secure certificate active
 ```
 
 ### **Verification Result**
 ```
-✅ HTTP Status: 200 OK
-✅ Server: Vercel (production)
+✅ HTTP Status: 200 OK (HTTPS)
+✅ Custom Domain: Fully configured
 ✅ Response Time: <1 second
 ✅ Accessible: YES (dari mana saja online)
+✅ Security: SSL/TLS certificate active
 ```
 
 **Test It Now:**
-1. Buka: `https://psaj-smansasih.vercel.app`
-2. Seharusnya muncul login page
+1. Buka: `https://www.ujiansmansasih.online`
+2. Seharusnya muncul login page (secure)
 3. Test login dengan akun test
 4. Verifikasi exam functionality
 
@@ -238,12 +242,12 @@ Features: Operational
 
 ### **Quick Test (2 minutes)**
 ```
-1. Open: https://psaj-smansasih.vercel.app
-2. Login
+1. Open: https://www.ujiansmansasih.online
+2. Login dengan credentials
 3. Open any exam
 4. Answer 1 question
-5. Wait 2-3 seconds
-6. See "Saved" indicator
+5. Wait 60-90 seconds for autosave
+6. See "Saved" indicator ✅
 ```
 
 ### **Full Test (10 minutes)**
@@ -253,7 +257,7 @@ Features: Operational
 3. Check sync status
 4. Verify both saved correctly
 5. Check Supabase: All responses in database
-6. Refresh page: Answers persist
+6. Refresh page: Answers persist (offline cache)
 ```
 
 ### **Monitoring Test (Ongoing)**
@@ -261,7 +265,8 @@ Features: Operational
 1. Keep Supabase dashboard open
 2. Monitor metrics every 5 minutes
 3. Check: Connections <8, Queries steady
-4. Result: Everything normal = OK ✅
+4. Check: Success rate >98%
+5. Result: Everything normal = OK ✅
 ```
 
 ---
@@ -269,9 +274,10 @@ Features: Operational
 ## 📞 Production Information
 
 ### **Application**
-- **URL:** https://psaj-smansasih.vercel.app
-- **Status:** 200 OK (LIVE)
-- **Provider:** Vercel
+- **Primary URL:** https://www.ujiansmansasih.online ✅
+- **Backup URL:** https://psaj-smansasih.vercel.app
+- **Status:** 200 OK (HTTPS Secure)
+- **Provider:** Vercel (custom domain)
 - **Region:** Global CDN
 - **Uptime:** 99%+ (Vercel SLA)
 
@@ -361,7 +367,7 @@ Features: Operational
 
 ### **Immediate (Now)**
 ```
-1. Test production URL: https://psaj-smansasih.vercel.app
+1. Test production URL: https://www.ujiansmansasih.online
 2. Login dengan test account
 3. Verify basic functionality works
 ```
@@ -426,7 +432,8 @@ Features: Operational
 
 | Resource | Link |
 |----------|------|
-| **Production App** | https://psaj-smansasih.vercel.app |
+| **Production App (PRIMARY)** | https://www.ujiansmansasih.online ✅ |
+| **Backup App (Vercel)** | https://psaj-smansasih.vercel.app |
 | **Vercel Dashboard** | https://vercel.com/dashboard |
 | **Supabase Console** | https://app.supabase.com |
 | **GitHub Repository** | https://github.com/smansasih/psaj-smansasih |
@@ -435,4 +442,4 @@ Features: Operational
 
 ---
 
-**Conclusion: Sistem sudah PRODUCTION READY dan bisa diakses online! 🚀**
+**Conclusion: Sistem PRODUCTION READY dengan custom domain https://www.ujiansmansasih.online! 🚀**
