@@ -342,20 +342,14 @@ export default function LoginPage() {
       if (data.role === 'Siswa') {
         setPopup('none');
         if (data.viewResultsOnly) { router.replace('/exam/result'); return; }
-        // Fetch jumlah soal lalu tampilkan info ujian
         if (data.examData?.id) {
-          fetch(`/api/exams/questions?examID=${data.examData.id}&userID=${data.userID}&token=${data.token}`)
-            .then(r => r.json())
-            .then(d => {
-              setExamPreview({
-                subject: data.examData?.subject || '',
-                duration: data.examData?.duration || 0,
-                totalSoal: (d.questions || []).length,
-                kelas: data.examData?.kelas || data.kelas || '-',
-              });
-              setPopup('examinfo');
-            })
-            .catch(() => router.replace('/exam'));
+          setExamPreview({
+            subject: data.examData?.subject || '',
+            duration: data.examData?.duration || 0,
+            totalSoal: Number(data.examData?.totalQuestions || 0),
+            kelas: data.examData?.kelas || data.kelas || '-',
+          });
+          setPopup('examinfo');
         } else {
           router.replace('/exam');
         }

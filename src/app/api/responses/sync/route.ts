@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
+import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,6 +13,22 @@ export async function POST(request: NextRequest) {
 
     if (!userID || !examID || !token) {
       return NextResponse.json({ status: 'error', message: 'Parameter tidak lengkap.' });
+    }
+
+    const rate = checkRateLimit(userExamRateLimitKey(userID, examID), {
+      prefix: 'responses-sync',
+      windowMs: 60000,
+      max: 6,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json({
+        status: 'rate_limited',
+        message: 'Autosave terlalu sering. Jawaban tetap disimpan lokal dan akan dicoba lagi otomatis.',
+        retryAfterSeconds: rate.retryAfterSeconds,
+      }, {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+      });
     }
 
     const session = await verifySessionUser(String(userID), String(token), {

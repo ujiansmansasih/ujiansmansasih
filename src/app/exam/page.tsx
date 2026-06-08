@@ -25,6 +25,8 @@ const HEARTBEAT_MIN_MS = 90000;      // 90 seconds (up from 60s)
 const HEARTBEAT_MAX_MS = 120000;     // 120 seconds (up from 90s)
 const AUTO_SYNC_MIN_MS = 90000;      // 90 seconds (up from 60s)
 const AUTO_SYNC_MAX_MS = 120000;     // 120 seconds (up from 90s)
+const ANSWER_BATCH_SYNC_DELAY_MS = 45000; // Batch answer changes instead of syncing every click/keystroke
+const HEARTBEAT_SKIP_AFTER_SERVER_VALIDATION_MS = 75000;
 // Allow more tolerance for temporary network/server issues during connection pool recovery
 const INVALID_SESSION_WARNING_GRACE = 6;  // Up from 5 - even more forgiving for free tier
 
@@ -78,6 +80,14 @@ function randomBetweenMs(min: number, max: number): number {
   return min + Math.floor(Math.random() * (max - min + 1));
 }
 
+function serializeAnswersForSync(value: Answers): string {
+  try {
+    return JSON.stringify(value || {});
+  } catch {
+    return '';
+  }
+}
+
 export default function ExamPage() {
   const router = useRouter();
   const [session, setSession] = useState<SessionUser | null>(null);
@@ -117,6 +127,10 @@ export default function ExamPage() {
   const kickedOutRef = useRef(false);
   const invalidSessionFailuresRef = useRef(0);
   const invalidSessionNoticeShownRef = useRef(false);
+  const hasUnsyncedChangesRef = useRef(false);
+  const lastSyncedAnswersRef = useRef(serializeAnswersForSync({}));
+  const syncInFlightRef = useRef(false);
+  const lastServerValidationAtRef = useRef(0);
 
   const clearExamRecoveryCache = useCallback((s: SessionUser) => {
     if (!s.examData) return;
@@ -287,6 +301,7 @@ export default function ExamPage() {
           return;
         }
 
+        lastServerValidationAtRef.current = Date.now();
         const freshQuestions = Array.isArray(d.questions) ? d.questions as Question[] : [];
         if (!isCancelled) setQuestions(freshQuestions);
         try {
@@ -312,18 +327,28 @@ export default function ExamPage() {
         sessionStorage.setItem(keys.timerKey, String(resolvedTime));
 
         let finalAnswers = (d.savedAnswers || {}) as Answers;
+        let finalAnswersNeedSync = false;
         try {
           const offlineAnswers = safeJsonParse<Answers>(localStorage.getItem(keys.offlineAnswersKey), {});
           const onlineCount = Object.keys(finalAnswers).length;
           const offlineCount = Object.keys(offlineAnswers).length;
           if (offlineCount > onlineCount) {
             finalAnswers = offlineAnswers;
+            finalAnswersNeedSync = true;
             setTimeout(() => {
-              void syncToServer(offlineAnswers, false);
+              void syncToServer(offlineAnswers, false, { force: true });
             }, 1800);
           }
         } catch {
           // Abaikan cache rusak.
+        }
+
+        const finalAnswersPayload = serializeAnswersForSync(finalAnswers);
+        if (finalAnswersNeedSync) {
+          hasUnsyncedChangesRef.current = true;
+        } else {
+          lastSyncedAnswersRef.current = finalAnswersPayload;
+          hasUnsyncedChangesRef.current = false;
         }
 
         if (Object.keys(finalAnswers).length > 0 && !isCancelled) {
@@ -392,6 +417,9 @@ export default function ExamPage() {
     const checkSessionState = async () => {
       const s = sessionRef.current;
       if (stopped || kickedOutRef.current || !s?.examData) return;
+      if ((Date.now() - lastServerValidationAtRef.current) < HEARTBEAT_SKIP_AFTER_SERVER_VALIDATION_MS) {
+        return;
+      }
       try {
         const res = await fetch(
           `/api/exam/session-state?userID=${encodeURIComponent(s.userID)}&token=${encodeURIComponent(s.token)}&examID=${encodeURIComponent(s.examData.id)}`,
@@ -403,6 +431,7 @@ export default function ExamPage() {
         if (data.action === 'keepalive') {
           invalidSessionFailuresRef.current = 0;
           invalidSessionNoticeShownRef.current = false;
+          lastServerValidationAtRef.current = Date.now();
         }
 
         // Handle 503 (Service Unavailable) more gracefully
@@ -443,15 +472,30 @@ export default function ExamPage() {
     };
   }, [handleSessionLogoutSignal, loading, session]);
 
-  const syncToServer = useCallback(async (currentAnswers: Answers, showStatus = true) => {
+  const syncToServer = useCallback(async (
+    currentAnswers: Answers,
+    showStatus = true,
+    options: { force?: boolean } = {}
+  ) => {
     const s = sessionRef.current;
     if (!s?.examData) return;
     const keys = getExamStorageKeys(s.examData.id, s.userID);
+    const force = Boolean(options.force);
+    const answerPayload = serializeAnswersForSync(currentAnswers);
+
+    if (!force && !hasUnsyncedChangesRef.current && answerPayload === lastSyncedAnswersRef.current) {
+      return;
+    }
+
+    if (syncInFlightRef.current && !force) {
+      return;
+    }
 
     const markPendingSync = () => {
+      hasUnsyncedChangesRef.current = true;
       try {
         localStorage.setItem(keys.pendingSyncKey, JSON.stringify({
-          answers: currentAnswers,
+          answers: answersRef.current,
           savedAt: new Date().toISOString(),
         }));
       } catch {
@@ -459,14 +503,15 @@ export default function ExamPage() {
       }
     };
 
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      markPendingSync();
-      if (showStatus) setSyncStatus('offline');
-      return;
-    }
-
-    if (showStatus) setSyncStatus('syncing');
+    syncInFlightRef.current = true;
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        markPendingSync();
+        if (showStatus) setSyncStatus('offline');
+        return;
+      }
+
+      if (showStatus) setSyncStatus('syncing');
       const res = await fetch('/api/responses/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -506,7 +551,7 @@ export default function ExamPage() {
         if (!deadlineHandledRef.current) {
           deadlineHandledRef.current = true;
           if (timerRef.current) clearInterval(timerRef.current);
-          if (syncRef.current) clearInterval(syncRef.current);
+          if (syncRef.current) clearTimeout(syncRef.current);
           if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
           const score = Number(data.score);
           const msg = String(data.message || 'Waktu ujian telah habis. Jawaban tersimpan dikumpulkan otomatis.');
@@ -533,7 +578,18 @@ export default function ExamPage() {
         throw new Error(String(data.message || 'Sync gagal.'));
       }
 
+      lastServerValidationAtRef.current = Date.now();
       invalidSessionFailuresRef.current = 0;
+      lastSyncedAnswersRef.current = answerPayload;
+      if (serializeAnswersForSync(answersRef.current) === answerPayload) {
+        hasUnsyncedChangesRef.current = false;
+        if (syncTimeoutRef.current) {
+          clearTimeout(syncTimeoutRef.current);
+          syncTimeoutRef.current = null;
+        }
+      } else {
+        hasUnsyncedChangesRef.current = true;
+      }
 
       try {
         localStorage.removeItem(keys.pendingSyncKey);
@@ -548,8 +604,19 @@ export default function ExamPage() {
     } catch {
       markPendingSync();
       if (showStatus) setSyncStatus('offline');
+    } finally {
+      syncInFlightRef.current = false;
     }
   }, [handleSessionLogoutSignal, router]);
+
+  const scheduleAnswerBatchSync = useCallback(() => {
+    if (syncTimeoutRef.current || kickedOutRef.current) return;
+    syncTimeoutRef.current = setTimeout(() => {
+      syncTimeoutRef.current = null;
+      if (!hasUnsyncedChangesRef.current) return;
+      void syncToServer(answersRef.current, true);
+    }, ANSWER_BATCH_SYNC_DELAY_MS);
+  }, [syncToServer]);
 
   async function reportViolation(params: {
     reasonKey: string;
@@ -616,7 +683,10 @@ export default function ExamPage() {
         null
       );
       if (pending?.answers && Object.keys(pending.answers).length > 0) {
-        void syncToServer(pending.answers, true);
+        const recoveryAnswers = hasUnsyncedChangesRef.current ? answersRef.current : pending.answers;
+        void syncToServer(recoveryAnswers, true, { force: true });
+      } else if (hasUnsyncedChangesRef.current) {
+        void syncToServer(answersRef.current, true, { force: true });
       } else {
         setSyncStatus('idle');
       }
@@ -734,6 +804,7 @@ export default function ExamPage() {
   function setAnswer(qid: string, value: unknown) {
     const updated = { ...answersRef.current, [qid]: value };
     answersRef.current = updated;
+    hasUnsyncedChangesRef.current = true;
     setAnswers(updated);
     // Simpan ke localStorage sebagai backup offline
     if (session?.examData) {
@@ -742,10 +813,7 @@ export default function ExamPage() {
         localStorage.setItem(keys.offlineAnswersKey, JSON.stringify(updated));
       } catch { /* storage penuh, abaikan */ }
     }
-    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-    syncTimeoutRef.current = setTimeout(() => {
-      syncToServer(updated, true);
-    }, 1000);
+    scheduleAnswerBatchSync();
   }
 
   function formatTime(secs: number) {
@@ -781,13 +849,13 @@ export default function ExamPage() {
   }
 
   async function handleAutoSubmit() {
-    await syncToServer(answersRef.current, false);
+    await syncToServer(answersRef.current, false, { force: true });
     alert('[Waktu] Waktu ujian habis! Semua jawaban yang sudah Anda isi telah dikumpulkan otomatis.');
     await doSubmit('Completed');
   }
 
   async function logAndForceSubmit() {
-    await syncToServer(answersRef.current, false);
+    await syncToServer(answersRef.current, false, { force: true });
     alert(`[Error] Batas pelanggaran (${MAX_VIOLATIONS}x) tercapai. Ujian Anda dikumpulkan dan dilaporkan.`);
     await doSubmit('Curang');
   }
@@ -797,9 +865,9 @@ export default function ExamPage() {
     setSubmitting(true);
     const keys = getExamStorageKeys(session.examData.id, session.userID);
     if (timerRef.current) clearInterval(timerRef.current);
-    if (syncRef.current) clearInterval(syncRef.current);
+    if (syncRef.current) clearTimeout(syncRef.current);
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-    await syncToServer(answersRef.current, false);
+    await syncToServer(answersRef.current, false, { force: true });
     const res = await fetch('/api/responses/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 
 type ResponseStatus = 'In Progress' | 'Completed' | 'Curang' | string;
 
@@ -20,6 +21,22 @@ export async function GET(request: NextRequest) {
 
     if (!userID || !token || !examID) {
       return NextResponse.json({ success: false, action: 'logout', reason: 'invalid_session', message: 'Parameter sesi tidak lengkap.' }, { status: 400 });
+    }
+
+    const rate = checkRateLimit(userExamRateLimitKey(userID, examID), {
+      prefix: 'exam-session-state',
+      windowMs: 60000,
+      max: 4,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json({
+        success: true,
+        action: 'keepalive',
+        rateLimited: true,
+        retryAfterSeconds: rate.retryAfterSeconds,
+      }, {
+        headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+      });
     }
 
     // Increase retry attempts for session verification due to Supabase free tier resource exhaustion

@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
+import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 
 type AuditDistribution = {
   type: 'AUDIT_DISTRIBUSI_SOAL_V1';
@@ -105,6 +106,21 @@ export async function GET(request: NextRequest) {
 
   if (!examID || !userID || !token) {
     return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
+  }
+
+  const rate = checkRateLimit(userExamRateLimitKey(userID, examID), {
+    prefix: 'exam-questions',
+    windowMs: 60000,
+    max: 6,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json({
+      error: 'Terlalu sering memuat soal. Tunggu beberapa saat lalu coba lagi.',
+      retryAfterSeconds: rate.retryAfterSeconds,
+    }, {
+      status: 429,
+      headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+    });
   }
 
   // Validasi sesi

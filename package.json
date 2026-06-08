@@ -11,21 +11,15 @@
     "load:test:exam": "node scripts/load-test-exam.mjs"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.3.0",
     "@supabase/supabase-js": "^2.43.0",
-    "clsx": "^2.1.1",
     "docx": "^9.6.1",
     "exceljs": "^4.4.0",
-    "lucide-react": "^0.383.0",
     "mammoth": "^1.12.0",
     "next": "^16.1.6",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "sharp": "^0.34.5",
-    "sweetalert2": "^11.11.0",
-    "tailwind-merge": "^2.3.0",
-    "uuid": "^13.0.0",
-    "xlsx": "^0.18.5"
+    "uuid": "^13.0.0"
   },
   "devDependencies": {
     "@types/node": "^20.12.0",

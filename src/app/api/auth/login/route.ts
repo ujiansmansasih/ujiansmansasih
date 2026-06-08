@@ -93,6 +93,29 @@ async function validateExamPIN(pin: string, userKelas: string) {
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+type LoginExamData = {
+  id: string;
+  subject: string;
+  duration: number;
+  kelas: string;
+  totalQuestions?: number;
+};
+
+async function attachQuestionCount(examData: LoginExamData | null | undefined): Promise<LoginExamData | null> {
+  const examId = String(examData?.id || '').trim();
+  if (!examId || !examData) return null;
+
+  const { count, error } = await supabaseAdmin
+    .from('questions')
+    .select('question_id', { count: 'exact', head: true })
+    .eq('exam_id', examId);
+
+  return {
+    ...examData,
+    totalQuestions: error ? 0 : (count || 0),
+  };
+}
+
 // Simpan token sesi dengan retry + verifikasi baca balik
 async function persistSessionToken(userID: string, token: string): Promise<boolean> {
   const uid = String(userID || '').trim();
@@ -182,7 +205,7 @@ export async function POST(request: NextRequest) {
       if (!check.valid) {
         return NextResponse.json({ success: false, message: check.message });
       }
-      examData = check.data;
+      examData = await attachQuestionCount(check.data || null);
 
       // Cek apakah siswa sudah mengerjakan
       const { data: existing } = await supabaseAdmin
