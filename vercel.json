@@ -4,6 +4,32 @@
   "outputDirectory": ".next",
   "installCommand": "npm install",
   "regions": ["sin1"],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "psaj-smansasih.vercel.app" }],
+      "destination": "https://www.ujiansmansasih.online/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "ujiansmansasih.online" }],
+      "destination": "https://www.ujiansmansasih.online/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "psaj-smansasih-smansasih.vercel.app" }],
+      "destination": "https://www.ujiansmansasih.online/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "psaj-smansasih-smansasihjaya-smansasih.vercel.app" }],
+      "destination": "https://www.ujiansmansasih.online/:path*",
+      "permanent": true
+    }
+  ],
   "headers": [
     {
       "source": "/api/(.*)",
