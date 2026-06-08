@@ -30,7 +30,9 @@ export async function verifySessionUser(
   if (!uid || !tkn) return null;
 
   const attempts = Math.max(1, options.attempts ?? 6);
-  const baseDelayMs = Math.max(80, options.baseDelayMs ?? 220);
+  // Exponential backoff: 200ms, 400ms, 800ms, 1600ms, 3200ms, 6400ms
+  // More forgiving for Supabase free tier connection pool recovery
+  const baseDelayMs = Math.max(200, options.baseDelayMs ?? 200);
   const requireActive = options.requireActive ?? false;
 
   const isAllowed = (user: SessionUser): boolean => {
@@ -83,7 +85,10 @@ export async function verifySessionUser(
     }
 
     if (attempt < attempts) {
-      await delay(baseDelayMs * attempt);
+      // Exponential backoff: baseDelay * 2^(attempt-1)
+      // Attempt 1: 200ms, 2: 400ms, 3: 800ms, etc.
+      const exponentialDelay = baseDelayMs * Math.pow(2, attempt - 1);
+      await delay(exponentialDelay);
     }
   }
 

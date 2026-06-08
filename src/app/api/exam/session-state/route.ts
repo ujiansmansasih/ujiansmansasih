@@ -22,9 +22,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, action: 'logout', reason: 'invalid_session', message: 'Parameter sesi tidak lengkap.' }, { status: 400 });
     }
 
+    // Increase retry attempts for session verification due to Supabase free tier load
     const session = await verifySessionUser(userID, token, {
-      attempts: 4,
-      baseDelayMs: 180,
+      attempts: 5,          // Increased from 4
+      baseDelayMs: 200,     // Changed from 180
       requireActive: true,
       requiredRole: 'Siswa',
     });
@@ -83,6 +84,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, action: 'keepalive' });
   } catch (err) {
     console.error('Session state verification error:', err);
+    // Return 503 for transient server errors instead of 400
+    // This signals client to retry instead of logging out
     return NextResponse.json({
       success: false,
       action: 'keepalive',

@@ -18,11 +18,14 @@ interface Question {
 type Answers = Record<string, unknown>;
 
 const MAX_VIOLATIONS = 3;
-const HEARTBEAT_MIN_MS = 25000;
-const HEARTBEAT_MAX_MS = 45000;
-const AUTO_SYNC_MIN_MS = 25000;
-const AUTO_SYNC_MAX_MS = 45000;
-const INVALID_SESSION_WARNING_GRACE = 3;
+// Increased intervals to reduce Supabase free tier connection pool load
+// Changed from 25-45s to 60-90s to accommodate ~50+ concurrent users
+const HEARTBEAT_MIN_MS = 60000;      // 60 seconds
+const HEARTBEAT_MAX_MS = 90000;      // 90 seconds
+const AUTO_SYNC_MIN_MS = 60000;      // 60 seconds
+const AUTO_SYNC_MAX_MS = 90000;      // 90 seconds
+// Allow more tolerance for temporary network/server issues
+const INVALID_SESSION_WARNING_GRACE = 5;  // Up from 3 - more forgiving
 
 type LogoutReason = 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown';
 
@@ -401,12 +404,24 @@ export default function ExamPage() {
           invalidSessionNoticeShownRef.current = false;
         }
 
+        // Handle 503 (Service Unavailable) more gracefully
+        // This is common with Supabase free tier when connection pool is exhausted
+        if (res.status === 503) {
+          invalidSessionFailuresRef.current += 1;
+          setSyncStatus('offline');
+          // Don't logout - just increment counter and wait for next retry
+          return;
+        }
+
         if (!res.ok) return;
 
         if (data.action === 'logout') {
           handleSessionLogoutSignal(data, 'Sesi ujian berakhir. Silakan login ulang.');
         }
-      } catch {
+      } catch (err) {
+        // Network error or timeout - increment counter but don't logout immediately
+        invalidSessionFailuresRef.current += 1;
+        setSyncStatus('offline');
         // Jika heartbeat gagal sesekali, biarkan retry interval berikutnya.
       }
     };
@@ -470,6 +485,12 @@ export default function ExamPage() {
       }
 
       if (!res.ok || !data) {
+        // Handle 503 (Supabase free tier overload) more gracefully
+        if (res.status === 503) {
+          markPendingSync();
+          if (showStatus) setSyncStatus('offline');
+          return;
+        }
         throw new Error('Sync gagal.');
       }
 

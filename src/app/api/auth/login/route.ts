@@ -115,11 +115,15 @@ async function persistSessionToken(userID: string, token: string): Promise<boole
 
         const currentToken = String(data?.[0]?.session_token || '');
         if (currentToken === tkn) return true;
-        await delay(120 * readAttempt);
+        // Exponential backoff for read verification: 200ms, 400ms, 800ms...
+        const exponentialDelay = 200 * Math.pow(2, readAttempt - 1);
+        await delay(exponentialDelay);
       }
     }
 
-    await delay(160 * writeAttempt);
+    // Exponential backoff for write retry: 200ms, 400ms, 800ms
+    const exponentialWriteDelay = 200 * Math.pow(2, writeAttempt - 1);
+    await delay(exponentialWriteDelay);
   }
 
   return false;
