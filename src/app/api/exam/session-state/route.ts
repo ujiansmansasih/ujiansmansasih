@@ -22,10 +22,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, action: 'logout', reason: 'invalid_session', message: 'Parameter sesi tidak lengkap.' }, { status: 400 });
     }
 
-    // Increase retry attempts for session verification due to Supabase free tier load
+    // Increase retry attempts for session verification due to Supabase free tier resource exhaustion
     const session = await verifySessionUser(userID, token, {
-      attempts: 5,          // Increased from 4
-      baseDelayMs: 200,     // Changed from 180
+      attempts: 7,          // Increased from 5 to 7 for better resilience
+      baseDelayMs: 200,     // Exponential backoff: 200ms, 400ms, 800ms, ...
       requireActive: true,
       requiredRole: 'Siswa',
     });

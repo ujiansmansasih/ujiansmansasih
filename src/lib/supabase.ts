@@ -9,13 +9,15 @@ export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
   db: { schema: 'public' },
   global: {
     fetch: (url, options = {}) => {
-      // Optimized timeout for Supabase free tier:
-      // - Storage upload: 60 seconds (unchanged)
-      // - Regular queries: 45 seconds (from 30s) - more forgiving for connection pool recovery
+      // Further optimized timeout for Supabase free tier connection pool recovery:
+      // - Storage upload: 70 seconds (extended from 60s for large files)
+      // - Regular queries: 60 seconds (from 45s) - gives more time for connection pool recovery
+      // - Prevents premature timeout errors during resource exhaustion periods
+      // - Complements aggressive query interval optimization (90-120s)
       const isStorage = String(url).includes('/storage/');
       return fetch(url, { 
         ...options, 
-        signal: AbortSignal.timeout(isStorage ? 60000 : 45000) 
+        signal: AbortSignal.timeout(isStorage ? 70000 : 60000) 
       });
     },
   },

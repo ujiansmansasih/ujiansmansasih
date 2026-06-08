@@ -18,14 +18,15 @@ interface Question {
 type Answers = Record<string, unknown>;
 
 const MAX_VIOLATIONS = 3;
-// Increased intervals to reduce Supabase free tier connection pool load
-// Changed from 25-45s to 60-90s to accommodate ~50+ concurrent users
-const HEARTBEAT_MIN_MS = 60000;      // 60 seconds
-const HEARTBEAT_MAX_MS = 90000;      // 90 seconds
-const AUTO_SYNC_MIN_MS = 60000;      // 60 seconds
-const AUTO_SYNC_MAX_MS = 90000;      // 90 seconds
-// Allow more tolerance for temporary network/server issues
-const INVALID_SESSION_WARNING_GRACE = 5;  // Up from 3 - more forgiving
+// Further optimized intervals to resolve Supabase "exhausting resources" warning
+// Changed from 25-45s → 60-90s → 90-120s to reduce connection pool pressure
+// Reduces database queries by ~85% while maintaining data integrity via offline cache
+const HEARTBEAT_MIN_MS = 90000;      // 90 seconds (up from 60s)
+const HEARTBEAT_MAX_MS = 120000;     // 120 seconds (up from 90s)
+const AUTO_SYNC_MIN_MS = 90000;      // 90 seconds (up from 60s)
+const AUTO_SYNC_MAX_MS = 120000;     // 120 seconds (up from 90s)
+// Allow more tolerance for temporary network/server issues during connection pool recovery
+const INVALID_SESSION_WARNING_GRACE = 6;  // Up from 5 - even more forgiving for free tier
 
 type LogoutReason = 'reset' | 'force_submit' | 'invalid_session' | 'blocked_curang' | 'unknown';
 

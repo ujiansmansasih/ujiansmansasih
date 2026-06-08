@@ -29,8 +29,9 @@ export async function verifySessionUser(
 
   if (!uid || !tkn) return null;
 
-  const attempts = Math.max(1, options.attempts ?? 6);
-  // Exponential backoff: 200ms, 400ms, 800ms, 1600ms, 3200ms, 6400ms
+  const attempts = Math.max(1, options.attempts ?? 8);
+  // Exponential backoff: 200ms, 400ms, 800ms, 1600ms, 3200ms, 6400ms, 12800ms, 25600ms
+  // Increased from 6 to 8 attempts for better resilience during free tier resource exhaustion
   // More forgiving for Supabase free tier connection pool recovery
   const baseDelayMs = Math.max(200, options.baseDelayMs ?? 200);
   const requireActive = options.requireActive ?? false;

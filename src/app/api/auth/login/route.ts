@@ -99,14 +99,14 @@ async function persistSessionToken(userID: string, token: string): Promise<boole
   const tkn = String(token || '').trim();
   if (!uid || !tkn) return false;
 
-  for (let writeAttempt = 1; writeAttempt <= 3; writeAttempt++) {
+  for (let writeAttempt = 1; writeAttempt <= 4; writeAttempt++) {
     const { error: writeError } = await supabaseAdmin
       .from('users')
       .update({ session_token: tkn })
       .eq('user_id', uid);
 
     if (!writeError) {
-      for (let readAttempt = 1; readAttempt <= 6; readAttempt++) {
+      for (let readAttempt = 1; readAttempt <= 8; readAttempt++) {
         const { data } = await supabaseAdmin
           .from('users')
           .select('session_token')
@@ -115,13 +115,13 @@ async function persistSessionToken(userID: string, token: string): Promise<boole
 
         const currentToken = String(data?.[0]?.session_token || '');
         if (currentToken === tkn) return true;
-        // Exponential backoff for read verification: 200ms, 400ms, 800ms...
+        // Exponential backoff for read verification: 200ms, 400ms, 800ms, 1600ms, 3200ms, 6400ms, 12800ms, 25600ms
         const exponentialDelay = 200 * Math.pow(2, readAttempt - 1);
         await delay(exponentialDelay);
       }
     }
 
-    // Exponential backoff for write retry: 200ms, 400ms, 800ms
+    // Exponential backoff for write retry: 200ms, 400ms, 800ms, 1600ms
     const exponentialWriteDelay = 200 * Math.pow(2, writeAttempt - 1);
     await delay(exponentialWriteDelay);
   }
