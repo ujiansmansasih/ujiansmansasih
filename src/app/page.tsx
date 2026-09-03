@@ -129,19 +129,21 @@ export default function GetStartedPage() {
 
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans flex flex-col justify-between fade-in">
-        {/* Background Visual Custom untuk Desktop & Mobile (Bersih Tanpa Kartu) */}
-        <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-          {/* Gambar Desktop/Laptop */}
+        {/* Background Visual Custom untuk Desktop (Full Edge-to-Edge) */}
+        <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden hidden sm:block">
           <img
             src={desktopImg}
             alt="Tema Get Started Desktop"
-            className="hidden sm:block w-full h-full object-cover object-center"
+            className="w-full h-full object-cover object-center"
           />
-          {/* Gambar Mobile/Smartphone */}
+        </div>
+
+        {/* Background Visual Custom untuk Mobile: Margin Atas & Bawah 12px, Margin Kanan & Kiri 10px */}
+        <div className="fixed top-[12px] bottom-[12px] left-[10px] right-[10px] pointer-events-none z-0 overflow-hidden rounded-2xl border border-white/10 shadow-2xl sm:hidden bg-slate-900">
           <img
             src={mobileImg}
             alt="Tema Get Started Mobile"
-            className="block sm:hidden w-full h-full object-cover object-center"
+            className="w-full h-full object-cover object-center rounded-2xl"
           />
         </div>
 
