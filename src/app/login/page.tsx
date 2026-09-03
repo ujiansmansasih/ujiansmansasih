@@ -428,14 +428,14 @@ export default function LoginPage() {
           <form onSubmit={handleLogin} className="space-y-4" autoComplete="off" data-lpignore="true">
             <div>
               <label className="block text-xs sm:text-sm font-semibold text-slate-300 mb-1.5">
-                <i className="fas fa-id-card mr-2 text-blue-400" />ID Pengguna (NIP / NIS)
+                <i className="fas fa-user mr-2 text-blue-400" />Username
               </label>
               <input
                 type="text"
                 name="userId"
                 value={userId ?? ''}
                 onChange={e => setUserId(e.target.value)}
-                placeholder="Masukkan NIP atau NIS"
+                placeholder="Masukkan Username"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 text-sm transition-all"
                 required
                 autoComplete="off"
