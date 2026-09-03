@@ -13,42 +13,33 @@ interface CachedThemeConfig {
 
 const STORAGE_KEY = 'simutu_getstarted_theme_cache';
 
-function getInitialConfig(): CachedThemeConfig | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as CachedThemeConfig;
-  } catch {
-    return null;
-  }
-}
-
 export default function GetStartedPage() {
+  const [mounted, setMounted] = useState(false);
   const [timeStr, setTimeStr] = useState<string>('');
   const [dateStr, setDateStr] = useState<string>('');
-  
-  // Inisialisasi instan dari cache lokal untuk mencegah flicker/berkedip saat load atau refresh
-  const [cachedData] = useState<CachedThemeConfig | null>(() => getInitialConfig());
-  
-  const [activeJenisUjian, setActiveJenisUjian] = useState<string>(
-    () => cachedData?.activeJenisUjian || 'Sumatif Akhir Tahun'
-  );
-  const [appName, setAppName] = useState<string>(
-    () => cachedData?.appName || 'SMA NEGERI 1 SUMBERASIH'
-  );
-  const [theme, setTheme] = useState<string>(
-    () => cachedData?.theme || 'loading'
-  );
-  const [bgDesktop, setBgDesktop] = useState<string>(
-    () => cachedData?.bgDesktop || ''
-  );
-  const [bgMobile, setBgMobile] = useState<string>(
-    () => cachedData?.bgMobile || ''
-  );
-  const [isResolved, setIsResolved] = useState<boolean>(() => cachedData !== null);
+  const [activeJenisUjian, setActiveJenisUjian] = useState<string>('Sumatif Akhir Tahun');
+  const [appName, setAppName] = useState<string>('SMA NEGERI 1 SUMBERASIH');
+  const [theme, setTheme] = useState<string>('default');
+  const [bgDesktop, setBgDesktop] = useState<string>('');
+  const [bgMobile, setBgMobile] = useState<string>('');
 
   useEffect(() => {
+    setMounted(true);
+
+    // 1. Baca cache lokal seketika saat client dimount (0ms, mencegah kedipan & aman SSR)
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const cached = JSON.parse(raw) as CachedThemeConfig;
+        if (cached.theme) setTheme(cached.theme);
+        if (cached.bgDesktop) setBgDesktop(cached.bgDesktop);
+        if (cached.bgMobile) setBgMobile(cached.bgMobile);
+        if (cached.appName) setAppName(cached.appName);
+        if (cached.activeJenisUjian) setActiveJenisUjian(cached.activeJenisUjian);
+      }
+    } catch {}
+
+    // 2. Jam dan Tanggal Realtime WIB
     function updateClock() {
       const now = new Date();
       setTimeStr(
@@ -74,7 +65,7 @@ export default function GetStartedPage() {
     updateClock();
     const interval = setInterval(updateClock, 1000);
 
-    // Fetch config for dynamic theme, exam type & school name
+    // 3. Ambil data konfigurasi terbaru dari server
     fetch('/api/config')
       .then(res => res.json())
       .then(data => {
@@ -90,7 +81,6 @@ export default function GetStartedPage() {
           setTheme(newTheme);
           setBgDesktop(newBgDesktop);
           setBgMobile(newBgMobile);
-          setIsResolved(true);
 
           // Simpan ke localStorage agar kunjungan berikutnya / refresh langsung instan tanpa berkedip
           try {
@@ -107,18 +97,13 @@ export default function GetStartedPage() {
           } catch {}
         }
       })
-      .catch(() => {
-        setIsResolved(true);
-        if (theme === 'loading') {
-          setTheme('default');
-        }
-      });
+      .catch(() => {});
 
     return () => clearInterval(interval);
   }, []);
 
-  // Saat pertama kali memuat dan belum ada data cache, tampilkan background gelap transisi halus (mencegah flash tema default)
-  if (!isResolved && theme === 'loading') {
+  // Sebelum client mount (SSR phase), render container placeholder yang konsisten (Bebas Hydration Mismatch Error)
+  if (!mounted) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -326,7 +311,7 @@ export default function GetStartedPage() {
             </span>
             
             {/* 3. Sumatif Akhir Tahun */}
-            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/30 backdrop-blur-sm shadow-sm max-w-full">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/30 backdrop-blur-sm shadow-sm max-w-full">
               <i className="fas fa-layer-group text-[10px] sm:text-xs flex-shrink-0" />
               <span className="truncate">{activeJenisUjian}</span>
             </span>
