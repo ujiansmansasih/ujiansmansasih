@@ -517,17 +517,6 @@ export default function UsersPage() {
     }
   }
 
-  if (session?.role !== 'Admin') {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center text-slate-400">
-          <i className="fas fa-lock text-5xl mb-3 block" />
-          Halaman ini hanya untuk Admin.
-        </div>
-      </div>
-    );
-  }
-
   const kelasFilterOptions = useMemo(
     () => buildClassOptionsWithJenjang(users.flatMap(u => splitUserKelas(u.kelas))),
     [users]
@@ -606,6 +595,28 @@ export default function UsersPage() {
       ...(form.role === 'Siswa' && form.kelas && String(form.kelas).trim() !== '-' ? [String(form.kelas).trim()] : []),
     ]);
   }, [listKelas, kelasFromUsers, form.role, form.kelas]);
+
+  if (!session) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center text-slate-400">
+          <i className="fas fa-circle-notch fa-spin text-2xl mb-2" />
+          <p className="text-xs">Memuat sesi user...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (session.role !== 'Admin') {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center text-slate-400">
+          <i className="fas fa-lock text-5xl mb-3 block" />
+          Halaman ini hanya untuk Admin.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full flex flex-col min-h-0 space-y-2.5 sm:space-y-3 fade-in">
