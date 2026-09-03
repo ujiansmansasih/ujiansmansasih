@@ -348,6 +348,8 @@ export default function BankSoalPage() {
   const [filterSubject, setFilterSubject] = useState('');
   const [filterKelas, setFilterKelas] = useState('');
   const [filterType, setFilterType] = useState('');
+  const [filterLevel, setFilterLevel] = useState('');
+  const [filterDifficulty, setFilterDifficulty] = useState('');
   const [search, setSearch] = useState('');
   const [appliedFilterSubject, setAppliedFilterSubject] = useState('');
   const [appliedFilterKelas, setAppliedFilterKelas] = useState('');
@@ -786,6 +788,58 @@ export default function BankSoalPage() {
     setSelectedIds(new Set());
     loadQuestions(session, filterSubject, filterKelas, filterType);
     setSaving(false);
+  }
+
+  async function duplicateQ(q: BankQuestion) {
+    if (!session) return;
+    if (!confirm(`Duplikasi butir soal ini (${q.type} - Kelas ${q.kelas})?`)) return;
+    try {
+      const res = await fetch('/api/question-bank/duplicate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          sourceBankId: q.bank_id,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert('Soal berhasil diduplikasi ke Bank Soal!');
+        loadQuestions(session, filterSubject, filterKelas, filterType);
+      } else {
+        alert(data.message || 'Gagal menduplikasi soal.');
+      }
+    } catch {
+      alert('Terjadi kesalahan saat menduplikasi soal.');
+    }
+  }
+
+  async function deleteSelected() {
+    if (!session || selectedIds.size === 0) return;
+    const targetIds = Array.from(selectedIds);
+    if (!confirm(`Hapus ${targetIds.length} butir soal terpilih secara permanen? Tindakan ini tidak dapat dibatalkan.`)) return;
+    try {
+      const res = await fetch('/api/question-bank', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          bankIds: targetIds,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert(`Berhasil menghapus ${targetIds.length} soal terpilih.`);
+        setSelectedIds(new Set());
+        loadQuestions(session, filterSubject, filterKelas, filterType);
+      } else {
+        alert(data.message || 'Gagal menghapus soal terpilih.');
+      }
+    } catch {
+      alert('Terjadi kesalahan saat menghapus soal terpilih.');
+    }
   }
 
   async function deleteQ(bankId: string) {
@@ -1528,12 +1582,19 @@ export default function BankSoalPage() {
 
   const normalizedSearch = search.trim().toLowerCase();
   const filtered = useMemo(() => {
-    if (normalizedSearch === '') return questions;
-    return questions.filter((q) =>
-      stripHtml(q.content).toLowerCase().includes(normalizedSearch) ||
-      q.type.toLowerCase().includes(normalizedSearch)
-    );
-  }, [questions, normalizedSearch]);
+    return questions.filter((q) => {
+      if (filterLevel && q.question_level !== filterLevel) return false;
+      if (filterDifficulty && q.question_difficulty !== filterDifficulty) return false;
+      if (normalizedSearch !== '') {
+        const matchContent = stripHtml(q.content).toLowerCase().includes(normalizedSearch);
+        const matchType = q.type.toLowerCase().includes(normalizedSearch);
+        const matchLevel = (q.question_level || '').toLowerCase().includes(normalizedSearch);
+        const matchDifficulty = (q.question_difficulty || '').toLowerCase().includes(normalizedSearch);
+        if (!matchContent && !matchType && !matchLevel && !matchDifficulty) return false;
+      }
+      return true;
+    });
+  }, [questions, normalizedSearch, filterLevel, filterDifficulty]);
 
   const normalizedFilterSubject = filterSubject.trim().toLowerCase();
   const selectedSubjectQuestions = useMemo(() => {
@@ -1655,6 +1716,14 @@ export default function BankSoalPage() {
           <p className="text-slate-500 text-sm">Kelola dan gunakan kembali soal untuk berbagai ujian</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {selectedIds.size > 0 && (
+            <button
+              onClick={deleteSelected}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 text-white font-semibold text-sm hover:bg-red-700 shadow-sm active:scale-95 transition-all"
+            >
+              <i className="fas fa-trash" /> Hapus Terpilih ({selectedIds.size})
+            </button>
+          )}
           {selectedIds.size > 1 && (
             <button
               onClick={openBulkEdit}
@@ -1690,7 +1759,7 @@ export default function BankSoalPage() {
 
       {/* Filter */}
       <div className="dash-card p-5">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
             <select value={filterSubject} onChange={e => setFilterSubject(e.target.value)} className="input-modern text-sm">
@@ -1710,6 +1779,27 @@ export default function BankSoalPage() {
             <select value={filterType} onChange={e => setFilterType(e.target.value)} className="input-modern text-sm">
               <option value="">Semua Tipe</option>
               {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-500 mb-1">Level Kognitif</label>
+            <select value={filterLevel} onChange={e => setFilterLevel(e.target.value)} className="input-modern text-sm">
+              <option value="">Semua Level</option>
+              <option value="C1">C1 - Mengingat</option>
+              <option value="C2">C2 - Memahami</option>
+              <option value="C3">C3 - Menerapkan</option>
+              <option value="C4">C4 - Menganalisis</option>
+              <option value="C5">C5 - Mengevaluasi</option>
+              <option value="C6">C6 - Mencipta</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-500 mb-1">Tingkat Kesukaran</label>
+            <select value={filterDifficulty} onChange={e => setFilterDifficulty(e.target.value)} className="input-modern text-sm">
+              <option value="">Semua Kesukaran</option>
+              <option value="mudah">Mudah</option>
+              <option value="sedang">Sedang</option>
+              <option value="sulit">Sulit</option>
             </select>
           </div>
           <div className="flex items-end">
@@ -1970,6 +2060,9 @@ export default function BankSoalPage() {
                             <div className="flex items-center gap-1 flex-shrink-0">
                               <button onClick={() => setPreviewQ(q)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-500" title="Preview">
                                 <i className="fas fa-eye text-xs" />
+                              </button>
+                              <button onClick={() => void duplicateQ(q)} className="p-1.5 rounded-lg hover:bg-purple-50 text-purple-600" title="Duplikasi / Salin Soal ini">
+                                <i className="fas fa-copy text-xs" />
                               </button>
                               <button onClick={() => openEdit(q)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500" title="Edit">
                                 <i className="fas fa-edit text-xs" />
