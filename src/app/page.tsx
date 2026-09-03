@@ -91,7 +91,7 @@ export default function GetStartedPage() {
             </div>
           </div>
 
-          {/* Date, Time & Login Button */}
+          {/* Date, Time & Login Button (Desktop Header) */}
           <div className="flex items-center gap-2.5 sm:gap-6 flex-shrink-0">
             <div className="flex flex-col items-end text-right">
               <span className="text-[10px] sm:text-xs font-semibold text-slate-300 leading-tight">
@@ -102,9 +102,10 @@ export default function GetStartedPage() {
               </span>
             </div>
 
+            {/* Tombol Masuk di Header untuk Tampilan Laptop / Desktop */}
             <Link
               href="/login"
-              className="group relative inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation"
+              className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation"
             >
               <span>Masuk</span>
               <i className="fas fa-arrow-right text-[10px] sm:text-xs transition-transform group-hover:translate-x-1" />
@@ -161,15 +162,26 @@ export default function GetStartedPage() {
             </h2>
           </div>
 
-          {/* 6. Deskripsi (DIBESARKAN & Margin bawah 18px sebelum Akses Akun di mobile) */}
-          <div className="text-center max-w-2xl mx-auto px-1 sm:px-2 mb-[18px] sm:mb-6">
+          {/* 6. Deskripsi (DIBESARKAN) */}
+          <div className="text-center max-w-2xl mx-auto px-1 sm:px-2">
             <p className="text-slate-200 text-[13px] xs:text-sm sm:text-base leading-relaxed font-normal">
               Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
             </p>
           </div>
 
+          {/* KHUSUS TAMPILAN MOBILE: Tombol Masuk dengan Margin Atas & Bawah 30px */}
+          <div className="flex sm:hidden justify-center my-[30px]">
+            <Link
+              href="/login"
+              className="group relative inline-flex items-center justify-center gap-2 px-8 py-3 w-full max-w-xs rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-sm font-bold shadow-xl shadow-blue-600/40 hover:shadow-blue-600/60 active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation text-center"
+            >
+              <span>Masuk ke Aplikasi</span>
+              <i className="fas fa-arrow-right text-xs transition-transform group-hover:translate-x-1" />
+            </Link>
+          </div>
+
           {/* 7. 4 Kartu Akses Sesuai Peran */}
-          <div className="space-y-2 sm:space-y-3">
+          <div className="space-y-2 sm:space-y-3 sm:mt-6">
             <div className="text-center">
               <h3 className="text-xs sm:text-sm font-bold text-white tracking-wide">Akses Akun Sesuai Peran</h3>
             </div>
