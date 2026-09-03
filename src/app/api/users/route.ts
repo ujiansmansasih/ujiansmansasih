@@ -104,6 +104,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Assignment Guru wajib format Mapel:Kelas dan minimal 1 data.' });
     }
 
+    const isSuperAdmin = String(adminID || '').trim().toLowerCase() === 'smansasihsmart';
+    if (!isSuperAdmin && (role === 'Kepala Sekolah' || userId.trim().toLowerCase() === 'smansasihsmart')) {
+      return NextResponse.json({
+        success: false,
+        message: 'Hanya Admin Utama (smansasihsmart) yang berhak membuat akun Kepala Sekolah atau Admin Utama.',
+      });
+    }
+
     // Cek duplikasi ID
     const { data: existing } = await supabaseAdmin
       .from('users')
@@ -142,6 +150,35 @@ export async function PUT(request: NextRequest) {
 
     if (String(role || '') === 'Guru' && !normalizeGuruAssignment(kelas)) {
       return NextResponse.json({ success: false, message: 'Assignment Guru wajib format Mapel:Kelas dan minimal 1 data.' });
+    }
+
+    const isSuperAdmin = String(adminID || '').trim().toLowerCase() === 'smansasihsmart';
+
+    // Cek target user yang mau diedit
+    const { data: targetUser } = await supabaseAdmin
+      .from('users')
+      .select('user_id, role')
+      .eq('user_id', userId)
+      .single();
+
+    if (targetUser) {
+      const isTargetProtected =
+        targetUser.user_id.toLowerCase() === 'smansasihsmart' ||
+        targetUser.role === 'Kepala Sekolah';
+
+      if (isTargetProtected && !isSuperAdmin) {
+        return NextResponse.json({
+          success: false,
+          message: 'Hanya Admin Utama (smansasihsmart) yang berhak mengedit akun Admin Utama atau Kepala Sekolah.',
+        });
+      }
+    }
+
+    if (!isSuperAdmin && (role === 'Kepala Sekolah' || (newUserId && newUserId.toLowerCase() === 'smansasihsmart'))) {
+      return NextResponse.json({
+        success: false,
+        message: 'Hanya Admin Utama (smansasihsmart) yang berhak mengatur akun Kepala Sekolah.',
+      });
     }
 
     const updates: Record<string, unknown> = {};
@@ -200,6 +237,26 @@ export async function DELETE(request: NextRequest) {
     const skippedSelf = ids.length - deletableIds.length;
     if (deletableIds.length === 0) {
       return NextResponse.json({ success: false, message: 'Tidak bisa menghapus akun sendiri.' });
+    }
+
+    const isSuperAdmin = String(adminID || '').trim().toLowerCase() === 'smansasihsmart';
+
+    if (!isSuperAdmin) {
+      const { data: protectedUsers } = await supabaseAdmin
+        .from('users')
+        .select('user_id, role')
+        .in('user_id', deletableIds);
+
+      const hasProtected = (protectedUsers || []).some(
+        u => u.user_id.toLowerCase() === 'smansasihsmart' || u.role === 'Kepala Sekolah'
+      );
+
+      if (hasProtected) {
+        return NextResponse.json({
+          success: false,
+          message: 'Hanya Admin Utama (smansasihsmart) yang berhak menghapus akun Admin Utama atau Kepala Sekolah.',
+        });
+      }
     }
 
     const { error } = await supabaseAdmin

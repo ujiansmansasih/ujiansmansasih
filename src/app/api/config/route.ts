@@ -142,7 +142,13 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 
-    // Update config keys
+    // Hanya Admin Utama (smansasihsmart) yang dapat mengubah konfigurasi sistem
+    if (adminID.trim().toLowerCase() !== 'smansasihsmart') {
+      return NextResponse.json({
+        success: false,
+        message: 'Akses ditolak. Hanya Admin Utama (smansasihsmart) yang berhak mengubah Pengaturan Sistem.',
+      }, { status: 403 });
+    }
     if (updates && typeof updates === 'object' && !Array.isArray(updates)) {
       for (const [key, value] of Object.entries(updates as Record<string, unknown>)) {
         await supabaseAdmin

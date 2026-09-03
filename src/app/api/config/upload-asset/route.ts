@@ -73,6 +73,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' }, { status: 403 });
     }
 
+    // Hanya Admin Utama (smansasihsmart) yang dapat mengunggah aset sistem
+    if (adminID.trim().toLowerCase() !== 'smansasihsmart') {
+      return NextResponse.json({
+        success: false,
+        message: 'Akses ditolak. Hanya Admin Utama (smansasihsmart) yang berhak mengunggah aset sistem.',
+      }, { status: 403 });
+    }
+
     if (!file) {
       return NextResponse.json({ success: false, message: 'File tidak ditemukan.' }, { status: 400 });
     }

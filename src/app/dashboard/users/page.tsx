@@ -192,6 +192,12 @@ export default function UsersPage() {
       .filter(v => v && v !== '-');
   }
 
+  const isSuperAdmin = session?.role === 'Admin' && session?.userID?.trim().toLowerCase() === 'smansasihsmart';
+
+  function isProtectedUser(u: { user_id: string; role: string }) {
+    return u.user_id.toLowerCase() === 'smansasihsmart' || u.role === 'Kepala Sekolah';
+  }
+
   function openNew() {
     setEditUser(null);
     setForm({ ...EMPTY_USER });
@@ -201,6 +207,10 @@ export default function UsersPage() {
   }
 
   function openEdit(user: User) {
+    if (!isSuperAdmin && isProtectedUser(user)) {
+      alert('Hanya Admin Utama (smansasihsmart) yang berhak mengedit akun Admin Utama atau Kepala Sekolah.');
+      return;
+    }
     setEditUser(user);
     const normalizedKelas = user.role === 'Guru'
       ? (normalizeGuruAssignment(user.kelas) || '-')
@@ -249,6 +259,10 @@ export default function UsersPage() {
 
   async function toggleActive(user: User) {
     if (!session) return;
+    if (!isSuperAdmin && isProtectedUser(user)) {
+      alert('Hanya Admin Utama (smansasihsmart) yang berhak mengubah status akun ini.');
+      return;
+    }
     const res = await fetch('/api/users', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -269,6 +283,13 @@ export default function UsersPage() {
     if (session?.userID === userId) {
       alert('Tidak bisa menghapus akun sendiri.');
       return;
+    }
+    if (!isSuperAdmin) {
+      const u = users.find(x => x.user_id === userId);
+      if (u && isProtectedUser(u)) {
+        alert('Hanya Admin Utama (smansasihsmart) yang berhak menghapus akun Admin Utama atau Kepala Sekolah.');
+        return;
+      }
     }
     if (!session || !confirm('Hapus user ini?')) return;
     const res = await fetch('/api/users', {
@@ -301,7 +322,14 @@ export default function UsersPage() {
   async function deleteSelectedUsers() {
     if (!session || selectedUserIds.size === 0) return;
 
-    const userIds = Array.from(selectedUserIds).filter(id => id !== session.userID);
+    const userIds = Array.from(selectedUserIds).filter(id => {
+      if (id === session.userID) return false;
+      if (!isSuperAdmin) {
+        const u = users.find(x => x.user_id === id);
+        if (u && isProtectedUser(u)) return false;
+      }
+      return true;
+    });
     if (userIds.length === 0) {
       alert('Tidak ada user yang bisa dihapus.');
       return;
@@ -516,7 +544,11 @@ export default function UsersPage() {
     return matchSearch && matchRole && matchKelas && matchStatus;
   }));
 
-  const selectableFilteredUsers = filtered.filter(u => u.user_id !== session?.userID);
+  const selectableFilteredUsers = filtered.filter(u => {
+    if (u.user_id === session?.userID) return false;
+    if (!isSuperAdmin && isProtectedUser(u)) return false;
+    return true;
+  });
   const selectableFilteredIds = selectableFilteredUsers.map(u => u.user_id);
   const selectedVisibleCount = selectableFilteredIds.filter(id => selectedUserIds.has(id)).length;
   const allVisibleSelected = selectableFilteredIds.length > 0 && selectedVisibleCount === selectableFilteredIds.length;
@@ -700,6 +732,7 @@ export default function UsersPage() {
               {filtered.map(user => {
                 const isSelfUser = user.user_id === session?.userID;
                 const selected = selectedUserIds.has(user.user_id);
+                const canManageUser = isSuperAdmin || !isProtectedUser(user);
 
                 return (
                   <div key={user.user_id} className={`p-3 space-y-2.5 ${selected ? 'bg-blue-50/40' : ''}`}>
@@ -715,14 +748,17 @@ export default function UsersPage() {
                           className="mt-1 w-4 h-4 accent-blue-500 cursor-pointer disabled:cursor-not-allowed"
                           checked={selected}
                           onChange={() => toggleSelectUser(user.user_id)}
-                          disabled={isSelfUser}
-                          title={isSelfUser ? 'Akun Anda tidak bisa dipilih untuk hapus massal.' : 'Pilih user'}
+                          disabled={isSelfUser || !canManageUser}
+                          title={isSelfUser ? 'Akun Anda tidak bisa dipilih untuk hapus massal.' : !canManageUser ? 'Hanya Admin Utama yang berhak mengelola akun ini.' : 'Pilih user'}
                         />
                       </div>
                     </div>
 
                     {isSelfUser && (
                       <p className="text-[11px] text-slate-400 -mt-1">Akun Anda tidak bisa dihapus.</p>
+                    )}
+                    {!canManageUser && !isSelfUser && (
+                      <p className="text-[11px] text-amber-600 -mt-1"><i className="fas fa-lock text-[10px] mr-1" />Akun dilindungi Admin Utama</p>
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -743,21 +779,31 @@ export default function UsersPage() {
                     </div>
 
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                      <button onClick={() => toggleActive(user)}
-                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
+                      <button onClick={() => canManageUser && toggleActive(user)}
+                        disabled={!canManageUser}
+                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${!canManageUser ? 'opacity-60 cursor-not-allowed' : ''} ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}
+                        title={!canManageUser ? 'Hanya Admin Utama yang berhak mengubah status akun ini' : ''}>
                         {user.is_active ? 'Aktif' : 'Non-Aktif'}
                       </button>
                       <div className="flex items-center gap-2 flex-wrap sm:justify-end">
-                        <button onClick={() => openEdit(user)} className="px-2.5 py-1.5 rounded-lg border border-amber-200 text-amber-600 hover:bg-amber-50 text-xs font-semibold transition-all">
-                          <i className="fas fa-edit mr-1" /> Edit
-                        </button>
-                        <button
-                          onClick={() => deleteUser(user.user_id)}
-                          disabled={isSelfUser}
-                          className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <i className="fas fa-trash mr-1" /> Hapus
-                        </button>
+                        {canManageUser ? (
+                          <>
+                            <button onClick={() => openEdit(user)} className="px-2.5 py-1.5 rounded-lg border border-amber-200 text-amber-600 hover:bg-amber-50 text-xs font-semibold transition-all">
+                              <i className="fas fa-edit mr-1" /> Edit
+                            </button>
+                            <button
+                              onClick={() => deleteUser(user.user_id)}
+                              disabled={isSelfUser}
+                              className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <i className="fas fa-trash mr-1" /> Hapus
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 bg-slate-100 px-2 py-1 rounded flex items-center gap-1">
+                            <i className="fas fa-lock text-[10px]" /> Terproteksi
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -774,6 +820,7 @@ export default function UsersPage() {
                   {filtered.map(user => {
                     const isSelfUser = user.user_id === session?.userID;
                     const selected = selectedUserIds.has(user.user_id);
+                    const canManageUser = isSuperAdmin || !isProtectedUser(user);
                     return (
                       <tr key={user.user_id} className={selected ? 'bg-blue-50' : ''}>
                         <td>
@@ -781,9 +828,9 @@ export default function UsersPage() {
                             type="checkbox"
                             checked={selected}
                             onChange={() => toggleSelectUser(user.user_id)}
-                            disabled={isSelfUser}
+                            disabled={isSelfUser || !canManageUser}
                             className="w-4 h-4 accent-blue-500 cursor-pointer disabled:cursor-not-allowed"
-                            title={isSelfUser ? 'Akun Anda tidak bisa dipilih untuk hapus massal.' : 'Pilih user'}
+                            title={isSelfUser ? 'Akun Anda tidak bisa dipilih untuk hapus massal.' : !canManageUser ? 'Hanya Admin Utama yang berhak mengelola akun ini.' : 'Pilih user'}
                           />
                         </td>
                         <td><code className="text-xs bg-slate-100 px-2 py-1 rounded">{user.user_id}</code></td>
@@ -803,23 +850,34 @@ export default function UsersPage() {
                         </td>
                         <td className="text-sm text-slate-500 max-w-[220px] truncate">{user.kelas || '-'}</td>
                         <td>
-                          <button onClick={() => toggleActive(user)}
-                            className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}>
+                          <button onClick={() => canManageUser && toggleActive(user)}
+                            disabled={!canManageUser}
+                            className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${!canManageUser ? 'opacity-60 cursor-not-allowed' : ''} ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}
+                            title={!canManageUser ? 'Hanya Admin Utama yang berhak mengubah status akun ini' : ''}>
                             {user.is_active ? 'Aktif' : 'Non-Aktif'}
                           </button>
                         </td>
                         <td>
                           <div className="flex items-center gap-1">
-                            <button onClick={() => openEdit(user)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 transition-all">
-                              <i className="fas fa-edit" />
-                            </button>
-                            <button
-                              onClick={() => deleteUser(user.user_id)}
-                              disabled={isSelfUser}
-                              className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                            >
-                              <i className="fas fa-trash" />
-                            </button>
+                            {canManageUser ? (
+                              <>
+                                <button onClick={() => openEdit(user)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 transition-all" title="Edit">
+                                  <i className="fas fa-edit" />
+                                </button>
+                                <button
+                                  onClick={() => deleteUser(user.user_id)}
+                                  disabled={isSelfUser}
+                                  className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                                  title="Hapus"
+                                >
+                                  <i className="fas fa-trash" />
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-slate-300 px-2 py-1 flex items-center gap-1 text-xs" title="Hanya Admin Utama yang berhak mengedit/menghapus akun ini">
+                                <i className="fas fa-lock" />
+                              </span>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -916,8 +974,8 @@ export default function UsersPage() {
                   className="input-modern">
                   <option value="Siswa">Siswa</option>
                   <option value="Guru">Guru</option>
-                  <option value="Kepala Sekolah">Kepala Sekolah</option>
-                  <option value="Admin">Admin</option>
+                  {isSuperAdmin && <option value="Kepala Sekolah">Kepala Sekolah</option>}
+                  {isSuperAdmin && <option value="Admin">Admin</option>}
                 </select>
               </div>
               <div className={form.role === 'Guru' ? 'sm:col-span-2' : ''}>

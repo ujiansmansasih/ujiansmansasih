@@ -97,6 +97,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       router.replace('/dashboard');
       return;
     }
+    const isSuperAdmin = s.role === 'Admin' && s.userID?.trim().toLowerCase() === 'smansasihsmart';
+    if (s.role === 'Admin' && !isSuperAdmin && (pathname === '/dashboard/config' || pathname.startsWith('/dashboard/config/'))) {
+      router.replace('/dashboard');
+      return;
+    }
     setSession(s);
   }, [pathname, router]);
 
@@ -183,9 +188,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }
 
+  const isSuperAdmin = session?.role === 'Admin' && session?.userID?.trim().toLowerCase() === 'smansasihsmart';
+
   const menu =
     session?.role === 'Admin'
-      ? menuAdmin
+      ? (isSuperAdmin ? menuAdmin : menuAdmin.filter(m => m.href !== '/dashboard/config'))
       : session?.role === 'Kepala Sekolah'
         ? menuKepalaSekolah
         : menuGuru;

@@ -132,6 +132,10 @@ export default function ConfigPage() {
     const raw = sessionStorage.getItem('ujianSession');
     const nextSession = normalizeSessionFromStorage(raw);
     if (!nextSession) return;
+    if (nextSession.userID?.trim().toLowerCase() !== 'smansasihsmart') {
+      window.location.href = '/dashboard';
+      return;
+    }
     setSession(nextSession);
 
     async function loadConfig() {
