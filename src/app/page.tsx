@@ -72,7 +72,7 @@ export default function GetStartedPage() {
       {/* ========================================================================= */}
       <div className="min-h-[100dvh] flex flex-col justify-between relative z-10">
         
-        {/* Navigation Header (Edge-to-Edge Full Width) */}
+        {/* Navigation Header (Edge-to-Edge Full Width on Laptop/Desktop) */}
         <header className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/75 flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <img
@@ -113,10 +113,10 @@ export default function GetStartedPage() {
         </header>
 
         {/* Main Content Halaman 1 */}
-        <div className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-3 sm:py-6 space-y-3.5 sm:space-y-5">
+        <div className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-3 sm:py-6">
           
-          {/* 1. Logo Utama SIMUTU (Rapat & Proporsional Tanpa Gap Berlebihan) */}
-          <div className="flex justify-center items-center">
+          {/* 1. Logo Utama SIMUTU (Margin bawah 16px di mobile) */}
+          <div className="flex justify-center items-center mb-4 sm:mb-6">
             <div className="relative flex items-center justify-center">
               <div className="absolute w-24 h-24 xs:w-28 xs:h-28 sm:w-36 sm:h-36 rounded-full bg-blue-500/30 blur-lg pointer-events-none" />
               <div className="absolute w-28 h-28 xs:w-32 xs:h-32 sm:w-40 sm:h-40 rounded-full border border-blue-400/20 pointer-events-none" />
@@ -134,8 +134,8 @@ export default function GetStartedPage() {
             </div>
           </div>
 
-          {/* 2 & 3. SMA NEGERI 1 SUMBERASIH & Sumatif Akhir Tahun */}
-          <div className="flex flex-col items-center gap-1.5 text-center">
+          {/* 2 & 3. SMA NEGERI 1 SUMBERASIH & Sumatif Akhir Tahun (Setelah sumatif margin 16px di mobile) */}
+          <div className="flex flex-col items-center gap-1.5 text-center mb-4 sm:mb-6">
             {/* 2. SMA NEGERI 1 SUMBERASIH */}
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold bg-blue-500/15 text-blue-300 border border-blue-400/30 backdrop-blur-sm shadow-sm max-w-full">
               <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse flex-shrink-0" />
@@ -150,7 +150,7 @@ export default function GetStartedPage() {
           </div>
 
           {/* 4 & 5. Judul SIMUTU & Sistem Manajemen Ujian Terpadu */}
-          <div className="text-center space-y-1 sm:space-y-1.5">
+          <div className="text-center space-y-1 sm:space-y-1.5 mb-2.5 sm:mb-3.5">
             {/* 4. SIMUTU */}
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-none font-heading">
               SIMUTU
@@ -161,15 +161,15 @@ export default function GetStartedPage() {
             </h2>
           </div>
 
-          {/* 6. Deskripsi (DIBESARKAN & Mengisi Ruang dengan Nyaman) */}
-          <div className="text-center max-w-2xl mx-auto px-1 sm:px-2">
+          {/* 6. Deskripsi (DIBESARKAN & Margin bawah 18px sebelum Akses Akun di mobile) */}
+          <div className="text-center max-w-2xl mx-auto px-1 sm:px-2 mb-[18px] sm:mb-6">
             <p className="text-slate-200 text-[13px] xs:text-sm sm:text-base leading-relaxed font-normal">
               Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
             </p>
           </div>
 
           {/* 7. 4 Kartu Akses Sesuai Peran */}
-          <div className="space-y-2 sm:space-y-3 pt-1 sm:pt-2">
+          <div className="space-y-2 sm:space-y-3">
             <div className="text-center">
               <h3 className="text-xs sm:text-sm font-bold text-white tracking-wide">Akses Akun Sesuai Peran</h3>
             </div>
