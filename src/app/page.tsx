@@ -68,12 +68,12 @@ export default function GetStartedPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* HALAMAN 1: Header Navigasi, Hero Logo, Judul & 4 Kartu Akses Role         */}
+      {/* HALAMAN 1: Header Navigasi Full-Width, Hero Logo, Judul & 4 Kartu Role   */}
       {/* ========================================================================= */}
       <div className="min-h-[100dvh] flex flex-col justify-between relative z-10">
         
-        {/* Navigation Header */}
-        <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/60 flex-shrink-0">
+        {/* Navigation Header (Edge-to-Edge Full Width without side cutoff) */}
+        <header className="w-full px-4 sm:px-8 lg:px-12 py-3.5 sm:py-4 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/75 flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <img
               src="/icon-simutu.webp"
@@ -91,8 +91,8 @@ export default function GetStartedPage() {
             </div>
           </div>
 
-          {/* Date, Time & Login Button */}
-          <div className="flex items-center gap-2.5 sm:gap-4 flex-shrink-0">
+          {/* Date, Time (Mobile & Desktop) & Login Button */}
+          <div className="flex items-center gap-2.5 sm:gap-6 flex-shrink-0">
             <div className="flex flex-col items-end text-right">
               <span className="text-[10px] sm:text-xs font-semibold text-slate-300 leading-tight">
                 {dateStr || 'Memuat tanggal...'}
@@ -112,14 +112,12 @@ export default function GetStartedPage() {
           </div>
         </header>
 
-        {/* Main Content Halaman 1 (Breathes naturally and evenly across mobile height) */}
-        <div className="flex-1 flex flex-col justify-around max-w-5xl mx-auto w-full px-3.5 sm:px-6 lg:px-8 py-4 sm:py-8">
+        {/* Main Content Halaman 1 (Generously spaced across mobile height) */}
+        <div className="flex-1 flex flex-col justify-between max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
           
-          {/* Upper Section: Glowing Logo, Badges, and Title */}
-          <div className="space-y-4 sm:space-y-6 text-center max-w-3xl mx-auto flex flex-col items-center">
-            
-            {/* Floating Glowing Embossed Logo */}
-            <div className="relative flex items-center justify-center mb-1 sm:mb-2">
+          {/* 1. Floating Glowing Logo */}
+          <div className="flex justify-center items-center pt-2 sm:pt-4">
+            <div className="relative flex items-center justify-center">
               <div className="absolute w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-blue-500/30 blur-xl pointer-events-none" />
               <div className="absolute w-32 h-32 sm:w-40 sm:h-40 rounded-full border border-blue-400/20 pointer-events-none" />
               
@@ -134,7 +132,11 @@ export default function GetStartedPage() {
                 />
               </div>
             </div>
+          </div>
 
+          {/* 2. School Badges & Title Block (Plentiful spacing below logo) */}
+          <div className="text-center max-w-3xl mx-auto my-4 sm:my-6 space-y-3 sm:space-y-4">
+            
             {/* School & Active Exam Badges */}
             <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/30 backdrop-blur-sm shadow-sm max-w-full truncate">
@@ -155,14 +157,14 @@ export default function GetStartedPage() {
                   Sistem Manajemen Ujian Terpadu
                 </span>
               </h1>
-              <p className="text-slate-300 text-xs sm:text-sm lg:text-base max-w-2xl mx-auto leading-relaxed font-normal pt-1 px-2">
+              <p className="text-slate-300 text-xs sm:text-sm lg:text-base max-w-2xl mx-auto leading-relaxed font-normal pt-1.5 px-2">
                 Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
               </p>
             </div>
           </div>
 
-          {/* Lower Section: 4 Role Access Cards (4 Kolom Berjejer Rapi di Mobile & Desktop) */}
-          <div className="space-y-2.5 sm:space-y-4 pt-4 sm:pt-6">
+          {/* 3. 4 Role Access Cards (4 Kolom Berjejer Rapi) */}
+          <div className="space-y-2.5 sm:space-y-3.5 pb-2 sm:pb-4">
             <div className="text-center">
               <h3 className="text-xs sm:text-base font-bold text-white tracking-wide">Akses Akun Sesuai Peran</h3>
             </div>
@@ -226,11 +228,11 @@ export default function GetStartedPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* HALAMAN 2: Fitur Unggulan SIMUTU (Bento Grid) & Footer                     */}
+      {/* HALAMAN 2: Fitur Unggulan SIMUTU (Bento Grid) & Footer Full-Width         */}
       {/* ========================================================================= */}
       <div id="fitur" className="min-h-[100dvh] flex flex-col justify-between relative z-10 border-t border-white/10 bg-slate-950/80 backdrop-blur-sm">
         
-        <main className="flex-1 max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-8 sm:py-14 w-full space-y-6 sm:space-y-8 flex flex-col justify-center">
+        <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 w-full space-y-6 sm:space-y-8 flex flex-col justify-center">
           
           <div className="text-center space-y-1.5 sm:space-y-2 max-w-2xl mx-auto px-2">
             <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-blue-400 bg-blue-500/10 px-2.5 sm:px-3 py-1 rounded-full border border-blue-500/20">
@@ -315,8 +317,8 @@ export default function GetStartedPage() {
           </div>
         </main>
 
-        {/* Footer */}
-        <footer className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 text-center sm:text-left text-[11px] sm:text-xs text-slate-400 flex-shrink-0">
+        {/* Footer (Edge-to-Edge Full Width) */}
+        <footer className="w-full px-4 sm:px-8 lg:px-12 py-4 sm:py-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 text-center sm:text-left text-[11px] sm:text-xs text-slate-400 flex-shrink-0">
           <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
             <img src="/icon-simutu.webp" alt="SIMUTU" className="w-4 h-4 sm:w-5 sm:h-5 object-contain" />
             <span className="font-semibold text-slate-300">SIMUTU</span>
