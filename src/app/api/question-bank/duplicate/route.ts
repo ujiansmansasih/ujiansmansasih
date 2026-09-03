@@ -1,5 +1,5 @@
 // src/app/api/question-bank/duplicate/route.ts
-// Duplikasi / Kloning Butir Soal di Bank Soal ke Kelas Lain
+// Duplikasi / Kloning Butir Soal di Bank Soal ke Kelas Lain secara Ketat & Presisi
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -8,6 +8,14 @@ import { canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 export const dynamic = 'force-dynamic';
+
+function cleanContent(str: string): string {
+  return String(str || '')
+    .replace(/<[^>]*>/g, ' ')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,7 +35,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'sourceBankId wajib disertakan.' }, { status: 400 });
     }
 
-    // 1. Ambil data soal sumber
+    // 1. Ambil data butir soal sumber secara lengkap
     const { data: sourceQ, error: fetchError } = await supabaseAdmin
       .from('question_bank')
       .select('*')
@@ -46,7 +54,9 @@ export async function POST(request: NextRequest) {
     const finalSubject = targetSubject || sourceQ.subject;
     const activeJenisUjian = await getActiveJenisUjian();
     const isEssay = sourceQ.type === 'Esai';
-    const finalPoint = isEssay ? 0 : (sourceQ.point || 1);
+    // Poin harus presisi sama dengan soal sumber
+    const finalPoint = isEssay ? 0 : Number(sourceQ.point !== undefined && sourceQ.point !== null ? sourceQ.point : 1);
+    const sourceClean = cleanContent(sourceQ.content);
 
     // Kumpulkan daftar kelas tujuan
     const rawTargetClasses =
@@ -64,26 +74,24 @@ export async function POST(request: NextRequest) {
 
     let replacedCount = 0;
     let insertedCount = 0;
+    const targetStatusList: Array<{ kelas: string; action: 'replaced' | 'inserted'; point: number }> = [];
 
     for (const tKelas of cleanTargets) {
-      // Cari apakah soal dengan konten yang sama sudah ada di kelas tujuan
-      let existingTargetId: string | null = null;
-      if (replaceExisting !== false) {
-        const { data: existingRows } = await supabaseAdmin
-          .from('question_bank')
-          .select('bank_id')
-          .eq('subject', finalSubject)
-          .eq('kelas', tKelas)
-          .eq('content', sourceQ.content)
-          .limit(1);
+      // Ambil seluruh soal mapel tersebut di kelas tujuan untuk matching secara akurat
+      const { data: existingRows } = await supabaseAdmin
+        .from('question_bank')
+        .select('*')
+        .eq('subject', finalSubject)
+        .eq('kelas', tKelas);
 
-        if (existingRows && existingRows.length > 0) {
-          existingTargetId = existingRows[0].bank_id;
-        }
+      let matchedRow: typeof sourceQ | null = null;
+
+      if (replaceExisting !== false && existingRows && existingRows.length > 0) {
+        matchedRow = existingRows.find((r) => cleanContent(r.content) === sourceClean) || null;
       }
 
-      if (existingTargetId) {
-        // Update / gantikan soal lama di kelas tujuan
+      if (matchedRow) {
+        // Soal sudah ada di kelas tujuan -> SINKRONKAN agar isi, opsi, kunci, dan POIN sama persis!
         const { error: updateError } = await supabaseAdmin
           .from('question_bank')
           .update({
@@ -95,16 +103,19 @@ export async function POST(request: NextRequest) {
             is_required: sourceQ.is_required !== false,
             point: finalPoint,
             tags: sourceQ.tags || [],
+            question_level: sourceQ.question_level || '-',
+            question_difficulty: sourceQ.question_difficulty || '-',
             jenis_ujian: sourceQ.jenis_ujian || activeJenisUjian || DEFAULT_JENIS_UJIAN,
           })
-          .eq('bank_id', existingTargetId);
+          .eq('bank_id', matchedRow.bank_id);
 
         if (updateError) {
           throw updateError;
         }
         replacedCount++;
+        targetStatusList.push({ kelas: tKelas, action: 'replaced', point: finalPoint });
       } else {
-        // Insert soal baru di kelas tujuan
+        // Soal belum ada di kelas tujuan -> INSERT baru dengan nilai dan poin yang persis sama
         const newBankId = `BNK-${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
         const { error: insertError } = await supabaseAdmin.from('question_bank').insert({
           bank_id: newBankId,
@@ -118,6 +129,8 @@ export async function POST(request: NextRequest) {
           is_required: sourceQ.is_required !== false,
           point: finalPoint,
           tags: sourceQ.tags || [],
+          question_level: sourceQ.question_level || '-',
+          question_difficulty: sourceQ.question_difficulty || '-',
           jenis_ujian: sourceQ.jenis_ujian || activeJenisUjian || DEFAULT_JENIS_UJIAN,
           created_by: user.user_id || 'Guru',
         });
@@ -126,17 +139,43 @@ export async function POST(request: NextRequest) {
           throw insertError;
         }
         insertedCount++;
+        targetStatusList.push({ kelas: tKelas, action: 'inserted', point: finalPoint });
       }
     }
 
+    // Hitung total poin dan jumlah soal terkini untuk setiap kelas target
+    const targetClassSummary: Record<string, { totalPoint: number; totalSoal: number }> = {};
+    for (const tKelas of cleanTargets) {
+      const { data: qList } = await supabaseAdmin
+        .from('question_bank')
+        .select('type, point')
+        .eq('subject', finalSubject)
+        .eq('kelas', tKelas);
+
+      const tot = (qList || []).reduce(
+        (sum, q) => sum + (q.type === 'Esai' ? 0 : Number(q.point || 0)),
+        0
+      );
+      targetClassSummary[tKelas] = {
+        totalPoint: tot,
+        totalSoal: (qList || []).length,
+      };
+    }
+
     const summaryParts: string[] = [];
-    if (replacedCount > 0) summaryParts.push(`${replacedCount} soal diperbarui/digantikan`);
-    if (insertedCount > 0) summaryParts.push(`${insertedCount} soal baru ditambahkan`);
+    if (replacedCount > 0) summaryParts.push(`${replacedCount} soal diperbarui/disinkronkan`);
+    if (insertedCount > 0) summaryParts.push(`${insertedCount} butir baru ditambahkan`);
+
+    const summaryText = Object.entries(targetClassSummary)
+      .map(([k, s]) => `Kelas ${k}: ${s.totalSoal} soal (${s.totalPoint} poin)`)
+      .join(' | ');
 
     return NextResponse.json({
       success: true,
-      message: `Butir soal berhasil dikloning ke kelas ${cleanTargets.join(', ')} (${summaryParts.join(', ') || 'selesai'}).`,
+      message: `Butir soal (${sourceQ.type} - ${finalPoint} Poin) berhasil dikloning ke: ${cleanTargets.join(', ')}. Status sekarang -> ${summaryText}`,
+      point: finalPoint,
       targetClasses: cleanTargets,
+      summary: targetClassSummary,
     });
   } catch (err) {
     console.error('Duplicate bank question error:', err);
