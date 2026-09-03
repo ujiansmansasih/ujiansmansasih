@@ -68,17 +68,17 @@ export default function GetStartedPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* HALAMAN 1: Header Navigasi Full-Width, Hero Logo, Judul & 4 Kartu Role   */}
+      {/* HALAMAN 1: Header Navigasi, Hero Logo, Urutan Elemen & 4 Kartu Akses Role */}
       {/* ========================================================================= */}
       <div className="min-h-[100dvh] flex flex-col justify-between relative z-10">
         
-        {/* Navigation Header (Edge-to-Edge Full Width without side cutoff) */}
-        <header className="w-full px-4 sm:px-8 lg:px-12 py-3.5 sm:py-4 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/75 flex-shrink-0">
+        {/* Navigation Header (Edge-to-Edge Full Width) */}
+        <header className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/75 flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <img
               src="/icon-simutu.webp"
               alt="Logo SIMUTU"
-              className="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_12px_rgba(37,99,235,0.4)] flex-shrink-0 transition-transform hover:scale-105"
+              className="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_12px_rgba(37,99,235,0.4)] flex-shrink-0 transition-transform hover:scale-105"
               onError={(e) => {
                 e.currentTarget.src = '/icon-simutu.png';
               }}
@@ -91,7 +91,7 @@ export default function GetStartedPage() {
             </div>
           </div>
 
-          {/* Date, Time (Mobile & Desktop) & Login Button */}
+          {/* Date, Time & Login Button */}
           <div className="flex items-center gap-2.5 sm:gap-6 flex-shrink-0">
             <div className="flex flex-col items-end text-right">
               <span className="text-[10px] sm:text-xs font-semibold text-slate-300 leading-tight">
@@ -112,20 +112,20 @@ export default function GetStartedPage() {
           </div>
         </header>
 
-        {/* Main Content Halaman 1 (Generously spaced across mobile height) */}
-        <div className="flex-1 flex flex-col justify-between max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
+        {/* Main Content Halaman 1 */}
+        <div className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-3 sm:py-6 space-y-3.5 sm:space-y-5">
           
-          {/* 1. Floating Glowing Logo */}
-          <div className="flex justify-center items-center pt-2 sm:pt-4">
+          {/* 1. Logo Utama SIMUTU (Rapat & Proporsional Tanpa Gap Berlebihan) */}
+          <div className="flex justify-center items-center">
             <div className="relative flex items-center justify-center">
-              <div className="absolute w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-blue-500/30 blur-xl pointer-events-none" />
-              <div className="absolute w-32 h-32 sm:w-40 sm:h-40 rounded-full border border-blue-400/20 pointer-events-none" />
+              <div className="absolute w-24 h-24 xs:w-28 xs:h-28 sm:w-36 sm:h-36 rounded-full bg-blue-500/30 blur-lg pointer-events-none" />
+              <div className="absolute w-28 h-28 xs:w-32 xs:h-32 sm:w-40 sm:h-40 rounded-full border border-blue-400/20 pointer-events-none" />
               
-              <div className="relative z-10 w-24 h-24 xs:w-28 xs:h-28 sm:w-32 sm:h-32 md:w-36 md:h-36 transition-transform duration-300 hover:scale-105 flex items-center justify-center">
+              <div className="relative z-10 w-20 h-20 xs:w-24 xs:h-24 sm:w-32 sm:h-32 transition-transform duration-300 hover:scale-105 flex items-center justify-center">
                 <img
                   src="/icon-simutu.webp"
                   alt="Logo Utama SIMUTU"
-                  className="w-full h-full object-contain filter drop-shadow-[0_10px_24px_rgba(37,99,235,0.55)]"
+                  className="w-full h-full object-contain filter drop-shadow-[0_8px_20px_rgba(37,99,235,0.55)]"
                   onError={(e) => {
                     e.currentTarget.src = '/icon-simutu.png';
                   }}
@@ -134,47 +134,52 @@ export default function GetStartedPage() {
             </div>
           </div>
 
-          {/* 2. School Badges & Title Block (Plentiful spacing below logo) */}
-          <div className="text-center max-w-3xl mx-auto my-4 sm:my-6 space-y-3 sm:space-y-4">
+          {/* 2 & 3. SMA NEGERI 1 SUMBERASIH & Sumatif Akhir Tahun */}
+          <div className="flex flex-col items-center gap-1.5 text-center">
+            {/* 2. SMA NEGERI 1 SUMBERASIH */}
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold bg-blue-500/15 text-blue-300 border border-blue-400/30 backdrop-blur-sm shadow-sm max-w-full">
+              <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse flex-shrink-0" />
+              <span className="truncate tracking-wide">{appName}</span>
+            </span>
             
-            {/* School & Active Exam Badges */}
-            <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/30 backdrop-blur-sm shadow-sm max-w-full truncate">
-                <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse flex-shrink-0" />
-                <span className="truncate">{appName}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 backdrop-blur-sm max-w-full truncate">
-                <i className="fas fa-layer-group text-[10px] sm:text-[11px] flex-shrink-0" />
-                <span className="truncate">{activeJenisUjian}</span>
-              </span>
-            </div>
-
-            {/* Main Title & Subtitle */}
-            <div className="space-y-1.5 sm:space-y-2">
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.1] font-heading">
-                SIMUTU
-                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 text-lg xs:text-xl sm:text-3xl lg:text-4xl font-extrabold mt-1 sm:mt-2">
-                  Sistem Manajemen Ujian Terpadu
-                </span>
-              </h1>
-              <p className="text-slate-300 text-xs sm:text-sm lg:text-base max-w-2xl mx-auto leading-relaxed font-normal pt-1.5 px-2">
-                Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
-              </p>
-            </div>
+            {/* 3. Sumatif Akhir Tahun */}
+            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/30 backdrop-blur-sm shadow-sm max-w-full">
+              <i className="fas fa-layer-group text-[10px] sm:text-xs flex-shrink-0" />
+              <span className="truncate">{activeJenisUjian}</span>
+            </span>
           </div>
 
-          {/* 3. 4 Role Access Cards (4 Kolom Berjejer Rapi) */}
-          <div className="space-y-2.5 sm:space-y-3.5 pb-2 sm:pb-4">
+          {/* 4 & 5. Judul SIMUTU & Sistem Manajemen Ujian Terpadu */}
+          <div className="text-center space-y-1 sm:space-y-1.5">
+            {/* 4. SIMUTU */}
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-none font-heading">
+              SIMUTU
+            </h1>
+            {/* 5. Sistem Manajemen Ujian Terpadu */}
+            <h2 className="text-lg xs:text-xl sm:text-2xl lg:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 leading-snug">
+              Sistem Manajemen Ujian Terpadu
+            </h2>
+          </div>
+
+          {/* 6. Deskripsi (DIBESARKAN & Mengisi Ruang dengan Nyaman) */}
+          <div className="text-center max-w-2xl mx-auto px-1 sm:px-2">
+            <p className="text-slate-200 text-[13px] xs:text-sm sm:text-base leading-relaxed font-normal">
+              Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
+            </p>
+          </div>
+
+          {/* 7. 4 Kartu Akses Sesuai Peran */}
+          <div className="space-y-2 sm:space-y-3 pt-1 sm:pt-2">
             <div className="text-center">
-              <h3 className="text-xs sm:text-base font-bold text-white tracking-wide">Akses Akun Sesuai Peran</h3>
+              <h3 className="text-xs sm:text-sm font-bold text-white tracking-wide">Akses Akun Sesuai Peran</h3>
             </div>
 
             <div className="grid grid-cols-4 gap-2 sm:gap-4">
               <Link
                 href="/login"
-                className="py-3 px-1.5 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
+                className="py-2.5 px-1 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
-                <div className="w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-sm sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-slate-950 transition-all flex-shrink-0">
+                <div className="w-8 h-8 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-sm sm:text-lg mb-1 sm:mb-2 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-slate-950 transition-all flex-shrink-0">
                   <i className="fas fa-user-shield" />
                 </div>
                 <p className="font-bold text-white text-[10px] xs:text-[11px] sm:text-sm truncate w-full text-center">Administrator</p>
@@ -182,9 +187,9 @@ export default function GetStartedPage() {
 
               <Link
                 href="/login"
-                className="py-3 px-1.5 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
+                className="py-2.5 px-1 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
-                <div className="w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-sm sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-all flex-shrink-0">
+                <div className="w-8 h-8 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-sm sm:text-lg mb-1 sm:mb-2 group-hover:scale-110 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-all flex-shrink-0">
                   <i className="fas fa-university" />
                 </div>
                 <p className="font-bold text-white text-[10px] xs:text-[11px] sm:text-sm truncate w-full text-center">Kepala Sekolah</p>
@@ -192,9 +197,9 @@ export default function GetStartedPage() {
 
               <Link
                 href="/login"
-                className="py-3 px-1.5 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
+                className="py-2.5 px-1 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
-                <div className="w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-sm sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 group-hover:bg-indigo-500 group-hover:text-white transition-all flex-shrink-0">
+                <div className="w-8 h-8 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-sm sm:text-lg mb-1 sm:mb-2 group-hover:scale-110 group-hover:bg-indigo-500 group-hover:text-white transition-all flex-shrink-0">
                   <i className="fas fa-chalkboard-teacher" />
                 </div>
                 <p className="font-bold text-white text-[10px] xs:text-[11px] sm:text-sm truncate w-full text-center">Guru</p>
@@ -202,9 +207,9 @@ export default function GetStartedPage() {
 
               <Link
                 href="/login"
-                className="py-3 px-1.5 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
+                className="py-2.5 px-1 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
-                <div className="w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-sm sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all flex-shrink-0">
+                <div className="w-8 h-8 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-sm sm:text-lg mb-1 sm:mb-2 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all flex-shrink-0">
                   <i className="fas fa-user-graduate" />
                 </div>
                 <p className="font-bold text-white text-[10px] xs:text-[11px] sm:text-sm truncate w-full text-center">Siswa</p>
@@ -215,10 +220,10 @@ export default function GetStartedPage() {
         </div>
 
         {/* Scroll Indicator ke Halaman 2 */}
-        <div className="flex justify-center pb-3 pt-1 flex-shrink-0">
+        <div className="flex justify-center pb-2.5 pt-1 flex-shrink-0">
           <a
             href="#fitur"
-            className="flex items-center gap-1.5 text-[10px] sm:text-xs font-semibold text-slate-400 hover:text-cyan-300 transition-colors animate-bounce px-3.5 py-1.5 rounded-full bg-slate-900/60 border border-white/10 backdrop-blur-sm"
+            className="flex items-center gap-1.5 text-[10px] sm:text-xs font-semibold text-slate-400 hover:text-cyan-300 transition-colors animate-bounce px-3 py-1 rounded-full bg-slate-900/60 border border-white/10 backdrop-blur-sm"
           >
             <span>Fitur Unggulan</span>
             <i className="fas fa-chevron-down text-[8px] sm:text-[10px]" />
