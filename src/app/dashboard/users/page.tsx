@@ -226,6 +226,7 @@ export default function UsersPage() {
     const normalizedKelas = form.role === 'Guru'
       ? (formatGuruAssignmentPairs(parseGuruAssignmentPairs(form.kelas)) || '-')
       : (form.kelas || '-');
+    const oldUserId = (form as typeof form & { _oldUserId?: string })._oldUserId;
     const payload = {
       adminID: session.userID, token: session.token,
       userId: oldUserId || form.user_id,  // ID lama untuk WHERE clause
