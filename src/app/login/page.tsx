@@ -367,81 +367,135 @@ export default function LoginPage() {
   function closePopup() { setPopup('none'); setPinError(''); setPin(''); }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative" style={{ backgroundColor: '#0f172a' }}>
-      {/* Background */}
-      {config.app_background ? (
-        <div className="absolute inset-0 bg-cover bg-center opacity-50" style={{ backgroundImage: `url(${config.app_background})` }} />
-      ) : null}
-      <div className="absolute inset-0 bg-gradient-to-br from-blue-950/50 via-slate-900/40 to-blue-950/50" />
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-3.5 sm:p-4 relative overflow-hidden font-sans selection:bg-blue-600 selection:text-white">
+      {/* Background Decorative Gradients & Grid (Identik dengan Get Started) */}
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        <div className="absolute top-[-10%] left-[-10%] w-[70vw] sm:w-[50vw] h-[70vw] sm:h-[50vw] rounded-full bg-blue-600/20 blur-[100px] sm:blur-[130px]" />
+        <div className="absolute top-[30%] right-[-10%] w-[65vw] sm:w-[45vw] h-[65vw] sm:h-[45vw] rounded-full bg-indigo-600/20 blur-[100px] sm:blur-[140px]" />
+        <div className="absolute bottom-[-10%] left-[10%] w-[80vw] sm:w-[60vw] h-[60vw] sm:h-[40vw] rounded-full bg-cyan-600/15 blur-[100px] sm:blur-[130px]" />
+        <div 
+          className="absolute inset-0 opacity-[0.03]"
+          style={{
+            backgroundImage: `radial-gradient(rgba(255, 255, 255, 0.8) 1px, transparent 1px)`,
+            backgroundSize: '28px 28px'
+          }}
+        />
+        {config.app_background ? (
+          <div className="absolute inset-0 bg-cover bg-center opacity-15 mix-blend-overlay" style={{ backgroundImage: `url(${config.app_background})` }} />
+        ) : null}
+      </div>
 
       {/* Card Login */}
       <div className="relative z-10 w-full max-w-sm fade-in">
         <div className="mb-3 flex items-center justify-between">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-200/90 hover:text-white bg-slate-900/60 hover:bg-slate-900/90 px-3 py-1.5 rounded-xl border border-white/15 backdrop-blur-md transition-all shadow-sm"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-200/90 hover:text-white bg-slate-900/80 hover:bg-slate-800 px-3 py-1.5 rounded-xl border border-white/15 backdrop-blur-md transition-all shadow-sm"
           >
             <i className="fas fa-arrow-left text-[10px]" />
             <span>Beranda SIMUTU</span>
           </Link>
+          <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30">
+            LOGIN
+          </span>
         </div>
-        <div className="rounded-2xl sm:rounded-3xl p-6 sm:p-10 shadow-2xl" style={{
-          background: 'rgba(255, 255, 255, 0.5)',
-          backdropFilter: 'blur(20px)',
-          border: '1px solid rgba(255,255,255,0.5)',
-        }}>
-          <div className="text-center mb-8">
-            <div className="flex justify-center mb-4">
-              <div className="w-30 h-30 flex items-center justify-center overflow-hidden">
-                <img src={config.app_logo} alt="Logo" className="w-20 h-20 object-contain" />
+
+        <div className="rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-2xl bg-gradient-to-b from-slate-900/90 via-slate-900/95 to-slate-950/95 border border-white/15 backdrop-blur-2xl text-slate-100">
+          <div className="text-center mb-6">
+            <div className="flex justify-center mb-3">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 p-0.5 shadow-lg shadow-blue-500/30 ring-1 ring-white/20 flex items-center justify-center overflow-hidden">
+                <img
+                  src={config.app_logo || '/icon-simutu.webp'}
+                  alt="Logo"
+                  className="w-full h-full object-contain p-1 rounded-xl"
+                  onError={(e) => {
+                    e.currentTarget.src = '/icon-simutu.png';
+                  }}
+                />
               </div>
             </div>
-            <h1 className="text-lg font-bold text-slate-800 font-heading">{config.app_name}</h1>
-            <p className="text-black text-sm mt-[-5] font-medium">{config.exam_name}</p>
+            <h1 className="text-base sm:text-lg font-bold text-white font-heading">{config.app_name}</h1>
+            <p className="text-blue-300 text-xs sm:text-sm font-medium mt-0.5">{config.exam_name}</p>
           </div>
 
           {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-red-600 text-sm">
-              <i className="fas fa-exclamation-circle flex-shrink-0" /><span>{error}</span>
+            <div className="mb-4 p-3 bg-red-950/60 border border-red-500/40 rounded-xl flex items-center gap-2 text-red-300 text-xs sm:text-sm">
+              <i className="fas fa-exclamation-circle flex-shrink-0 text-red-400" />
+              <span>{error}</span>
             </div>
           )}
 
           <form onSubmit={handleLogin} className="space-y-4" autoComplete="off" data-lpignore="true">
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                <i className="fas fa-id-card mr-2 text-blue-500" />ID Pengguna
+              <label className="block text-xs sm:text-sm font-semibold text-slate-300 mb-1.5">
+                <i className="fas fa-id-card mr-2 text-blue-400" />ID Pengguna (NIP / NIS)
               </label>
-              <input type="text" name="userId" value={userId ?? ''} onChange={e => setUserId(e.target.value)}
-                placeholder="Masukkan ID Pengguna" className="input-modern" required
-                autoComplete="off" autoCapitalize="none" spellCheck={false} data-lpignore="true"
-                style={{ userSelect: 'text' } as React.CSSProperties} />
+              <input
+                type="text"
+                name="userId"
+                value={userId ?? ''}
+                onChange={e => setUserId(e.target.value)}
+                placeholder="Masukkan NIP atau NIS"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 text-sm transition-all"
+                required
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                data-lpignore="true"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
             </div>
+
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                <i className="fas fa-lock mr-2 text-blue-500" />Password
+              <label className="block text-xs sm:text-sm font-semibold text-slate-300 mb-1.5">
+                <i className="fas fa-lock mr-2 text-blue-400" />Password
               </label>
               <div className="relative">
-                <input type={showPass ? 'text' : 'password'} name="password" value={password ?? ''}
-                  onChange={e => setPassword(e.target.value)} placeholder="Masukkan Password"
-                  className="input-modern pr-10" required autoComplete="new-password" data-lpignore="true"
-                  style={{ userSelect: 'text' } as React.CSSProperties} />
-                <button type="button" onClick={() => setShowPass(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                <input
+                  type={showPass ? 'text' : 'password'}
+                  name="password"
+                  value={password ?? ''}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="Masukkan Password"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 text-sm transition-all pr-10"
+                  required
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  style={{ userSelect: 'text' } as React.CSSProperties}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass(v => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                >
                   <i className={`fas fa-${showPass ? 'eye-slash' : 'eye'}`} />
                 </button>
               </div>
             </div>
 
-            <button type="submit" disabled={loading}
-              className="w-full btn-primary py-3 rounded-xl text-base disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
-              {loading
-                ? <><i className="fas fa-circle-notch fa-spin" /><span>Memproses...</span></>
-                : <><i className="fas fa-sign-in-alt" /><span>Masuk</span></>}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 min-h-[44px] rounded-xl text-sm sm:text-base font-extrabold bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white shadow-lg shadow-blue-600/35 hover:shadow-blue-600/50 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all ring-1 ring-white/20 touch-manipulation"
+            >
+              {loading ? (
+                <>
+                  <i className="fas fa-circle-notch fa-spin text-sm" />
+                  <span>Memproses...</span>
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-sign-in-alt text-sm" />
+                  <span>Masuk ke Ujian</span>
+                </>
+              )}
             </button>
           </form>
 
-          <div className="mt-6 text-center">
-            <span className="text-grey text-[7px] font-semibold">{config.footer_name || DEFAULT_LOGIN_CONFIG.footer_name}</span>
+          <div className="mt-5 text-center">
+            <span className="text-slate-500 text-[10px] font-semibold tracking-wide">
+              {config.footer_name || DEFAULT_LOGIN_CONFIG.footer_name}
+            </span>
           </div>
         </div>
       </div>
