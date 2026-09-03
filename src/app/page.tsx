@@ -69,17 +69,15 @@ export default function GetStartedPage() {
 
       {/* Navigation Header */}
       <header className="relative z-10 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/50">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 p-0.5 shadow-lg shadow-blue-500/25 ring-1 ring-white/20 flex items-center justify-center flex-shrink-0">
-            <img
-              src="/icon-simutu.webp"
-              alt="Logo SIMUTU"
-              className="w-full h-full object-contain p-0.5 sm:p-1 rounded-lg"
-              onError={(e) => {
-                e.currentTarget.src = '/icon-simutu.png';
-              }}
-            />
-          </div>
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src="/icon-simutu.webp"
+            alt="Logo SIMUTU"
+            className="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_12px_rgba(37,99,235,0.4)] flex-shrink-0 transition-transform hover:scale-105"
+            onError={(e) => {
+              e.currentTarget.src = '/icon-simutu.png';
+            }}
+          />
           <div className="min-w-0">
             <span className="font-extrabold text-base sm:text-xl tracking-tight text-white font-heading">
               SIMUTU
@@ -109,7 +107,7 @@ export default function GetStartedPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           
           {/* Left Column: Headline & Stats */}
-          <div className="lg:col-span-7 space-y-5 sm:space-y-8 text-center lg:text-left">
+          <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-center lg:text-left">
             {/* School & Active Exam Badge */}
             <div className="inline-flex flex-wrap items-center justify-center lg:justify-start gap-1.5 sm:gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/30 backdrop-blur-sm shadow-sm max-w-full truncate">
@@ -124,23 +122,23 @@ export default function GetStartedPage() {
 
             {/* Main Title */}
             <div className="space-y-2">
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.1] font-heading">
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.15] font-heading">
                 SIMUTU
-                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 text-xl sm:text-3xl lg:text-4xl font-extrabold mt-1 sm:mt-1.5">
+                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 text-xl sm:text-2xl lg:text-3xl font-extrabold mt-1 sm:mt-1.5">
                   Sistem Manajemen Ujian Terpadu
                 </span>
               </h1>
-              <p className="text-slate-300 text-xs sm:text-base lg:text-lg max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal pt-1 sm:pt-2">
+              <p className="text-slate-300 text-xs sm:text-sm lg:text-base max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal pt-1">
                 Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
               </p>
             </div>
 
             {/* Mobile Visual Card (Shown prominently on mobile screens) */}
             <div className="lg:hidden flex justify-center py-2">
-              <div className="relative w-60 h-60 xs:w-68 xs:h-68 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-blue-600/30 to-indigo-600/30 blur-xl animate-pulse" />
-                <div className="relative z-10 w-full h-full rounded-2xl bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-5 border border-white/15 backdrop-blur-xl shadow-xl flex flex-col items-center justify-center text-center">
-                  <div className="relative w-32 h-32 xs:w-36 xs:h-36 filter drop-shadow-[0_10px_20px_rgba(37,99,235,0.4)] flex items-center justify-center">
+              <div className="relative w-44 h-44 xs:w-52 xs:h-52 flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-blue-600/25 to-indigo-600/25 blur-lg animate-pulse" />
+                <div className="relative z-10 w-full h-full rounded-2xl bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-4 border border-white/15 backdrop-blur-xl shadow-xl flex flex-col items-center justify-center text-center">
+                  <div className="relative w-24 h-24 xs:w-28 xs:h-28 filter drop-shadow-[0_8px_16px_rgba(37,99,235,0.4)] flex items-center justify-center">
                     <img
                       src="/icon-simutu.webp"
                       alt="Logo Utama SIMUTU"
@@ -154,23 +152,22 @@ export default function GetStartedPage() {
               </div>
             </div>
 
-
           </div>
 
           {/* Right Column: Desktop Interactive Visual 3D Logo Showcase */}
           <div className="hidden lg:flex justify-center items-center relative col-span-5">
-            <div className="relative w-80 h-80 lg:w-96 lg:h-96 flex items-center justify-center">
+            <div className="relative w-64 h-64 lg:w-72 lg:h-72 xl:w-80 xl:h-80 flex items-center justify-center">
               
               {/* Outer Glowing Rings */}
-              <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-blue-600/30 to-indigo-600/30 blur-2xl animate-pulse" />
+              <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-blue-600/25 to-indigo-600/25 blur-xl animate-pulse" />
               <div className="absolute w-[90%] h-[90%] rounded-full border border-blue-500/20 animate-spin" style={{ animationDuration: '25s' }} />
               <div className="absolute w-[105%] h-[105%] rounded-full border border-dashed border-indigo-400/20 animate-spin" style={{ animationDuration: '40s', animationDirection: 'reverse' }} />
 
               {/* Central Card Container */}
-              <div className="relative z-10 w-full h-full rounded-3xl bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-8 border border-white/15 backdrop-blur-xl shadow-2xl shadow-blue-900/40 flex flex-col items-center justify-center text-center">
+              <div className="relative z-10 w-full h-full rounded-3xl bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-6 border border-white/15 backdrop-blur-xl shadow-2xl shadow-blue-900/40 flex flex-col items-center justify-center text-center">
                 
                 {/* 3D Icon Presentation */}
-                <div className="relative w-52 h-52 filter drop-shadow-[0_15px_30px_rgba(37,99,235,0.45)] transition-transform hover:scale-105 duration-300 flex items-center justify-center">
+                <div className="relative w-36 h-36 lg:w-44 lg:h-44 filter drop-shadow-[0_12px_24px_rgba(37,99,235,0.45)] transition-transform hover:scale-105 duration-300 flex items-center justify-center">
                   <img
                     src="/icon-simutu.webp"
                     alt="Logo Utama SIMUTU"
@@ -182,10 +179,10 @@ export default function GetStartedPage() {
                 </div>
 
                 {/* Floating Micro-Badges */}
-                <div className="absolute -top-3 -right-3 px-3 py-1.5 rounded-xl bg-slate-900/95 border border-blue-500/40 text-[11px] font-bold text-blue-300 shadow-lg backdrop-blur-md flex items-center gap-1.5">
+                <div className="absolute -top-2.5 -right-2.5 px-2.5 py-1 rounded-lg bg-slate-900/95 border border-blue-500/40 text-[10px] font-bold text-blue-300 shadow-lg backdrop-blur-md flex items-center gap-1.5">
                   <i className="fas fa-shield-alt text-blue-400" /> Anti Curang
                 </div>
-                <div className="absolute -bottom-3 -left-3 px-3 py-1.5 rounded-xl bg-slate-900/95 border border-indigo-500/40 text-[11px] font-bold text-indigo-300 shadow-lg backdrop-blur-md flex items-center gap-1.5">
+                <div className="absolute -bottom-2.5 -left-2.5 px-2.5 py-1 rounded-lg bg-slate-900/95 border border-indigo-500/40 text-[10px] font-bold text-indigo-300 shadow-lg backdrop-blur-md flex items-center gap-1.5">
                   <i className="fas fa-key text-indigo-400" /> PIN Dinamis
                 </div>
               </div>
