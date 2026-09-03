@@ -480,7 +480,10 @@ export default function BankSoalPage() {
       }
       setListMapel(nextMapel);
       setListKelas(nextKelas);
-      const defaultSubjectFilter = (s.role === 'Guru' && nextMapel.length > 0) ? nextMapel[0] : '';
+      const isGuruRole = String(s.role || '').toLowerCase() === 'guru';
+      const defaultSubjectFilter = (isGuruRole || nextMapel.length === 1) && nextMapel.length > 0
+        ? nextMapel[0]
+        : '';
       const defaultKelasFilter = '';
       const defaultTypeFilter = '';
 
@@ -539,7 +542,7 @@ export default function BankSoalPage() {
   }, []);
 
   useEffect(() => {
-    if (filterSubject && !listMapel.includes(filterSubject)) {
+    if (filterSubject && listMapel.length > 0 && !listMapel.some(m => m.toLowerCase() === filterSubject.toLowerCase())) {
       setFilterSubject('');
     }
   }, [filterSubject, listMapel]);
