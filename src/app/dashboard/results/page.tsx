@@ -1,7 +1,7 @@
 'use client';
 // src/app/dashboard/results/page.tsx
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, ExamResult, Exam } from '@/types';
 import { getPredikat } from '@/lib/scoring';
 
@@ -13,6 +13,9 @@ export default function ResultsPage() {
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [search, setSearch] = useState('');
+  const [filterClass, setFilterClass] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+  const [kkm, setKkm] = useState<number>(75);
   const [deleting, setDeleting] = useState<string | null>(null);
   const isAdmin = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
   
@@ -37,6 +40,8 @@ export default function ResultsPage() {
 
   useEffect(() => {
     if (!selectedExam) return;
+    setFilterClass('');
+    setFilterStatus('');
     const s = (() => {
       try {
         const raw = sessionStorage.getItem('ujianSession');
@@ -60,21 +65,6 @@ export default function ResultsPage() {
 
     void loadSelectedResults();
   }, [selectedExam]);
-
-  async function loadResults() {
-    const s = (() => {
-      try {
-        const raw = sessionStorage.getItem('ujianSession');
-        return raw ? JSON.parse(raw) : null;
-      } catch { return null; }
-    })();
-    if (!s || !selectedExam) return;
-    setLoading(true);
-    const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${s.userID}&token=${s.token}`);
-    const data = await res.json();
-    setResults(Array.isArray(data) ? data : []);
-    setLoading(false);
-  }
 
   function parseDownloadFilename(contentDisposition: string | null, fallback: string) {
     if (!contentDisposition) return fallback;
@@ -126,6 +116,31 @@ export default function ResultsPage() {
     }
   }
 
+  function exportCSV() {
+    if (!filtered.length || !selectedExam) {
+      alert('Tidak ada data yang dapat diekspor.');
+      return;
+    }
+    const exam = exams.find(e => e.exam_id === selectedExam);
+    const examLabel = exam ? `${exam.subject}_${exam.kelas}` : selectedExam;
+    const headers = ['No', 'User ID', 'Nama Siswa', 'Kelas', 'Nilai', 'Predikat', 'Status', 'Waktu Mulai', 'Waktu Selesai'];
+    const rows = filtered.map((r, i) => [
+      i + 1,
+      `="${r.studentId}"`,
+      `"${(r.name || '').replace(/"/g, '""')}"`,
+      `"${r.class || '-'}"`,
+      r.score || 0,
+      `"${getPredikat(r.score).label}"`,
+      `"${r.status}"`,
+      `"${r.startTime || '-'}"`,
+      `"${r.submitTime || '-'}"`,
+    ]);
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(row => row.join(','))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const fallback = `rekap_nilai_${examLabel.toLowerCase().replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+    downloadBlobFile(blob, fallback);
+  }
+
   async function deleteResult(responseId: string, studentName: string) {
     if (!session || !isAdmin) return;
     if (!confirm(`Hapus data ujian milik "${studentName}"?\n\nSiswa akan bisa mengerjakan ujian ini kembali dari awal.`)) return;
@@ -154,97 +169,263 @@ export default function ResultsPage() {
     setDeleting(null);
   }
 
-    const filtered = results.filter(r =>
-    r.name?.toLowerCase().includes(search.toLowerCase()) ||
-    r.studentId?.toLowerCase().includes(search.toLowerCase()) ||
-    r.class?.toLowerCase().includes(search.toLowerCase())
-  );
+  const classOptions = useMemo(() => {
+    const set = new Set(results.map(r => r.class).filter(Boolean));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  }, [results]);
 
-  const completedResults = results.filter(r => r.status === 'Completed');
-  const avg = completedResults.length
-    ? Math.round(completedResults.reduce((s, r) => s + (r.score || 0), 0) / completedResults.length)
-    : 0;
-  const highest = results.length ? Math.max(...results.map(r => r.score || 0)) : 0;
-  const lowest = results.length ? Math.min(...results.map(r => r.score || 0)) : 0;
-  const passed = results.filter(r => (r.score || 0) >= 60).length;
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return results.filter(r => {
+      const matchSearch = !q ||
+        r.name?.toLowerCase().includes(q) ||
+        r.studentId?.toLowerCase().includes(q) ||
+        r.class?.toLowerCase().includes(q);
+      const matchClass = !filterClass || r.class === filterClass;
+      const matchStatus = !filterStatus || r.status === filterStatus;
+      return matchSearch && matchClass && matchStatus;
+    });
+  }, [results, search, filterClass, filterStatus]);
+
+  const stats = useMemo(() => {
+    const completed = filtered.filter(r => r.status === 'Completed');
+    const total = filtered.length;
+    const avg = completed.length
+      ? Math.round(completed.reduce((s, r) => s + (r.score || 0), 0) / completed.length)
+      : 0;
+    const highest = filtered.length ? Math.max(...filtered.map(r => r.score || 0)) : 0;
+    const lowest = filtered.length ? Math.min(...filtered.map(r => r.score || 0)) : 0;
+    const passed = filtered.filter(r => (r.score || 0) >= kkm).length;
+    const passPercent = total > 0 ? Math.round((passed / total) * 100) : 0;
+    return { total, completedCount: completed.length, avg, highest, lowest, passed, passPercent };
+  }, [filtered, kkm]);
+
+  const predikatDistribution = useMemo(() => {
+    const total = filtered.length || 1;
+    const a = filtered.filter(r => (r.score || 0) >= 90).length;
+    const b = filtered.filter(r => (r.score || 0) >= 80 && (r.score || 0) < 90).length;
+    const c = filtered.filter(r => (r.score || 0) >= 75 && (r.score || 0) < 80).length;
+    const d = filtered.filter(r => (r.score || 0) < 75).length;
+    return [
+      { label: 'A (Sangat Baik)', range: '90-100', count: a, pct: Math.round((a / total) * 100), color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+      { label: 'B (Baik)', range: '80-89', count: b, pct: Math.round((b / total) * 100), color: 'text-blue-700 bg-blue-50 border-blue-200' },
+      { label: 'C (Cukup)', range: '75-79', count: c, pct: Math.round((c / total) * 100), color: 'text-amber-700 bg-amber-50 border-amber-200' },
+      { label: 'D (Kurang)', range: '<75', count: d, pct: Math.round((d / total) * 100), color: 'text-rose-700 bg-rose-50 border-rose-200' },
+    ];
+  }, [filtered]);
 
   return (
     <div className="space-y-3 sm:space-y-4 fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800 font-heading">Rekap Nilai</h1>
-            <p className="text-slate-500 text-sm">Monitor dan unduh hasil ujian siswa</p>
-          </div>
-          {results.length > 0 && (
-            <button onClick={exportExcel}
-              disabled={exporting}
-              className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white font-semibold text-sm hover:bg-green-700 transition-all w-full sm:w-auto disabled:opacity-60 disabled:cursor-not-allowed">
-              {exporting
-                ? <><i className="fas fa-circle-notch fa-spin" /> Menyiapkan Excel...</>
-                : <><i className="fas fa-file-excel" /> Export Excel</>}
-            </button>
-          )}
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800 font-heading flex items-center gap-2">
+            <i className="fas fa-chart-bar text-purple-600" /> Rekap Nilai
+          </h1>
+          <p className="text-slate-500 text-sm">Monitor, analisis daya serap, dan unduh rekapitulasi hasil ujian</p>
         </div>
-        {/* Exam selector */}
-      <div className="dash-card p-2.5 sm:p-3">
-        <div className="flex flex-col sm:flex-row gap-1.5">
-          <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
-            <option value="">-- Pilih Ujian --</option>
-            {exams.map(e => (
-              <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>
-            ))}
-          </select>
+        {results.length > 0 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={exportCSV}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border-2 border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-semibold text-xs transition-all"
+              title="Unduh rekap cepat ke file CSV"
+            >
+              <i className="fas fa-file-csv" /> Ekspor CSV ({filtered.length})
+            </button>
+            <button
+              onClick={exportExcel}
+              disabled={exporting}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white font-semibold text-xs hover:bg-green-700 transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-sm"
+              title="Unduh rekap resmi terformat ke Excel (.xlsx)"
+            >
+              {exporting ? (
+                <>
+                  <i className="fas fa-circle-notch fa-spin" /> Menyiapkan Excel...
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-file-excel" /> Ekspor Excel Resmi
+                </>
+              )}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Exam selector & Filters */}
+      <div className="dash-card p-3 sm:p-4 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="sm:col-span-2">
+            <label className="text-xs font-bold text-slate-600 mb-1 block">Pilih Paket Ujian</label>
+            <select
+              value={selectedExam}
+              onChange={(e) => setSelectedExam(e.target.value)}
+              className="input-modern w-full text-sm font-semibold"
+            >
+              <option value="">-- Pilih Paket Ujian --</option>
+              {exams.map((e) => (
+                <option key={e.exam_id} value={e.exam_id}>
+                  {e.subject} - Kelas {e.kelas} ({e.status})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {results.length > 0 && (
+            <>
+              <div>
+                <label className="text-xs font-bold text-slate-600 mb-1 block">Filter Kelas</label>
+                <select
+                  value={filterClass}
+                  onChange={(e) => setFilterClass(e.target.value)}
+                  className="input-modern w-full text-sm"
+                >
+                  <option value="">Semua Kelas ({classOptions.length})</option>
+                  {classOptions.map((k) => (
+                    <option key={k} value={k}>
+                      Kelas {k}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-600 mb-1 block">Filter Status</label>
+                <select
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  className="input-modern w-full text-sm"
+                >
+                  <option value="">Semua Status</option>
+                  <option value="Completed">Selesai (Completed)</option>
+                  <option value="In Progress">Sedang Ujian</option>
+                  <option value="Curang">Curang</option>
+                </select>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Stats */}
+      {/* Reactive Stats */}
       {results.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {[
-            { label: 'Rata-rata', value: avg, icon: 'fa-chart-line', color: 'bg-blue-50 text-blue-600' },
-            { label: 'Tertinggi', value: highest, icon: 'fa-arrow-up', color: 'bg-green-50 text-green-600' },
-            { label: 'Terendah', value: lowest, icon: 'fa-arrow-down', color: 'bg-red-50 text-red-600' },
-            { label: 'Lulus (>=60)', value: `${passed}/${results.length}`, icon: 'fa-check-circle', color: 'bg-emerald-50 text-emerald-600' },
-          ].map(s => (
-            <div key={s.label} className={`dash-card p-2.5 ${s.color}`}>
-              <div className="flex items-center gap-2">
-                <i className={`fas ${s.icon} text-base`} />
-                <div>
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
+            {[
+              {
+                label: 'Total Siswa',
+                value: stats.total,
+                sub: `${stats.completedCount} selesai`,
+                icon: 'fa-users',
+                color: 'bg-slate-50 text-slate-700 border-slate-200',
+              },
+              {
+                label: 'Rata-rata',
+                value: stats.avg,
+                sub: 'Skor Ujian',
+                icon: 'fa-chart-line',
+                color: 'bg-blue-50 text-blue-600 border-blue-200',
+              },
+              {
+                label: 'Tertinggi',
+                value: stats.highest,
+                sub: 'Nilai Maks',
+                icon: 'fa-arrow-up',
+                color: 'bg-green-50 text-green-600 border-green-200',
+              },
+              {
+                label: 'Terendah',
+                value: stats.lowest,
+                sub: 'Nilai Min',
+                icon: 'fa-arrow-down',
+                color: 'bg-red-50 text-red-600 border-red-200',
+              },
+              {
+                label: `Tuntas (≥${kkm})`,
+                value: `${stats.passed}/${stats.total}`,
+                sub: `${stats.passPercent}% Tuntas`,
+                icon: 'fa-check-circle',
+                color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+              },
+            ].map((s) => (
+              <div key={s.label} className={`dash-card p-3 border-2 ${s.color}`}>
+                <div className="flex items-center justify-between">
                   <div className="text-xl font-bold font-heading">{s.value}</div>
-                  <div className="text-xs font-medium opacity-70">{s.label}</div>
+                  <i className={`fas ${s.icon} text-lg opacity-60`} />
                 </div>
+                <div className="text-xs font-semibold mt-1 opacity-80">{s.label}</div>
+                <div className="text-[11px] opacity-60">{s.sub}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Predikat & KKM Distribution */}
+          <div className="dash-card p-3 sm:p-4 space-y-2.5 border border-slate-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <i className="fas fa-layer-group text-purple-600" /> Distribusi Nilai & Predikat (Daya Serap)
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                <span>Standar KKM:</span>
+                <input
+                  type="number"
+                  min={10}
+                  max={100}
+                  value={kkm}
+                  onChange={(e) => setKkm(Math.max(1, Math.min(100, Number(e.target.value) || 75)))}
+                  className="w-16 px-2 py-0.5 rounded border border-slate-300 font-bold text-center text-slate-700"
+                />
               </div>
             </div>
-          ))}
-        </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {predikatDistribution.map((p) => (
+                <div key={p.label} className={`p-2.5 rounded-xl border ${p.color}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs">{p.label}</span>
+                    <span className="text-[10px] font-mono opacity-70">({p.range})</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-lg font-bold font-heading">{p.count}</span>
+                    <span className="text-xs opacity-70">siswa ({p.pct}%)</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
       )}
 
       {/* Info hapus data */}
       {isAdmin && results.length > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-amber-700">
-        <i className="fas fa-info-circle text-amber-500 flex-shrink-0" />
-        Hapus data ujian siswa <i className="fas fa-trash mx-1" /> agar siswa bisa mengerjakan ulang dari awal.
-      </div>
+          <i className="fas fa-info-circle text-amber-500 flex-shrink-0" />
+          Hapus data ujian siswa <i className="fas fa-trash mx-1" /> agar siswa bisa mengerjakan ulang dari awal.
+        </div>
       )}
 
       {/* Table */}
       {results.length > 0 && (
-        <div className="dash-card">
+        <div className="dash-card overflow-hidden">
           <div className="p-2.5 sm:p-3 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
             <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
-              <i className="fas fa-table text-purple-500" /> Daftar Nilai
-              <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
+              <i className="fas fa-table text-purple-500" /> Daftar Nilai Siswa
+              <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">
+                {filtered.length}
+              </span>
             </h2>
             <input
-              type="text" placeholder="Cari nama / kelas..."
-              value={search} onChange={e => setSearch(e.target.value)}
+              type="text"
+              placeholder="Cari nama / NIS / kelas..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               className="input-modern w-full md:w-64 text-sm"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
           </div>
           {filtered.length === 0 ? (
             <div className="p-6 text-center text-slate-400 text-sm">
-              Tidak ada data yang sesuai pencarian.
+              Tidak ada data yang sesuai pencarian atau filter yang dipilih.
             </div>
           ) : (
             <>
@@ -296,6 +477,7 @@ export default function ResultsPage() {
                           <p className="text-slate-600 mt-0.5">{r.submitTime || '-'}</p>
                         </div>
                       </div>
+
 
                       {isAdmin && (
                         <button
