@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SessionUser, Exam, Question, ShuffleConfig } from '@/types';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
+import { extractJenjangKelas } from '@/lib/class-utils';
 
 type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
 
@@ -170,6 +171,7 @@ export default function ExamsPage() {
   const qImageFileRef = useRef<HTMLInputElement>(null);
   const [qScopeMode, setQScopeMode] = useState<'ALL' | 'FORK'>('ALL');
   const [forkTargetClass, setForkTargetClass] = useState<string>('');
+  const [syncTargetClasses, setSyncTargetClasses] = useState<string[]>([]);
 
   // Filter & Pencarian
   const [searchQuery, setSearchQuery] = useState('');
@@ -520,6 +522,7 @@ export default function ExamsPage() {
       .filter(Boolean);
     setQScopeMode('ALL');
     setForkTargetClass(examClasses[0] || '');
+    setSyncTargetClasses([]);
     setShowQModal(true);
   }
 
@@ -532,6 +535,7 @@ export default function ExamsPage() {
       .filter(Boolean);
     setQScopeMode('ALL');
     setForkTargetClass(examClasses[0] || '');
+    setSyncTargetClasses([]);
     setShowQModal(true);
   }
 
@@ -631,8 +635,35 @@ export default function ExamsPage() {
     });
     const data = await res.json();
     if (data.success) {
+      if (syncTargetClasses.length > 0) {
+        try {
+          const syncRes = await fetch('/api/questions/sync-classes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userID: s.userID,
+              token: s.token,
+              sourceExamId: activeExamId,
+              questionId: editQ ? (editQ as Question).question_id : undefined,
+              targetClasses: syncTargetClasses,
+              oldContent: editQ ? (editQ as Question).content : undefined,
+              questionData: {
+                ...qForm,
+                point: parsedPoint,
+              },
+            }),
+          });
+          const syncData = await syncRes.json();
+          if (syncData.message) {
+            alert(syncData.message);
+          }
+        } catch (syncErr) {
+          console.error('Sync classes error:', syncErr);
+        }
+      }
       setShowQModal(false);
       loadQuestions(activeExamId, s);
+      await loadExams(s);
     } else {
       alert(data.message);
     }
@@ -1807,6 +1838,75 @@ export default function ExamsPage() {
                   </div>
                 );
               })()}
+
+              {/* Tambahkan / Gantikan Soal ke Kelas Lain (Sinkronisasi Soal Sejenjang) */}
+              {editQ && (() => {
+                const currentExamClasses = String(activeExam?.kelas || '')
+                  .split(',')
+                  .map((k) => k.trim())
+                  .filter(Boolean);
+                const currentJenjang = extractJenjangKelas(currentExamClasses[0] || '');
+                // Kelas-kelas lain di jenjang yang sama yang belum masuk di jadwal ujian ini
+                const otherClasses = listKelas.filter((k) => {
+                  if (currentExamClasses.includes(k)) return false;
+                  if (currentJenjang) return extractJenjangKelas(k) === currentJenjang;
+                  return true;
+                });
+
+                if (otherClasses.length === 0) return null;
+
+                return (
+                  <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
+                        <i className="fas fa-sync-alt text-blue-600" />
+                        Terapkan / Gantikan juga ke Kelas Lain
+                      </label>
+                      <span className="text-[11px] bg-blue-200/70 text-blue-800 font-semibold px-2 py-0.5 rounded-full">
+                        {otherClasses.length} Kelas Sejenjang
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-blue-700 leading-relaxed">
+                      Pilih kelas lain jika ingin soal yang diperbarui ini otomatis ditambahkan atau <strong>menggantikan soal sebelumnya</strong> pada kelas tersebut:
+                    </p>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {otherClasses.map((cls) => {
+                        const isChecked = syncTargetClasses.includes(cls);
+                        return (
+                          <label
+                            key={cls}
+                            className={`text-xs px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+                              isChecked
+                                ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-blue-300'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {
+                                setSyncTargetClasses((prev) =>
+                                  prev.includes(cls) ? prev.filter((c) => c !== cls) : [...prev, cls]
+                                );
+                              }}
+                              className="sr-only"
+                            />
+                            {isChecked && <i className="fas fa-check text-[10px]" />}
+                            Kelas {cls}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {syncTargetClasses.length > 0 && (
+                      <p className="text-[11px] text-blue-900 font-medium pt-1 border-t border-blue-200/60 flex items-center gap-1.5">
+                        <i className="fas fa-check-circle text-blue-600" />
+                        Soal sebelumnya pada kelas <strong>{syncTargetClasses.join(', ')}</strong> otomatis tergantikan dengan soal baru ini saat disimpan.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
               {(qForm.type === 'PG' || qForm.type === 'PG_KOMPLEKS') && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">

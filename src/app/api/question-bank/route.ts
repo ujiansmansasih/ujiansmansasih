@@ -177,6 +177,8 @@ export async function PUT(request: NextRequest) {
       point,
       tags,
       forkClass,
+      targetKelasList,
+      oldContent,
     } = body;
 
     const user = await verifySession(userID, token);
@@ -334,6 +336,85 @@ export async function PUT(request: NextRequest) {
         newBankId,
         message: `Berhasil memisahkan soal khusus untuk kelas ${cleanForkClass}. Butir soal kelas lainnya tetap utuh tanpa perubahan.`,
       });
+    }
+
+    // Jika user mengedit soal dan memilih beberapa kelas target (misal X-A, X-B, X-C):
+    // Soal versi lama pada kelas terkait akan otomatis digantikan dengan soal yang baru
+    if (Array.isArray(targetKelasList) && targetKelasList.length > 0) {
+      const cleanTargetClasses = Array.from(
+        new Set(targetKelasList.map((k: unknown) => String(k || '').trim()).filter(Boolean))
+      );
+
+      if (cleanTargetClasses.length > 0) {
+        // 1. Update soal utama dengan kelas pertama
+        const primaryClass = cleanTargetClasses[0];
+        const { error: updatePrimaryErr } = await supabaseAdmin
+          .from('question_bank')
+          .update({ ...baseUpdate, kelas: primaryClass, tags: baseUserTags })
+          .eq('bank_id', bankId);
+
+        if (updatePrimaryErr) {
+          return NextResponse.json({ success: false, message: 'Gagal update soal utama: ' + updatePrimaryErr.message });
+        }
+
+        const activeJenisUjian = await getActiveJenisUjian();
+        const searchContent = String(oldContent || existing.content || '').trim();
+
+        // 2. Untuk kelas tambahan (misal X-B, X-C), gantikan soal lama jika ada, atau buat baru
+        const otherClasses = cleanTargetClasses.slice(1);
+        let replacedCount = 0;
+        let insertedCount = 0;
+
+        for (const otherClass of otherClasses) {
+          let matchedQuestionId: string | null = null;
+          if (searchContent) {
+            const { data: matchedRows } = await supabaseAdmin
+              .from('question_bank')
+              .select('bank_id')
+              .eq('subject', subject || existing.subject)
+              .eq('kelas', otherClass)
+              .eq('content', searchContent)
+              .limit(1);
+
+            if (matchedRows && matchedRows.length > 0) {
+              matchedQuestionId = matchedRows[0].bank_id;
+            }
+          }
+
+          if (matchedQuestionId) {
+            // Otomatis gantikan soal lama di kelas tersebut
+            await supabaseAdmin
+              .from('question_bank')
+              .update({ ...baseUpdate, kelas: otherClass, tags: baseUserTags })
+              .eq('bank_id', matchedQuestionId);
+            replacedCount++;
+          } else {
+            // Tambahkan soal baru jika kelas tersebut belum punya
+            const newBankId = 'BNK-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+            await supabaseAdmin.from('question_bank').insert({
+              bank_id: newBankId,
+              subject: subject || existing.subject,
+              kelas: otherClass,
+              type: type || existing.type,
+              content: baseUpdate.content,
+              image_url: baseUpdate.image_url || '',
+              options: baseUpdate.options,
+              correct_answer: baseUpdate.correct_answer,
+              is_required: baseUpdate.is_required,
+              point: baseUpdate.point,
+              tags: baseUserTags,
+              jenis_ujian: existing.jenis_ujian || activeJenisUjian,
+            });
+            insertedCount++;
+          }
+        }
+
+        const msg = otherClasses.length > 0
+          ? `Soal berhasil diperbarui untuk ${cleanTargetClasses.join(', ')}. Soal versi lama otomatis digantikan (${replacedCount} digantikan, ${insertedCount} baru).`
+          : 'Soal berhasil diperbarui.';
+
+        return NextResponse.json({ success: true, message: msg });
+      }
     }
 
     const { error } = await supabaseAdmin

@@ -668,10 +668,6 @@ export default function BankSoalPage() {
 
   function toggleKelas(k: string) {
     if (bulkEditIds.length > 0) return;
-    if (editQ) {
-      setForm(f => ({ ...f, kelasList: [k] }));
-      return;
-    }
     setForm(f => ({ ...f, kelasList: f.kelasList.includes(k) ? f.kelasList.filter(x => x !== k) : [...f.kelasList, k] }));
   }
 
@@ -705,12 +701,7 @@ export default function BankSoalPage() {
       return;
     }
     const isBulkMode = bulkEditIds.length > 0;
-    const isSingleEditMode = Boolean(editQ) && !isBulkMode;
-    if (!isBulkMode && form.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
-    if (isSingleEditMode && form.kelasList.length !== 1) {
-      alert('Edit per soal hanya untuk 1 kelas. Untuk update beberapa kelas sekaligus, gunakan Edit Massal.');
-      return;
-    }
+    if (form.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
     setSaving(true);
 
     let parsedOptions: unknown = [];
@@ -779,6 +770,8 @@ export default function BankSoalPage() {
         token: session.token,
         bankId: editQ.bank_id,
         forkClass: isForking ? bankForkTargetClass : undefined,
+        targetKelasList: isForking ? undefined : form.kelasList,
+        oldContent: editQ.content,
         subject: form.subject,
         kelas: isForking ? bankForkTargetClass : (form.kelasList[0] || String(editQ.kelas || '')),
         type: form.type,
@@ -2368,19 +2361,19 @@ export default function BankSoalPage() {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-semibold text-slate-600">
-                    Kelas <span className="text-blue-500 font-normal">{isSingleEdit ? '(edit per soal: 1 kelas)' : '(bisa pilih lebih dari satu)'}</span>
+                    Kelas <span className="text-blue-500 font-normal">{isSingleEdit ? '(bisa tambahkan kelas lain untuk disinkronkan)' : '(bisa pilih lebih dari satu)'}</span>
                   </label>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      disabled={isBulkEdit || isSingleEdit}
+                      disabled={isBulkEdit}
                       onClick={() => setForm(f => ({ ...f, kelasList: [...listKelas] }))}
                       className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
                       Pilih Semua
                     </button>
                     <button
                       type="button"
-                      disabled={isBulkEdit || isSingleEdit}
+                      disabled={isBulkEdit}
                       onClick={() => setForm(f => ({ ...f, kelasList: [] }))}
                       className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
                       Reset
@@ -2499,6 +2492,7 @@ export default function BankSoalPage() {
                     <i className="fas fa-info-circle mr-1" />
                     Dipilih: <strong>{form.kelasList.join(', ')}</strong>
                     {form.kelasList.length > 1 && !editQ && <span className="text-slate-400 ml-1">-&gt; disimpan terpisah per kelas</span>}
+                    {form.kelasList.length > 1 && editQ && <span className="text-purple-600 font-semibold ml-1">-&gt; perubahan disinkronkan &amp; otomatis menggantikan soal versi lama di kelas tersebut</span>}
                   </p>
                 )}
               </div>

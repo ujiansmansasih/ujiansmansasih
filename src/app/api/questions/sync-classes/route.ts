@@ -1,0 +1,142 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+import { verifySessionUser } from '@/lib/auth-session';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const {
+      userID,
+      token,
+      sourceExamId,
+      targetClasses,
+      oldContent,
+      questionData,
+    } = body;
+
+    if (!userID || !token || !sourceExamId || !Array.isArray(targetClasses) || targetClasses.length === 0) {
+      return NextResponse.json({
+        success: false,
+        message: 'Parameter tidak lengkap: userID, token, sourceExamId, dan targetClasses wajib disertakan.',
+      });
+    }
+
+    const user = await verifySessionUser(userID, token, { denyRoles: ['Siswa'] });
+    if (!user) {
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' });
+    }
+
+    // 1. Ambil data ujian sumber
+    const { data: sourceExam, error: sourceErr } = await supabaseAdmin
+      .from('exams')
+      .select('*')
+      .eq('exam_id', sourceExamId)
+      .maybeSingle();
+
+    if (sourceErr || !sourceExam) {
+      return NextResponse.json({ success: false, message: 'Jadwal ujian sumber tidak ditemukan.' });
+    }
+
+    // 2. Ambil semua ujian lain yang memiliki mapel sama
+    const { data: siblingExams } = await supabaseAdmin
+      .from('exams')
+      .select('*')
+      .eq('subject', sourceExam.subject);
+
+    const cleanTargets = Array.from(
+      new Set(targetClasses.map((k: unknown) => String(k || '').trim()).filter(Boolean))
+    );
+
+    let replacedCount = 0;
+    let insertedCount = 0;
+    let addedToSourceCount = 0;
+    const searchContent = String(oldContent || '').trim();
+
+    for (const targetClass of cleanTargets) {
+      // Cari apakah ada jadwal ujian untuk kelas target ini
+      const targetExam = siblingExams?.find((e: { exam_id: string; kelas: string }) => {
+        const kList = (e.kelas || '').split(',').map((k: string) => k.trim());
+        return kList.includes(targetClass);
+      });
+
+      if (targetExam) {
+        // Ambil semua soal dari ujian target
+        const { data: examQuestions } = await supabaseAdmin
+          .from('questions')
+          .select('*')
+          .eq('exam_id', targetExam.exam_id);
+
+        let matchedQ = searchContent
+          ? examQuestions?.find(
+              (q: { content: string }) => String(q.content || '').trim() === searchContent
+            )
+          : null;
+
+        if (matchedQ) {
+          // Otomatis gantikan soal lama dengan data baru (termasuk gambar baru)
+          await supabaseAdmin
+            .from('questions')
+            .update({
+              type: questionData.type,
+              content: questionData.content,
+              image_url: questionData.image_url || '',
+              options: questionData.options,
+              correct_answer: questionData.correct_answer,
+              is_required: questionData.is_required,
+              point: questionData.point,
+            })
+            .eq('question_id', matchedQ.question_id);
+          replacedCount++;
+        } else {
+          // Tambahkan butir soal baru ke ujian target
+          const newQId = 'QST-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+          await supabaseAdmin.from('questions').insert({
+            question_id: newQId,
+            exam_id: targetExam.exam_id,
+            type: questionData.type,
+            content: questionData.content,
+            image_url: questionData.image_url || '',
+            options: questionData.options,
+            correct_answer: questionData.correct_answer,
+            is_required: questionData.is_required,
+            point: questionData.point,
+          });
+          insertedCount++;
+        }
+      } else {
+        // Jika belum ada jadwal ujian terpisah untuk kelas target, gabungkan ke ujian sumber
+        const currentClasses = (sourceExam.kelas || '')
+          .split(',')
+          .map((k: string) => k.trim())
+          .filter(Boolean);
+
+        if (!currentClasses.includes(targetClass)) {
+          currentClasses.push(targetClass);
+          await supabaseAdmin
+            .from('exams')
+            .update({ kelas: currentClasses.join(',') })
+            .eq('exam_id', sourceExamId);
+          addedToSourceCount++;
+        }
+      }
+    }
+
+    const summaryParts: string[] = [];
+    if (replacedCount > 0) summaryParts.push(`${replacedCount} soal versi lama digantikan`);
+    if (insertedCount > 0) summaryParts.push(`${insertedCount} soal baru ditambahkan`);
+    if (addedToSourceCount > 0) summaryParts.push(`${addedToSourceCount} kelas digabungkan`);
+
+    return NextResponse.json({
+      success: true,
+      replacedCount,
+      insertedCount,
+      addedToSourceCount,
+      message: `Soal berhasil diterapkan ke kelas ${cleanTargets.join(', ')} (${summaryParts.join(', ') || 'selesai'}).`,
+    });
+  } catch (err) {
+    console.error('Sync classes error:', err);
+    return NextResponse.json({ success: false, message: 'Server error: ' + String(err) });
+  }
+}
