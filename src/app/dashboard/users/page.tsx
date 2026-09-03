@@ -1,7 +1,7 @@
 'use client';
 // src/app/dashboard/users/page.tsx
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useMemo } from 'react';
 import { SessionUser, User } from '@/types';
 import { buildClassOptionsWithJenjang } from '@/lib/class-utils';
 
@@ -528,28 +528,37 @@ export default function UsersPage() {
     );
   }
 
-  const kelasFilterOptions = buildClassOptionsWithJenjang(
-    users.flatMap(u => splitUserKelas(u.kelas))
+  const kelasFilterOptions = useMemo(
+    () => buildClassOptionsWithJenjang(users.flatMap(u => splitUserKelas(u.kelas))),
+    [users]
   );
 
-  const searchLower = search.toLowerCase();
-  const filtered = sortUsersAlphabet(users.filter(u => {
-    const matchSearch = !searchLower
-      || u.nama?.toLowerCase().includes(searchLower)
-      || u.user_id?.toLowerCase().includes(searchLower)
-      || u.role?.toLowerCase().includes(searchLower);
-    const matchRole = filterRole === 'Semua' || u.role === filterRole;
-    const matchKelas = filterKelas === 'Semua' || splitUserKelas(u.kelas).includes(filterKelas);
-    const matchStatus = filterStatus === 'Semua' || (filterStatus === 'Aktif' ? u.is_active : !u.is_active);
-    return matchSearch && matchRole && matchKelas && matchStatus;
-  }));
+  const filtered = useMemo(() => {
+    const searchLower = search.toLowerCase();
+    return sortUsersAlphabet(users.filter(u => {
+      const matchSearch = !searchLower
+        || u.nama?.toLowerCase().includes(searchLower)
+        || u.user_id?.toLowerCase().includes(searchLower)
+        || u.role?.toLowerCase().includes(searchLower);
+      const matchRole = filterRole === 'Semua' || u.role === filterRole;
+      const matchKelas = filterKelas === 'Semua' || splitUserKelas(u.kelas).includes(filterKelas);
+      const matchStatus = filterStatus === 'Semua' || (filterStatus === 'Aktif' ? u.is_active : !u.is_active);
+      return matchSearch && matchRole && matchKelas && matchStatus;
+    }));
+  }, [users, search, filterRole, filterKelas, filterStatus]);
 
-  const selectableFilteredUsers = filtered.filter(u => {
-    if (u.user_id === session?.userID) return false;
-    if (!isSuperAdmin && isProtectedUser(u)) return false;
-    return true;
-  });
-  const selectableFilteredIds = selectableFilteredUsers.map(u => u.user_id);
+  const selectableFilteredUsers = useMemo(() => {
+    return filtered.filter(u => {
+      if (u.user_id === session?.userID) return false;
+      if (!isSuperAdmin && isProtectedUser(u)) return false;
+      return true;
+    });
+  }, [filtered, session?.userID, isSuperAdmin]);
+
+  const selectableFilteredIds = useMemo(
+    () => selectableFilteredUsers.map(u => u.user_id),
+    [selectableFilteredUsers]
+  );
   const selectedVisibleCount = selectableFilteredIds.filter(id => selectedUserIds.has(id)).length;
   const allVisibleSelected = selectableFilteredIds.length > 0 && selectedVisibleCount === selectableFilteredIds.length;
   const hasActiveFilter = search !== '' || filterRole !== 'Semua' || filterKelas !== 'Semua' || filterStatus !== 'Semua';
@@ -561,33 +570,47 @@ export default function UsersPage() {
     Siswa: 'bg-green-100 text-green-700',
   }[role] || 'bg-slate-100 text-slate-600');
 
-  const guruAssignmentPairs = parseGuruAssignmentPairs(form.kelas);
-  const guruMapelOptions = Array.from(new Set([
-    ...listMapel,
-    ...guruAssignmentPairs.map(pair => pair.subject),
-  ])).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
-  const guruKelasOptions = buildClassOptionsWithJenjang([
-    ...listKelas,
-    ...users
-      .filter(u => u.role === 'Siswa')
-      .flatMap(u => splitUserKelas(u.kelas)),
-    ...guruAssignmentPairs.map(pair => pair.kelas),
-  ]);
-  const kelasFromUsers = Array.from(new Set(
-    users
-      .filter(u => u.role === 'Siswa')
-      .flatMap(u => splitUserKelas(u.kelas))
-  ));
-  const kelasOptions = buildClassOptionsWithJenjang([
-    ...listKelas,
-    ...kelasFromUsers,
-    ...(form.role === 'Siswa' && form.kelas && String(form.kelas).trim() !== '-' ? [String(form.kelas).trim()] : []),
-  ]);
+  const guruAssignmentPairs = useMemo(
+    () => parseGuruAssignmentPairs(form.kelas),
+    [form.kelas]
+  );
+  const guruMapelOptions = useMemo(() => {
+    return Array.from(new Set([
+      ...listMapel,
+      ...guruAssignmentPairs.map(pair => pair.subject),
+    ])).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  }, [listMapel, guruAssignmentPairs]);
+
+  const guruKelasOptions = useMemo(() => {
+    return buildClassOptionsWithJenjang([
+      ...listKelas,
+      ...users
+        .filter(u => u.role === 'Siswa')
+        .flatMap(u => splitUserKelas(u.kelas)),
+      ...guruAssignmentPairs.map(pair => pair.kelas),
+    ]);
+  }, [listKelas, users, guruAssignmentPairs]);
+
+  const kelasFromUsers = useMemo(() => {
+    return Array.from(new Set(
+      users
+        .filter(u => u.role === 'Siswa')
+        .flatMap(u => splitUserKelas(u.kelas))
+    ));
+  }, [users]);
+
+  const kelasOptions = useMemo(() => {
+    return buildClassOptionsWithJenjang([
+      ...listKelas,
+      ...kelasFromUsers,
+      ...(form.role === 'Siswa' && form.kelas && String(form.kelas).trim() !== '-' ? [String(form.kelas).trim()] : []),
+    ]);
+  }, [listKelas, kelasFromUsers, form.role, form.kelas]);
 
   return (
-    <div className="space-y-3 sm:space-y-4 fade-in">
+    <div className="h-full flex flex-col min-h-0 space-y-2.5 sm:space-y-3 fade-in">
       {/* Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
+      <div className="flex-shrink-0 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Manajemen User</h1>
           <p className="text-slate-500 text-sm">Kelola akun Admin, Kepala Sekolah, Guru, dan Siswa</p>
@@ -616,8 +639,8 @@ export default function UsersPage() {
       </div>
 
       {/* Table */}
-      <div className="dash-card">
-        <div className="p-3 border-b border-slate-100 space-y-2.5">
+      <div className="dash-card dash-card-table flex-1 flex flex-col min-h-0">
+        <div className="flex-shrink-0 p-3 border-b border-slate-100 space-y-2.5 bg-white/95 backdrop-blur-sm z-10">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
             <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 flex-wrap">
               <i className="fas fa-users text-blue-500" /> Daftar User
@@ -728,7 +751,7 @@ export default function UsersPage() {
           </div>
         ) : (
           <>
-            <div className="md:hidden divide-y divide-slate-100">
+            <div className="md:hidden flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
               {filtered.map(user => {
                 const isSelfUser = user.user_id === session?.userID;
                 const selected = selectedUserIds.has(user.user_id);
@@ -811,9 +834,9 @@ export default function UsersPage() {
               })}
             </div>
 
-            <div className="hidden md:block overflow-x-auto">
+            <div className="hidden md:block flex-1 min-h-0 overflow-y-auto overflow-x-auto">
               <table className="table-modern min-w-[820px]">
-                <thead>
+                <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                   <tr><th>Pilih</th><th>User ID</th><th>Nama</th><th>Role</th><th>NIP / NIS</th><th>Kelas/Mapel</th><th>Status</th><th>Aksi</th></tr>
                 </thead>
                 <tbody>

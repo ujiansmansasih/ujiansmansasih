@@ -291,36 +291,6 @@ function clearLegacyBlueprintDrafts(activeUserID = '') {
   }
 }
 
-type MassDeleteConfirmConfig = {
-  actionLabel: string;
-  filterSummary: string;
-  typedCode: string;
-  warning?: string;
-};
-
-function askMassDeleteConfirmation(config: MassDeleteConfirmConfig): boolean {
-  const { actionLabel, filterSummary, typedCode, warning } = config;
-  const confirmed = confirm(
-    `Konfirmasi hapus massal (${actionLabel})?\n` +
-    `Filter aktif: ${filterSummary}\n\n` +
-    `${warning ? `${warning}\n` : ''}` +
-    `Langkah berikutnya wajib ketik kode: ${typedCode}\n` +
-    'Tindakan ini tidak bisa dibatalkan.'
-  );
-  if (!confirmed) return false;
-
-  const typed = prompt(
-    `Ketik persis kode berikut untuk lanjut hapus permanen:\n${typedCode}\n\n` +
-    'Klik Cancel jika ingin membatalkan.'
-  );
-  if (typed === null) return false;
-  if (typed.trim().toUpperCase() !== typedCode.toUpperCase()) {
-    alert('Kode konfirmasi tidak cocok. Hapus dibatalkan.');
-    return false;
-  }
-  return true;
-}
-
 // Modal wrapper selalu muncul dari atas
 function ModalBox({ onClose, children, maxWidth = 'max-w-2xl' }: {
   onClose: () => void; children: React.ReactNode; maxWidth?: string;
@@ -350,7 +320,6 @@ export default function BankSoalPage() {
   const [filterType, setFilterType] = useState('');
   const [filterLevel, setFilterLevel] = useState('');
   const [filterDifficulty, setFilterDifficulty] = useState('');
-  const [search, setSearch] = useState('');
   const [appliedFilterSubject, setAppliedFilterSubject] = useState('');
   const [appliedFilterKelas, setAppliedFilterKelas] = useState('');
   const [appliedFilterType, setAppliedFilterType] = useState('');
@@ -369,7 +338,9 @@ export default function BankSoalPage() {
   const [bulkEditIds, setBulkEditIds] = useState<string[]>([]);
   const [selectedExam, setSelectedExam] = useState('');
   const [importing, setImporting] = useState(false);
-  const [deletingByFilter, setDeletingByFilter] = useState(false);
+  const [showTopPanels, setShowTopPanels] = useState(true);
+  const [showPoinSummary, setShowPoinSummary] = useState(false);
+  const [expandedQuestionIds, setExpandedQuestionIds] = useState<Set<string>>(new Set());
 
   const [previewQ, setPreviewQ] = useState<BankQuestion | null>(null);
   const [showSelectedSubjectView, setShowSelectedSubjectView] = useState(false);
@@ -815,89 +786,49 @@ export default function BankSoalPage() {
     }
   }
 
-  async function deleteSelected() {
-    if (!session || selectedIds.size === 0) return;
-    const targetIds = Array.from(selectedIds);
-    if (!confirm(`Hapus ${targetIds.length} butir soal terpilih secara permanen? Tindakan ini tidak dapat dibatalkan.`)) return;
-    try {
-      const res = await fetch('/api/question-bank', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userID: session.userID,
-          token: session.token,
-          bankIds: targetIds,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        alert(`Berhasil menghapus ${targetIds.length} soal terpilih.`);
-        setSelectedIds(new Set());
-        loadQuestions(session, filterSubject, filterKelas, filterType);
-      } else {
-        alert(data.message || 'Gagal menghapus soal terpilih.');
-      }
-    } catch {
-      alert('Terjadi kesalahan saat menghapus soal terpilih.');
+  function toggleExpandQuestion(bankId: string) {
+    setExpandedQuestionIds(prev => {
+      const next = new Set(prev);
+      if (next.has(bankId)) next.delete(bankId);
+      else next.add(bankId);
+      return next;
+    });
+  }
+
+  function toggleExpandAllQuestions() {
+    if (expandedQuestionIds.size === visibleQuestionIds.length && visibleQuestionIds.length > 0) {
+      setExpandedQuestionIds(new Set());
+    } else {
+      setExpandedQuestionIds(new Set(visibleQuestionIds));
     }
   }
 
   async function deleteQ(bankId: string) {
-    if (!session || !confirm('Hapus soal ini?')) return;
-    await fetch('/api/question-bank', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userID: session.userID, token: session.token, bankId }) });
-    loadQuestions(session, filterSubject, filterKelas, filterType);
-  }
-
-  async function deleteByFilter() {
-    if (!session) return;
-    if (hasPendingFilterChanges) {
-      alert('Perubahan filter belum diterapkan. Klik tombol Filter terlebih dahulu.');
-      return;
-    }
-
-    const targetIds = Array.from(new Set(filtered.map(q => String(q.bank_id || '').trim()).filter(Boolean)));
-    if (targetIds.length === 0) {
-      alert('Tidak ada soal pada hasil filter saat ini.');
-      return;
-    }
-
-    const activeFilters: string[] = [];
-    if (appliedFilterSubject) activeFilters.push(`Mapel: ${appliedFilterSubject}`);
-    if (appliedFilterKelas) activeFilters.push(`Kelas: ${appliedFilterKelas}`);
-    if (appliedFilterType) activeFilters.push(`Tipe: ${TYPE_LABELS[appliedFilterType] || appliedFilterType}`);
-    if (search.trim()) activeFilters.push(`Cari: "${search.trim()}"`);
-
-    const filterSummary = activeFilters.length > 0 ? activeFilters.join(' | ') : 'Semua mapel/kelas/tipe';
-    const confirmed = askMassDeleteConfirmation({
-      actionLabel: `${targetIds.length} butir soal hasil tampil`,
-      filterSummary,
-      typedCode: `HAPUS-${targetIds.length}`,
-      warning: targetIds.length >= 100 ? `PERINGATAN: ${targetIds.length} soal akan dihapus permanen.` : undefined,
-    });
-    if (!confirmed) return;
-
-    setDeletingByFilter(true);
+    if (!session || !confirm('Hapus butir soal ini secara permanen? Tindakan ini tidak dapat dibatalkan.')) return;
     try {
       const res = await fetch('/api/question-bank', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userID: session.userID, token: session.token, bankIds: targetIds }),
+        body: JSON.stringify({ userID: session.userID, token: session.token, bankId }),
       });
       const data = await res.json();
-      if (!data.success) {
-        alert(data.message || 'Gagal menghapus soal massal.');
-        return;
+      if (data.success) {
+        setExpandedQuestionIds(prev => {
+          const next = new Set(prev);
+          next.delete(bankId);
+          return next;
+        });
+        setSelectedIds(prev => {
+          const next = new Set(prev);
+          next.delete(bankId);
+          return next;
+        });
+        loadQuestions(session, filterSubject, filterKelas, filterType);
+      } else {
+        alert(data.message || 'Gagal menghapus butir soal.');
       }
-
-      alert(`Berhasil menghapus ${Number(data.deleted || targetIds.length)} soal.`);
-      setSelectedIds(prev => {
-        const next = new Set(prev);
-        targetIds.forEach(id => next.delete(id));
-        return next;
-      });
-      await loadQuestions(session, filterSubject, filterKelas, filterType);
-    } finally {
-      setDeletingByFilter(false);
+    } catch {
+      alert('Terjadi kesalahan saat menghapus butir soal.');
     }
   }
 
@@ -1580,21 +1511,13 @@ export default function BankSoalPage() {
     });
   }
 
-  const normalizedSearch = search.trim().toLowerCase();
   const filtered = useMemo(() => {
     return questions.filter((q) => {
       if (filterLevel && q.question_level !== filterLevel) return false;
       if (filterDifficulty && q.question_difficulty !== filterDifficulty) return false;
-      if (normalizedSearch !== '') {
-        const matchContent = stripHtml(q.content).toLowerCase().includes(normalizedSearch);
-        const matchType = q.type.toLowerCase().includes(normalizedSearch);
-        const matchLevel = (q.question_level || '').toLowerCase().includes(normalizedSearch);
-        const matchDifficulty = (q.question_difficulty || '').toLowerCase().includes(normalizedSearch);
-        if (!matchContent && !matchType && !matchLevel && !matchDifficulty) return false;
-      }
       return true;
     });
-  }, [questions, normalizedSearch, filterLevel, filterDifficulty]);
+  }, [questions, filterLevel, filterDifficulty]);
 
   const normalizedFilterSubject = filterSubject.trim().toLowerCase();
   const selectedSubjectQuestions = useMemo(() => {
@@ -1720,143 +1643,151 @@ export default function BankSoalPage() {
   ];
 
   return (
-    <div className="space-y-6 fade-in">
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 font-heading">Bank Soal</h1>
-          <p className="text-slate-500 text-sm">Kelola dan gunakan kembali soal untuk berbagai ujian</p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {selectedIds.size > 0 && (
-            <button
-              onClick={deleteSelected}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 text-white font-semibold text-sm hover:bg-red-700 shadow-sm active:scale-95 transition-all"
-            >
-              <i className="fas fa-trash" /> Hapus Terpilih ({selectedIds.size})
-            </button>
-          )}
-          {selectedIds.size > 1 && (
-            <button
-              onClick={openBulkEdit}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white font-semibold text-sm hover:bg-amber-600 transition-all">
-              <i className="fas fa-layer-group" /> Edit Massal {selectedIds.size} Soal
-            </button>
-          )}
-          {isAdmin && selectedIds.size > 0 && (
-            <button onClick={() => {
-              if (session) void reloadExams(session);
-              setShowImport(true);
-            }} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-500 text-white font-semibold text-sm hover:bg-green-600 transition-all">
-              <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
-            </button>
-          )}
-          <a href="/dashboard/bank-soal/progres-pengumpulan-soal"
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-emerald-200 text-emerald-700 font-semibold text-sm hover:bg-emerald-50 transition-all">
-            <i className="fas fa-chart-line text-emerald-600" /> Progres Pengumpulan Soal
-          </a>
-          <a href="/api/question-bank/template-soal"
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
-            <i className="fas fa-file-word text-blue-600" /> Template Soal
-          </a>
-          <button onClick={() => { resetImportSoalState(false); setShowImportSoal(true); void fetchImportSoalHistory(session, { page: 1, append: false }); }}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
-            <i className="fas fa-file-import text-blue-600" /> Impor Soal
-          </button>
-          <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
-            <i className="fas fa-plus" /> Tulis Soal
-          </button>
-        </div>
-      </div>
-
-      {/* Filter */}
-      <div className="dash-card p-5">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div className="h-full flex flex-col min-h-0 space-y-2.5 sm:space-y-3 fade-in">
+      {/* Header (Bisa ditutup/buka agar halaman lega) */}
+      {showTopPanels && (
+        <div className="flex-shrink-0 flex items-center justify-between flex-wrap gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
-            <select value={filterSubject} onChange={e => setFilterSubject(e.target.value)} className="input-modern text-sm">
-              <option value="">Semua Mapel</option>
-              {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
+            <h1 className="text-2xl font-bold text-slate-800 font-heading">Bank Soal</h1>
+            <p className="text-slate-500 text-sm">Kelola dan gunakan kembali soal untuk berbagai ujian</p>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
-            <select value={filterKelas} onChange={e => setFilterKelas(e.target.value)} className="input-modern text-sm">
-              <option value="">Semua Kelas</option>
-              {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Tipe Soal</label>
-            <select value={filterType} onChange={e => setFilterType(e.target.value)} className="input-modern text-sm">
-              <option value="">Semua Tipe</option>
-              {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Level Kognitif</label>
-            <select value={filterLevel} onChange={e => setFilterLevel(e.target.value)} className="input-modern text-sm">
-              <option value="">Semua Level</option>
-              <option value="C1">C1 - Mengingat</option>
-              <option value="C2">C2 - Memahami</option>
-              <option value="C3">C3 - Menerapkan</option>
-              <option value="C4">C4 - Menganalisis</option>
-              <option value="C5">C5 - Mengevaluasi</option>
-              <option value="C6">C6 - Mencipta</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Tingkat Kesukaran</label>
-            <select value={filterDifficulty} onChange={e => setFilterDifficulty(e.target.value)} className="input-modern text-sm">
-              <option value="">Semua Kesukaran</option>
-              <option value="mudah">Mudah</option>
-              <option value="sedang">Sedang</option>
-              <option value="sulit">Sulit</option>
-            </select>
-          </div>
-          <div className="flex items-end">
-            <button onClick={applyFilter} className="w-full btn-primary py-2.5 text-sm flex items-center justify-center gap-2">
-              <i className="fas fa-filter" /> Filter
-            </button>
-          </div>
-        </div>
-        {hasPendingFilterChanges && (
-          <p className="mt-3 text-xs text-amber-600">
-            <i className="fas fa-info-circle mr-1" />
-            Perubahan filter belum diterapkan. Klik tombol <strong>Filter</strong> agar daftar soal dan indikator poin sinkron.
-          </p>
-        )}
-        <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
-          <p className="text-xs text-slate-500">
-            Hapus massal hanya lewat hasil tampil dan tetap wajib konfirmasi kode ketik.
-          </p>
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={() => void deleteByFilter()}
-              disabled={deletingByFilter || filtered.length === 0 || hasPendingFilterChanges}
-              className="text-xs px-3 py-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-semibold"
-              title={hasPendingFilterChanges ? 'Terapkan filter terlebih dahulu' : 'Hapus semua soal pada hasil filter saat ini'}
-            >
-              <i className={`fas ${deletingByFilter ? 'fa-circle-notch fa-spin' : 'fa-trash'}`} />
-              {deletingByFilter ? 'Menghapus...' : `Hapus Hasil Tampil (${filtered.length})`}
+            {selectedIds.size > 1 && (
+              <button
+                onClick={openBulkEdit}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white font-semibold text-sm hover:bg-amber-600 transition-all">
+                <i className="fas fa-layer-group" /> Edit Massal {selectedIds.size} Soal
+              </button>
+            )}
+            {isAdmin && selectedIds.size > 0 && (
+              <button onClick={() => {
+                if (session) void reloadExams(session);
+                setShowImport(true);
+              }} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-500 text-white font-semibold text-sm hover:bg-green-600 transition-all">
+                <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
+              </button>
+            )}
+            <a href="/dashboard/bank-soal/progres-pengumpulan-soal"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-emerald-200 text-emerald-700 font-semibold text-sm hover:bg-emerald-50 transition-all">
+              <i className="fas fa-chart-line text-emerald-600" /> Progres Pengumpulan Soal
+            </a>
+            <a href="/api/question-bank/template-soal"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
+              <i className="fas fa-file-word text-blue-600" /> Template Soal
+            </a>
+            <button onClick={() => { resetImportSoalState(false); setShowImportSoal(true); void fetchImportSoalHistory(session, { page: 1, append: false }); }}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
+              <i className="fas fa-file-import text-blue-600" /> Impor Soal
+            </button>
+            <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
+              <i className="fas fa-plus" /> Tulis Soal
             </button>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Filter (Bisa ditutup/buka agar halaman lega) */}
+      {showTopPanels && (
+        <div className="dash-card p-3 sm:p-4 flex-shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
+              <select value={filterSubject} onChange={e => setFilterSubject(e.target.value)} className="input-modern text-sm">
+                <option value="">Semua Mapel</option>
+                {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
+              <select value={filterKelas} onChange={e => setFilterKelas(e.target.value)} className="input-modern text-sm">
+                <option value="">Semua Kelas</option>
+                {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Tipe Soal</label>
+              <select value={filterType} onChange={e => setFilterType(e.target.value)} className="input-modern text-sm">
+                <option value="">Semua Tipe</option>
+                {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Level Kognitif</label>
+              <select value={filterLevel} onChange={e => setFilterLevel(e.target.value)} className="input-modern text-sm">
+                <option value="">Semua Level</option>
+                <option value="C1">C1 - Mengingat</option>
+                <option value="C2">C2 - Memahami</option>
+                <option value="C3">C3 - Menerapkan</option>
+                <option value="C4">C4 - Menganalisis</option>
+                <option value="C5">C5 - Mengevaluasi</option>
+                <option value="C6">C6 - Mencipta</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Tingkat Kesukaran</label>
+              <select value={filterDifficulty} onChange={e => setFilterDifficulty(e.target.value)} className="input-modern text-sm">
+                <option value="">Semua Kesukaran</option>
+                <option value="mudah">Mudah</option>
+                <option value="sedang">Sedang</option>
+                <option value="sulit">Sulit</option>
+              </select>
+            </div>
+            <div className="flex items-end">
+              <button onClick={applyFilter} className="w-full btn-primary py-2.5 text-sm flex items-center justify-center gap-2">
+                <i className="fas fa-filter" /> Filter
+              </button>
+            </div>
+          </div>
+          {hasPendingFilterChanges && (
+            <p className="mt-3 text-xs text-amber-600">
+              <i className="fas fa-info-circle mr-1" />
+              Perubahan filter belum diterapkan. Klik tombol <strong>Filter</strong> agar daftar soal dan indikator poin sinkron.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Daftar soal dikelompokkan per mata pelajaran */}
-      <div className="dash-card">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-3">
+      <div className="dash-card dash-card-table flex-1 flex flex-col min-h-0">
+        <div className="flex-shrink-0 p-3 sm:p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3 bg-white/95 z-10">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
               <i className="fas fa-database text-purple-500" /> Daftar Soal
               <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{visibleQuestions.length}</span>
             </h2>
+
+            {/* Tombol Buka/Tutup Panel Atas & Filter (Mode Layar Lega) */}
+            <button
+              onClick={() => setShowTopPanels(v => !v)}
+              className={`text-xs px-3 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-all shadow-xs ${
+                showTopPanels
+                  ? 'border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100'
+                  : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 ring-2 ring-emerald-300/40'
+              }`}
+              title={showTopPanels ? 'Tutup panel atas & filter agar tampilan halaman daftar dan edit soal lebih lega' : 'Buka kembali panel atas dan filter'}
+            >
+              <i className={`fas ${showTopPanels ? 'fa-compress' : 'fa-expand'} text-xs`} />
+              <span>{showTopPanels ? 'Tutup Filter (Layar Lega)' : 'Buka Filter & Panel'}</span>
+            </button>
+
+            {/* Tombol Buka/Tutup Detail Semua Soal */}
             {visibleQuestions.length > 0 && (
-              <button onClick={selectAll} className="text-xs px-3 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
-                {allVisibleQuestionsSelected ? 'Batal Semua' : 'Pilih Semua'}
+              <button
+                onClick={toggleExpandAllQuestions}
+                className="text-xs px-2.5 py-1.5 rounded-lg border border-purple-200 text-purple-700 bg-purple-50/60 hover:bg-purple-100 font-semibold flex items-center gap-1.5 transition-all"
+                title="Buka / tutup detail seluruh butir soal"
+              >
+                <i className={`fas ${expandedQuestionIds.size === visibleQuestions.length && visibleQuestions.length > 0 ? 'fa-compress-arrows-alt' : 'fa-list-ul'} text-xs`} />
+                <span>{expandedQuestionIds.size === visibleQuestions.length && visibleQuestions.length > 0 ? 'Ringkas Soal' : 'Buka Semua Soal'}</span>
               </button>
             )}
+
+            {visibleQuestions.length > 0 && (
+              <button onClick={selectAll} className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium">
+                {allVisibleQuestionsSelected ? 'Batal Pilih' : 'Pilih Semua'}
+              </button>
+            )}
+
             {/* Tombol Expand/Collapse semua mapel */}
             {sortedMapelKeys.length > 1 && (
               <button
@@ -1867,80 +1798,142 @@ export default function BankSoalPage() {
                     setCollapsedMapel(new Set(sortedMapelKeys));
                   }
                 }}
-                className="text-xs px-3 py-1 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 flex items-center gap-1"
+                className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 flex items-center gap-1 font-medium"
               >
                 <i className={`fas ${collapsedMapel.size === sortedMapelKeys.length ? 'fa-expand-alt' : 'fa-compress-alt'} text-xs`} />
-                {collapsedMapel.size === sortedMapelKeys.length ? 'Buka Semua' : 'Tutup Semua'}
+                {collapsedMapel.size === sortedMapelKeys.length ? 'Buka Mapel' : 'Tutup Mapel'}
+              </button>
+            )}
+
+            {!showTopPanels && (
+              <button
+                onClick={openNew}
+                className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5 shadow-sm"
+              >
+                <i className="fas fa-plus" /> Tulis Soal
               </button>
             )}
           </div>
+
           <div className="flex items-center gap-2 flex-wrap">
+            {!showTopPanels && (appliedFilterSubject || appliedFilterKelas || appliedFilterType) && (
+              <div className="hidden xl:flex items-center gap-1 text-[11px] text-slate-600 bg-slate-100 px-2 py-1 rounded-md border border-slate-200">
+                <i className="fas fa-filter text-[10px] text-slate-400" />
+                <span>{[appliedFilterSubject && `Mapel: ${appliedFilterSubject}`, appliedFilterKelas && `Kelas: ${appliedFilterKelas}`, appliedFilterType && `Tipe: ${TYPE_LABELS[appliedFilterType] || appliedFilterType}`].filter(Boolean).join(' | ')}</span>
+              </div>
+            )}
             <button
               onClick={() => void openSelectedSubjectView()}
               disabled={!filterSubject || loadingSelectedSubjectView}
-              className="text-xs px-3 py-2 rounded-lg border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+              className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
               title={filterSubject ? `Lihat seluruh soal mapel ${filterSubject}` : 'Pilih mata pelajaran terlebih dahulu'}
             >
               <i className={`fas ${loadingSelectedSubjectView ? 'fa-circle-notch fa-spin' : 'fa-eye'}`} />
               {loadingSelectedSubjectView ? 'Memuat...' : 'View Semua Soal Mapel'}
             </button>
-            <input type="text" placeholder="Cari soal..." value={search} onChange={e => setSearch(e.target.value)}
-              className="input-modern w-52 text-sm" style={{ userSelect: 'text' } as React.CSSProperties} />
           </div>
         </div>
 
-        {/* Summary total poin */}
+        {/* Summary total poin (Bisa buka/tutup seperti dropdown agar hemat ruang) */}
         {!loading && filtered.length > 0 && (
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-3 flex-wrap">
-            {sortedMapelKeys.map(mapel => {
-              const total = totalPoinByMapel[mapel] || 0;
-              const target = targetPoinByMapel[mapel] || 100;
-              const isComplete = total >= target;
-              const isOver = total > target;
-
-              return (
-                <div key={mapel}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border-2 transition-all
-                    ${isComplete
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                      : total >= target * 0.6
-                      ? 'bg-amber-50 border-amber-300 text-amber-700'
-                      : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
-                  <i className={`fas ${isComplete ? (isOver ? 'fa-check-double text-emerald-600' : 'fa-check-circle text-emerald-600') : 'fa-clock text-amber-500'}`} />
-                  <span>{mapel}</span>
-                  <span className="font-bold">{total} / {target} poin</span>
-                  {total === target && <span className="text-emerald-600 font-bold">Lengkap</span>}
-                  {isOver && <span className="text-emerald-700 font-bold">Tuntas ({total} Poin)</span>}
-                  {total < target && <span className="opacity-80">Kurang {Math.round(target - total)} poin</span>}
-                </div>
-              );
-            })}
-            {dedupeAcrossClasses && totalDuplicateRows > 0 && (
-              <div className="text-xs text-slate-500">
-                Mode kelas gabungan aktif: jumlah soal dan poin dihitung per soal unik, tidak mengulang soal yang sama antar kelas.
+          <div className="flex-shrink-0 border-b border-slate-100 bg-slate-50/70">
+            <button
+              onClick={() => setShowPoinSummary(v => !v)}
+              className="w-full px-3.5 py-2 flex items-center justify-between text-xs text-slate-600 hover:bg-slate-100/90 transition-colors"
+              title={showPoinSummary ? 'Tutup ringkasan poin mapel' : 'Buka ringkasan poin mapel'}
+            >
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <span className="font-semibold text-slate-700 flex items-center gap-1.5 flex-shrink-0">
+                  <i className="fas fa-chart-pie text-emerald-600 text-xs" />
+                  Ringkasan Poin Mapel ({sortedMapelKeys.length} Mapel)
+                </span>
+                {!showPoinSummary && (
+                  <div className="hidden sm:flex items-center gap-1.5 flex-wrap">
+                    {sortedMapelKeys.slice(0, 3).map(mapel => {
+                      const total = totalPoinByMapel[mapel] || 0;
+                      const target = targetPoinByMapel[mapel] || 100;
+                      const isComplete = total >= target;
+                      return (
+                        <span
+                          key={mapel}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                            isComplete
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                              : 'bg-amber-50 border-amber-300 text-amber-700'
+                          }`}
+                        >
+                          {mapel}: {total}/{target} {isComplete ? '✓' : ''}
+                        </span>
+                      );
+                    })}
+                    {sortedMapelKeys.length > 3 && (
+                      <span className="text-[11px] text-slate-400 font-medium">+{sortedMapelKeys.length - 3} lainnya...</span>
+                    )}
+                  </div>
+                )}
               </div>
-            )}
-            {!dedupeAcrossClasses && (
-              <div className="text-xs text-slate-500">
-                Target poin untuk kelas terpilih adalah 100 poin.
+              <div className="flex items-center gap-1.5 font-semibold text-slate-500 flex-shrink-0 ml-2">
+                <span>{showPoinSummary ? 'Tutup Ringkasan' : 'Buka Ringkasan'}</span>
+                <i className={`fas fa-chevron-${showPoinSummary ? 'up' : 'down'} text-[10px] transition-transform`} />
+              </div>
+            </button>
+
+            {/* Konten Dropdown saat dibuka */}
+            {showPoinSummary && (
+              <div className="px-4 py-3 border-t border-slate-200/80 bg-white space-y-2.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {sortedMapelKeys.map(mapel => {
+                    const total = totalPoinByMapel[mapel] || 0;
+                    const target = targetPoinByMapel[mapel] || 100;
+                    const isComplete = total >= target;
+                    const isOver = total > target;
+
+                    return (
+                      <div key={mapel}
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border-2 transition-all
+                          ${isComplete
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                            : total >= target * 0.6
+                            ? 'bg-amber-50 border-amber-300 text-amber-700'
+                            : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+                        <i className={`fas ${isComplete ? (isOver ? 'fa-check-double text-emerald-600' : 'fa-check-circle text-emerald-600') : 'fa-clock text-amber-500'}`} />
+                        <span>{mapel}</span>
+                        <span className="font-bold">{total} / {target} poin</span>
+                        {total === target && <span className="text-emerald-600 font-bold">Lengkap</span>}
+                        {isOver && <span className="text-emerald-700 font-bold">Tuntas ({total} Poin)</span>}
+                        {total < target && <span className="opacity-80">Kurang {Math.round(target - total)} poin</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+                {dedupeAcrossClasses && totalDuplicateRows > 0 && (
+                  <div className="text-[11px] text-slate-500">
+                    Mode kelas gabungan aktif: jumlah soal dan poin dihitung per soal unik, tidak mengulang soal yang sama antar kelas.
+                  </div>
+                )}
+                {!dedupeAcrossClasses && (
+                  <div className="text-[11px] text-slate-500">
+                    Target poin untuk kelas terpilih adalah 100 poin.
+                  </div>
+                )}
               </div>
             )}
           </div>
         )}
 
         {loading ? (
-          <div className="p-12 text-center text-slate-400">
+          <div className="flex-1 min-h-0 overflow-y-auto p-12 text-center text-slate-400">
             <i className="fas fa-circle-notch fa-spin text-3xl mb-3 block" />Memuat bank soal...
           </div>
         ) : filtered.length === 0 ? (
-          <div className="p-12 text-center text-slate-400">
+          <div className="flex-1 min-h-0 overflow-y-auto p-12 text-center text-slate-400">
             <i className="fas fa-database text-5xl mb-3 block opacity-30" />
             <p className="font-medium">Belum ada soal</p>
             <p className="text-sm mt-1">Tambah soal manual, impor soal, atau ubah filter</p>
           </div>
         ) : (
           // Render per mata pelajaran
-          <div className="divide-y divide-slate-100">
+          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
             {sortedMapelKeys.map((mapel, mapelIdx) => {
               const soalList = groupedByMapel[mapel];
               const color = MAPEL_COLORS[mapelIdx % MAPEL_COLORS.length];
@@ -2033,61 +2026,250 @@ export default function BankSoalPage() {
                   {/* List soal dalam mapel (collapsible) */}
                   {!isCollapsed && (
                     <div className="divide-y divide-slate-50">
-                      {soalList.map((q, idx) => (
-                        <div key={q.bank_id} className={`p-4 hover:bg-slate-50 transition-all ${selectedIds.has(q.bank_id) ? 'bg-blue-50' : ''}`}>
-                          <div className="flex items-start gap-3">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.has(q.bank_id)}
-                              onChange={() => toggleSelect(q.bank_id)}
-                              className="mt-1 w-4 h-4 accent-blue-500 cursor-pointer flex-shrink-0"
-                            />
-                            {/* Nomor urut dalam mapel */}
-                            <span className="text-xs font-bold text-slate-400 mt-0.5 flex-shrink-0 w-6">{idx + 1}</span>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-2 flex-wrap">
-                                <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>
-                                  {TYPE_LABELS[q.type] || q.type}
-                                </span>
-                                <span className="text-xs text-slate-400">Kelas {q.kelas}</span>
-                                <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
-                                {q.question_level && q.question_level !== '-' && (
-                                  <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
-                                    {q.question_level}
+                      {soalList.map((q, idx) => {
+                        const isQExpanded = expandedQuestionIds.has(q.bank_id);
+
+                        // Parse opsi jawaban jika soal sedang dibuka
+                        let parsedOptions: any[] = [];
+                        if (isQExpanded) {
+                          if (Array.isArray(q.options)) {
+                            parsedOptions = q.options;
+                          } else if (typeof q.options === 'string') {
+                            try {
+                              const parsed = JSON.parse(q.options);
+                              if (Array.isArray(parsed)) parsedOptions = parsed;
+                              else parsedOptions = q.options.split('\n').filter(Boolean);
+                            } catch {
+                              parsedOptions = q.options.split('\n').filter(Boolean);
+                            }
+                          }
+                        }
+
+                        return (
+                          <div
+                            key={q.bank_id}
+                            className={`p-3.5 sm:p-4 hover:bg-slate-50/80 transition-all ${
+                              selectedIds.has(q.bank_id) ? 'bg-blue-50/70' : isQExpanded ? 'bg-slate-50/60' : ''
+                            }`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.has(q.bank_id)}
+                                onChange={() => toggleSelect(q.bank_id)}
+                                className="mt-1 w-4 h-4 accent-blue-500 cursor-pointer flex-shrink-0"
+                              />
+                              {/* Nomor urut dalam mapel */}
+                              <span className="text-xs font-bold text-slate-400 mt-0.5 flex-shrink-0 w-6">{idx + 1}</span>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                                  <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>
+                                    {TYPE_LABELS[q.type] || q.type}
                                   </span>
-                                )}
-                                {q.question_difficulty && q.question_difficulty !== '-' && (
-                                  <span className="text-xs px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold capitalize">
-                                    {q.question_difficulty}
-                                  </span>
-                                )}
-                                {q.created_by === 'system' && (
-                                  <span className="text-xs px-2 py-0.5 bg-green-50 text-green-600 rounded-full font-semibold">
-                                    <i className="fas fa-star text-yellow-400 mr-1" />Referensi
-                                  </span>
+                                  <span className="text-xs text-slate-500 font-medium">Kelas {q.kelas}</span>
+                                  <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
+                                  {q.question_level && q.question_level !== '-' && (
+                                    <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
+                                      {q.question_level}
+                                    </span>
+                                  )}
+                                  {q.question_difficulty && q.question_difficulty !== '-' && (
+                                    <span className="text-xs px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold capitalize">
+                                      {q.question_difficulty}
+                                    </span>
+                                  )}
+                                  {q.created_by === 'system' && (
+                                    <span className="text-xs px-2 py-0.5 bg-green-50 text-green-600 rounded-full font-semibold">
+                                      <i className="fas fa-star text-yellow-400 mr-1" />Referensi
+                                    </span>
+                                  )}
+                                </div>
+
+                                {!isQExpanded ? (
+                                  <div
+                                    onClick={() => toggleExpandQuestion(q.bank_id)}
+                                    className="cursor-pointer group/snippet"
+                                    title="Klik untuk buka dan lihat soal secara lengkap"
+                                  >
+                                    <p className="text-sm text-slate-700 leading-relaxed line-clamp-2 group-hover/snippet:text-blue-600 transition-colors">
+                                      {stripHtml(q.content)}
+                                    </p>
+                                  </div>
+                                ) : (
+                                  <div className="mt-2 space-y-3 pt-1 text-sm">
+                                    {/* Isi Soal Lengkap */}
+                                    <div
+                                      className="p-3.5 bg-white rounded-xl border border-slate-200 text-slate-800 leading-relaxed font-medium shadow-2xs"
+                                      dangerouslySetInnerHTML={{ __html: q.content }}
+                                    />
+
+                                    {/* Gambar Soal jika ada */}
+                                    {q.image_url && (
+                                      <div className="max-w-md rounded-xl overflow-hidden border border-slate-200 bg-white p-1 shadow-2xs">
+                                        <img
+                                          src={q.image_url}
+                                          alt="Gambar soal"
+                                          className="w-full h-auto object-contain max-h-64 rounded-lg"
+                                          loading="lazy"
+                                        />
+                                      </div>
+                                    )}
+
+                                    {/* Pilihan / Kunci Jawaban */}
+                                    {parsedOptions.length > 0 && (
+                                      <div className="space-y-1.5">
+                                        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Pilihan &amp; Kunci Jawaban:</p>
+                                        {q.type === 'JODOH' ? (
+                                          <div className="space-y-1.5">
+                                            {(parsedOptions as Array<{ q: string; a: string }>).map((pair, i) => (
+                                              <div key={i} className="flex items-center gap-2 text-xs bg-white p-2.5 rounded-lg border border-slate-200">
+                                                <span className="font-bold text-slate-500 w-5">{i + 1}.</span>
+                                                <span className="flex-1 bg-blue-50 px-2.5 py-1 rounded text-blue-800 font-medium">{pair.q}</span>
+                                                <i className="fas fa-arrow-right text-slate-400 text-xs" />
+                                                <span className="flex-1 bg-emerald-50 px-2.5 py-1 rounded text-emerald-800 font-medium">{pair.a}</span>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        ) : q.type === 'BS' ? (
+                                          (() => {
+                                            let keyObj: Record<string, string> = {};
+                                            try { keyObj = JSON.parse(q.correct_answer); } catch { /* empty */ }
+                                            return (
+                                              <div className="space-y-1.5">
+                                                {parsedOptions.map((stmt, i) => (
+                                                  <div key={i} className="flex items-center justify-between p-2.5 bg-white rounded-xl border border-slate-200 text-xs">
+                                                    <span className="flex-1 text-slate-700">{stripHtml(String(stmt))}</span>
+                                                    <span className={`ml-3 px-2.5 py-0.5 rounded-full font-bold ${
+                                                      keyObj[i] === 'Benar'
+                                                        ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
+                                                        : 'bg-rose-100 text-rose-700 border border-rose-300'
+                                                    }`}>
+                                                      {keyObj[i] || '-'}
+                                                    </span>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            );
+                                          })()
+                                        ) : (
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            {parsedOptions.map((opt, i) => {
+                                              const optStr = String(opt || '');
+                                              const optDisplay = stripOptionPrefixForDisplay(optStr);
+                                              const isKey = stripHtml(optStr).toLowerCase() === stripHtml(q.correct_answer).toLowerCase();
+                                              const letter = String.fromCharCode(65 + i);
+
+                                              return (
+                                                <div
+                                                  key={i}
+                                                  className={`flex items-start gap-2 p-2.5 rounded-xl border text-xs transition-all ${
+                                                    isKey
+                                                      ? 'border-emerald-400 bg-emerald-50/80 text-emerald-900 font-semibold shadow-2xs ring-1 ring-emerald-300'
+                                                      : 'border-slate-200 bg-white text-slate-700'
+                                                  }`}
+                                                >
+                                                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 mt-0.5 ${
+                                                    isKey ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
+                                                  }`}>
+                                                    {letter}
+                                                  </span>
+                                                  <span className="flex-1 leading-relaxed" dangerouslySetInnerHTML={{ __html: optDisplay }} />
+                                                  {isKey && (
+                                                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded ml-1 flex-shrink-0 flex items-center gap-1">
+                                                      <i className="fas fa-check" /> Kunci
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+
+                                    {/* Kunci Jawaban untuk Esai / Isian */}
+                                    {q.type !== 'BS' && q.type !== 'JODOH' && (!parsedOptions || parsedOptions.length === 0) && q.correct_answer && (
+                                      <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                                        <span className="font-bold">Kunci Jawaban:</span> {q.correct_answer}
+                                      </div>
+                                    )}
+
+                                    {/* Footer Info & Tombol Aksi Langsung */}
+                                    <div className="flex items-center justify-between flex-wrap gap-2 pt-2.5 border-t border-slate-200 text-xs text-slate-500">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span>Mapel: <strong>{q.subject}</strong></span>
+                                        <span>•</span>
+                                        <span>Kelas: <strong>{q.kelas}</strong></span>
+                                        {q.tags && q.tags.length > 0 && (
+                                          <>
+                                            <span>•</span>
+                                            <div className="flex items-center gap-1 flex-wrap">
+                                              <i className="fas fa-tag text-slate-400 text-[10px]" />
+                                              {q.tags.map((t, tidx) => (
+                                                <span key={tidx} className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[11px]">{t}</span>
+                                              ))}
+                                            </div>
+                                          </>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <button
+                                          onClick={() => openEdit(q)}
+                                          className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold flex items-center gap-1.5 shadow-2xs transition-all"
+                                          title="Buka form edit untuk soal ini"
+                                        >
+                                          <i className="fas fa-edit text-xs" /> Edit Soal Ini
+                                        </button>
+                                        <button
+                                          onClick={() => toggleExpandQuestion(q.bank_id)}
+                                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 font-medium flex items-center gap-1 transition-all"
+                                        >
+                                          <i className="fas fa-chevron-up text-xs" /> Tutup
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
                                 )}
                               </div>
-                              <p className="text-sm text-slate-700 leading-relaxed line-clamp-2">{stripHtml(q.content)}</p>
-                            </div>
-                            <div className="flex items-center gap-1 flex-shrink-0">
-                              <button onClick={() => setPreviewQ(q)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-500" title="Preview">
-                                <i className="fas fa-eye text-xs" />
-                              </button>
-                              <button onClick={() => void duplicateQ(q)} className="p-1.5 rounded-lg hover:bg-purple-50 text-purple-600" title="Duplikasi / Salin Soal ini">
-                                <i className="fas fa-copy text-xs" />
-                              </button>
-                              <button onClick={() => openEdit(q)} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500" title="Edit">
-                                <i className="fas fa-edit text-xs" />
-                              </button>
-                              {q.created_by !== 'system' && (
-                                <button onClick={() => deleteQ(q.bank_id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Hapus">
-                                  <i className="fas fa-trash text-xs" />
+
+                              {/* Action buttons (Right side) */}
+                              <div className="flex items-center gap-1 flex-shrink-0">
+                                <button
+                                  onClick={() => toggleExpandQuestion(q.bank_id)}
+                                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all ${
+                                    isQExpanded
+                                      ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                                      : 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                                  }`}
+                                  title={isQExpanded ? 'Tutup tampilan lengkap soal' : 'Buka detail soal, pilihan jawaban & kunci'}
+                                >
+                                  <i className={`fas ${isQExpanded ? 'fa-chevron-up' : 'fa-chevron-down'} text-[10px]`} />
+                                  <span className="hidden sm:inline">{isQExpanded ? 'Tutup' : 'Buka'}</span>
                                 </button>
-                              )}
+                                <button
+                                  onClick={() => openEdit(q)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all"
+                                  title="Edit butir soal ini"
+                                >
+                                  <i className="fas fa-edit text-xs" />
+                                  <span className="hidden md:inline">Edit</span>
+                                </button>
+                                <button onClick={() => void duplicateQ(q)} className="p-1.5 rounded-lg hover:bg-purple-50 text-purple-600" title="Duplikasi / Salin Soal ini">
+                                  <i className="fas fa-copy text-xs" />
+                                </button>
+                                <button onClick={() => setPreviewQ(q)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-500" title="Preview Modal">
+                                  <i className="fas fa-eye text-xs" />
+                                </button>
+                                {q.created_by !== 'system' && (
+                                  <button onClick={() => deleteQ(q.bank_id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Hapus Butir Soal Ini">
+                                    <i className="fas fa-trash text-xs" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

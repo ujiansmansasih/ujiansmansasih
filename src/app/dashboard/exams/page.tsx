@@ -609,74 +609,76 @@ export default function ExamsPage() {
   const activeExamsCount = exams.filter((e) => e.status === 'Aktif').length;
 
   return (
-    <div className="space-y-6 fade-in pb-12">
+    <div className="h-full flex flex-col min-h-0 space-y-3 sm:space-y-4 fade-in pb-1">
       {/* Header & Stats Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 font-heading">
-            Manajemen Ujian
-          </h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Buat jadwal ujian, distribusikan kelas, kelola PIN dinamis, dan atur paket butir soal
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={openNewExam}
-            className="btn-primary flex items-center gap-2 px-5 py-2.5 shadow-md shadow-blue-500/20 active:scale-95 transition-all text-sm font-semibold rounded-xl"
-          >
-            <i className="fas fa-plus" /> <span>Buat Ujian Baru</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Quick Summary Badges */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg flex-shrink-0">
-            <i className="fas fa-calendar-check" />
-          </div>
+      <div className="flex-shrink-0 space-y-2.5 sm:space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="text-xl sm:text-2xl font-black text-slate-800 font-heading leading-none">
-              {exams.length}
-            </div>
-            <p className="text-xs text-slate-500 mt-1 font-medium">Total Jadwal Ujian</p>
-          </div>
-        </div>
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg flex-shrink-0">
-            <i className="fas fa-play-circle" />
-          </div>
-          <div>
-            <div className="text-xl sm:text-2xl font-black text-emerald-600 font-heading leading-none">
-              {activeExamsCount}
-            </div>
-            <p className="text-xs text-slate-500 mt-1 font-medium">Ujian Sedang Aktif</p>
-          </div>
-        </div>
-
-        <div className="col-span-2 sm:col-span-1 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg flex-shrink-0">
-            <i className="fas fa-clipboard-list" />
-          </div>
-          <div>
-            <div className="text-xl sm:text-2xl font-black text-purple-600 font-heading leading-none">
-              {activeExamId ? questions.length : '-'}
-            </div>
-            <p className="text-xs text-slate-500 mt-1 font-medium">
-              {activeExamId ? 'Soal di Ujian Terpilih' : 'Pilih Ujian di Bawah'}
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 font-heading">
+              Manajemen Ujian
+            </h1>
+            <p className="text-slate-500 text-sm mt-0.5">
+              Buat jadwal ujian, distribusikan kelas, kelola PIN dinamis, dan atur paket butir soal
             </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={openNewExam}
+              className="btn-primary flex items-center gap-2 px-5 py-2.5 shadow-md shadow-blue-500/20 active:scale-95 transition-all text-sm font-semibold rounded-xl"
+            >
+              <i className="fas fa-plus" /> <span>Buat Ujian Baru</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Summary Badges */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg flex-shrink-0">
+              <i className="fas fa-calendar-check" />
+            </div>
+            <div>
+              <div className="text-xl sm:text-2xl font-black text-slate-800 font-heading leading-none">
+                {exams.length}
+              </div>
+              <p className="text-xs text-slate-500 mt-1 font-medium">Total Jadwal Ujian</p>
+            </div>
+          </div>
+
+          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg flex-shrink-0">
+              <i className="fas fa-play-circle" />
+            </div>
+            <div>
+              <div className="text-xl sm:text-2xl font-black text-emerald-600 font-heading leading-none">
+                {activeExamsCount}
+              </div>
+              <p className="text-xs text-slate-500 mt-1 font-medium">Ujian Sedang Aktif</p>
+            </div>
+          </div>
+
+          <div className="col-span-2 sm:col-span-1 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg flex-shrink-0">
+              <i className="fas fa-clipboard-list" />
+            </div>
+            <div>
+              <div className="text-xl sm:text-2xl font-black text-purple-600 font-heading leading-none">
+                {activeExamId ? questions.length : '-'}
+              </div>
+              <p className="text-xs text-slate-500 mt-1 font-medium">
+                {activeExamId ? 'Soal di Ujian Terpilih' : 'Pilih Ujian di Bawah'}
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Main Grid: Daftar Ujian & Panel Soal */}
-      <div className="grid lg:grid-cols-12 gap-6">
+      <div className="flex-1 min-h-0 grid lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Kolom Kiri: Daftar Ujian (7 Cols) */}
-        <div className="lg:col-span-7 dash-card flex flex-col">
+        <div className="lg:col-span-7 dash-card dash-card-table flex-1 min-h-0 flex flex-col">
           {/* Header Panel Daftar Ujian */}
-          <div className="p-4 border-b border-slate-100 space-y-3">
+          <div className="flex-shrink-0 p-3 sm:p-4 border-b border-slate-100 space-y-3 bg-white/95 z-10">
             <div className="flex items-center justify-between">
               <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base">
                 <i className="fas fa-file-signature text-blue-600" /> Daftar Jadwal Ujian
@@ -736,7 +738,7 @@ export default function ExamsPage() {
           </div>
 
           {/* Table Daftar Ujian */}
-          <div className="overflow-x-auto flex-1">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
             {loading ? (
               <div className="p-12 text-center text-slate-400 space-y-2">
                 <i className="fas fa-circle-notch fa-spin text-3xl text-blue-500" />
@@ -753,8 +755,8 @@ export default function ExamsPage() {
                 </p>
               </div>
             ) : (
-              <table className="table-modern w-full">
-                <thead>
+              <table className="table-modern w-full min-w-[620px]">
+                <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                   <tr>
                     <th>Mata Pelajaran</th>
                     <th>Kelas</th>
@@ -889,9 +891,9 @@ export default function ExamsPage() {
         </div>
 
         {/* Kolom Kanan: Panel Kelola Butir Soal (5 Cols) */}
-        <div className="lg:col-span-5 dash-card flex flex-col">
+        <div className="lg:col-span-5 dash-card dash-card-table flex-1 min-h-0 flex flex-col">
           {/* Header Panel Soal */}
-          <div className="p-4 border-b border-slate-100 space-y-2">
+          <div className="flex-shrink-0 p-3 sm:p-4 border-b border-slate-100 space-y-2 bg-white/95 z-10">
             <div className="flex items-center justify-between">
               <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base">
                 <i className="fas fa-tasks text-purple-600" />
@@ -927,7 +929,7 @@ export default function ExamsPage() {
           </div>
 
           {/* List Butir Soal */}
-          <div className="overflow-y-auto max-h-[580px] flex-1">
+          <div className="flex-1 min-h-0 overflow-y-auto">
             {!activeExamId ? (
               <div className="p-12 text-center text-slate-400 space-y-2">
                 <i className="fas fa-hand-pointer text-4xl text-slate-300 block mb-2" />

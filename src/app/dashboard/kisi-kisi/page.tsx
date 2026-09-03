@@ -616,8 +616,8 @@ export default function KisiKisiPage() {
   const isKepalaSekolah = session.role === 'Kepala Sekolah';
 
   return (
-    <div className="space-y-4 sm:space-y-5 fade-in">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+    <div className="h-full flex flex-col min-h-0 space-y-3 sm:space-y-4 fade-in pb-1">
+      <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Kartu dan Kisi-Kisi Soal</h1>
           <p className="text-slate-500 text-sm">
@@ -907,54 +907,56 @@ export default function KisiKisiPage() {
         </div>
       )}
 
-      <div className="dash-card p-4 sm:p-5 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Filter Mapel</label>
-            <select value={filterSubject} onChange={e => setFilterSubject(e.target.value)} className="input-modern">
-              <option value="">Semua Mapel</option>
-              {listMapel.map(mapel => <option key={mapel} value={mapel}>{mapel}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Filter Kelas</label>
-            <select value={filterKelas} onChange={e => setFilterKelas(e.target.value)} className="input-modern">
-              <option value="">Semua Kelas</option>
-              {listKelas.map(kelas => <option key={kelas} value={kelas}>{kelas}</option>)}
-            </select>
-          </div>
-          <div className="flex items-end">
-            <button
-              onClick={() => session && loadItems(session, filterSubject, filterKelas)}
-              className="w-full px-4 py-2.5 rounded-xl border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100"
-            >
-              Muat Ulang
-            </button>
-          </div>
-          <div className="flex items-end">
-            <button
-              onClick={downloadKisiKisiDoc}
-              disabled={downloading}
-              className="w-full px-4 py-2.5 rounded-xl border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50"
-            >
-              {downloading ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menyiapkan...</> : <><i className="fas fa-download mr-1" /> Download Dokumen</>}
-            </button>
+      <div className="dash-card dash-card-table flex-1 min-h-0 flex flex-col">
+        <div className="flex-shrink-0 p-3 sm:p-4 border-b border-slate-100 bg-white/95 z-10 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Filter Mapel</label>
+              <select value={filterSubject} onChange={e => setFilterSubject(e.target.value)} className="input-modern">
+                <option value="">Semua Mapel</option>
+                {listMapel.map(mapel => <option key={mapel} value={mapel}>{mapel}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Filter Kelas</label>
+              <select value={filterKelas} onChange={e => setFilterKelas(e.target.value)} className="input-modern">
+                <option value="">Semua Kelas</option>
+                {listKelas.map(kelas => <option key={kelas} value={kelas}>{kelas}</option>)}
+              </select>
+            </div>
+            <div className="flex items-end">
+              <button
+                onClick={() => session && loadItems(session, filterSubject, filterKelas)}
+                className="w-full px-4 py-2.5 rounded-xl border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100"
+              >
+                Muat Ulang
+              </button>
+            </div>
+            <div className="flex items-end">
+              <button
+                onClick={downloadKisiKisiDoc}
+                disabled={downloading}
+                className="w-full px-4 py-2.5 rounded-xl border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50"
+              >
+                {downloading ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menyiapkan...</> : <><i className="fas fa-download mr-1" /> Download Dokumen</>}
+              </button>
+            </div>
           </div>
         </div>
 
         {loading ? (
-          <div className="p-6 text-center text-slate-400">
+          <div className="p-6 text-center text-slate-400 flex-1 min-h-0 flex items-center justify-center">
             <i className="fas fa-circle-notch fa-spin text-2xl" />
           </div>
         ) : items.length === 0 ? (
-          <div className="p-6 text-center text-slate-400 text-sm">
+          <div className="p-6 text-center text-slate-400 text-sm flex-1 min-h-0 flex items-center justify-center flex-col">
             <i className="fas fa-inbox text-2xl mb-2 block" />
             Belum ada data kisi-kisi pada filter ini.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
             <table className={`table-modern ${isKepalaSekolah ? 'min-w-[1240px]' : 'min-w-[1320px]'}`}>
-              <thead>
+              <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                 <tr>
                   <th>No</th>
                   <th>Mapel</th>

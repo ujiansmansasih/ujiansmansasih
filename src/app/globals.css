@@ -198,12 +198,24 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 }
 .dash-card:hover .stat-card-icon { transform: scale(1.06) rotate(5deg); }
 
+/* Card table with fixed header and internal scrolling */
+.dash-card-table {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-card-table:hover {
+  transform: none;
+}
+
 /* Modern Table */
 .table-modern { width: 100%; border-collapse: separate; border-spacing: 0; }
 .table-modern thead th {
   position: sticky;
   top: 0;
-  z-index: 5;
+  z-index: 10;
   background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
   color: #64748b;
   font-weight: 700;

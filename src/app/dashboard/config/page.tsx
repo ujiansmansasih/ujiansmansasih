@@ -321,8 +321,8 @@ export default function ConfigPage() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5 fade-in max-w-5xl">
-      <div>
+    <div className="space-y-4 sm:space-y-5 fade-in max-w-5xl pb-6">
+      <div className="sticky top-0 z-20 bg-white/80 backdrop-blur-md py-2.5 px-1 border-b border-slate-200/70 -mx-1 flex-shrink-0">
         <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Pengaturan Aplikasi</h1>
         <p className="text-slate-500 text-sm">Kelola jenis ujian, tema tampilan get started, identitas sekolah, logo, favicon, dan data master.</p>
       </div>

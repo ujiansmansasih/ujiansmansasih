@@ -342,103 +342,90 @@ export default function ProgresPengumpulanSoalPage() {
   }
 
   return (
-    <div className="space-y-5 fade-in">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 font-heading">Progres Pengumpulan Soal</h1>
-          <p className="text-sm text-slate-500">
-            Pantau progres poin bank soal per mapel dan kelas berdasarkan target {TARGET_POINT_PER_CLASS}/{TARGET_POINT_PER_CLASS}.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/dashboard/bank-soal"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition-all"
-          >
-            <i className="fas fa-arrow-left" /> Kembali ke Bank Soal
-          </Link>
-          <button
-            onClick={handleRefresh}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all"
-            disabled={loading}
-          >
-            <i className={`fas ${loading ? 'fa-circle-notch fa-spin' : 'fa-rotate-right'}`} />
-            Muat Ulang
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-sm text-blue-700">
-        Target progres dihitung dari <strong>100 poin per kelas</strong>. Jika mapel dipakai di beberapa kelas, maka target mapel
-        otomatis menjadi kelipatan (contoh 2 kelas = 200 poin, 3 kelas = 300 poin).
-      </div>
-
-      <div className="dash-card p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Mapel Ditampilkan</p>
-            <p className="text-xl font-bold text-slate-800 mt-1">{summary.totalMapel}</p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Kelas Ditampilkan</p>
-            <p className="text-xl font-bold text-slate-800 mt-1">{summary.totalKelas}</p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Progres Total</p>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <p className="text-xl font-bold text-slate-800">{formatPoint(summary.totalPoint)} / {formatPoint(summary.totalTarget)} poin</p>
-              <ProgressRing percent={summary.percent} size={56} thickness={7} />
-            </div>
-            <div className="mt-2">
-              <GradientProgressBar percent={summary.percent} />
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Mapel Tuntas</p>
-            <p className="text-xl font-bold text-slate-800 mt-1">{summary.completedMapel} <span className="text-sm font-semibold text-slate-500">({formatPercent(summary.percent)})</span></p>
-          </div>
-        </div>
-      </div>
-
-      <div className="dash-card p-4">
-        <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-          <p className="text-sm font-semibold text-slate-700">Filter Tampilan</p>
-          <p className="text-xs text-slate-500">
-            {lastUpdatedAt ? `Terakhir diperbarui ${lastUpdatedAt.toLocaleTimeString('id-ID')}` : 'Belum ada waktu pembaruan'}
-          </p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div className="h-full flex flex-col min-h-0 space-y-2.5 fade-in pb-1">
+      <div className="flex-shrink-0 space-y-2">
+        {/* Header Title & Actions */}
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
-            <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)} className="input-modern text-sm">
-              <option value="">Semua Mapel</option>
-              {subjectOptions.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
-            </select>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Progres Pengumpulan Soal</h1>
+            <p className="text-xs text-slate-500">
+              Pantau progres poin bank soal per mapel dan kelas (target {TARGET_POINT_PER_CLASS} poin/kelas).
+            </p>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
-            <select value={filterKelas} onChange={(e) => setFilterKelas(e.target.value)} className="input-modern text-sm">
-              <option value="">Semua Kelas</option>
-              {classOptions.map((kelas) => <option key={kelas} value={kelas}>{kelas}</option>)}
-            </select>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/dashboard/bank-soal"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition-all"
+            >
+              <i className="fas fa-arrow-left text-[11px]" /> Kembali ke Bank Soal
+            </Link>
+            <button
+              onClick={handleRefresh}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-xs hover:bg-blue-50 transition-all"
+              disabled={loading}
+            >
+              <i className={`fas ${loading ? 'fa-circle-notch fa-spin' : 'fa-rotate-right'} text-[11px]`} />
+              Muat Ulang
+            </button>
           </div>
         </div>
-      </div>
 
-      <div className="dash-card p-4">
-        <p className="text-sm font-semibold text-slate-700 mb-3">Indikator Warna Progres</p>
-        <div className="space-y-2">
-          <GradientProgressBar percent={100} heightClass="h-3" />
-          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-            <span>0% (Merah)</span>
-            <span>50% (Kuning)</span>
-            <span>100% (Hijau)</span>
+        {/* Toolbar Segaris Minimalis: Ringkasan & Filter dalam satu baris seukuran teks */}
+        <div className="dash-card px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs">
+          {/* Ringkasan Statistik seukuran teks */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200">
+              <i className="fas fa-book text-slate-500 text-[11px]" />
+              <span>Mapel: <strong>{summary.totalMapel}</strong></span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200">
+              <i className="fas fa-chalkboard text-slate-500 text-[11px]" />
+              <span>Kelas: <strong>{summary.totalKelas}</strong></span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 font-semibold px-2.5 py-1.5 rounded-lg border border-blue-200">
+              <i className="fas fa-chart-line text-blue-500 text-[11px]" />
+              <span>Total: <strong>{formatPoint(summary.totalPoint)} / {formatPoint(summary.totalTarget)}</strong> ({formatPercent(summary.percent)})</span>
+            </span>
+            <span className={`inline-flex items-center gap-1.5 font-semibold px-2.5 py-1.5 rounded-lg border ${
+              summary.completedMapel === summary.totalMapel && summary.totalMapel > 0
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                : 'bg-amber-50 text-amber-700 border-amber-300'
+            }`}>
+              <i className="fas fa-check-circle text-[11px]" />
+              <span>Tuntas: <strong>{summary.completedMapel} Mapel</strong></span>
+            </span>
+          </div>
+
+          {/* Filter Tampilan seukuran teks di baris yang sama */}
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <label className="text-xs font-semibold text-slate-600 flex-shrink-0">Mapel:</label>
+              <select
+                value={filterSubject}
+                onChange={(e) => setFilterSubject(e.target.value)}
+                className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[130px] max-w-[200px]"
+              >
+                <option value="">Semua Mapel</option>
+                {subjectOptions.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+              </select>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <label className="text-xs font-semibold text-slate-600 flex-shrink-0">Kelas:</label>
+              <select
+                value={filterKelas}
+                onChange={(e) => setFilterKelas(e.target.value)}
+                className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[110px] max-w-[160px]"
+              >
+                <option value="">Semua Kelas</option>
+                {classOptions.map((kelas) => <option key={kelas} value={kelas}>{kelas}</option>)}
+              </select>
+            </div>
           </div>
         </div>
       </div>
 
       {errorMessage && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 flex-shrink-0">
           <i className="fas fa-circle-exclamation mr-2" />
           {errorMessage}
         </div>
@@ -455,7 +442,7 @@ export default function ProgresPengumpulanSoalPage() {
           <p className="text-sm text-slate-500 mt-2">Belum ada data mapel/kelas untuk ditampilkan.</p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
           {subjectProgressRows.map((subjectRow) => {
             const statusClass = getStatusClass(subjectRow.percent);
             const statusLabel = getStatusLabel(subjectRow.percent);

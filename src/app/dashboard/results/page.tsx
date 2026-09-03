@@ -16,6 +16,7 @@ export default function ResultsPage() {
   const [filterClass, setFilterClass] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [kkm, setKkm] = useState<number>(75);
+  const [showDayaSerap, setShowDayaSerap] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const isAdmin = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
   
@@ -215,36 +216,37 @@ export default function ResultsPage() {
   }, [filtered]);
 
   return (
-    <div className="space-y-3 sm:space-y-4 fade-in">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 font-heading flex items-center gap-2">
-            <i className="fas fa-chart-bar text-purple-600" /> Rekap Nilai
+    <div className="h-full flex flex-col min-h-0 space-y-2 fade-in">
+      {/* Header Halaman Minimalis */}
+      <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading flex items-center gap-2">
+            <i className="fas fa-chart-bar text-purple-600 text-lg sm:text-xl" /> Rekap Nilai
           </h1>
-          <p className="text-slate-500 text-sm">Monitor, analisis daya serap, dan unduh rekapitulasi hasil ujian</p>
+          <span className="hidden md:inline text-xs text-slate-400">| Monitor &amp; unduh rekapitulasi hasil ujian</span>
         </div>
         {results.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={exportCSV}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border-2 border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-semibold text-xs transition-all"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-semibold text-xs transition-all shadow-2xs"
               title="Unduh rekap cepat ke file CSV"
             >
-              <i className="fas fa-file-csv" /> Ekspor CSV ({filtered.length})
+              <i className="fas fa-file-csv text-xs" /> Ekspor CSV ({filtered.length})
             </button>
             <button
               onClick={exportExcel}
               disabled={exporting}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white font-semibold text-xs hover:bg-green-700 transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-sm"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-green-600 text-white font-semibold text-xs hover:bg-green-700 transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs"
               title="Unduh rekap resmi terformat ke Excel (.xlsx)"
             >
               {exporting ? (
                 <>
-                  <i className="fas fa-circle-notch fa-spin" /> Menyiapkan Excel...
+                  <i className="fas fa-circle-notch fa-spin text-xs" /> Menyiapkan Excel...
                 </>
               ) : (
                 <>
-                  <i className="fas fa-file-excel" /> Ekspor Excel Resmi
+                  <i className="fas fa-file-excel text-xs" /> Ekspor Excel Resmi
                 </>
               )}
             </button>
@@ -252,176 +254,185 @@ export default function ResultsPage() {
         )}
       </div>
 
-      {/* Exam selector & Filters */}
-      <div className="dash-card p-3 sm:p-4 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <div className="sm:col-span-2">
-            <label className="text-xs font-bold text-slate-600 mb-1 block">Pilih Paket Ujian</label>
-            <select
-              value={selectedExam}
-              onChange={(e) => setSelectedExam(e.target.value)}
-              className="input-modern w-full text-sm font-semibold"
-            >
-              <option value="">-- Pilih Paket Ujian --</option>
-              {exams.map((e) => (
-                <option key={e.exam_id} value={e.exam_id}>
-                  {e.subject} - Kelas {e.kelas} ({e.status})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {results.length > 0 && (
-            <>
-              <div>
-                <label className="text-xs font-bold text-slate-600 mb-1 block">Filter Kelas</label>
-                <select
-                  value={filterClass}
-                  onChange={(e) => setFilterClass(e.target.value)}
-                  className="input-modern w-full text-sm"
-                >
-                  <option value="">Semua Kelas ({classOptions.length})</option>
-                  {classOptions.map((k) => (
-                    <option key={k} value={k}>
-                      Kelas {k}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-600 mb-1 block">Filter Status</label>
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="input-modern w-full text-sm"
-                >
-                  <option value="">Semua Status</option>
-                  <option value="Completed">Selesai (Completed)</option>
-                  <option value="In Progress">Sedang Ujian</option>
-                  <option value="Curang">Curang</option>
-                </select>
-              </div>
-            </>
-          )}
+      {/* Exam selector & Filters - Segaris Minimalis */}
+      <div className="dash-card px-3.5 py-2 flex items-center justify-between gap-2.5 flex-wrap flex-shrink-0 text-xs">
+        <div className="flex items-center gap-2 flex-wrap flex-1 min-w-[240px]">
+          <label className="font-bold text-slate-600 flex-shrink-0 flex items-center gap-1.5">
+            <i className="fas fa-folder-open text-purple-600 text-xs" /> Paket Ujian:
+          </label>
+          <select
+            value={selectedExam}
+            onChange={(e) => setSelectedExam(e.target.value)}
+            className="h-8 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer flex-1 min-w-[200px] max-w-md"
+          >
+            <option value="">-- Pilih Paket Ujian --</option>
+            {exams.map((e) => (
+              <option key={e.exam_id} value={e.exam_id}>
+                {e.subject} - Kelas {e.kelas} ({e.status})
+              </option>
+            ))}
+          </select>
         </div>
+
+        {results.length > 0 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <label className="font-semibold text-slate-500">Kelas:</label>
+              <select
+                value={filterClass}
+                onChange={(e) => setFilterClass(e.target.value)}
+                className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[110px]"
+              >
+                <option value="">Semua Kelas ({classOptions.length})</option>
+                {classOptions.map((k) => (
+                  <option key={k} value={k}>
+                    Kelas {k}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <label className="font-semibold text-slate-500">Status:</label>
+              <select
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[110px]"
+              >
+                <option value="">Semua Status</option>
+                <option value="Completed">Selesai</option>
+                <option value="In Progress">Sedang Ujian</option>
+                <option value="Curang">Curang</option>
+              </select>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Reactive Stats */}
+      {/* Reactive Stats Minimalis & Dropdown Daya Serap */}
       {results.length > 0 && (
-        <>
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
-            {[
-              {
-                label: 'Total Siswa',
-                value: stats.total,
-                sub: `${stats.completedCount} selesai`,
-                icon: 'fa-users',
-                color: 'bg-slate-50 text-slate-700 border-slate-200',
-              },
-              {
-                label: 'Rata-rata',
-                value: stats.avg,
-                sub: 'Skor Ujian',
-                icon: 'fa-chart-line',
-                color: 'bg-blue-50 text-blue-600 border-blue-200',
-              },
-              {
-                label: 'Tertinggi',
-                value: stats.highest,
-                sub: 'Nilai Maks',
-                icon: 'fa-arrow-up',
-                color: 'bg-green-50 text-green-600 border-green-200',
-              },
-              {
-                label: 'Terendah',
-                value: stats.lowest,
-                sub: 'Nilai Min',
-                icon: 'fa-arrow-down',
-                color: 'bg-red-50 text-red-600 border-red-200',
-              },
-              {
-                label: `Tuntas (≥${kkm})`,
-                value: `${stats.passed}/${stats.total}`,
-                sub: `${stats.passPercent}% Tuntas`,
-                icon: 'fa-check-circle',
-                color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-              },
-            ].map((s) => (
-              <div key={s.label} className={`dash-card p-3 border-2 ${s.color}`}>
-                <div className="flex items-center justify-between">
-                  <div className="text-xl font-bold font-heading">{s.value}</div>
-                  <i className={`fas ${s.icon} text-lg opacity-60`} />
-                </div>
-                <div className="text-xs font-semibold mt-1 opacity-80">{s.label}</div>
-                <div className="text-[11px] opacity-60">{s.sub}</div>
-              </div>
-            ))}
-          </div>
+        <div className="flex-shrink-0 space-y-1.5">
+          <div className="dash-card px-3.5 py-2 flex items-center justify-between gap-2.5 flex-wrap text-xs">
+            {/* Stats Badges Seukuran Teks */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-semibold shadow-2xs" title="Total Siswa Terdata">
+                <i className="fas fa-users text-slate-400 text-[11px]" />
+                <span className="text-slate-500 font-normal">Siswa:</span>
+                <span className="font-bold text-slate-800">{stats.total}</span>
+                <span className="text-[11px] text-slate-400 font-normal">({stats.completedCount} selesai)</span>
+              </span>
 
-          {/* Predikat & KKM Distribution */}
-          <div className="dash-card p-3 sm:p-4 space-y-2.5 border border-slate-200">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <i className="fas fa-layer-group text-purple-600" /> Distribusi Nilai & Predikat (Daya Serap)
-              </div>
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <span>Standar KKM:</span>
-                <input
-                  type="number"
-                  min={10}
-                  max={100}
-                  value={kkm}
-                  onChange={(e) => setKkm(Math.max(1, Math.min(100, Number(e.target.value) || 75)))}
-                  className="w-16 px-2 py-0.5 rounded border border-slate-300 font-bold text-center text-slate-700"
-                />
-              </div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-semibold shadow-2xs" title="Nilai Rata-rata Ujian">
+                <i className="fas fa-chart-line text-blue-500 text-[11px]" />
+                <span className="text-blue-600 font-normal">Rata-rata:</span>
+                <span className="font-bold text-blue-800">{stats.avg}</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold shadow-2xs" title="Nilai Tertinggi">
+                <i className="fas fa-arrow-up text-emerald-500 text-[11px]" />
+                <span className="text-emerald-600 font-normal">Tertinggi:</span>
+                <span className="font-bold text-emerald-800">{stats.highest}</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold shadow-2xs" title="Nilai Terendah">
+                <i className="fas fa-arrow-down text-rose-500 text-[11px]" />
+                <span className="text-rose-600 font-normal">Terendah:</span>
+                <span className="font-bold text-rose-800">{stats.lowest}</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 font-semibold shadow-2xs" title={`Ketuntasan Berdasarkan KKM ≥${kkm}`}>
+                <i className="fas fa-check-circle text-teal-600 text-[11px]" />
+                <span className="text-teal-700 font-normal">Tuntas (≥{kkm}):</span>
+                <span className="font-bold">{stats.passed}/{stats.total}</span>
+                <span className="text-[11px] text-teal-600 font-bold">({stats.passPercent}%)</span>
+              </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {predikatDistribution.map((p) => (
-                <div key={p.label} className={`p-2.5 rounded-xl border ${p.color}`}>
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs">{p.label}</span>
-                    <span className="text-[10px] font-mono opacity-70">({p.range})</span>
-                  </div>
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-lg font-bold font-heading">{p.count}</span>
-                    <span className="text-xs opacity-70">siswa ({p.pct}%)</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+            {/* Tombol Toggle Daya Serap / Predikat */}
+            <button
+              onClick={() => setShowDayaSerap((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold text-xs transition-all ${
+                showDayaSerap
+                  ? 'border-purple-300 bg-purple-100 text-purple-800'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+              }`}
+              title="Buka / tutup rincian distribusi predikat dan pengaturan KKM"
+            >
+              <i className="fas fa-layer-group text-purple-600 text-[11px]" />
+              <span>Daya Serap &amp; KKM</span>
+              <i className={`fas fa-chevron-${showDayaSerap ? 'up' : 'down'} text-[10px]`} />
+            </button>
           </div>
-        </>
+
+          {/* Panel Daya Serap Dropdown (Hanya tampil jika diklik) */}
+          {showDayaSerap && (
+            <div className="dash-card p-3 border border-purple-200 bg-purple-50/40 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="font-bold text-slate-700 flex items-center gap-1.5">
+                  <i className="fas fa-layer-group text-purple-600" />
+                  Distribusi Nilai &amp; Predikat (Daya Serap)
+                </div>
+                <div className="flex items-center gap-2 text-slate-600">
+                  <span>Standar KKM:</span>
+                  <input
+                    type="number"
+                    min={10}
+                    max={100}
+                    value={kkm}
+                    onChange={(e) => setKkm(Math.max(1, Math.min(100, Number(e.target.value) || 75)))}
+                    className="w-16 px-2 py-0.5 rounded border border-slate-300 font-bold text-center text-slate-800 bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {predikatDistribution.map((p) => (
+                  <div key={p.label} className={`p-2 rounded-xl border ${p.color} bg-white/90`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs">{p.label}</span>
+                      <span className="text-[10px] font-mono opacity-70">({p.range})</span>
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-1">
+                      <span className="text-base font-bold font-heading">{p.count}</span>
+                      <span className="text-[11px] opacity-70">siswa ({p.pct}%)</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Info hapus data */}
       {isAdmin && results.length > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-amber-700">
-          <i className="fas fa-info-circle text-amber-500 flex-shrink-0" />
-          Hapus data ujian siswa <i className="fas fa-trash mx-1" /> agar siswa bisa mengerjakan ulang dari awal.
+        <div className="flex-shrink-0 px-3 py-1.5 rounded-lg bg-amber-50/80 border border-amber-200/80 text-[11px] text-amber-700 flex items-center gap-2">
+          <i className="fas fa-info-circle text-amber-500 flex-shrink-0 text-xs" />
+          <span>Klik ikon sampah <i className="fas fa-trash text-red-500 mx-0.5" /> pada baris siswa untuk menghapus rekap ujian agar siswa bisa mengerjakan ulang dari awal.</span>
         </div>
       )}
 
       {/* Table */}
       {results.length > 0 && (
-        <div className="dash-card overflow-hidden">
-          <div className="p-2.5 sm:p-3 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
+        <div className="dash-card dash-card-table flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between gap-2 flex-shrink-0 bg-white/95 z-10">
+            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 text-xs sm:text-sm">
               <i className="fas fa-table text-purple-500" /> Daftar Nilai Siswa
               <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">
                 {filtered.length}
               </span>
             </h2>
-            <input
-              type="text"
-              placeholder="Cari nama / NIS / kelas..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="input-modern w-full md:w-64 text-sm"
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
+            <div className="relative w-full max-w-xs">
+              <input
+                type="text"
+                placeholder="Cari nama / NIS / kelas..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-8 w-full text-xs font-medium rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+              <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+            </div>
           </div>
           {filtered.length === 0 ? (
             <div className="p-6 text-center text-slate-400 text-sm">
@@ -429,7 +440,7 @@ export default function ResultsPage() {
             </div>
           ) : (
             <>
-              <div className="md:hidden p-2.5 space-y-2.5">
+              <div className="md:hidden flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
                 {filtered.map((r) => {
                   const predikat = getPredikat(r.score);
                   const scoreColor =
@@ -498,9 +509,9 @@ export default function ResultsPage() {
                 })}
               </div>
 
-              <div className="hidden md:block overflow-x-auto">
+              <div className="hidden md:block flex-1 min-h-0 overflow-y-auto overflow-x-auto">
                 <table className="table-modern min-w-[780px]">
-                  <thead>
+                  <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                     <tr>
                       <th>No</th>
                       <th>Nama Siswa</th>

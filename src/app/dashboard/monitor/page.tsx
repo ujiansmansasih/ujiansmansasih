@@ -656,9 +656,9 @@ export default function MonitorPage() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5 fade-in">
+    <div className="h-full flex flex-col min-h-0 space-y-3 sm:space-y-4 fade-in pb-1">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div className="flex-shrink-0 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading flex items-center gap-2">
             <i className="fas fa-satellite-dish text-blue-500" /> Monitor Ujian
@@ -776,10 +776,10 @@ export default function MonitorPage() {
         )}
       </div>
 
-      <div className={`grid grid-cols-1 gap-5 ${showExamSelector ? 'lg:grid-cols-3' : 'lg:grid-cols-1'}`}>
+      <div className={`flex-1 min-h-0 grid grid-cols-1 gap-4 sm:gap-5 ${showExamSelector ? 'lg:grid-cols-3' : 'lg:grid-cols-1'}`}>
         {showExamSelector && (
-          <div className="dash-card">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div className="dash-card dash-card-table flex-1 min-h-0 flex flex-col max-h-[300px] lg:max-h-none">
+            <div className="flex-shrink-0 p-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-white/95 z-10">
               <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 text-sm">
                 <i className="fas fa-list text-purple-500" /> Pilih Ujian
               </h2>
@@ -791,13 +791,13 @@ export default function MonitorPage() {
               </button>
             </div>
             {loadingExams ? (
-              <div className="p-8 text-center text-slate-400">
+              <div className="p-8 text-center text-slate-400 flex-1 min-h-0 flex items-center justify-center">
                 <i className="fas fa-circle-notch fa-spin text-2xl" />
               </div>
             ) : exams.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-sm">Tidak ada ujian tersedia</div>
+              <div className="p-8 text-center text-slate-400 text-sm flex-1 min-h-0 flex items-center justify-center">Tidak ada ujian tersedia</div>
             ) : (
-              <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
+              <div className="divide-y divide-slate-100 flex-1 min-h-0 overflow-y-auto">
                 {exams.map(exam => {
                   const isSelected = selectedExam?.exam_id === exam.exam_id;
                   const statusColor = {
@@ -849,42 +849,44 @@ export default function MonitorPage() {
         )}
 
         {/* Kanan: Monitor Siswa */}
-        <div className={`${showExamSelector ? 'lg:col-span-2' : 'lg:col-span-1'} space-y-4`}>
+        <div className={`${showExamSelector ? 'lg:col-span-2' : 'lg:col-span-1'} flex-1 min-h-0 flex flex-col space-y-2`}>
           {!showExamSelector && (
-            <div className="dash-card p-3 sm:p-4 border border-violet-200 bg-violet-50/70">
+            <div className="flex-shrink-0 dash-card p-2.5 sm:p-3 border border-violet-200 bg-violet-50/70">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div className="text-xs sm:text-sm text-violet-700 font-semibold flex items-center gap-2">
+                <div className="text-xs text-violet-700 font-semibold flex items-center gap-2">
                   <i className="fas fa-columns" />
-                  Panel Pilih Ujian sedang disembunyikan agar area monitor lebih lega.
+                  Panel Pilih Ujian disembunyikan agar area monitor lebih luas.
                 </div>
                 <button
                   onClick={() => setShowExamSelector(true)}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-violet-200 text-violet-700 bg-white hover:bg-violet-100 text-xs font-semibold transition-all">
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-violet-200 text-violet-700 bg-white hover:bg-violet-100 text-xs font-semibold transition-all shadow-2xs">
                   <i className="fas fa-angle-double-right" />
-                  Tampilkan Panel Pilih Ujian
+                  Tampilkan Panel Ujian
                 </button>
               </div>
             </div>
           )}
           {monitorMode === 'all-active' ? (
             <>
-              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+              <div className="flex-shrink-0 grid grid-cols-2 xl:grid-cols-4 gap-2">
                 {[
                   { label: 'Ujian Aktif', val: activeSummaryTotals?.total_exams || 0, color: 'bg-slate-50 border-slate-200', text: 'text-slate-700', icon: 'fa-layer-group' },
                   { label: 'Total Peserta', val: activeSummaryTotals?.total_students || 0, color: 'bg-blue-50 border-blue-200', text: 'text-blue-700', icon: 'fa-users' },
                   { label: 'Sedang Ujian', val: activeSummaryTotals?.in_progress || 0, color: 'bg-emerald-50 border-emerald-200', text: 'text-emerald-700', icon: 'fa-clock' },
                   { label: 'Curang', val: activeSummaryTotals?.curang || 0, color: 'bg-red-50 border-red-200', text: 'text-red-700', icon: 'fa-exclamation-triangle' },
                 ].map((item) => (
-                  <div key={item.label} className={`dash-card p-3 border-2 ${item.color}`}>
-                    <div className={`text-2xl font-bold font-heading ${item.text}`}>{item.val}</div>
-                    <div className={`text-xs font-semibold mt-0.5 flex items-center gap-1 ${item.text}`}>
-                      <i className={`fas ${item.icon}`} /> {item.label}
+                  <div key={item.label} className={`dash-card p-2.5 border ${item.color} flex items-center justify-between`}>
+                    <div>
+                      <div className={`text-xs font-semibold flex items-center gap-1 ${item.text}`}>
+                        <i className={`fas ${item.icon}`} /> {item.label}
+                      </div>
+                      <div className={`text-lg font-bold font-heading ${item.text}`}>{item.val}</div>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="dash-card overflow-hidden">
+              <div className="dash-card dash-card-table flex-1 min-h-0 flex flex-col overflow-hidden">
                 <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
                   <div>
                     <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -906,7 +908,7 @@ export default function MonitorPage() {
                     Belum ada ujian aktif saat ini.
                   </div>
                 ) : (
-                  <>
+                  <div className="flex-1 min-h-0 overflow-y-auto">
                     <div className="md:hidden p-3 space-y-3">
                       {activeExamSummary.map((item) => (
                         <div key={item.exam_id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
@@ -956,7 +958,7 @@ export default function MonitorPage() {
 
                     <div className="hidden md:block overflow-x-auto">
                       <table className={`table-modern ${showExamSelector ? 'min-w-[980px]' : 'min-w-[920px]'}`}>
-                        <thead>
+                        <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                           <tr>
                             <th>Ujian</th>
                             <th>Kelas</th>
@@ -1004,104 +1006,124 @@ export default function MonitorPage() {
                         </tbody>
                       </table>
                     </div>
-                  </>
+                  </div>
                 )}
               </div>
             </>
           ) : !selectedExam ? (
-            <div className="dash-card p-12 text-center text-slate-400">
+            <div className="dash-card p-12 text-center text-slate-400 flex-1 min-h-0 flex flex-col items-center justify-center">
               <i className="fas fa-satellite-dish text-5xl mb-3 block opacity-30" />
               <p className="font-medium">Pilih ujian untuk mulai memantau</p>
             </div>
           ) : (
             <>
-              {/* Stats */}
-              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-                {[
-                  { label: 'Total Siswa', val: stats.total,      color: 'bg-slate-50  border-slate-200',  text: 'text-slate-700', icon: 'fa-users'               },
-                  { label: 'Sedang Ujian',val: stats.inProgress, color: 'bg-blue-50   border-blue-200',   text: 'text-blue-700',  icon: 'fa-clock'               },
-                  { label: 'Selesai',     val: stats.completed,  color: 'bg-green-50  border-green-200',  text: 'text-green-700', icon: 'fa-check-circle'        },
-                  { label: 'Curang',      val: stats.curang,     color: 'bg-red-50    border-red-200',    text: 'text-red-700',   icon: 'fa-exclamation-triangle'},
-                ].map(s => (
-                  <div key={s.label} className={`dash-card p-3 border-2 ${s.color}`}>
-                    <div className={`text-2xl font-bold font-heading ${s.text}`}>{s.val}</div>
-                    <div className={`text-xs font-semibold mt-0.5 flex items-center gap-1 ${s.text}`}>
-                      <i className={`fas ${s.icon}`} /> {s.label}
+              {/* Header Bagian Kanan: Terkunci di atas (Tidak ikut terscroll) */}
+              <div className="flex-shrink-0 space-y-2">
+                {/* Card Gabungan Info Ujian & Stats (Minimalis seukuran teks, hemat ruang) */}
+                <div className="dash-card px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+                  {/* Info Ujian */}
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <div className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+                      <i className="fas fa-book-open text-indigo-600 text-xs" />
+                      <span className="truncate">{selectedExam.subject}</span>
+                    </div>
+                    <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                      Kelas {selectedExam.kelas} • {selectedExam.duration} mnt
+                    </span>
+                    {stats.inProgress > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full font-semibold border border-blue-200">
+                        <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" />
+                        {stats.inProgress} sedang ujian
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 4 Card Stats Ringkas seukuran teks */}
+                  <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap text-xs">
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-semibold shadow-2xs" title="Total Siswa Terdata">
+                      <i className="fas fa-users text-slate-400 text-[11px]" />
+                      <span className="text-slate-500 font-normal">Total:</span>
+                      <span className="font-bold text-slate-800">{stats.total}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-semibold shadow-2xs" title="Sedang Mengerjakan Ujian">
+                      <i className="fas fa-clock text-blue-500 text-[11px]" />
+                      <span className="text-blue-600 font-normal">Sedang:</span>
+                      <span className="font-bold text-blue-800">{stats.inProgress}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold shadow-2xs" title="Selesai Ujian">
+                      <i className="fas fa-check-circle text-emerald-500 text-[11px]" />
+                      <span className="text-emerald-600 font-normal">Selesai:</span>
+                      <span className="font-bold text-emerald-800">{stats.completed}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold shadow-2xs" title="Terdeteksi Pelanggaran / Curang">
+                      <i className="fas fa-exclamation-triangle text-rose-500 text-[11px]" />
+                      <span className="text-rose-600 font-normal">Curang:</span>
+                      <span className="font-bold text-rose-800">{stats.curang}</span>
                     </div>
                   </div>
-                ))}
-              </div>
-
-              {/* Info ujian */}
-              <div className="dash-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                  <span className="font-bold text-slate-800">{selectedExam.subject}</span>
-                  <span className="text-slate-500 text-sm ml-2">- Kelas {selectedExam.kelas} - {selectedExam.duration} menit</span>
                 </div>
-                {stats.inProgress > 0 && (
-                  <div className="flex items-center gap-2 text-xs text-blue-600 font-semibold">
-                    <span className="w-2 h-2 bg-blue-500 rounded-full animate-pulse inline-block" />
-                    {stats.inProgress} siswa sedang mengerjakan
+
+                {/* Filter, Pencarian, & Aksi (Terkunci bersama di atas) */}
+                <div className="dash-card px-3 py-2 flex flex-col sm:flex-row sm:items-center gap-2 flex-wrap">
+                  <div className="relative flex-1 min-w-[180px]">
+                    <input
+                      type="text"
+                      placeholder="Cari nama / NIS / kelas..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="h-8 w-full text-xs font-medium rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs"
+                    />
+                    <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
                   </div>
-                )}
-              </div>
-
-              {/* Filter & Search & Actions */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-wrap">
-                <input
-                  type="text"
-                  placeholder="Cari nama / NIS / kelas..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="input-modern text-sm w-full sm:flex-1 sm:min-w-48"
-                />
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="input-modern text-sm w-full sm:w-40"
-                >
-                  <option value="">Semua Status</option>
-                  <option value="In Progress">Sedang Ujian</option>
-                  <option value="Completed">Selesai</option>
-                  <option value="Curang">Curang</option>
-                  <option value="Belum Mulai">Belum Mulai</option>
-                </select>
-                {kelasOptions.length > 0 && (
                   <select
-                    value={filterKelas}
-                    onChange={(e) => setFilterKelas(e.target.value)}
-                    className="input-modern text-sm w-full sm:w-36"
+                    value={filterStatus}
+                    onChange={(e) => setFilterStatus(e.target.value)}
+                    className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-full sm:w-36"
                   >
-                    <option value="">Semua Kelas</option>
-                    {kelasOptions.map((k) => (
-                      <option key={k} value={k}>
-                        Kelas {k}
-                      </option>
-                    ))}
+                    <option value="">Semua Status</option>
+                    <option value="In Progress">Sedang Ujian</option>
+                    <option value="Completed">Selesai</option>
+                    <option value="Curang">Curang</option>
+                    <option value="Belum Mulai">Belum Mulai</option>
                   </select>
-                )}
-                <button
-                  onClick={exportToCSV}
-                  disabled={filtered.length === 0}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border-2 border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold transition-all disabled:opacity-50"
-                  title="Unduh rekap data monitor live ke Excel / CSV"
-                >
-                  <i className="fas fa-file-excel" /> Ekspor CSV ({filtered.length})
-                </button>
+                  {kelasOptions.length > 0 && (
+                    <select
+                      value={filterKelas}
+                      onChange={(e) => setFilterKelas(e.target.value)}
+                      className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-full sm:w-32"
+                    >
+                      <option value="">Semua Kelas</option>
+                      {kelasOptions.map((k) => (
+                        <option key={k} value={k}>
+                          Kelas {k}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    onClick={exportToCSV}
+                    disabled={filtered.length === 0}
+                    className="h-8 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold transition-all shadow-2xs disabled:opacity-50"
+                    title="Unduh rekap data monitor live ke Excel / CSV"
+                  >
+                    <i className="fas fa-file-excel text-xs" />
+                    <span>Ekspor CSV ({filtered.length})</span>
+                  </button>
+                </div>
               </div>
 
-              {/* Tabel Siswa */}
-              <div className="dash-card overflow-hidden">
+              {/* Tabel Siswa: Hanya area ini yang terscroll saat mengecek proses ujian siswa */}
+              <div className="dash-card dash-card-table flex-1 min-h-0 flex flex-col overflow-hidden">
                 {loadingStudents && students.length === 0 ? (
-                  <div className="p-8 text-center text-slate-400">
+                  <div className="p-8 text-center text-slate-400 flex-1 flex items-center justify-center">
                     <i className="fas fa-circle-notch fa-spin text-2xl" />
                   </div>
                 ) : filtered.length === 0 ? (
-                  <div className="p-8 text-center text-slate-400 text-sm">
+                  <div className="p-8 text-center text-slate-400 text-sm flex-1 flex items-center justify-center">
                     {students.length === 0 ? 'Belum ada siswa yang masuk ujian' : 'Tidak ada siswa yang sesuai filter'}
                   </div>
                 ) : (
-                  <>
+                  <div className="flex-1 min-h-0 overflow-y-auto">
                     <div className="md:hidden p-3 space-y-3">
                       {filtered.map((student) => {
                         const cfg = STATUS_CONFIG[student.status] || STATUS_CONFIG['Belum Mulai'];
@@ -1227,7 +1249,7 @@ export default function MonitorPage() {
 
                     <div className="hidden md:block overflow-x-auto">
                       <table className={`table-modern ${showExamSelector ? 'min-w-[980px]' : 'min-w-[860px]'}`}>
-                        <thead>
+                        <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                           <tr>
                             <th>Siswa</th>
                             <th>Kelas</th>
@@ -1353,7 +1375,7 @@ export default function MonitorPage() {
                         </tbody>
                       </table>
                     </div>
-                  </>
+                  </div>
                 )}
               </div>
             </>

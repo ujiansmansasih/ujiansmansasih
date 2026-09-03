@@ -433,8 +433,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page content */}
-        <main className={`flex-1 overflow-y-auto overflow-x-hidden w-full min-w-0 max-w-full ${mainPaddingClass} ${densityClass} bg-transparent`}>
-          <div className="w-full max-w-full min-w-0">
+        <main className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full min-w-0 max-w-full ${mainPaddingClass} ${densityClass} bg-transparent flex flex-col`}>
+          <div className="w-full max-w-full min-w-0 flex-1 flex flex-col min-h-0">
             {children}
           </div>
         </main>

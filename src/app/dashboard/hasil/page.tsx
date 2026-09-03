@@ -726,13 +726,13 @@ ${htmlParts.join('')}
 
   return (
     <>
-      <div className="space-y-3 sm:space-y-4 fade-in">
-        <div>
+      <div className="h-full flex flex-col min-h-0 space-y-2.5 sm:space-y-3 fade-in">
+        <div className="flex-shrink-0">
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Hasil Ujian</h1>
           <p className="text-slate-500 text-sm">Lihat detail jawaban siswa, nilai esai, dan unduh laporan sertifikat hasil ujian</p>
         </div>
 
-        <div className="dash-card p-2.5 sm:p-3 space-y-2">
+        <div className="dash-card p-2.5 sm:p-3 space-y-2 flex-shrink-0">
           <div className="flex flex-col md:flex-row gap-2">
             <select
               value={selectedExam}
@@ -781,8 +781,8 @@ ${htmlParts.join('')}
         </div>
 
         {results.length > 0 && (
-          <div className="dash-card">
-            <div className="p-2.5 sm:p-3 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+          <div className="dash-card dash-card-table flex-1 flex flex-col min-h-0">
+            <div className="p-2.5 sm:p-3 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 flex-shrink-0 bg-white/95 z-10">
               <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                 <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
                   <i className="fas fa-users text-blue-500" /> Daftar Siswa
@@ -828,7 +828,7 @@ ${htmlParts.join('')}
               </div>
             ) : (
               <>
-                <div className="md:hidden p-2.5 space-y-2.5">
+                <div className="md:hidden flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
                   {filtered.map(r => {
                     const p = getPredikat(r.score);
                     const selected = selectedResponses.has(r.responseId);
@@ -885,9 +885,9 @@ ${htmlParts.join('')}
                   })}
                 </div>
 
-                <div className="hidden md:block overflow-x-auto">
+                <div className="hidden md:block flex-1 min-h-0 overflow-y-auto overflow-x-auto">
                   <table className="table-modern min-w-[760px]">
-                    <thead>
+                    <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                       <tr>
                         <th className="w-10"></th>
                         <th>Nama Siswa</th>

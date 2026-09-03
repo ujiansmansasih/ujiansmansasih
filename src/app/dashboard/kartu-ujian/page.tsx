@@ -385,9 +385,9 @@ export default function KartuUjianPage() {
         }
       `}</style>
 
-      <div className="space-y-4 fade-in no-print">
+      <div className="h-full flex flex-col min-h-0 space-y-3 fade-in no-print pb-1">
         {/* Header */}
-        <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex-shrink-0 flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-800 font-heading flex items-center gap-2">
               <i className="fas fa-id-card text-blue-500" /> Kartu Login Siswa
@@ -548,7 +548,7 @@ export default function KartuUjianPage() {
         )}
 
         {/* Filter Kelas */}
-        <div className="dash-card p-4 flex items-center gap-3 flex-wrap">
+        <div className="dash-card p-4 flex items-center gap-3 flex-wrap flex-shrink-0">
           <label className="text-sm font-semibold text-slate-600">
             Filter Kelas:
           </label>
@@ -578,43 +578,45 @@ export default function KartuUjianPage() {
 
         {/* Preview Grid - seluruh siswa */}
         {loading ? (
-          <div className="dash-card p-12 text-center text-slate-400">
+          <div className="dash-card p-12 text-center text-slate-400 flex-1 min-h-0 flex items-center justify-center flex-col">
             <i className="fas fa-circle-notch fa-spin text-3xl mb-3 block" />
             Memuat data siswa...
           </div>
         ) : filtered.length === 0 ? (
-          <div className="dash-card p-12 text-center text-slate-400">
+          <div className="dash-card p-12 text-center text-slate-400 flex-1 min-h-0 flex items-center justify-center flex-col">
             <i className="fas fa-id-card text-5xl mb-3 block opacity-30" />
             <p>Belum ada siswa aktif</p>
           </div>
         ) : (
-          <div className="flex justify-center">
-            <div
-              className="w-full mx-auto"
-              style={{
-                maxWidth: `calc(${printLayout.cardWidthCm}cm * ${printLayout.columns} + ${printLayout.columnGapCm}cm * ${Math.max(0, printLayout.columns - 1)})`,
-              }}
-            >
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto p-1">
+            <div className="flex justify-center min-w-max">
               <div
-                className="grid place-items-stretch"
+                className="w-full mx-auto"
                 style={{
-                  gridTemplateColumns: `repeat(${printLayout.columns}, ${printLayout.cardWidthCm}cm)`,
-                  columnGap: `${printLayout.columnGapCm}cm`,
-                  rowGap: `${printLayout.rowGapCm}cm`,
-                  width: "max-content",
-                  margin: "0 auto",
+                  maxWidth: `calc(${printLayout.cardWidthCm}cm * ${printLayout.columns} + ${printLayout.columnGapCm}cm * ${Math.max(0, printLayout.columns - 1)})`,
                 }}
               >
-                {filtered.map((s) => (
-                  <KartuCard
-                    key={s.user_id}
-                    student={s}
-                    config={config}
-                    tglStr={tglStr}
-                    ttdUrl={ttdUrl}
-                    printLayout={printLayout}
-                  />
-                ))}
+                <div
+                  className="grid place-items-stretch"
+                  style={{
+                    gridTemplateColumns: `repeat(${printLayout.columns}, ${printLayout.cardWidthCm}cm)`,
+                    columnGap: `${printLayout.columnGapCm}cm`,
+                    rowGap: `${printLayout.rowGapCm}cm`,
+                    width: "max-content",
+                    margin: "0 auto",
+                  }}
+                >
+                  {filtered.map((s) => (
+                    <KartuCard
+                      key={s.user_id}
+                      student={s}
+                      config={config}
+                      tglStr={tglStr}
+                      ttdUrl={ttdUrl}
+                      printLayout={printLayout}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
           </div>

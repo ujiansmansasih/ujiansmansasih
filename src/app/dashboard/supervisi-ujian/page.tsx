@@ -356,18 +356,18 @@ export default function SupervisiUjianPage() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5 fade-in">
-      <div className="dash-card p-5 sm:p-6">
+    <div className="h-full flex flex-col min-h-0 space-y-3 sm:space-y-4 fade-in pb-1">
+      <div className="dash-card p-4 sm:p-5 flex-shrink-0">
         <p className="text-xs tracking-[0.2em] font-bold text-slate-500 mb-1">SUPERVISI ADMINISTRASI &amp; KUALITAS SOAL</p>
         <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">UJIAN PSAJ SMA NEGERI 1 SUMBERASIH</h1>
-        <p className="text-sm text-slate-500 mt-2">
+        <p className="text-sm text-slate-500 mt-1.5">
           {isKepalaSekolah
             ? 'Kepala Sekolah melakukan ceklis instrumen supervisi dan memberi skor skala 1-4 untuk setiap indikator.'
             : 'Guru melihat hasil supervisi administrasi dan kualitas soal yang telah diisi oleh Kepala Sekolah.'}
         </p>
       </div>
 
-      <div className="dash-card p-4 sm:p-5 space-y-4">
+      <div className="dash-card p-4 sm:p-5 space-y-3 flex-shrink-0">
         {isKepalaSekolah ? (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -454,7 +454,7 @@ export default function SupervisiUjianPage() {
           {isKepalaSekolah ? 'Pilih guru terlebih dahulu untuk mulai supervisi.' : 'Data supervisi belum tersedia.'}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
           <div className="dash-card p-4 sm:p-5 space-y-3">
             <h2 className="text-sm font-bold text-slate-700 font-heading">Data Identitas</h2>
             <div className="overflow-x-auto">
