@@ -26,14 +26,12 @@ async function validateExamPIN(pin: string, userKelas: string) {
   }
 
   const activeJenisUjian = await getActiveJenisUjian();
-  const exams = (allExams || []).filter((e: { jenis_ujian?: string }) => {
+  const examsForPeriod = (allExams || []).filter((e: { jenis_ujian?: string }) => {
     if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return e.jenis_ujian === activeJenisUjian;
   });
 
-  if (exams.length === 0) {
-    return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
-  }
+  const exams = examsForPeriod.length > 0 ? examsForPeriod : (allExams || []);
 
   let upcomingMatchFound = false;
   let expiredMatchFound = false;

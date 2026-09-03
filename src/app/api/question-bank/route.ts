@@ -50,11 +50,13 @@ export async function GET(request: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   let rows = data || [];
-  const activeJenisUjian = await getActiveJenisUjian();
-  rows = rows.filter((row: { jenis_ujian?: string }) => {
-    if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
-    return row.jenis_ujian === activeJenisUjian;
-  });
+  
+  // Filter jenis_ujian di Bank Soal HANYA jika diminta eksplisit via query parameter.
+  // Secara default Bank Soal menampilkan semua soal agar soal guru tidak hilang saat ganti periode ujian.
+  const jenisUjianParam = searchParams.get('jenis_ujian');
+  if (jenisUjianParam && jenisUjianParam !== 'ALL') {
+    rows = rows.filter((row: { jenis_ujian?: string }) => row.jenis_ujian === jenisUjianParam);
+  }
 
   if (user.role === 'Guru') {
     rows = filterRowsByGuruScope(

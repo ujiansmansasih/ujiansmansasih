@@ -325,10 +325,11 @@ export async function GET(request: NextRequest) {
 
   let rows = (data || []) as (KisiKisiRow & { jenis_ujian?: string })[];
   const activeJenisUjian = await getActiveJenisUjian();
-  rows = rows.filter((row) => {
+  const rowsForPeriod = rows.filter((row) => {
     if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return row.jenis_ujian === activeJenisUjian;
   });
+  rows = rowsForPeriod.length > 0 ? rowsForPeriod : rows;
 
   if (user.role === 'Guru') {
     rows = filterRowsByGuruScope(rows, user.kelas || '', row => row.subject, row => row.kelas) as KisiKisiRow[];

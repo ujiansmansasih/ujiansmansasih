@@ -153,10 +153,13 @@ export async function GET(request: NextRequest) {
   let query = supabaseAdmin.from('exams').select('*').order('created_at', { ascending: false });
   const { data: allFetchedExams } = await query;
 
-  const exams = (allFetchedExams || []).filter((e: { jenis_ujian?: string }) => {
+  const examsForPeriod = (allFetchedExams || []).filter((e: { jenis_ujian?: string }) => {
     if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return e.jenis_ujian === activeJenisUjian;
   });
+
+  // Jika belum ada ujian pada jenis_ujian terpilih, tampilkan semua ujian agar data tidak tampak hilang
+  const exams = examsForPeriod.length > 0 ? examsForPeriod : (allFetchedExams || []);
 
   if (user.role === 'Guru') {
     const filtered = filterRowsByGuruScope(

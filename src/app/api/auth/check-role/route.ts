@@ -56,10 +56,12 @@ async function getStudentPinPhaseInfo(kelas: string): Promise<StudentPinPhaseInf
   }
 
   const activeJenisUjian = await getActiveJenisUjian();
-  const exams = (allExams || []).filter((e: { jenis_ujian?: string }) => {
+  const examsForPeriod = (allExams || []).filter((e: { jenis_ujian?: string }) => {
     if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return e.jenis_ujian === activeJenisUjian;
   });
+
+  const exams = examsForPeriod.length > 0 ? examsForPeriod : (allExams || []);
 
   const byClassToday = exams.filter((exam) => {
     const allowedClass = parseKelasList(exam.kelas).includes(className);
