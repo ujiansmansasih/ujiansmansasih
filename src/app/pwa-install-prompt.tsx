@@ -8,7 +8,10 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-const DISMISS_KEY = 'simutu_pwa_install_dismissed';
+const DISMISS_KEY = 'simutu_pwa_install_dismissed_until';
+const INSTALLED_KEY = 'simutu_pwa_is_installed';
+// Jika user klik 'Nanti' atau 'X', jangan tampilkan lagi selama 14 hari (2 minggu)
+const DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 
 function isIosSafari(userAgent: string) {
   const isIOS = /iphone|ipad|ipod/i.test(userAgent);
@@ -18,9 +21,23 @@ function isIosSafari(userAgent: string) {
 
 function isStandaloneMode() {
   if (typeof window === 'undefined') return false;
+  const isLocalStorageInstalled = window.localStorage.getItem(INSTALLED_KEY) === 'true';
   const iosStandalone = (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
   const matchMediaStandalone = window.matchMedia?.('(display-mode: standalone)')?.matches ?? false;
-  return iosStandalone || matchMediaStandalone;
+  return isLocalStorageInstalled || iosStandalone || matchMediaStandalone;
+}
+
+function isDismissCooldownActive(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.localStorage.getItem(DISMISS_KEY);
+    if (!raw) return false;
+    const hideUntil = Number(raw);
+    if (Number.isNaN(hideUntil)) return false;
+    return Date.now() < hideUntil;
+  } catch {
+    return false;
+  }
 }
 
 export default function PwaInstallPrompt() {
@@ -41,7 +58,8 @@ export default function PwaInstallPrompt() {
     const standalone = isStandaloneMode();
     setIsInstalled(standalone);
 
-    if (standalone) {
+    // Jika sudah terinstall atau user memilih 'Nanti' dalam 14 hari terakhir, jangan tampilkan banner
+    if (standalone || isDismissCooldownActive()) {
       return undefined;
     }
 
@@ -49,16 +67,13 @@ export default function PwaInstallPrompt() {
     const ios = isIosSafari(ua) || /iphone|ipad|ipod/i.test(ua);
     setIsIos(ios);
 
-    // Cek apakah user baru saja menutup banner dalam sesi ini
-    const dismissed = sessionStorage.getItem(DISMISS_KEY) === 'true';
-    if (!dismissed) {
-      setShowBanner(true);
-    }
+    // Tampilkan hanya untuk kunjungan pertama
+    setShowBanner(true);
 
     const onBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       setDeferredPrompt(event as BeforeInstallPromptEvent);
-      if (!dismissed) {
+      if (!isDismissCooldownActive() && !standalone) {
         setShowBanner(true);
       }
     };
@@ -67,7 +82,10 @@ export default function PwaInstallPrompt() {
       setIsInstalled(true);
       setShowBanner(false);
       setDeferredPrompt(null);
-      sessionStorage.removeItem(DISMISS_KEY);
+      try {
+        window.localStorage.setItem(INSTALLED_KEY, 'true');
+        window.localStorage.removeItem(DISMISS_KEY);
+      } catch {}
     };
 
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt as EventListener);
@@ -117,7 +135,13 @@ export default function PwaInstallPrompt() {
         const choice = await deferredPrompt.userChoice;
         setDeferredPrompt(null);
         if (choice.outcome === 'accepted') {
+          try {
+            window.localStorage.setItem(INSTALLED_KEY, 'true');
+          } catch {}
           setShowBanner(false);
+        } else {
+          // Jika user menutup dialog browser
+          handleDismiss();
         }
       } catch {
         setShowAndroidGuide(true);
@@ -135,7 +159,10 @@ export default function PwaInstallPrompt() {
   };
 
   const handleDismiss = () => {
-    sessionStorage.setItem(DISMISS_KEY, 'true');
+    try {
+      // Simpan waktu penolakan agar tidak bolak-balik keluar selama 14 hari
+      window.localStorage.setItem(DISMISS_KEY, String(Date.now() + DISMISS_COOLDOWN_MS));
+    } catch {}
     setShowBanner(false);
     setShowIosGuide(false);
     setShowAndroidGuide(false);
@@ -143,7 +170,7 @@ export default function PwaInstallPrompt() {
 
   return (
     <>
-      {/* Banner PWA Install Floating Responsif (Mobile & Desktop) */}
+      {/* Banner PWA Install Floating Responsif (Muncul Pertama Kali Masuk) */}
       <div className="fixed bottom-3 sm:bottom-6 left-3 sm:left-auto sm:right-6 right-3 sm:max-w-md z-[70] fade-in">
         <div className="rounded-2xl bg-slate-900/95 text-white shadow-2xl border border-blue-500/30 p-3.5 sm:p-4 backdrop-blur-xl ring-1 ring-white/10">
           <div className="flex items-start gap-3">
@@ -202,7 +229,7 @@ export default function PwaInstallPrompt() {
       {/* Modal Petunjuk untuk Android / Chrome Browser */}
       {showAndroidGuide && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setShowAndroidGuide(false)} />
+          <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={handleDismiss} />
           <div className="relative w-full max-w-sm rounded-3xl bg-slate-900 border border-white/20 text-white shadow-2xl p-5 sm:p-6 fade-in space-y-4">
             <div className="flex items-center gap-3 border-b border-white/10 pb-3">
               <div className="w-10 h-10 rounded-xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center text-lg">
@@ -243,7 +270,7 @@ export default function PwaInstallPrompt() {
 
             <button
               type="button"
-              onClick={() => setShowAndroidGuide(false)}
+              onClick={handleDismiss}
               className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg transition-all"
             >
               Mengerti & Tutup
@@ -255,7 +282,7 @@ export default function PwaInstallPrompt() {
       {/* Modal Petunjuk Khusus iOS Safari (iPhone / iPad) */}
       {showIosGuide && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setShowIosGuide(false)} />
+          <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={handleDismiss} />
           <div className="relative w-full max-w-sm rounded-3xl bg-slate-900 border border-white/20 text-white shadow-2xl p-5 sm:p-6 fade-in space-y-4">
             <div className="flex items-center gap-3 border-b border-white/10 pb-3">
               <div className="w-10 h-10 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center text-lg">
@@ -296,7 +323,7 @@ export default function PwaInstallPrompt() {
 
             <button
               type="button"
-              onClick={() => setShowIosGuide(false)}
+              onClick={handleDismiss}
               className="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg transition-all"
             >
               Mengerti & Tutup
