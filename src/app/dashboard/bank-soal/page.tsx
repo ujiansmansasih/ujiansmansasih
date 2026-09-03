@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
 import { buildClassOptionsWithJenjang, isJenjangClass } from '@/lib/class-utils';
+import { compressImageClientSide } from '@/lib/client-image-compressor';
 
 interface BankQuestion {
   id: string;
@@ -1362,12 +1363,13 @@ export default function BankSoalPage() {
   async function handleUploadImage(e: React.ChangeEvent<HTMLInputElement>) {
     if (!session || !e.target.files?.length) return;
     setUploadingImage(true);
-    const file = e.target.files[0];
-    const formData = new FormData();
-    formData.append('userID', session.userID);
-    formData.append('token', session.token);
-    formData.append('file', file);
+    const rawFile = e.target.files[0];
     try {
+      const file = await compressImageClientSide(rawFile, 'question');
+      const formData = new FormData();
+      formData.append('userID', session.userID);
+      formData.append('token', session.token);
+      formData.append('file', file);
       const res = await fetch('/api/question-bank/upload-image', { method: 'POST', body: formData });
       const data = await res.json();
       if (data.success) {

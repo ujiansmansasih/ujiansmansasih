@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { SessionUser } from "@/types";
+import { compressImageClientSide } from "@/lib/client-image-compressor";
 
 interface Student {
   user_id: string;
@@ -243,12 +244,13 @@ export default function KartuUjianPage() {
   async function handleUploadTtd(e: React.ChangeEvent<HTMLInputElement>) {
     if (!session || !e.target.files?.length) return;
     setUploadingTtd(true);
-    const file = e.target.files[0];
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("userID", session.userID);
-    formData.append("token", session.token);
+    const rawFile = e.target.files[0];
     try {
+      const file = await compressImageClientSide(rawFile, 'favicon');
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("userID", session.userID);
+      formData.append("token", session.token);
       const res = await fetch("/api/question-bank/upload-image", {
         method: "POST",
         body: formData,

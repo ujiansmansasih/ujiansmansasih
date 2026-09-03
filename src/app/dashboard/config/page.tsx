@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, UserRole } from '@/types';
+import { compressImageClientSide } from '@/lib/client-image-compressor';
 
 type AssetType = 'logo' | 'background' | 'favicon' | 'app_icon';
 type ConfigKey = 'app_logo' | 'app_background' | 'app_favicon' | 'app_icon';
@@ -230,15 +231,19 @@ export default function ConfigPage() {
     }
     setUploading(prev => ({ ...prev, [key]: true }));
 
-    const fd = new FormData();
-    fd.append('adminID', session.userID);
-    fd.append('userID', session.userID);
-    fd.append('token', session.token);
-    fd.append('session_token', session.token);
-    fd.append('assetType', assetType);
-    fd.append('file', file);
-
     try {
+      // Kompresi otomatis di sisi browser agar ukuran minimal, ultra-ringan, namun visual tetap tajam
+      const preset = assetType === 'background' ? 'background' : assetType === 'favicon' ? 'favicon' : 'logo';
+      const optimizedFile = await compressImageClientSide(file, preset);
+
+      const fd = new FormData();
+      fd.append('adminID', session.userID);
+      fd.append('userID', session.userID);
+      fd.append('token', session.token);
+      fd.append('session_token', session.token);
+      fd.append('assetType', assetType);
+      fd.append('file', optimizedFile);
+
       const res = await fetch('/api/config/upload-asset', { method: 'POST', body: fd });
       const data = await res.json();
       if (!data.success) {
