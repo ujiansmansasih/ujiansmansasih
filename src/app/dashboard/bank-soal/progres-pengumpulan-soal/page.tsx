@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { matchesClassFilter, parseClassCsv } from '@/lib/class-utils';
+import { isJenjangClass, matchesClassFilter, parseClassCsv } from '@/lib/class-utils';
 import { parseGuruScopes } from '@/lib/guru-scope';
 import { SessionUser } from '@/types';
 
@@ -178,7 +178,7 @@ export default function ProgresPengumpulanSoalPage() {
       const questionPayload = questionRes.ok ? await questionRes.json() : [];
 
       let nextMapel = normalizeStringList(cfgPayload.listMapel);
-      let nextKelas = normalizeStringList(cfgPayload.listKelas);
+      let nextKelas = normalizeStringList(cfgPayload.listKelas).filter((k) => !isJenjangClass(k));
 
       if (activeSession.role === 'Guru') {
         const scopes = parseGuruScopes(activeSession.kelas || '');
@@ -191,7 +191,7 @@ export default function ProgresPengumpulanSoalPage() {
           const scopedMapel = nextMapel.filter((subject) => allowedSubjects.has(normalizeText(subject)));
           nextMapel = scopedMapel.length > 0 ? scopedMapel : scopeSubjects;
 
-          const explicitScopeKelas = uniqueSorted(scopes.flatMap((scope) => scope.kelas));
+          const explicitScopeKelas = uniqueSorted(scopes.flatMap((scope) => scope.kelas)).filter((k) => !isJenjangClass(k));
           if (explicitScopeKelas.length > 0) {
             const scopedKelas = nextKelas.filter((kelas) =>
               explicitScopeKelas.some((scopeKelas) => matchesClassFilter(kelas, scopeKelas))
@@ -214,13 +214,17 @@ export default function ProgresPengumpulanSoalPage() {
         .filter((row) => row.subject);
 
       const mapelFromData = uniqueSorted(parsedQuestions.map((row) => row.subject));
-      const kelasFromData = uniqueSorted(parsedQuestions.flatMap((row) => parseClassCsv(row.kelas)));
+      const kelasFromData = uniqueSorted(
+        parsedQuestions
+          .flatMap((row) => parseClassCsv(row.kelas))
+          .filter((k) => !isJenjangClass(k))
+      );
 
       if (nextMapel.length === 0) nextMapel = mapelFromData;
       else nextMapel = uniqueSorted([...nextMapel, ...mapelFromData]);
 
       if (nextKelas.length === 0) nextKelas = kelasFromData;
-      else nextKelas = uniqueSorted([...nextKelas, ...kelasFromData]);
+      else nextKelas = uniqueSorted([...nextKelas, ...kelasFromData]).filter((k) => !isJenjangClass(k));
 
       setQuestions(parsedQuestions);
       setListMapel(nextMapel);
@@ -247,8 +251,8 @@ export default function ProgresPengumpulanSoalPage() {
   }, [listMapel, questions]);
 
   const classOptions = useMemo(() => {
-    if (listKelas.length > 0) return listKelas;
-    return uniqueSorted(questions.flatMap((row) => parseClassCsv(row.kelas)));
+    const raw = listKelas.length > 0 ? listKelas : questions.flatMap((row) => parseClassCsv(row.kelas));
+    return uniqueSorted(raw.filter((k) => !isJenjangClass(k)));
   }, [listKelas, questions]);
 
   useEffect(() => {
