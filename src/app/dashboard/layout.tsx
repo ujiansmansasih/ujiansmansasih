@@ -22,10 +22,10 @@ const DEFAULT_SIDEBAR_BRAND_CONFIG: SidebarBrandConfig = {
 
 const menuAdmin = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
+  { href: '/dashboard/users', icon: 'fa-users', label: 'Manajemen User' },
   { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Manajemen Ujian' },
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
-  { href: '/dashboard/users', icon: 'fa-users', label: 'Manajemen User' },
   { href: '/dashboard/kartu-ujian', icon: 'fa-id-card', label: 'Kartu Login' },
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },

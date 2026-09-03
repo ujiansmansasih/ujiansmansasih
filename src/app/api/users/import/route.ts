@@ -79,8 +79,8 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      // NIP/NIS otomatis jadi password jika password kosong.
-      const autoPassword = role === 'Guru' || role === 'Kepala Sekolah' ? nipVal : role === 'Siswa' ? nisVal : '';
+      // Selain admin, password otomatis jadi 'smansasih' jika kosong.
+      const autoPassword = role !== 'Admin' ? 'smansasih' : '';
       const finalPassword = String(passwordRaw || autoPassword).trim();
       if (!finalPassword) {
         errors.push(`${rowLabel}: Password kosong untuk user ${userId}. Isi password atau NIP/NIS.`);

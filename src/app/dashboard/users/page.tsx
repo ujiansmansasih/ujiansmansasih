@@ -220,13 +220,12 @@ export default function UsersPage() {
       setSaving(false);
       return;
     }
-    // NIP/NIS otomatis jadi password jika password kosong
-    const autoPassword = form.role === 'Guru' || form.role === 'Kepala Sekolah' ? form.nip : form.role === 'Siswa' ? form.nis : '';
+    // Selain Admin, password otomatis diisi 'smansasih' jika kosong
+    const autoPassword = form.role !== 'Admin' ? 'smansasih' : '';
     const finalPassword = form.password || autoPassword || '';
     const normalizedKelas = form.role === 'Guru'
       ? (formatGuruAssignmentPairs(parseGuruAssignmentPairs(form.kelas)) || '-')
       : (form.kelas || '-');
-    const oldUserId = (form as typeof form & { _oldUserId?: string })._oldUserId;
     const payload = {
       adminID: session.userID, token: session.token,
       userId: oldUserId || form.user_id,  // ID lama untuk WHERE clause
@@ -348,7 +347,7 @@ export default function UsersPage() {
       'user_id,nama,password,role,mapel,nip',
       '# Template khusus Guru',
       '# Kolom mapel diisi assignment guru wajib format Mapel:Kelas (pisahkan koma jika lebih dari satu).',
-      '# NIP otomatis jadi password jika kolom password dikosongkan',
+      '# Password otomatis menjadi smansasih jika kolom password dikosongkan',
       'GUR001,Siti Lestari S.Pd,,Guru,Matematika:X-A,197702142010011013',
       "GUR002,Ahmad Rifa'i S.Pd,,Guru,Bahasa Indonesia:X-B,198305092011011004",
     ]);
@@ -358,7 +357,7 @@ export default function UsersPage() {
     downloadTemplate('template_import_user_siswa.csv', [
       'user_id,nama,password,role,kelas,nis',
       '# Template khusus Siswa',
-      '# NIS otomatis jadi password jika kolom password dikosongkan',
+      '# Password otomatis menjadi smansasih jika kolom password dikosongkan',
       'SIS001,Budi Santoso,,Siswa,X-A,1234567890',
       'SIS002,Ani Rahayu,,Siswa,X-B,1234567891',
     ]);
