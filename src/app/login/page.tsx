@@ -385,7 +385,7 @@ export default function LoginPage() {
             <span>Beranda SIMUTU</span>
           </Link>
         </div>
-        <div className="rounded-3xl p-10 shadow-2xl" style={{
+        <div className="rounded-2xl sm:rounded-3xl p-6 sm:p-10 shadow-2xl" style={{
           background: 'rgba(255, 255, 255, 0.5)',
           backdropFilter: 'blur(20px)',
           border: '1px solid rgba(255,255,255,0.5)',
