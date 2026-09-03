@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { matchesClassFilter } from '@/lib/class-utils';
 
 type ExamRow = {
   exam_id: string;
@@ -120,8 +121,7 @@ export async function GET(request: NextRequest) {
     }
 
     const items = exams.map((exam) => {
-      const kelasSet = new Set(parseList(exam.kelas));
-      const eligibleStudents = students.filter((student) => kelasSet.has(String(student.kelas || '').trim()));
+      const eligibleStudents = students.filter((student) => matchesClassFilter(student.kelas, exam.kelas));
 
       let inProgress = 0;
       let completed = 0;

@@ -96,6 +96,9 @@ export default function MonitorPage() {
   const [resetting, setResetting]         = useState<string | null>(null);
   const [search, setSearch]               = useState('');
   const [filterStatus, setFilterStatus]   = useState('');
+  const [filterKelas, setFilterKelas]     = useState('');
+  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(15);
+  const [countdown, setCountdown]         = useState<number>(15);
   const [lastRefresh, setLastRefresh]     = useState<Date | null>(null);
   const [lastSummaryRefresh, setLastSummaryRefresh] = useState<Date | null>(null);
   const [showAuditModal, setShowAuditModal] = useState(false);
@@ -119,10 +122,6 @@ export default function MonitorPage() {
     setSession(s);
     if (s.role !== 'Admin' && s.role !== 'Kepala Sekolah') return;
     void loadExams(s);
-    const intervalId = window.setInterval(() => {
-      void loadExams(s);
-    }, 30000);
-    return () => window.clearInterval(intervalId);
   }, []);
 
   const loadActiveSummary = useCallback(async (
@@ -252,9 +251,75 @@ export default function MonitorPage() {
     }
   }, [session]);
 
+  // Auto-refresh timer effect
+  useEffect(() => {
+    if (!session || autoRefreshSec <= 0) return;
+    setCountdown(autoRefreshSec);
+    const timer = window.setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          if (monitorMode === 'all-active') {
+            void loadActiveSummary(session, exams, { silent: true });
+          } else if (selectedExam) {
+            void loadStudents(session, selectedExam, { silent: true });
+          }
+          return autoRefreshSec;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [autoRefreshSec, session, monitorMode, selectedExam, exams, loadActiveSummary, loadStudents]);
+
+  function exportToCSV() {
+    if (!selectedExam || filtered.length === 0) {
+      alert('Tidak ada data siswa untuk diekspor.');
+      return;
+    }
+    const headers = [
+      'No',
+      'User ID',
+      'Nama Siswa',
+      'Kelas',
+      'Status Ujian',
+      'Progress Soal',
+      'Nilai',
+      'Waktu Mulai',
+      'Waktu Selesai',
+      'Jumlah Pelanggaran',
+    ];
+    const rows = filtered.map((s, idx) => [
+      idx + 1,
+      `="${s.user_id}"`,
+      `"${s.nama.replace(/"/g, '""')}"`,
+      `"${s.kelas}"`,
+      `"${s.status}"`,
+      `"${s.answers_count || 0}/${s.total_questions || 0}"`,
+      s.score || 0,
+      s.start_time ? `"${new Date(s.start_time).toLocaleString('id-ID')}"` : '"-"',
+      s.submit_time ? `"${new Date(s.submit_time).toLocaleString('id-ID')}"` : '"-"',
+      s.violation_count || 0,
+    ]);
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute(
+      'download',
+      `Monitor_${selectedExam.subject.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   async function selectExam(exam: ExamMonitor) {
     setSelectedExam(exam);
     setStudents([]);
+    setFilterKelas('');
     setShowAuditModal(false);
     setAuditItems([]);
     setAuditSummary(null);
@@ -541,6 +606,11 @@ export default function MonitorPage() {
     setResetting(null);
   }
 
+  const kelasOptions = useMemo(() => {
+    const set = new Set(students.map((s) => s.kelas).filter(Boolean));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  }, [students]);
+
   const normalizedSearch = search.trim().toLowerCase();
   const filtered = useMemo(() => {
     return students.filter((s) => {
@@ -549,9 +619,10 @@ export default function MonitorPage() {
         s.user_id.toLowerCase().includes(normalizedSearch) ||
         s.kelas.toLowerCase().includes(normalizedSearch);
       const matchStatus = !filterStatus || s.status === filterStatus;
-      return matchSearch && matchStatus;
+      const matchKelas = !filterKelas || s.kelas === filterKelas;
+      return matchSearch && matchStatus && matchKelas;
     });
-  }, [students, normalizedSearch, filterStatus]);
+  }, [students, normalizedSearch, filterStatus, filterKelas]);
 
   const stats = useMemo(() => ({
     total: students.length,
@@ -619,10 +690,30 @@ export default function MonitorPage() {
                 Semua Ujian Aktif
               </button>
             </div>
-            <span className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 bg-slate-50 border-slate-200 text-slate-500">
-              <i className="fas fa-hand-pointer" />
-              Refresh Manual
-            </span>
+
+            {/* Auto-Refresh Control */}
+            <div className="w-full sm:w-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-slate-200 bg-white">
+              <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+                <span className={`w-2 h-2 rounded-full ${autoRefreshSec > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
+                Auto-Refresh:
+              </span>
+              <select
+                value={autoRefreshSec}
+                onChange={(e) => setAutoRefreshSec(Number(e.target.value))}
+                className="text-xs font-bold text-slate-700 bg-transparent border-0 focus:ring-0 py-0.5 px-1 cursor-pointer"
+              >
+                <option value={0}>Mati</option>
+                <option value={10}>10 dtk</option>
+                <option value={15}>15 dtk</option>
+                <option value={30}>30 dtk</option>
+              </select>
+              {autoRefreshSec > 0 && (
+                <span className="text-[11px] font-mono font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
+                  {countdown}s
+                </span>
+              )}
+            </div>
+
             <button
               onClick={() => {
                 if (!session) return;
@@ -955,19 +1046,48 @@ export default function MonitorPage() {
                 )}
               </div>
 
-              {/* Filter & Search */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                <input type="text" placeholder="Cari nama / NIS / kelas..."
-                  value={search} onChange={e => setSearch(e.target.value)}
-                  className="input-modern text-sm w-full sm:flex-1 sm:min-w-48" />
-                <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-                  className="input-modern text-sm w-full sm:w-44">
+              {/* Filter & Search & Actions */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-wrap">
+                <input
+                  type="text"
+                  placeholder="Cari nama / NIS / kelas..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="input-modern text-sm w-full sm:flex-1 sm:min-w-48"
+                />
+                <select
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  className="input-modern text-sm w-full sm:w-40"
+                >
                   <option value="">Semua Status</option>
                   <option value="In Progress">Sedang Ujian</option>
                   <option value="Completed">Selesai</option>
                   <option value="Curang">Curang</option>
                   <option value="Belum Mulai">Belum Mulai</option>
                 </select>
+                {kelasOptions.length > 0 && (
+                  <select
+                    value={filterKelas}
+                    onChange={(e) => setFilterKelas(e.target.value)}
+                    className="input-modern text-sm w-full sm:w-36"
+                  >
+                    <option value="">Semua Kelas</option>
+                    {kelasOptions.map((k) => (
+                      <option key={k} value={k}>
+                        Kelas {k}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  onClick={exportToCSV}
+                  disabled={filtered.length === 0}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border-2 border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold transition-all disabled:opacity-50"
+                  title="Unduh rekap data monitor live ke Excel / CSV"
+                >
+                  <i className="fas fa-file-excel" /> Ekspor CSV ({filtered.length})
+                </button>
               </div>
 
               {/* Tabel Siswa */}
@@ -983,27 +1103,48 @@ export default function MonitorPage() {
                 ) : (
                   <>
                     <div className="md:hidden p-3 space-y-3">
-                      {filtered.map(student => {
+                      {filtered.map((student) => {
                         const cfg = STATUS_CONFIG[student.status] || STATUS_CONFIG['Belum Mulai'];
                         const pct = student.total_questions
                           ? Math.round(((student.answers_count || 0) / student.total_questions) * 100)
                           : 0;
-                        const isResetting = resetting === student.response_id ||
-                                            resetting === student.response_id + '-submit';
+                        const isResetting =
+                          resetting === student.response_id ||
+                          resetting === student.response_id + '-submit';
+                        const hasViolation = (student.violation_count || 0) > 0;
+                        const isViolatingActive = hasViolation && student.status === 'In Progress';
 
                         return (
-                          <div key={student.response_id || student.user_id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                          <div
+                            key={student.response_id || student.user_id}
+                            className={`rounded-xl border ${
+                              isViolatingActive
+                                ? 'border-red-400 bg-red-50/40 ring-1 ring-red-300'
+                                : 'border-slate-200 bg-white'
+                            } p-3 space-y-2.5 transition-all`}
+                          >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <p className="font-semibold text-sm text-slate-800 truncate">{student.nama}</p>
                                 <p className="text-xs text-slate-400 font-mono truncate">{student.user_id}</p>
                               </div>
-                              <span className={`text-xs px-2 py-1 rounded-full font-semibold border ${cfg.color}`}>
-                                <i className={`fas ${cfg.icon} mr-1`} />{cfg.label}
-                              </span>
+                              <div className="flex flex-col items-end gap-1">
+                                <span className={`text-xs px-2 py-1 rounded-full font-semibold border ${cfg.color}`}>
+                                  <i className={`fas ${cfg.icon} mr-1`} />
+                                  {cfg.label}
+                                </span>
+                                {isViolatingActive && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-red-100 text-red-700 border border-red-300 animate-pulse">
+                                    <i className="fas fa-exclamation-triangle mr-1" />
+                                    {student.violation_count}x Curang
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
-                            <div className="text-xs text-slate-600">Kelas <span className="font-semibold">{student.kelas}</span></div>
+                            <div className="text-xs text-slate-600">
+                              Kelas <span className="font-semibold">{student.kelas}</span>
+                            </div>
 
                             <div className="grid grid-cols-2 gap-2 text-xs">
                               <div className="rounded-lg bg-slate-50 p-2">
@@ -1011,9 +1152,14 @@ export default function MonitorPage() {
                                 {student.status === 'In Progress' && student.total_questions ? (
                                   <div className="mt-1.5 space-y-1.5">
                                     <div className="bg-slate-100 rounded-full h-1.5 w-full">
-                                      <div className="bg-blue-500 h-1.5 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                                      <div
+                                        className="bg-blue-500 h-1.5 rounded-full transition-all"
+                                        style={{ width: `${pct}%` }}
+                                      />
                                     </div>
-                                    <p className="text-slate-500">{student.answers_count}/{student.total_questions}</p>
+                                    <p className="text-slate-500">
+                                      {student.answers_count}/{student.total_questions}
+                                    </p>
                                   </div>
                                 ) : student.status === 'Completed' ? (
                                   <p className="mt-1 text-green-600 font-semibold">{student.score} poin</p>
@@ -1025,12 +1171,17 @@ export default function MonitorPage() {
                                 <p className="text-slate-400">Mulai</p>
                                 <p className="mt-1 text-slate-600">
                                   {student.start_time
-                                    ? new Date(student.start_time).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'})
+                                    ? new Date(student.start_time).toLocaleTimeString('id-ID', {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })
                                     : '-'}
                                 </p>
-                                <p className="mt-1 text-slate-400">Pelanggaran</p>
+                                <p className="text-slate-400">Pelanggaran</p>
                                 {(student.violation_count || 0) > 0 ? (
-                                  <p className="text-red-600 font-semibold">{student.violation_count}x</p>
+                                  <p className="text-red-600 font-bold">
+                                    {student.violation_count}x
+                                  </p>
                                 ) : (
                                   <p className="text-slate-300">0</p>
                                 )}
@@ -1043,10 +1194,13 @@ export default function MonitorPage() {
                                   onClick={() => resetStudent(student)}
                                   disabled={!!isResetting}
                                   title="Reset ujian siswa (hapus jawaban, siswa bisa masuk kembali)"
-                                  className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition-all disabled:opacity-50">
-                                  {isResetting && resetting === student.response_id
-                                    ? <i className="fas fa-circle-notch fa-spin" />
-                                    : <i className="fas fa-redo" />}
+                                  className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition-all disabled:opacity-50"
+                                >
+                                  {isResetting && resetting === student.response_id ? (
+                                    <i className="fas fa-circle-notch fa-spin" />
+                                  ) : (
+                                    <i className="fas fa-redo" />
+                                  )}
                                   Reset
                                 </button>
                               )}
@@ -1055,10 +1209,13 @@ export default function MonitorPage() {
                                   onClick={() => forceSubmit(student)}
                                   disabled={!!isResetting}
                                   title="Paksa selesai (Curang), logout siswa, blok login ulang sampai rekap dihapus"
-                                  className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 text-xs font-semibold transition-all disabled:opacity-50">
-                                  {isResetting && resetting === student.response_id + '-submit'
-                                    ? <i className="fas fa-circle-notch fa-spin" />
-                                    : <i className="fas fa-stop-circle" />}
+                                  className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 text-xs font-semibold transition-all disabled:opacity-50"
+                                >
+                                  {isResetting && resetting === student.response_id + '-submit' ? (
+                                    <i className="fas fa-circle-notch fa-spin" />
+                                  ) : (
+                                    <i className="fas fa-stop-circle" />
+                                  )}
                                   Paksa Selesai
                                 </button>
                               )}
@@ -1082,33 +1239,45 @@ export default function MonitorPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {filtered.map(student => {
-                            const cfg       = STATUS_CONFIG[student.status] || STATUS_CONFIG['Belum Mulai'];
-                            const pct       = student.total_questions
+                          {filtered.map((student) => {
+                            const cfg = STATUS_CONFIG[student.status] || STATUS_CONFIG['Belum Mulai'];
+                            const pct = student.total_questions
                               ? Math.round(((student.answers_count || 0) / student.total_questions) * 100)
                               : 0;
-                            const isResetting = resetting === student.response_id ||
-                                                resetting === student.response_id + '-submit';
+                            const isResetting =
+                              resetting === student.response_id ||
+                              resetting === student.response_id + '-submit';
+                            const hasViolation = (student.violation_count || 0) > 0;
+                            const isViolatingActive = hasViolation && student.status === 'In Progress';
+
                             return (
-                              <tr key={student.response_id || student.user_id}>
+                              <tr
+                                key={student.response_id || student.user_id}
+                                className={`transition-all ${
+                                  isViolatingActive ? 'bg-red-50/60 border-l-4 border-l-red-500' : ''
+                                }`}
+                              >
                                 <td>
                                   <div>
                                     <p className="font-semibold text-sm text-slate-800">{student.nama}</p>
                                     <p className="text-xs text-slate-400 font-mono">{student.user_id}</p>
                                   </div>
                                 </td>
-                                <td className="text-sm text-slate-600">{student.kelas}</td>
+                                <td className="text-sm text-slate-600 font-semibold">{student.kelas}</td>
                                 <td>
                                   <span className={`text-xs px-2 py-1 rounded-full font-semibold border ${cfg.color}`}>
-                                    <i className={`fas ${cfg.icon} mr-1`} />{cfg.label}
+                                    <i className={`fas ${cfg.icon} mr-1`} />
+                                    {cfg.label}
                                   </span>
                                 </td>
                                 <td>
                                   {student.status === 'In Progress' && student.total_questions ? (
                                     <div className="flex items-center gap-2">
                                       <div className="flex-1 bg-slate-100 rounded-full h-1.5 w-20">
-                                        <div className="bg-blue-500 h-1.5 rounded-full transition-all"
-                                          style={{ width: `${pct}%` }} />
+                                        <div
+                                          className="bg-blue-500 h-1.5 rounded-full transition-all"
+                                          style={{ width: `${pct}%` }}
+                                        />
                                       </div>
                                       <span className="text-xs text-slate-500 flex-shrink-0">
                                         {student.answers_count}/{student.total_questions}
@@ -1122,12 +1291,22 @@ export default function MonitorPage() {
                                 </td>
                                 <td className="text-xs text-slate-500">
                                   {student.start_time
-                                    ? new Date(student.start_time).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'})
+                                    ? new Date(student.start_time).toLocaleTimeString('id-ID', {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })
                                     : '-'}
                                 </td>
                                 <td>
                                   {(student.violation_count || 0) > 0 ? (
-                                    <span className="text-xs font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
+                                    <span
+                                      className={`text-xs font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                                        isViolatingActive
+                                          ? 'bg-red-100 text-red-700 border border-red-300 animate-pulse'
+                                          : 'bg-red-50 text-red-600'
+                                      }`}
+                                    >
+                                      <i className="fas fa-exclamation-triangle" />
                                       {student.violation_count}x
                                     </span>
                                   ) : (
@@ -1141,10 +1320,13 @@ export default function MonitorPage() {
                                         onClick={() => resetStudent(student)}
                                         disabled={!!isResetting}
                                         title="Reset ujian siswa (hapus jawaban, siswa bisa masuk kembali)"
-                                        className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition-all disabled:opacity-50">
-                                        {isResetting && resetting === student.response_id
-                                          ? <i className="fas fa-circle-notch fa-spin" />
-                                          : <i className="fas fa-redo" />}
+                                        className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition-all disabled:opacity-50"
+                                      >
+                                        {isResetting && resetting === student.response_id ? (
+                                          <i className="fas fa-circle-notch fa-spin" />
+                                        ) : (
+                                          <i className="fas fa-redo" />
+                                        )}
                                         Reset
                                       </button>
                                     )}
@@ -1153,10 +1335,13 @@ export default function MonitorPage() {
                                         onClick={() => forceSubmit(student)}
                                         disabled={!!isResetting}
                                         title="Paksa selesai (Curang), logout siswa, blok login ulang sampai rekap dihapus"
-                                        className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 text-xs font-semibold transition-all disabled:opacity-50">
-                                        {isResetting && resetting === student.response_id + '-submit'
-                                          ? <i className="fas fa-circle-notch fa-spin" />
-                                          : <i className="fas fa-stop-circle" />}
+                                        className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 text-xs font-semibold transition-all disabled:opacity-50"
+                                      >
+                                        {isResetting && resetting === student.response_id + '-submit' ? (
+                                          <i className="fas fa-circle-notch fa-spin" />
+                                        ) : (
+                                          <i className="fas fa-stop-circle" />
+                                        )}
                                         Paksa Selesai
                                       </button>
                                     )}

@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { isViolationEvent, parseExamLog } from '@/lib/exam-log';
+import { matchesClassFilter } from '@/lib/class-utils';
 
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
@@ -49,13 +50,13 @@ export async function GET(request: NextRequest) {
       .from('questions').select('*', { count: 'exact', head: true }).eq('exam_id', examId);
 
     // Ambil semua siswa yang sesuai kelas ujian
-    const kelasList = String(exam.kelas).split(',').map((k: string) => k.trim());
-    const { data: allStudents } = await supabaseAdmin
+    const { data: allStudentsRaw } = await supabaseAdmin
       .from('users')
       .select('user_id, nama, kelas')
       .eq('role', 'Siswa')
-      .eq('is_active', true)
-      .in('kelas', kelasList);
+      .eq('is_active', true);
+
+    const allStudents = (allStudentsRaw || []).filter((s) => matchesClassFilter(s.kelas, exam.kelas));
 
     // Ambil semua response untuk ujian ini
     const { data: responses } = await supabaseAdmin
