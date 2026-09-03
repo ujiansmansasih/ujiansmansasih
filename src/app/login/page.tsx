@@ -65,21 +65,21 @@ const DEFAULT_LOGIN_CONFIG: AppConfig = {
 
 // Konten tata tertib dan tata cara
 const TATA_TERTIB = [
-  { icon: 'fa-mobile-alt',        color: 'text-red-500',    bg: 'bg-red-50',    text: 'Dilarang membuka buku, catatan, atau referensi lain selama ujian berlangsung.' },
-  { icon: 'fa-window-restore',    color: 'text-orange-500', bg: 'bg-orange-50', text: 'Dilarang membuka tab atau aplikasi lain selama ujian. Maksimal 3 pelanggaran, setelah itu ujian dihentikan otomatis.' },
-  { icon: 'fa-user-friends',      color: 'text-red-500',    bg: 'bg-red-50',    text: 'Dilarang bekerja sama atau mencontek jawaban peserta lain.' },
-  { icon: 'fa-volume-mute',       color: 'text-blue-500',   bg: 'bg-blue-50',   text: 'Harap tenang dan tidak mengganggu peserta lain selama ujian.' },
-  { icon: 'fa-sign-out-alt',      color: 'text-orange-500', bg: 'bg-orange-50', text: 'Dilarang keluar ruangan tanpa izin pengawas selama ujian berlangsung.' },
-  { icon: 'fa-exclamation-triangle', color: 'text-red-600', bg: 'bg-red-50',    text: 'Pelanggaran yang terdeteksi sistem akan dilaporkan dan dapat berakibat diskualifikasi.' },
+  { icon: 'fa-book-open',             color: 'text-rose-400',   bg: 'bg-rose-500/10 border-rose-500/20', text: 'Dilarang membuka buku, catatan, atau referensi lain selama ujian berlangsung.' },
+  { icon: 'fa-window-restore',         color: 'text-amber-400',  bg: 'bg-amber-500/10 border-amber-500/20', text: 'Dilarang membuka tab atau aplikasi lain selama ujian. Maksimal 3 pelanggaran, setelah itu ujian dihentikan otomatis.' },
+  { icon: 'fa-user-friends',           color: 'text-rose-400',   bg: 'bg-rose-500/10 border-rose-500/20', text: 'Dilarang bekerja sama atau mencontek jawaban peserta lain.' },
+  { icon: 'fa-volume-mute',            color: 'text-blue-400',   bg: 'bg-blue-500/10 border-blue-500/20', text: 'Harap tenang dan tidak mengganggu peserta lain selama ujian.' },
+  { icon: 'fa-sign-out-alt',           color: 'text-amber-400',  bg: 'bg-amber-500/10 border-amber-500/20', text: 'Dilarang keluar ruangan tanpa izin pengawas selama ujian berlangsung.' },
+  { icon: 'fa-shield-halved',          color: 'text-rose-400',   bg: 'bg-rose-500/10 border-rose-500/20', text: 'Pelanggaran yang terdeteksi sistem akan dilaporkan dan dapat berakibat diskualifikasi.' },
 ];
 
 const TATA_CARA = [
-  { step: '1', icon: 'fa-key',           color: 'bg-blue-500',   text: 'Gunakan Token Awal saat login 15 menit pertama sejak ujian dimulai, lalu gunakan PIN Dinamis setelah 15 menit berjalan.' },
-  { step: '2', icon: 'fa-list-ol',       color: 'bg-indigo-500', text: 'Baca setiap soal dengan teliti sebelum menjawab.' },
-  { step: '3', icon: 'fa-check-square',  color: 'bg-purple-500', text: 'Klik pilihan jawaban yang Anda anggap benar. Jawaban tersimpan otomatis.' },
-  { step: '4', icon: 'fa-exchange-alt',  color: 'bg-blue-500',   text: 'Anda dapat mengubah jawaban selama waktu ujian masih tersisa.' },
-  { step: '5', icon: 'fa-paper-plane',   color: 'bg-green-500',  text: 'Klik tombol Selesai & Kumpulkan setelah semua soal dijawab.' },
-  { step: '6', icon: 'fa-clock',         color: 'bg-amber-500',  text: 'Ujian akan otomatis dikumpulkan jika waktu habis.' },
+  { step: '1', icon: 'fa-key',           color: 'bg-blue-500/20 text-blue-400 border-blue-500/30',   text: 'Gunakan Token Awal saat login 15 menit pertama sejak ujian dimulai, lalu gunakan PIN Dinamis setelah 15 menit berjalan.' },
+  { step: '2', icon: 'fa-list-ol',       color: 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30', text: 'Baca setiap soal dengan teliti sebelum menjawab.' },
+  { step: '3', icon: 'fa-check-square',  color: 'bg-purple-500/20 text-purple-400 border-purple-500/30', text: 'Klik pilihan jawaban yang Anda anggap benar. Jawaban tersimpan otomatis.' },
+  { step: '4', icon: 'fa-exchange-alt',  color: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30',   text: 'Anda dapat mengubah jawaban selama waktu ujian masih tersisa.' },
+  { step: '5', icon: 'fa-paper-plane',   color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',  text: 'Klik tombol Selesai & Kumpulkan setelah semua soal dijawab.' },
+  { step: '6', icon: 'fa-clock',         color: 'bg-amber-500/20 text-amber-400 border-amber-500/30',  text: 'Ujian akan otomatis dikumpulkan jika waktu habis.' },
 ];
 
 function formatCountdown(seconds: number): string {
@@ -501,49 +501,49 @@ export default function LoginPage() {
       {/* POPUP 1 - TATA TERTIB & TATA CARA UJIAN */}
       {/* Modal info ujian */}
       {popup === 'examinfo' && examPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)' }}>
-          <div className="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-sm p-6 fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-md" />
+          <div className="relative bg-gradient-to-b from-slate-900/95 via-slate-900/95 to-slate-950/95 border border-white/15 backdrop-blur-2xl rounded-3xl shadow-2xl w-full max-w-sm p-6 sm:p-7 fade-in text-white">
 
-            <p className="text-slate-400 text-xs text-center mb-1">Anda akan memulai ujian</p>
-            <h2 className="text-2xl font-bold text-white text-center mb-5 font-heading">
+            <p className="text-slate-400 text-xs text-center mb-1 font-medium">Anda akan memulai ujian</p>
+            <h2 className="text-2xl font-black text-white text-center mb-5 font-heading">
               {examPreview.subject}
             </h2>
 
             <div className="grid grid-cols-2 gap-3 mb-4">
-              <div className="bg-slate-700/60 rounded-2xl p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/30 flex items-center justify-center flex-shrink-0">
-                  <i className="fas fa-list-ol text-indigo-400" />
+              <div className="bg-slate-950/60 border border-white/10 rounded-2xl p-3.5 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/25 flex items-center justify-center flex-shrink-0">
+                  <i className="fas fa-list-ol text-blue-400 text-base" />
                 </div>
                 <div>
-                  <p className="text-slate-400 text-xs">Jumlah Soal</p>
-                  <p className="text-white font-bold text-lg leading-tight">{examPreview.totalSoal} Soal</p>
+                  <p className="text-slate-400 text-[11px]">Jumlah Soal</p>
+                  <p className="text-white font-bold text-base leading-tight">{examPreview.totalSoal} Soal</p>
                 </div>
               </div>
-              <div className="bg-slate-700/60 rounded-2xl p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/30 flex items-center justify-center flex-shrink-0">
-                  <i className="fas fa-clock text-indigo-400" />
+              <div className="bg-slate-950/60 border border-white/10 rounded-2xl p-3.5 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center flex-shrink-0">
+                  <i className="fas fa-clock text-indigo-400 text-base" />
                 </div>
                 <div>
-                  <p className="text-slate-400 text-xs">Durasi</p>
-                  <p className="text-white font-bold text-lg leading-tight">{examPreview.duration} Menit</p>
+                  <p className="text-slate-400 text-[11px]">Durasi</p>
+                  <p className="text-white font-bold text-base leading-tight">{examPreview.duration} Menit</p>
                 </div>
               </div>
             </div>
 
-            <div className="bg-slate-700/40 rounded-xl px-4 py-2.5 flex items-center justify-between mb-6">
-              <span className="text-slate-400 text-sm">Kelas</span>
-              <span className="text-white font-semibold text-sm">{examPreview.kelas}</span>
+            <div className="bg-slate-950/50 border border-white/10 rounded-xl px-4 py-2.5 flex items-center justify-between mb-6">
+              <span className="text-slate-400 text-xs sm:text-sm">Kelas</span>
+              <span className="text-white font-bold text-xs sm:text-sm">{examPreview.kelas}</span>
             </div>
 
             <button
               onClick={() => { setPopup('none'); router.replace('/exam'); }}
-              className="w-full py-4 rounded-2xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-base transition-all shadow-lg">
+              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:opacity-95 text-white font-extrabold text-sm sm:text-base transition-all shadow-lg shadow-blue-600/30 ring-1 ring-white/20">
               Mulai Sekarang
             </button>
             <button
               onClick={() => { setPopup('none'); sessionStorage.clear(); }}
-              className="w-full mt-2 py-2 text-slate-400 hover:text-slate-300 text-sm transition-all">
+              className="w-full mt-2.5 py-2 text-slate-400 hover:text-slate-200 text-xs sm:text-sm transition-all font-medium">
               Batal
             </button>
           </div>
@@ -551,91 +551,92 @@ export default function LoginPage() {
       )}
 
       {popup === 'tatatertib' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-          <div className="relative bg-white shadow-2xl w-full max-w-lg fade-in overflow-hidden flex flex-col h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-3xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-md" />
+          <div className="relative bg-gradient-to-b from-slate-900/95 via-slate-900/95 to-slate-950/95 border border-white/15 backdrop-blur-2xl shadow-2xl w-full max-w-lg fade-in overflow-hidden flex flex-col h-[100dvh] sm:h-auto sm:max-h-[88vh] rounded-2xl sm:rounded-3xl text-slate-100">
 
             {/* Header */}
-            <div className="bg-gradient-to-r from-blue-600 to-indigo-700 px-4 pt-4 pb-3 flex-shrink-0">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center flex-shrink-0">
-                  <i className="fas fa-clipboard-list text-white text-xl" />
+            <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 px-4 sm:px-5 pt-4 sm:pt-5 pb-3 sm:pb-4 flex-shrink-0 border-b border-white/10">
+              <div className="flex items-center gap-3 mb-3 sm:mb-4">
+                <div className="w-10 h-10 sm:w-11 sm:h-11 bg-white/15 border border-white/20 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <i className="fas fa-clipboard-list text-white text-base sm:text-lg" />
                 </div>
-                <div>
-                  <h2 className="text-xl font-bold text-white font-heading">Sebelum Memulai Ujian</h2>
-                  <p className="text-blue-200 text-sm">Halo <strong className="text-white">{userId}</strong>, baca dan pahami ketentuan berikut</p>
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-bold text-white font-heading">Sebelum Memulai Ujian</h2>
+                  <p className="text-blue-100 text-[11px] sm:text-xs truncate">Halo <strong className="text-white">{userId}</strong>, baca dan pahami ketentuan berikut</p>
                 </div>
               </div>
 
-              {/* Tab */}
-              <div className="flex gap-1 bg-white/10 rounded-xl p-1">
+              {/* Tab Selector */}
+              <div className="flex gap-1.5 bg-slate-950/40 border border-white/10 rounded-xl p-1">
                 <button onClick={() => setActiveTab('tertib')}
-                  className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2
-                    ${activeTab === 'tertib' ? 'bg-white text-blue-700 shadow' : 'text-white/80 hover:text-white'}`}>
-                  <i className="fas fa-gavel" /> Tata Tertib
+                  className={`flex-1 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5
+                    ${activeTab === 'tertib' ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md border border-white/20' : 'text-slate-300 hover:text-white hover:bg-white/5'}`}>
+                  <i className="fas fa-gavel text-[11px]" /> Tata Tertib
                 </button>
                 <button onClick={() => setActiveTab('cara')}
-                  className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2
-                    ${activeTab === 'cara' ? 'bg-white text-blue-700 shadow' : 'text-white/80 hover:text-white'}`}>
-                  <i className="fas fa-info-circle" /> Tata Cara
+                  className={`flex-1 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5
+                    ${activeTab === 'cara' ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md border border-white/20' : 'text-slate-300 hover:text-white hover:bg-white/5'}`}>
+                  <i className="fas fa-info-circle text-[11px]" /> Tata Cara
                 </button>
               </div>
             </div>
 
             {/* Konten Tab */}
-             <div className="flex-1 overflow-y-auto px-4 py-3">
+            <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-2.5">
 
               {/* Tab Tata Tertib */}
               {activeTab === 'tertib' && (
                 <div className="space-y-2">
-                  <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide mb-3">
+                  <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-2">
                     Ketentuan yang wajib dipatuhi selama ujian:
                   </p>
                   {TATA_TERTIB.map((item, i) => (
-                    <div key={i} className={`flex items-start gap-2 p-2.5 rounded-xl border ${item.bg} border-opacity-50`}>
-                      <div className={`w-7 h-7 rounded-lg ${item.bg} flex items-center justify-center flex-shrink-0 border`}>
+                    <div key={i} className="flex items-start gap-3 p-3 rounded-xl border border-white/10 bg-slate-950/60 backdrop-blur-sm">
+                      <div className={`w-7 h-7 rounded-lg ${item.bg} flex items-center justify-center flex-shrink-0 border mt-0.5`}>
                         <i className={`fas ${item.icon} ${item.color} text-xs`} />
                       </div>
-                      <p className="text-xs text-slate-700 leading-relaxed">{item.text}</p>
+                      <p className="text-xs text-slate-200 leading-relaxed">{item.text}</p>
                     </div>
                   ))}
-                  </div>
+                </div>
               )}
 
               {/* Tab Tata Cara */}
               {activeTab === 'cara' && (
                 <div className="space-y-2">
-                  <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide mb-3">
+                  <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-2">
                     Langkah-langkah mengerjakan ujian:
                   </p>
                   {TATA_CARA.map((item, i) => (
-                    <div key={i} className="flex items-start gap-2 p-2.5 rounded-xl border border-slate-100 bg-slate-50">
-                      <div className={`w-7 h-7 rounded-lg ${item.color} flex items-center justify-center flex-shrink-0 shadow-sm`}>
-                        <i className={`fas ${item.icon} text-white text-xs`} />
+                    <div key={i} className="flex items-start gap-3 p-3 rounded-xl border border-white/10 bg-slate-950/60 backdrop-blur-sm">
+                      <div className={`w-7 h-7 rounded-lg ${item.color} flex items-center justify-center flex-shrink-0 border mt-0.5`}>
+                        <i className={`fas ${item.icon} text-xs`} />
                       </div>
-                      <div className="flex-1">
-                        <span className="text-xs font-bold text-slate-400 uppercase">Langkah {item.step}</span>
-                        <p className="text-xs text-slate-700 leading-relaxed mt-0.5">{item.text}</p>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">Langkah {item.step}</span>
+                        <p className="text-xs text-slate-200 leading-relaxed mt-0.5">{item.text}</p>
                       </div>
                     </div>
                   ))}
-                  </div>
+                </div>
               )}
             </div>
 
             {/* Footer Tombol */}
-            <div className="px-6 pb-6 pt-3 border-t border-slate-100 flex-shrink-0">
+            <div className="p-3.5 sm:p-5 border-t border-white/10 bg-slate-950/60 flex-shrink-0">
               {activeTab === 'cara' ? (
                 <button
                   onClick={() => { setPopup('pin'); }}
-                  className="w-full btn-primary py-3 rounded-xl text-sm flex items-center justify-center gap-2">
+                  className="w-full py-3 rounded-xl text-xs sm:text-sm font-extrabold bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 flex items-center justify-center gap-2 ring-1 ring-white/20 transition-all">
                   <i className="fas fa-key" /> Masukkan PIN Ujian
                 </button>
               ) : (
                 <button
                   onClick={() => setActiveTab('cara')}
-                  className="w-full py-3 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all flex items-center justify-center gap-2">
-                  <i className="fas fa-arrow-right" /> Lanjut ke Tata Cara
+                  className="w-full py-3 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-white border border-slate-700 font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2">
+                  <span>Lanjut ke Tata Cara</span>
+                  <i className="fas fa-arrow-right text-xs" />
                 </button>
               )}
             </div>
@@ -646,87 +647,92 @@ export default function LoginPage() {
       {/* POPUP 2 - INPUT PIN UJIAN */}
       {popup === 'pin' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-md"
             onClick={() => { setPopup('tatatertib'); setPinError(''); }} />
-          <div className="relative bg-white rounded-3xl shadow-2xl p-8 w-full max-w-sm fade-in">
+          <div className="relative bg-gradient-to-b from-slate-900/95 via-slate-900/95 to-slate-950/95 border border-white/15 backdrop-blur-2xl rounded-3xl shadow-2xl p-6 sm:p-8 w-full max-w-sm fade-in text-white">
 
             {/* Tombol kembali */}
             <button onClick={() => { setPopup('tatatertib'); setPinError(''); }}
-              className="absolute top-4 left-4 w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition-all">
+              className="absolute top-4 left-4 w-9 h-9 rounded-xl bg-slate-800/80 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 transition-all">
               <i className="fas fa-arrow-left text-sm" />
             </button>
 
             <div className="flex justify-center mb-4">
-              <div className="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center">
-                <i className="fas fa-key text-blue-500 text-2xl" />
+              <div className="w-14 h-14 bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-600/30 text-white text-2xl">
+                <i className="fas fa-key" />
               </div>
             </div>
 
-            <h2 className="text-xl font-bold text-slate-800 font-heading text-center mb-1">
+            <h2 className="text-lg sm:text-xl font-black text-white font-heading text-center mb-1">
               Masukkan PIN Ujian
             </h2>
-            <p className="text-slate-500 text-sm text-center mb-6">
+            <p className="text-slate-400 text-xs text-center mb-4">
               PIN 6 karakter berlaku untuk ujian terjadwal hari ini (WIB)
             </p>
-            <div className="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2">
-              <p className="text-xs text-blue-700 leading-relaxed">
+            
+            <div className="mb-3 rounded-xl border border-blue-500/20 bg-blue-500/10 px-3 py-2">
+              <p className="text-xs text-blue-300 leading-relaxed">
                 Gunakan <strong>Token Awal</strong> pada 15 menit pertama ujian. Setelah itu, login menggunakan <strong>PIN Dinamis</strong>.
               </p>
             </div>
+            
             {pinPhaseInfo?.mode === 'active' && (
-              <div className="mb-4 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2">
+              <div className="mb-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2">
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className={`inline-flex items-center rounded-full px-2 py-1 text-[10px] font-bold tracking-wide ${
-                    pinPhaseInfo.phase === 'initial' ? 'bg-sky-100 text-sky-700' : 'bg-emerald-100 text-emerald-700'
+                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${
+                    pinPhaseInfo.phase === 'initial' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                   }`}>
                     {pinPhaseInfo.phase === 'initial' ? 'FASE TOKEN AWAL' : 'FASE PIN DINAMIS'}
                   </span>
-                  <span className="text-sm font-bold text-emerald-800">
+                  <span className="text-xs font-mono font-bold text-emerald-300">
                     {formatCountdown(pinRemainingSeconds ?? 0)}
                   </span>
                 </div>
-                <p className="text-[11px] text-emerald-800 leading-relaxed">
+                <p className="text-[11px] text-emerald-200 leading-relaxed">
                   {pinPhaseInfo.phase === 'initial'
                     ? 'Token Awal akan berakhir dalam:'
                     : 'PIN Dinamis akan berganti dalam:'}{' '}
-                  <strong>{formatCountdown(pinRemainingSeconds ?? 0)}</strong>
+                  <strong className="text-emerald-100">{formatCountdown(pinRemainingSeconds ?? 0)}</strong>
                 </p>
-                <p className="text-[11px] text-emerald-700 mt-1">
+                <p className="text-[11px] text-emerald-300/80 mt-0.5 truncate">
                   Ujian: <strong>{pinPhaseInfo.subject || '-'}</strong>
                 </p>
               </div>
             )}
+            
             {pinPhaseInfo?.mode === 'upcoming' && (
-              <div className="mb-4 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2">
-                <p className="text-[11px] text-amber-800 leading-relaxed">
-                  Ujian belum mulai. Waktu mulai dalam <strong>{formatCountdown(pinRemainingSeconds ?? 0)}</strong>.
+              <div className="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2">
+                <p className="text-[11px] text-amber-200 leading-relaxed">
+                  Ujian belum mulai. Waktu mulai dalam <strong className="text-amber-100">{formatCountdown(pinRemainingSeconds ?? 0)}</strong>.
                 </p>
-                <p className="text-[11px] text-amber-700 mt-1">
+                <p className="text-[11px] text-amber-300/80 mt-0.5 truncate">
                   Ujian: <strong>{pinPhaseInfo.subject || '-'}</strong>
                 </p>
               </div>
             )}
 
             {pinError && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-red-600 text-sm">
+              <div className="mb-3 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center gap-2 text-red-300 text-xs">
                 <i className="fas fa-exclamation-circle flex-shrink-0" /><span>{pinError}</span>
               </div>
             )}
 
-            <form onSubmit={handlePinSubmit} className="space-y-4">
+            <form onSubmit={handlePinSubmit} className="space-y-3.5">
               <input type="text" value={pin ?? ''} onChange={e => setPin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
                 placeholder="Contoh: AB12CD"
-                className="input-modern tracking-widest text-center text-2xl font-bold"
+                className="w-full px-4 py-3 rounded-xl bg-slate-950/80 border border-slate-700 text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 tracking-widest text-center text-2xl font-bold font-mono shadow-inner uppercase"
                 maxLength={6} autoFocus
                 style={{ userSelect: 'text' } as React.CSSProperties} />
+              
               <button type="submit" disabled={pinLoading}
-                className="w-full btn-primary py-3 rounded-xl text-base disabled:opacity-50 flex items-center justify-center gap-2">
+                className="w-full py-3 rounded-xl text-sm sm:text-base font-extrabold bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 flex items-center justify-center gap-2 ring-1 ring-white/20 transition-all">
                 {pinLoading
                   ? <><i className="fas fa-circle-notch fa-spin" /><span>Memverifikasi...</span></>
                   : <><i className="fas fa-arrow-right" /><span>Masuk Ujian</span></>}
               </button>
+              
               <button type="button" onClick={closePopup}
-                className="w-full py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 text-sm transition-all">
+                className="w-full py-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-xs sm:text-sm font-medium transition-all">
                 Batal
               </button>
             </form>
