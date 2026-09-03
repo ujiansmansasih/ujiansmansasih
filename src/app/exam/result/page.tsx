@@ -34,7 +34,7 @@ export default function ResultPage() {
       });
     } finally {
       sessionStorage.clear();
-      router.replace('/login');
+      router.replace('/');
     }
   }
 

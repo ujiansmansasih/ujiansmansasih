@@ -5,10 +5,10 @@ const pwaIcon = (file: string) => `${PWA_ICON_ROOT}/${file}`;
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Ujian Online SMANSASIH',
-    short_name: 'PSAJ Online',
-    description: 'Sistem ujian online sekolah terintegrasi.',
-    start_url: '/login',
+    name: 'SIMUTU - Sistem Manajemen Ujian Terpadu',
+    short_name: 'SIMUTU',
+    description: 'Sistem Manajemen Ujian Terpadu sekolah terintegrasi.',
+    start_url: '/',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',

@@ -191,7 +191,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       });
     } finally {
       sessionStorage.clear();
-      router.replace('/login');
+      router.replace('/');
     }
   }
 
