@@ -353,9 +353,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       )}
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-transparent">
+      <div className="flex-1 flex flex-col min-w-0 w-full overflow-hidden bg-transparent">
         {/* Top bar */}
-        <header className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-4 lg:px-6 py-3 sm:py-4 flex items-center justify-between flex-shrink-0 shadow-[0_8px_22px_-18px_rgba(15,23,42,0.45)]">
+        <header className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-4 lg:px-6 py-3 sm:py-4 flex items-center justify-between flex-shrink-0 shadow-[0_8px_22px_-18px_rgba(15,23,42,0.45)] w-full min-w-0 sticky top-0 z-30">
           <button onClick={() => setMobileOpen(true)} className="lg:hidden text-slate-500 hover:text-slate-700 p-2 rounded-xl border border-slate-200 bg-white shadow-sm -ml-1">
             <i className="fas fa-bars text-xl" />
           </button>
@@ -433,8 +433,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page content */}
-        <main className={`flex-1 overflow-y-auto ${mainPaddingClass} ${densityClass} bg-transparent`}>
-          {children}
+        <main className={`flex-1 overflow-y-auto overflow-x-hidden w-full min-w-0 max-w-full ${mainPaddingClass} ${densityClass} bg-transparent`}>
+          <div className="w-full max-w-full min-w-0">
+            {children}
+          </div>
         </main>
       </div>
     </div>

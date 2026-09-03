@@ -201,6 +201,9 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 /* Modern Table */
 .table-modern { width: 100%; border-collapse: separate; border-spacing: 0; }
 .table-modern thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
   color: #64748b;
   font-weight: 700;
@@ -214,6 +217,18 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 .table-modern tbody td { padding: 14px 16px; border-bottom: 1px solid #eef3f8; vertical-align: middle; color: #334155; }
 .table-modern tbody tr:last-child td { border-bottom: none; }
 .table-modern tbody tr:hover td { background-color: #f8fbff; }
+
+/* Containment to prevent horizontal scroll leakage and header displacement */
+.overflow-x-auto {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.page-head-title,
+.dash-card {
+  max-width: 100%;
+  min-width: 0;
+}
 
 /* Badges */
 .badge {
