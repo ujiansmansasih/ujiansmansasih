@@ -140,7 +140,7 @@ export default function GetStartedPage() {
               <div className="relative w-60 h-60 xs:w-68 xs:h-68 flex items-center justify-center">
                 <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-blue-600/30 to-indigo-600/30 blur-xl animate-pulse" />
                 <div className="relative z-10 w-full h-full rounded-2xl bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-5 border border-white/15 backdrop-blur-xl shadow-xl flex flex-col items-center justify-center text-center">
-                  <div className="relative w-28 h-28 xs:w-32 xs:h-32 mb-2 filter drop-shadow-[0_10px_20px_rgba(37,99,235,0.4)]">
+                  <div className="relative w-32 h-32 xs:w-36 xs:h-36 filter drop-shadow-[0_10px_20px_rgba(37,99,235,0.4)] flex items-center justify-center">
                     <img
                       src="/icon-simutu.webp"
                       alt="Logo Utama SIMUTU"
@@ -150,8 +150,6 @@ export default function GetStartedPage() {
                       }}
                     />
                   </div>
-                  <h3 className="text-sm font-extrabold text-white tracking-wide">SIMUTU</h3>
-                  <p className="text-[10px] text-blue-300 font-medium">Ujian Nyaman • Tertib • Akurat</p>
                 </div>
               </div>
             </div>
@@ -186,7 +184,7 @@ export default function GetStartedPage() {
               <div className="relative z-10 w-full h-full rounded-3xl bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-8 border border-white/15 backdrop-blur-xl shadow-2xl shadow-blue-900/40 flex flex-col items-center justify-center text-center">
                 
                 {/* 3D Icon Presentation */}
-                <div className="relative w-44 h-44 mb-4 filter drop-shadow-[0_15px_25px_rgba(37,99,235,0.4)] transition-transform hover:scale-105 duration-300">
+                <div className="relative w-52 h-52 filter drop-shadow-[0_15px_30px_rgba(37,99,235,0.45)] transition-transform hover:scale-105 duration-300 flex items-center justify-center">
                   <img
                     src="/icon-simutu.webp"
                     alt="Logo Utama SIMUTU"
@@ -195,11 +193,6 @@ export default function GetStartedPage() {
                       e.currentTarget.src = '/icon-simutu.png';
                     }}
                   />
-                </div>
-
-                <div className="space-y-1">
-                  <h3 className="text-xl font-extrabold text-white tracking-wide">SIMUTU</h3>
-                  <p className="text-xs text-blue-300 font-medium">Ujian Nyaman • Tertib • Akurat</p>
                 </div>
 
                 {/* Floating Micro-Badges */}
