@@ -106,19 +106,18 @@ export default function GetStartedPage() {
       <main className="relative z-10 flex-1 flex flex-col justify-center max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-8 sm:py-16">
         
         {/* Floating Glowing Embossed Logo at the Very Top */}
-        <div className="flex justify-center items-center mb-6 sm:mb-8">
+        <div className="flex justify-center items-center mb-5 sm:mb-6">
           <div className="relative flex items-center justify-center">
-            {/* Ambient Multi-Layer Radial Glow Rings */}
-            <div className="absolute w-36 h-36 sm:w-48 sm:h-48 rounded-full bg-gradient-to-tr from-blue-600/35 via-cyan-400/25 to-indigo-600/30 blur-2xl animate-pulse pointer-events-none" />
-            <div className="absolute w-44 h-44 sm:w-56 sm:h-56 rounded-full border border-blue-500/20 animate-spin pointer-events-none" style={{ animationDuration: '30s' }} />
-            <div className="absolute w-52 h-52 sm:w-64 sm:h-64 rounded-full border border-dashed border-cyan-400/15 animate-spin pointer-events-none" style={{ animationDuration: '45s', animationDirection: 'reverse' }} />
+            {/* Subtle Compact Glow Behind Logo */}
+            <div className="absolute w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-blue-500/30 blur-lg pointer-events-none" />
+            <div className="absolute w-28 h-28 sm:w-32 sm:h-32 rounded-full border border-blue-400/20 pointer-events-none" />
             
-            {/* 3D Embossed Floating Logo (No Card Container) */}
-            <div className="relative z-10 w-28 h-28 sm:w-36 sm:h-36 md:w-40 md:h-40 transition-transform duration-300 hover:scale-110 flex items-center justify-center">
+            {/* 3D Embossed Floating Logo */}
+            <div className="relative z-10 w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 transition-transform duration-300 hover:scale-105 flex items-center justify-center">
               <img
                 src="/icon-simutu.webp"
                 alt="Logo Utama SIMUTU"
-                className="w-full h-full object-contain filter drop-shadow-[0_15px_30px_rgba(37,99,235,0.55)] drop-shadow-[0_0_25px_rgba(56,189,248,0.45)]"
+                className="w-full h-full object-contain filter drop-shadow-[0_8px_20px_rgba(37,99,235,0.5)]"
                 onError={(e) => {
                   e.currentTarget.src = '/icon-simutu.png';
                 }}
