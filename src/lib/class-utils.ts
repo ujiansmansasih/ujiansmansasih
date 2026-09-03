@@ -111,8 +111,11 @@ function sortClassLabels(labels: string[]): string[] {
 
 export function buildClassOptionsWithJenjang(rawList: string[]): string[] {
   const base = parseClassCsv(rawList.join(','));
-  const jenjang = uniqueStrings(base.map((item) => extractJenjangKelas(item)).filter(Boolean) as string[]);
-  return sortClassLabels(uniqueStrings([...base, ...jenjang]));
+  const specific = base.filter((item) => !isJenjangClass(item));
+  if (specific.length > 0) {
+    return sortClassLabels(uniqueStrings(specific));
+  }
+  return sortClassLabels(uniqueStrings(base));
 }
 
 export function buildJenjangClassOptions(rawList: string[]): string[] {
