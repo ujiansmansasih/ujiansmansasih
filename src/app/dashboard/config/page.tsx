@@ -4,8 +4,21 @@ import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, UserRole } from '@/types';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
 
-type AssetType = 'logo' | 'background' | 'favicon' | 'app_icon';
-type ConfigKey = 'app_logo' | 'app_background' | 'app_favicon' | 'app_icon';
+type AssetType =
+  | 'logo'
+  | 'background'
+  | 'favicon'
+  | 'app_icon'
+  | 'get_started_desktop'
+  | 'get_started_mobile';
+
+type ConfigKey =
+  | 'app_logo'
+  | 'app_background'
+  | 'app_favicon'
+  | 'app_icon'
+  | 'get_started_bg_desktop'
+  | 'get_started_bg_mobile';
 
 interface ConfigForm {
   app_name: string;
@@ -18,6 +31,9 @@ interface ConfigForm {
   footer_name: string;
   show_exam_result: string;
   active_jenis_ujian: string;
+  get_started_theme: string;
+  get_started_bg_desktop: string;
+  get_started_bg_mobile: string;
 }
 
 const DEFAULT_CONFIG: ConfigForm = {
@@ -31,6 +47,9 @@ const DEFAULT_CONFIG: ConfigForm = {
   footer_name: 'UJIAN ONLINE SMANSASIH',
   show_exam_result: 'true',
   active_jenis_ujian: 'Sumatif Akhir Tahun',
+  get_started_theme: 'default',
+  get_started_bg_desktop: '',
+  get_started_bg_mobile: '',
 };
 
 const STAFF_ROLES: UserRole[] = ['Admin', 'Guru', 'Kepala Sekolah', 'Siswa'];
@@ -129,6 +148,8 @@ export default function ConfigPage() {
     app_icon: false,
     app_background: false,
     app_favicon: false,
+    get_started_bg_desktop: false,
+    get_started_bg_mobile: false,
   });
 
   useEffect(() => {
@@ -158,6 +179,9 @@ export default function ConfigPage() {
             footer_name: toSafeString(d.config.footer_name, c.footer_name),
             show_exam_result: toSafeString(d.config.show_exam_result, c.show_exam_result) === 'false' ? 'false' : 'true',
             active_jenis_ujian: toSafeString(d.config.active_jenis_ujian, 'Sumatif Akhir Tahun'),
+            get_started_theme: toSafeString(d.config.get_started_theme, 'default') === 'custom' ? 'custom' : 'default',
+            get_started_bg_desktop: toSafeString(d.config.get_started_bg_desktop, ''),
+            get_started_bg_mobile: toSafeString(d.config.get_started_bg_mobile, ''),
           }));
         }
         setListKelas(normalizeStringList(d.listKelas));
@@ -233,7 +257,12 @@ export default function ConfigPage() {
 
     try {
       // Kompresi otomatis di sisi browser agar ukuran minimal, ultra-ringan, namun visual tetap tajam
-      const preset = assetType === 'background' ? 'background' : assetType === 'favicon' ? 'favicon' : 'logo';
+      const preset =
+        assetType === 'background' || assetType === 'get_started_desktop' || assetType === 'get_started_mobile'
+          ? 'background'
+          : assetType === 'favicon'
+            ? 'favicon'
+            : 'logo';
       const optimizedFile = await compressImageClientSide(file, preset);
 
       const fd = new FormData();
@@ -283,7 +312,7 @@ export default function ConfigPage() {
     <div className="space-y-4 sm:space-y-5 fade-in max-w-5xl">
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Pengaturan Aplikasi</h1>
-        <p className="text-slate-500 text-sm">Kelola nama sekolah/login, nama aplikasi sidebar, logo, favicon, dan data master.</p>
+        <p className="text-slate-500 text-sm">Kelola jenis ujian, tema tampilan get started, identitas sekolah, logo, favicon, dan data master.</p>
       </div>
 
       {/* Panel Jenis Ujian Aktif */}
@@ -341,9 +370,133 @@ export default function ConfigPage() {
         </div>
       </div>
 
+      {/* ========================================================================= */}
+      {/* Panel Pengaturan Tema Get Started (Tema default & Tema Pilihan)          */}
+      {/* ========================================================================= */}
+      <div className="dash-card p-4 sm:p-5 space-y-4 border-2 border-indigo-500/30 bg-gradient-to-br from-indigo-50/50 via-white to-purple-50/30 shadow-md">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-indigo-100 pb-3">
+          <div>
+            <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base sm:text-lg">
+              <i className="fas fa-palette text-indigo-600" /> Pengaturan Tema
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Atur tampilan halaman Get Started saja. Pilih antara <b>Tema default</b> atau <b>Tema Pilihan</b> berbasis visual kustom gambar laptop & mobile.
+            </p>
+          </div>
+          <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">
+            Aktif: {config.get_started_theme === 'custom' ? 'Tema Pilihan' : 'Tema default'}
+          </span>
+        </div>
+
+        {/* Pilihan 2 Tema */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {/* Opsi 1: Tema Default */}
+          <button
+            type="button"
+            onClick={() => setConfig(c => ({ ...c, get_started_theme: 'default' }))}
+            className={`text-left p-4 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
+              (config.get_started_theme || 'default') === 'default'
+                ? 'border-indigo-600 bg-white shadow-md shadow-indigo-500/10 ring-2 ring-indigo-500/20'
+                : 'border-slate-200 bg-white/70 hover:border-indigo-300 hover:bg-white text-slate-600'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+                (config.get_started_theme || 'default') === 'default' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
+              }`}>
+                <i className="fas fa-desktop text-base" />
+              </div>
+              {(config.get_started_theme || 'default') === 'default' && (
+                <span className="flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full border border-green-200">
+                  <i className="fas fa-check-circle" /> AKTIF
+                </span>
+              )}
+            </div>
+            <div>
+              <p className={`text-sm font-bold ${(config.get_started_theme || 'default') === 'default' ? 'text-indigo-950' : 'text-slate-800'}`}>
+                Tema default
+              </p>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                Tampilan antarmuka interaktif standar SIMUTU: logo bersinar floating, badge sekolah & ujian, 4 kartu akses role, dan bento fitur unggulan.
+              </p>
+            </div>
+          </button>
+
+          {/* Opsi 2: Tema Pilihan */}
+          <button
+            type="button"
+            onClick={() => setConfig(c => ({ ...c, get_started_theme: 'custom' }))}
+            className={`text-left p-4 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
+              config.get_started_theme === 'custom'
+                ? 'border-indigo-600 bg-white shadow-md shadow-indigo-500/10 ring-2 ring-indigo-500/20'
+                : 'border-slate-200 bg-white/70 hover:border-indigo-300 hover:bg-white text-slate-600'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+                config.get_started_theme === 'custom' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
+              }`}>
+                <i className="fas fa-image text-base" />
+              </div>
+              {config.get_started_theme === 'custom' && (
+                <span className="flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full border border-green-200">
+                  <i className="fas fa-check-circle" /> AKTIF
+                </span>
+              )}
+            </div>
+            <div>
+              <p className={`text-sm font-bold ${config.get_started_theme === 'custom' ? 'text-indigo-950' : 'text-slate-800'}`}>
+                Tema Pilihan
+              </p>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                Tampilan visual kustom dengan mengunggah gambar latar/banner khusus terpisah untuk perangkat laptop dan mobile.
+              </p>
+            </div>
+          </button>
+        </div>
+
+        {/* Upload 2 Gambar untuk Tema Pilihan (Laptop & Mobile) */}
+        <div className="space-y-3 pt-2">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 border-t border-indigo-100 pt-3">
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+              <i className="fas fa-cloud-upload-alt text-indigo-500" /> Upload 2 Gambar Visual Tema Pilihan
+            </h3>
+            <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full self-start sm:self-auto">
+              <i className="fas fa-compress-arrows-alt mr-1" /> Kompresi Otomatis Tanpa Mengurangi Kualitas
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* 1. Gambar Tampilan Laptop */}
+            <AssetUploader
+              title="1. Gambar Tampilan Laptop (Landscape)"
+              hint="Rekomendasi rasio landscape (16:9 atau 1920x1080). Otomatis dikompresi WebP tajam & ringan."
+              previewUrl={config.get_started_bg_desktop}
+              fallbackUrl="/fotosekolah.png"
+              uploading={uploading.get_started_bg_desktop}
+              onFile={file => uploadAsset('get_started_desktop', 'get_started_bg_desktop', file)}
+              previewClassName="h-36 object-cover bg-slate-900"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+            />
+
+            {/* 2. Gambar Tampilan Mobile */}
+            <AssetUploader
+              title="2. Gambar Tampilan Mobile (Portrait)"
+              hint="Rekomendasi rasio portrait (9:16 atau 1080x1920). Otomatis dikompresi WebP tajam & ringan."
+              previewUrl={config.get_started_bg_mobile}
+              fallbackUrl="/fotosekolah.png"
+              uploading={uploading.get_started_bg_mobile}
+              onFile={file => uploadAsset('get_started_mobile', 'get_started_bg_mobile', file)}
+              previewClassName="h-36 object-cover bg-slate-900"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="dash-card p-4 sm:p-5 space-y-4">
         <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 border-b border-slate-100 pb-3">
-          <i className="fas fa-sliders-h text-blue-500" /> Identitas & Tampilan
+          <i className="fas fa-sliders-h text-blue-500" /> Identitas & Tampilan Login
         </h2>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

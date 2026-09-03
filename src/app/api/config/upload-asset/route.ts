@@ -5,13 +5,29 @@ import { optimizeUploadedImage, type OptimizeProfile } from '@/lib/image-optimiz
 
 const BUCKET = 'exam-images';
 
-type AssetType = 'logo' | 'background' | 'favicon' | 'app_icon';
+type AssetType =
+  | 'logo'
+  | 'background'
+  | 'favicon'
+  | 'app_icon'
+  | 'get_started_desktop'
+  | 'get_started_mobile';
 
-const ASSET_TO_CONFIG_KEY: Record<AssetType, 'app_logo' | 'app_background' | 'app_favicon' | 'app_icon'> = {
+const ASSET_TO_CONFIG_KEY: Record<
+  AssetType,
+  | 'app_logo'
+  | 'app_background'
+  | 'app_favicon'
+  | 'app_icon'
+  | 'get_started_bg_desktop'
+  | 'get_started_bg_mobile'
+> = {
   logo: 'app_logo',
   background: 'app_background',
   favicon: 'app_favicon',
   app_icon: 'app_icon',
+  get_started_desktop: 'get_started_bg_desktop',
+  get_started_mobile: 'get_started_bg_mobile',
 };
 
 const ASSET_TO_PROFILE: Record<AssetType, OptimizeProfile> = {
@@ -19,11 +35,22 @@ const ASSET_TO_PROFILE: Record<AssetType, OptimizeProfile> = {
   background: 'background',
   favicon: 'favicon',
   app_icon: 'logo',
+  get_started_desktop: 'background',
+  get_started_mobile: 'background',
 };
 
 function getAssetType(raw: FormDataEntryValue | null): AssetType | null {
   const v = String(raw || '').trim().toLowerCase();
-  if (v === 'logo' || v === 'background' || v === 'favicon' || v === 'app_icon') return v;
+  if (
+    v === 'logo' ||
+    v === 'background' ||
+    v === 'favicon' ||
+    v === 'app_icon' ||
+    v === 'get_started_desktop' ||
+    v === 'get_started_mobile'
+  ) {
+    return v as AssetType;
+  }
   return null;
 }
 
