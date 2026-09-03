@@ -7,14 +7,17 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'SIMUTU - Sistem Manajemen Ujian Terpadu',
     short_name: 'SIMUTU',
-    description: 'Sistem Manajemen Ujian Terpadu sekolah terintegrasi.',
+    description: 'Platform Sistem Manajemen Ujian Terpadu sekolah terintegrasi, aman, dan realtime.',
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    orientation: 'portrait',
-    background_color: '#0f172a',
-    theme_color: '#1d4ed8',
+    display_override: ['standalone', 'minimal-ui'],
+    orientation: 'any',
+    background_color: '#020617',
+    theme_color: '#2563eb',
     lang: 'id-ID',
+    dir: 'ltr',
+    categories: ['education', 'productivity'],
     icons: [
       {
         src: pwaIcon('icon-192x192.png'),
@@ -38,6 +41,20 @@ export default function manifest(): MetadataRoute.Manifest {
         src: pwaIcon('apple-touch-icon-180x180.png'),
         sizes: '180x180',
         type: 'image/png',
+      },
+    ],
+    shortcuts: [
+      {
+        name: 'Masuk Ujian',
+        short_name: 'Masuk',
+        description: 'Masuk ke portal ujian online SIMUTU',
+        url: '/login',
+        icons: [
+          {
+            src: pwaIcon('icon-192x192.png'),
+            sizes: '192x192',
+          },
+        ],
       },
     ],
   };
