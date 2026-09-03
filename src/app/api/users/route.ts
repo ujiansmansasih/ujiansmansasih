@@ -159,7 +159,11 @@ export async function PUT(request: NextRequest) {
     if (newUserId && newUserId !== userId) {
       // 1. Update tabel responses
       await supabaseAdmin.from('responses').update({ user_id: newUserId }).eq('user_id', userId);
-      // 2. Update user_id di tabel users (terakhir, setelah dependensi bersih)
+      // 2. Update tabel supervisi_ujian (sebagai assessor)
+      await supabaseAdmin.from('supervisi_ujian').update({ assessor_user_id: newUserId }).eq('assessor_user_id', userId);
+      // 3. Update tabel supervisi_ujian (sebagai teacher/guru yang disupervisi)
+      await supabaseAdmin.from('supervisi_ujian').update({ teacher_user_id: newUserId }).eq('teacher_user_id', userId);
+      // 4. Tandai user_id baru untuk di-update di tabel users (terakhir)
       updates.user_id = newUserId;
     }
 

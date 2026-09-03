@@ -863,9 +863,7 @@ export default function UsersPage() {
               </div>
               {(form.role === 'Guru' || form.role === 'Kepala Sekolah') && (
                 <div className="sm:col-span-2">
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">
-                    NIP <span className="text-blue-500 font-normal">(digunakan sebagai User ID/Username login)</span>
-                  </label>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">NIP</label>
                   <input type="text" value={form.nip || ''}
                     onChange={e => setForm(f => ({ ...f, nip: e.target.value, user_id: e.target.value }))}
                     className="input-modern" placeholder="Contoh: 197702142010011013"
@@ -875,9 +873,7 @@ export default function UsersPage() {
 
               {form.role === 'Siswa' && (
                 <div className="sm:col-span-2">
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">
-                    NIS <span className="text-blue-500 font-normal">(digunakan sebagai User ID/Username login)</span>
-                  </label>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">NIS</label>
                   <input type="text" value={form.nis || ''}
                     onChange={e => setForm(f => ({ ...f, nis: e.target.value, user_id: e.target.value }))}
                     className="input-modern" placeholder="Contoh: 2026001"
