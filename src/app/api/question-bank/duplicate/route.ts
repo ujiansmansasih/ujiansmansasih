@@ -103,8 +103,6 @@ export async function POST(request: NextRequest) {
             is_required: sourceQ.is_required !== false,
             point: finalPoint,
             tags: sourceQ.tags || [],
-            question_level: sourceQ.question_level || '-',
-            question_difficulty: sourceQ.question_difficulty || '-',
             jenis_ujian: sourceQ.jenis_ujian || activeJenisUjian || DEFAULT_JENIS_UJIAN,
           })
           .eq('bank_id', matchedRow.bank_id);
@@ -129,8 +127,6 @@ export async function POST(request: NextRequest) {
           is_required: sourceQ.is_required !== false,
           point: finalPoint,
           tags: sourceQ.tags || [],
-          question_level: sourceQ.question_level || '-',
-          question_difficulty: sourceQ.question_difficulty || '-',
           jenis_ujian: sourceQ.jenis_ujian || activeJenisUjian || DEFAULT_JENIS_UJIAN,
           created_by: user.user_id || 'Guru',
         });
