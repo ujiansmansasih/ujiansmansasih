@@ -1,10 +1,12 @@
 // src/app/api/auth/check-role/route.ts
+// src/app/api/auth/check-role/route.ts
 // Cek role user tanpa login penuh - untuk menentukan apakah perlu PIN atau tidak
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getDynamicPinInfo } from '@/lib/exam-pin';
 import { getWibDateKey } from '@/lib/timezone';
+import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 function parseKelasList(raw: unknown): string[] {
   return String(raw || '')
@@ -27,6 +29,7 @@ type StudentPinPhaseInfo =
   | {
       mode: 'upcoming';
       secondsToStart: number;
+      startsAt?: string;
       subject: string;
       examId: string;
       startDate: string;
@@ -43,14 +46,20 @@ async function getStudentPinPhaseInfo(kelas: string): Promise<StudentPinPhaseInf
   const now = new Date();
   const nowWibDate = getWibDateKey(now);
 
-  const { data: exams, error } = await supabaseAdmin
+  const { data: allExams, error } = await supabaseAdmin
     .from('exams')
-    .select('exam_id, subject, kelas, start_date, end_date, status, pin')
+    .select('exam_id, subject, kelas, start_date, end_date, status, pin, jenis_ujian')
     .order('start_date', { ascending: true });
 
-  if (error || !exams || exams.length === 0) {
+  if (error || !allExams || allExams.length === 0) {
     return { mode: 'none' };
   }
+
+  const activeJenisUjian = await getActiveJenisUjian();
+  const exams = (allExams || []).filter((e: { jenis_ujian?: string }) => {
+    if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
+    return e.jenis_ujian === activeJenisUjian;
+  });
 
   const byClassToday = exams.filter((exam) => {
     const allowedClass = parseKelasList(exam.kelas).includes(className);

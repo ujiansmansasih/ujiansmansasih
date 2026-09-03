@@ -10,6 +10,7 @@ import {
   normalizeTagList,
   removeWorkflowMetaTags,
 } from '@/lib/question-workflow';
+import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 // Helper verifikasi session
 async function verifySession(userID: string, token: string) {
@@ -49,6 +50,12 @@ export async function GET(request: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   let rows = data || [];
+  const activeJenisUjian = await getActiveJenisUjian();
+  rows = rows.filter((row: { jenis_ujian?: string }) => {
+    if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
+    return row.jenis_ujian === activeJenisUjian;
+  });
+
   if (user.role === 'Guru') {
     rows = filterRowsByGuruScope(
       rows,
@@ -119,6 +126,8 @@ export async function POST(request: NextRequest) {
     if (!Array.isArray(parsedOptions)) parsedOptions = [];
     const cleanTags = removeWorkflowMetaTags(normalizeTagList(tags));
 
+    const activeJenisUjian = await getActiveJenisUjian();
+
     const { error } = await supabaseAdmin.from('question_bank').insert({
       bank_id: bankId,
       subject,
@@ -132,6 +141,7 @@ export async function POST(request: NextRequest) {
       point: parsedPoint,
       tags: cleanTags,
       created_by: userID,
+      jenis_ujian: activeJenisUjian,
     });
 
     if (error) {

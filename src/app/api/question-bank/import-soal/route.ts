@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import mammoth from 'mammoth';
 import { verifySessionUser } from '@/lib/auth-session';
 import { supabaseAdmin } from '@/lib/supabase';
+import { getActiveJenisUjian } from '@/lib/jenis-ujian';
 
 type TipeSoal = 'PG' | 'PG_KOMPLEKS' | 'BS' | 'JODOH' | 'Esai';
 
@@ -902,6 +903,8 @@ export async function POST(request: NextRequest) {
     const errors = [...summary.errors];
     const details = summary.details.map((item) => ({ ...item }));
 
+    const activeJenisUjian = await getActiveJenisUjian();
+
     for (const item of summary.validItems) {
       const bankId = `BNK-${Date.now()}-${Math.floor(Math.random() * 99999)}`;
       const { error } = await supabaseAdmin.from('question_bank').insert({
@@ -917,6 +920,7 @@ export async function POST(request: NextRequest) {
         point: item.data.point,
         tags: item.data.tags,
         created_by: userID,
+        jenis_ujian: activeJenisUjian,
       });
 
       if (error) {

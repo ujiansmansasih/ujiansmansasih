@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope, filterRowsByGuruScope } from '@/lib/guru-scope';
 import { matchesClassFilter, toJenjangClassLabel } from '@/lib/class-utils';
+import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 type KisiKisiRow = {
   kisi_id: string;
@@ -322,7 +323,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: mapKisiSchemaError(error.message) }, { status: 500 });
   }
 
-  let rows = (data || []) as KisiKisiRow[];
+  let rows = (data || []) as (KisiKisiRow & { jenis_ujian?: string })[];
+  const activeJenisUjian = await getActiveJenisUjian();
+  rows = rows.filter((row) => {
+    if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
+    return row.jenis_ujian === activeJenisUjian;
+  });
+
   if (user.role === 'Guru') {
     rows = filterRowsByGuruScope(rows, user.kelas || '', row => row.subject, row => row.kelas) as KisiKisiRow[];
   } else if (user.role === 'Kepala Sekolah') {
@@ -448,6 +455,7 @@ export async function POST(request: NextRequest) {
     }
 
     const now = nowIso();
+    const activeJenisUjian = await getActiveJenisUjian();
     const payload = {
       kisi_id: generateKisiId(),
       subject: cleanSubject,
@@ -467,6 +475,7 @@ export async function POST(request: NextRequest) {
       updated_by: user.user_id,
       created_at: now,
       updated_at: now,
+      jenis_ujian: activeJenisUjian,
     };
 
     const { error } = await supabaseAdmin.from('kisi_kisi').insert(payload);

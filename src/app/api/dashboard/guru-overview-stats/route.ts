@@ -3,11 +3,13 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { parseClassCsv } from '@/lib/class-utils';
 import { filterRowsByGuruScope } from '@/lib/guru-scope';
+import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 type ExamRow = {
   exam_id: string;
   subject: string;
   kelas: string;
+  jenis_ujian?: string;
 };
 
 type ResponseRow = {
@@ -33,13 +35,17 @@ export async function GET(request: NextRequest) {
 
   const { data: examsData, error: examsError } = await supabaseAdmin
     .from('exams')
-    .select('exam_id, subject, kelas');
+    .select('exam_id, subject, kelas, jenis_ujian');
 
   if (examsError) {
     return NextResponse.json({ error: 'Gagal memuat data ujian.' }, { status: 500 });
   }
 
-  const examRows = (examsData || []) as ExamRow[];
+  const activeJenisUjian = await getActiveJenisUjian();
+  const examRows = ((examsData || []) as ExamRow[]).filter((row) => {
+    if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
+    return row.jenis_ujian === activeJenisUjian;
+  });
   const visibleExamRows = user.role === 'Guru'
     ? filterRowsByGuruScope(
       examRows,

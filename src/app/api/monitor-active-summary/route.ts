@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 type ExamRow = {
   exam_id: string;
@@ -62,13 +63,17 @@ export async function GET(request: NextRequest) {
 
     const { data: examData, error: examError } = await supabaseAdmin
       .from('exams')
-      .select('exam_id, subject, kelas, status, start_date, end_date, duration')
+      .select('exam_id, subject, kelas, status, start_date, end_date, duration, jenis_ujian')
       .in('status', ['Aktif', 'aktif'])
       .order('start_date', { ascending: true });
 
     if (examError) throw examError;
 
-    let exams = (examData || []) as ExamRow[];
+    const activeJenisUjian = await getActiveJenisUjian();
+    let exams = ((examData || []) as (ExamRow & { jenis_ujian?: string })[]).filter((exam) => {
+      if (!exam.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
+      return exam.jenis_ujian === activeJenisUjian;
+    });
     if (examIdsFilter.length > 0) {
       const allowed = new Set(examIdsFilter);
       exams = exams.filter((exam) => allowed.has(String(exam.exam_id)));

@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { getDynamicPinInfo, normalizePinSeed } from '@/lib/exam-pin';
 import { filterRowsByGuruScope } from '@/lib/guru-scope';
+import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 type ExamScheduleRow = {
   exam_id: string;
@@ -146,11 +147,18 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // Filter berdasarkan role
+  const activeJenisUjian = await getActiveJenisUjian();
+
+  // Filter berdasarkan role dan jenis_ujian aktif
   let query = supabaseAdmin.from('exams').select('*').order('created_at', { ascending: false });
+  const { data: allFetchedExams } = await query;
+
+  const exams = (allFetchedExams || []).filter((e: { jenis_ujian?: string }) => {
+    if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
+    return e.jenis_ujian === activeJenisUjian;
+  });
 
   if (user.role === 'Guru') {
-    const { data: exams } = await query;
     const filtered = filterRowsByGuruScope(
       exams || [],
       user.kelas || '',
@@ -161,7 +169,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(filtered.map((exam) => mapExamWithDynamicPin(exam as Record<string, unknown>, nowForPin)));
   }
 
-  const { data: exams } = await query;
   const nowForPin = new Date();
   return NextResponse.json((exams || []).map((exam) => mapExamWithDynamicPin(exam as Record<string, unknown>, nowForPin)));
 }
@@ -209,6 +216,7 @@ export async function POST(request: NextRequest) {
     const defaultShuffle = { PG: true, PG_KOMPLEKS: true, BS: true, JODOH: true, Esai: true };
     // Selalu buat seed PIN baru di server saat create exam (tanpa input manual dari form).
     const pinSeed = normalizePinSeed('');
+    const activeJenisUjian = await getActiveJenisUjian();
 
     const { error } = await supabaseAdmin.from('exams').insert({
       exam_id: examId,
@@ -220,6 +228,7 @@ export async function POST(request: NextRequest) {
       status: initialStatus,
       end_date: endDateObj.toISOString(),
       shuffle_config: shuffleConfig || defaultShuffle,
+      jenis_ujian: activeJenisUjian,
     });
 
     if (error) throw error;

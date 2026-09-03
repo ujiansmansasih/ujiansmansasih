@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { filterRowsByGuruScope } from '@/lib/guru-scope';
+import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 type ExamRow = {
   exam_id: string;
   subject: string;
   kelas: string;
   end_date: string;
+  jenis_ujian?: string;
 };
 
 type ResponseRow = {
@@ -64,14 +66,20 @@ export async function GET(request: NextRequest) {
 
   const { data: examsData, error: examsError } = await supabaseAdmin
     .from('exams')
-    .select('exam_id, subject, kelas, end_date');
+    .select('exam_id, subject, kelas, end_date, jenis_ujian');
 
   if (examsError) {
     return NextResponse.json({ error: 'Gagal memuat data ujian.' }, { status: 500 });
   }
 
+  const activeJenisUjian = await getActiveJenisUjian();
   const now = new Date();
   const examRows = ((examsData || []) as ExamRow[]).filter((row) => {
+    if (!row.jenis_ujian) {
+      if (activeJenisUjian !== DEFAULT_JENIS_UJIAN) return false;
+    } else if (row.jenis_ujian !== activeJenisUjian) {
+      return false;
+    }
     const endDate = parseDateSafe(row.end_date);
     if (!endDate) return false;
     return endDate.getTime() <= now.getTime();

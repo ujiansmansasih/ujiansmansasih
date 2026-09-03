@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { v4 as uuidv4 } from 'uuid';
 import { DYNAMIC_PIN_LENGTH, matchesDynamicExamPin, normalizePinToken } from '@/lib/exam-pin';
 import { getWibDateKey } from '@/lib/timezone';
+import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 // Validasi PIN dinamis 6 karakter untuk siswa.
 async function validateExamPIN(pin: string, userKelas: string) {
@@ -15,12 +16,22 @@ async function validateExamPIN(pin: string, userKelas: string) {
   const now = new Date();
   const nowWibDate = getWibDateKey(now);
 
-  const { data: exams, error } = await supabaseAdmin
+  const { data: allExams, error } = await supabaseAdmin
     .from('exams')
     .select('*')
     .order('start_date', { ascending: false });
 
-  if (error || !exams || exams.length === 0) {
+  if (error || !allExams || allExams.length === 0) {
+    return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
+  }
+
+  const activeJenisUjian = await getActiveJenisUjian();
+  const exams = (allExams || []).filter((e: { jenis_ujian?: string }) => {
+    if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
+    return e.jenis_ujian === activeJenisUjian;
+  });
+
+  if (exams.length === 0) {
     return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
   }
 

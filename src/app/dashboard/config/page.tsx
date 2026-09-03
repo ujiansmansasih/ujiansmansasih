@@ -16,6 +16,7 @@ interface ConfigForm {
   app_favicon: string;
   footer_name: string;
   show_exam_result: string;
+  active_jenis_ujian: string;
 }
 
 const DEFAULT_CONFIG: ConfigForm = {
@@ -28,6 +29,7 @@ const DEFAULT_CONFIG: ConfigForm = {
   app_favicon: '/favicon.ico',
   footer_name: 'UJIAN ONLINE SMANSASIH',
   show_exam_result: 'true',
+  active_jenis_ujian: 'Sumatif Akhir Tahun',
 };
 
 const STAFF_ROLES: UserRole[] = ['Admin', 'Guru', 'Kepala Sekolah', 'Siswa'];
@@ -154,6 +156,7 @@ export default function ConfigPage() {
             app_favicon: toSafeString(d.config.app_favicon, c.app_favicon),
             footer_name: toSafeString(d.config.footer_name, c.footer_name),
             show_exam_result: toSafeString(d.config.show_exam_result, c.show_exam_result) === 'false' ? 'false' : 'true',
+            active_jenis_ujian: toSafeString(d.config.active_jenis_ujian, 'Sumatif Akhir Tahun'),
           }));
         }
         setListKelas(normalizeStringList(d.listKelas));
@@ -276,6 +279,61 @@ export default function ConfigPage() {
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Pengaturan Aplikasi</h1>
         <p className="text-slate-500 text-sm">Kelola nama sekolah/login, nama aplikasi sidebar, logo, favicon, dan data master.</p>
+      </div>
+
+      {/* Panel Jenis Ujian Aktif */}
+      <div className="dash-card p-4 sm:p-5 space-y-4 border-2 border-blue-500/30 bg-gradient-to-br from-blue-50/50 via-white to-indigo-50/30 shadow-md">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-blue-100 pb-3">
+          <div>
+            <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base sm:text-lg">
+              <i className="fas fa-layer-group text-blue-600" /> Jenis Ujian Aktif
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Pilih periode ujian yang aktif. Data Ujian, Bank Soal, dan Nilai akan menyesuaikan dengan jenis ujian yang aktif tanpa menghapus data periode lainnya.
+            </p>
+          </div>
+          <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-700 border border-blue-200">
+            Aktif: {config.active_jenis_ujian || 'Sumatif Akhir Tahun'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { id: 'Sumatif Tengah Semester Ganjil', label: 'Sumatif Tengah Semester Ganjil', desc: 'STS Ganjil / PTS 1', icon: 'fa-calendar-alt' },
+            { id: 'Sumatif Akhir Semester', label: 'Sumatif Akhir Semester', desc: 'SAS / PAS Ganjil', icon: 'fa-book-reader' },
+            { id: 'Sumatif Tengah Semester Genap', label: 'Sumatif Tengah Semester Genap', desc: 'STS Genap / PTS 2', icon: 'fa-calendar-check' },
+            { id: 'Sumatif Akhir Tahun', label: 'Sumatif Akhir Tahun', desc: 'SAT / PAT / UKK Genap', icon: 'fa-graduation-cap' },
+          ].map(item => {
+            const isSelected = (config.active_jenis_ujian || 'Sumatif Akhir Tahun') === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setConfig(c => ({ ...c, active_jenis_ujian: item.id, exam_name: item.id }))}
+                className={`text-left p-3.5 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
+                  isSelected
+                    ? 'border-blue-600 bg-white shadow-md shadow-blue-500/10 ring-2 ring-blue-500/20'
+                    : 'border-slate-200 bg-white/70 hover:border-blue-300 hover:bg-white text-slate-600'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                    <i className={`fas ${item.icon} text-sm`} />
+                  </div>
+                  {isSelected && (
+                    <span className="flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full border border-green-200">
+                      <i className="fas fa-check-circle" /> AKTIF
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <p className={`text-xs font-bold ${isSelected ? 'text-blue-900' : 'text-slate-800'}`}>{item.label}</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{item.desc}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="dash-card p-4 sm:p-5 space-y-4">
