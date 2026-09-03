@@ -676,24 +676,26 @@ function KartuCard({
     <div
       className="kartu-card"
       style={{
-        border: "1.5px solid #1e3a8a",
-        borderRadius: "10px",
+        border: "1.5px solid #000000",
+        borderRadius: "8px",
         overflow: "hidden",
-        background: "white",
+        background: "#ffffff",
         fontFamily: "Arial, sans-serif",
-        boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+        boxShadow: "0 1px 4px rgba(0,0,0,0.05)",
         pageBreakInside: "avoid",
         breakInside: "avoid",
         width: `${printLayout.cardWidthCm}cm`,
         height: `${printLayout.cardHeightCm}cm`,
         display: "flex",
         flexDirection: "column",
+        color: "#000000",
       }}
     >
       <div
         className="kartu-header"
         style={{
-          background: "black",
+          background: "#ffffff",
+          borderBottom: "1.5px solid #000000",
           padding: metrics.headerPadding,
           display: "flex",
           alignItems: "center",
@@ -708,12 +710,14 @@ function KartuCard({
             height: metrics.logoSize,
             objectFit: "contain",
             flexShrink: 0,
+            filter: "grayscale(100%)",
+            WebkitFilter: "grayscale(100%)",
           }}
         />
         <div>
           <div
             style={{
-              color: "white",
+              color: "#000000",
               fontWeight: "bold",
               fontSize: fs.title,
               lineHeight: 1.3,
@@ -723,7 +727,7 @@ function KartuCard({
           </div>
           <div
             style={{
-              color: "white",
+              color: "#000000",
               fontSize: fs.small,
               fontWeight: "bold",
               lineHeight: 1.25,
@@ -732,7 +736,7 @@ function KartuCard({
             {config.nama_sekolah}
           </div>
           <div
-            style={{ color: "white", fontSize: fs.small, lineHeight: 1.3 }}
+            style={{ color: "#333333", fontSize: fs.small, lineHeight: 1.3 }}
           >
             Tahun Ajaran {config.tahun_ajaran}
           </div>
@@ -746,6 +750,7 @@ function KartuCard({
           display: "grid",
           gridTemplateRows: "auto 1fr auto",
           gap: "5px",
+          background: "#ffffff",
         }}
       >
         <table
@@ -761,11 +766,11 @@ function KartuCard({
                 <td
                   style={{
                     fontSize: fs.body,
-                    color: "#475569",
+                    color: "#000000",
                     paddingBottom: metrics.rowPaddingBottom,
                     width: "30%",
                     verticalAlign: "top",
-                    fontWeight: 600,
+                    fontWeight: "bold",
                   }}
                 >
                   {label}
@@ -773,7 +778,7 @@ function KartuCard({
                 <td
                   style={{
                     fontSize: fs.body,
-                    color: "#64748b",
+                    color: "#000000",
                     paddingBottom: metrics.rowPaddingBottom,
                     width: "4%",
                   }}
@@ -787,8 +792,11 @@ function KartuCard({
                         ? fs.small
                         : fs.body,
                     paddingBottom: metrics.rowPaddingBottom,
-                    fontWeight: label === "Nama" ? "bold" : "normal",
-                    color: label === "Password" ? "#000" : "#000",
+                    fontWeight:
+                      label === "Nama" || label === "User ID" || label === "Password"
+                        ? "bold"
+                        : "normal",
+                    color: "#000000",
                     fontFamily:
                       label === "User ID" || label === "Password"
                         ? "monospace"
@@ -806,11 +814,12 @@ function KartuCard({
 
         <div
           style={{
-            background: '#00000000',
-            borderRadius: "6px",
-            padding: "4px 6px",
+            background: "transparent",
+            borderRadius: "4px",
+            border: "1px dashed #cbd5e1",
+            padding: "3px 5px",
             fontSize: "7px",
-            color: "#475569",
+            color: "#000000",
             lineHeight: 1.25,
           }}
         >
@@ -818,7 +827,7 @@ function KartuCard({
             style={{
               margin: 0,
               fontWeight: "bold",
-              color: "#1e293b",
+              color: "#000000",
               textTransform: "uppercase",
               letterSpacing: "0.2px",
             }}
@@ -851,8 +860,7 @@ function KartuCard({
             <li style={{ display: "flex", gap: "4px" }}>
               <span>2.</span>
               <span>
-                Gunakan User ID dan Password yang tertera pada
-                kartu ini
+                Gunakan User ID dan Password yang tertera pada kartu ini
               </span>
             </li>
             <li style={{ display: "flex", gap: "4px" }}>
@@ -877,7 +885,7 @@ function KartuCard({
             <div
               style={{
                 fontSize: fs.small,
-                color: "#64748b",
+                color: "#000000",
                 marginBottom: "2px",
               }}
             >
@@ -886,7 +894,7 @@ function KartuCard({
             <div
               style={{
                 fontSize: fs.small,
-                color: "#64748b",
+                color: "#000000",
                 marginBottom: "2px",
               }}
             >
@@ -901,6 +909,8 @@ function KartuCard({
                   objectFit: "contain",
                   display: "block",
                   margin: "0 auto 2px",
+                  filter: "grayscale(100%)",
+                  WebkitFilter: "grayscale(100%)",
                 }}
               />
             ) : (
@@ -908,16 +918,16 @@ function KartuCard({
                 className="kartu-ttd-placeholder"
                 style={{
                   height: metrics.signHeight,
-                  border: "1px dashed #94a3b8",
+                  border: "1px dashed #cbd5e1",
                   borderRadius: "3px",
-                  background: "#f8fafc",
+                  background: "#ffffff",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                   margin: "0 auto 2px",
                 }}
               >
-                <span style={{ fontSize: fs.tiny, color: "#94a3b8" }}>
+                <span style={{ fontSize: fs.tiny, color: "#64748b" }}>
                   Ttd & Cap
                 </span>
               </div>
@@ -926,8 +936,8 @@ function KartuCard({
               style={{
                 fontSize: fs.body,
                 fontWeight: "bold",
-                color: "#1e293b",
-                borderTop: "1px solid #334155",
+                color: "#000000",
+                borderTop: "1px solid #000000",
                 paddingTop: "1px",
                 minWidth: metrics.signMinWidth,
               }}
@@ -938,7 +948,7 @@ function KartuCard({
               <div
                 style={{
                   fontSize: fs.small,
-                  color: "#64748b",
+                  color: "#000000",
                   fontFamily: "monospace",
                 }}
               >
