@@ -3,14 +3,50 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
+interface CachedThemeConfig {
+  theme: string;
+  bgDesktop: string;
+  bgMobile: string;
+  appName: string;
+  activeJenisUjian: string;
+}
+
+const STORAGE_KEY = 'simutu_getstarted_theme_cache';
+
+function getInitialConfig(): CachedThemeConfig | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as CachedThemeConfig;
+  } catch {
+    return null;
+  }
+}
+
 export default function GetStartedPage() {
   const [timeStr, setTimeStr] = useState<string>('');
   const [dateStr, setDateStr] = useState<string>('');
-  const [activeJenisUjian, setActiveJenisUjian] = useState<string>('Sumatif Akhir Tahun');
-  const [appName, setAppName] = useState<string>('SMA NEGERI 1 SUMBERASIH');
-  const [theme, setTheme] = useState<string>('default');
-  const [bgDesktop, setBgDesktop] = useState<string>('');
-  const [bgMobile, setBgMobile] = useState<string>('');
+  
+  // Inisialisasi instan dari cache lokal untuk mencegah flicker/berkedip saat load atau refresh
+  const [cachedData] = useState<CachedThemeConfig | null>(() => getInitialConfig());
+  
+  const [activeJenisUjian, setActiveJenisUjian] = useState<string>(
+    () => cachedData?.activeJenisUjian || 'Sumatif Akhir Tahun'
+  );
+  const [appName, setAppName] = useState<string>(
+    () => cachedData?.appName || 'SMA NEGERI 1 SUMBERASIH'
+  );
+  const [theme, setTheme] = useState<string>(
+    () => cachedData?.theme || 'loading'
+  );
+  const [bgDesktop, setBgDesktop] = useState<string>(
+    () => cachedData?.bgDesktop || ''
+  );
+  const [bgMobile, setBgMobile] = useState<string>(
+    () => cachedData?.bgMobile || ''
+  );
+  const [isResolved, setIsResolved] = useState<boolean>(() => cachedData !== null);
 
   useEffect(() => {
     function updateClock() {
@@ -43,27 +79,61 @@ export default function GetStartedPage() {
       .then(res => res.json())
       .then(data => {
         if (data?.config) {
-          if (data.config.active_jenis_ujian) {
-            setActiveJenisUjian(data.config.active_jenis_ujian);
-          }
-          if (data.config.app_name) {
-            setAppName(data.config.app_name);
-          }
-          if (data.config.get_started_theme) {
-            setTheme(data.config.get_started_theme);
-          }
-          if (data.config.get_started_bg_desktop) {
-            setBgDesktop(data.config.get_started_bg_desktop);
-          }
-          if (data.config.get_started_bg_mobile) {
-            setBgMobile(data.config.get_started_bg_mobile);
-          }
+          const newJenisUjian = data.config.active_jenis_ujian || 'Sumatif Akhir Tahun';
+          const newAppName = data.config.app_name || 'SMA NEGERI 1 SUMBERASIH';
+          const newTheme = data.config.get_started_theme === 'custom' ? 'custom' : 'default';
+          const newBgDesktop = data.config.get_started_bg_desktop || '';
+          const newBgMobile = data.config.get_started_bg_mobile || '';
+
+          setActiveJenisUjian(newJenisUjian);
+          setAppName(newAppName);
+          setTheme(newTheme);
+          setBgDesktop(newBgDesktop);
+          setBgMobile(newBgMobile);
+          setIsResolved(true);
+
+          // Simpan ke localStorage agar kunjungan berikutnya / refresh langsung instan tanpa berkedip
+          try {
+            localStorage.setItem(
+              STORAGE_KEY,
+              JSON.stringify({
+                theme: newTheme,
+                bgDesktop: newBgDesktop,
+                bgMobile: newBgMobile,
+                appName: newAppName,
+                activeJenisUjian: newJenisUjian,
+              })
+            );
+          } catch {}
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setIsResolved(true);
+        if (theme === 'loading') {
+          setTheme('default');
+        }
+      });
 
     return () => clearInterval(interval);
   }, []);
+
+  // Saat pertama kali memuat dan belum ada data cache, tampilkan background gelap transisi halus (mencegah flash tema default)
+  if (!isResolved && theme === 'loading') {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <img
+            src="/icon-simutu.webp"
+            alt="SIMUTU"
+            className="w-12 h-12 object-contain animate-pulse drop-shadow-[0_4px_16px_rgba(37,99,235,0.4)]"
+            onError={(e) => {
+              e.currentTarget.src = '/icon-simutu.png';
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   // =========================================================================
   // TEMA PILIHAN (CUSTOM VISUAL THEME - FULL SCREEN IMAGE TANPA KARTU VISUAL)
@@ -73,7 +143,7 @@ export default function GetStartedPage() {
     const mobileImg = bgMobile || bgDesktop || '/fotosekolah.png';
 
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans flex flex-col justify-between">
+      <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans flex flex-col justify-between fade-in">
         {/* Background Visual Custom untuk Desktop & Mobile (Bersih Tanpa Kartu) */}
         <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
           {/* Gambar Desktop/Laptop */}
@@ -164,7 +234,7 @@ export default function GetStartedPage() {
   // TEMA DEFAULT (2 HALAMAN INTERAKTIF)
   // =========================================================================
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans">
+    <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans fade-in">
       {/* Background Decorative Gradients & Grid */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <div className="absolute top-[-10%] left-[-10%] w-[70vw] sm:w-[50vw] h-[70vw] sm:h-[50vw] rounded-full bg-blue-600/15 blur-[100px] sm:blur-[130px]" />

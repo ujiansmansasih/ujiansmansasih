@@ -225,6 +225,18 @@ export default function ConfigPage() {
     });
     const data = await res.json();
     if (data.success) {
+      try {
+        localStorage.setItem(
+          'simutu_getstarted_theme_cache',
+          JSON.stringify({
+            theme: config.get_started_theme || 'default',
+            bgDesktop: config.get_started_bg_desktop || '',
+            bgMobile: config.get_started_bg_mobile || '',
+            appName: config.app_name || 'SMA NEGERI 1 SUMBERASIH',
+            activeJenisUjian: config.active_jenis_ujian || 'Sumatif Akhir Tahun',
+          })
+        );
+      } catch {}
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } else {
