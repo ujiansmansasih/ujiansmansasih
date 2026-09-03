@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
-import { buildClassOptionsWithJenjang, isJenjangClass } from '@/lib/class-utils';
+import { buildClassOptionsWithJenjang, isJenjangClass, extractJenjangKelas } from '@/lib/class-utils';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
 
 interface BankQuestion {
@@ -345,6 +345,8 @@ export default function BankSoalPage() {
   const [showModal, setShowModal] = useState(false);
   const [editQ, setEditQ] = useState<BankQuestion | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [bankForkMode, setBankForkMode] = useState<'ORIGINAL' | 'FORK'>('ORIGINAL');
+  const [bankForkTargetClass, setBankForkTargetClass] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const [jodohPairs, setJodohPairs] = useState<Array<{ q: string; a: string }>>([
     { q: '', a: '' }, { q: '', a: '' }, { q: '', a: '' },
@@ -596,6 +598,16 @@ export default function BankSoalPage() {
     setEditQ(q);
     const kelasList = String(q.kelas || '').split(',').map(k => k.trim()).filter(Boolean);
     const singleKelas = kelasList.length > 0 ? [kelasList[0]] : [];
+    const qKelas = String(q.kelas || '').trim();
+    const isMultiOrJenjang = isJenjangClass(qKelas) || qKelas.includes(',');
+    const jenjang = extractJenjangKelas(qKelas);
+    const relatedClasses = isMultiOrJenjang
+      ? (qKelas.includes(',')
+          ? qKelas.split(',').map(k => k.trim()).filter(Boolean)
+          : listKelas.filter(k => extractJenjangKelas(k) === jenjang))
+      : [];
+    setBankForkMode('ORIGINAL');
+    setBankForkTargetClass(relatedClasses[0] || listKelas.find(k => extractJenjangKelas(k) === jenjang) || '');
     if (q.type === 'JODOH') {
       try {
         const pairs = Array.isArray(q.options)
@@ -761,9 +773,28 @@ export default function BankSoalPage() {
       if (!data.success) { alert(data.message); setSaving(false); return; }
       alert(`Berhasil update massal ${bulkEditIds.length} soal.`);
     } else if (editQ) {
-      const payload = { userID: session.userID, token: session.token, bankId: editQ.bank_id, subject: form.subject, kelas: form.kelasList[0] || String(editQ.kelas || ''), type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: parsedPoint, tags: tagsArr };
+      const isForking = bankForkMode === 'FORK' && Boolean(bankForkTargetClass);
+      const payload = {
+        userID: session.userID,
+        token: session.token,
+        bankId: editQ.bank_id,
+        forkClass: isForking ? bankForkTargetClass : undefined,
+        subject: form.subject,
+        kelas: isForking ? bankForkTargetClass : (form.kelasList[0] || String(editQ.kelas || '')),
+        type: form.type,
+        content: form.content,
+        image: form.image,
+        options: parsedOptions,
+        correct: correctValue,
+        isRequired: form.isRequired,
+        point: parsedPoint,
+        tags: tagsArr,
+      };
       const data = await saveToQuestionBankWithRetry(payload, 'PUT');
       if (!data.success) { alert(data.message); setSaving(false); return; }
+      if (data.message) {
+        alert(data.message);
+      }
     } else {
       for (const kelas of form.kelasList) {
         const payload = { userID: session.userID, token: session.token, subject: form.subject, kelas, type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: parsedPoint, tags: tagsArr };
@@ -2373,11 +2404,96 @@ export default function BankSoalPage() {
                     Edit massal sedang aktif: pilihan kelas dinonaktifkan untuk menjaga kelas tiap soal tetap sama.
                   </p>
                 )}
-                {isSingleEdit && (
-                  <p className="text-xs text-amber-600 mt-1.5">
-                    Edit per-soal hanya 1 kelas. Untuk update soal yang sama di banyak kelas, gunakan Edit Massal.
-                  </p>
-                )}
+                {isSingleEdit && editQ && (() => {
+                  const qKelas = String(editQ.kelas || '').trim();
+                  const isMultiOrJenjang = isJenjangClass(qKelas) || qKelas.includes(',');
+                  const jenjang = extractJenjangKelas(qKelas);
+                  const relatedClasses = isMultiOrJenjang
+                    ? (qKelas.includes(',')
+                        ? qKelas.split(',').map((k) => k.trim()).filter(Boolean)
+                        : listKelas.filter((k) => extractJenjangKelas(k) === jenjang))
+                    : [];
+
+                  if (relatedClasses.length > 1) {
+                    return (
+                      <div className="mt-3 p-3.5 bg-purple-50/90 border border-purple-200 rounded-xl space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+                            <i className="fas fa-code-branch text-purple-600" />
+                            Cakupan Kelas untuk Perubahan Soal Ini
+                          </label>
+                          <span className="text-[11px] bg-purple-200/70 text-purple-800 font-semibold px-2 py-0.5 rounded-full">
+                            Terkait {relatedClasses.length} Kelas
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-purple-800 leading-relaxed">
+                          Soal ini terdaftar untuk: <strong>{qKelas}</strong> ({relatedClasses.join(', ')}).
+                        </p>
+                        <div className="space-y-2 pt-1 border-t border-purple-200/60">
+                          <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                            <input
+                              type="radio"
+                              name="bankForkScope"
+                              checked={bankForkMode === 'ORIGINAL'}
+                              onChange={() => setBankForkMode('ORIGINAL')}
+                              className="mt-0.5 text-purple-600 focus:ring-purple-500"
+                            />
+                            <div>
+                              <span className="font-semibold text-slate-800">
+                                Perbarui untuk semua kelas terkait ({qKelas})
+                              </span>
+                              <p className="text-[11px] text-slate-500">
+                                Perubahan (termasuk gambar baru) akan berlaku untuk seluruh kelas tersebut.
+                              </p>
+                            </div>
+                          </label>
+                          <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                            <input
+                              type="radio"
+                              name="bankForkScope"
+                              checked={bankForkMode === 'FORK'}
+                              onChange={() => setBankForkMode('FORK')}
+                              className="mt-0.5 text-purple-600 focus:ring-purple-500"
+                            />
+                            <div className="flex-1">
+                              <span className="font-semibold text-purple-900">
+                                Pisahkan khusus untuk 1 kelas saja (Pecah Soal)
+                              </span>
+                              <p className="text-[11px] text-slate-500 mb-1.5">
+                                Kelas lain tetap menggunakan butir soal lama tanpa perubahan. Sistem akan membuat butir soal baru khusus kelas yang dipilih.
+                              </p>
+                              {bankForkMode === 'FORK' && (
+                                <div className="mt-1 flex items-center gap-2">
+                                  <span className="text-xs font-semibold text-slate-700">Pilih Kelas:</span>
+                                  <select
+                                    value={bankForkTargetClass}
+                                    onChange={(e) => setBankForkTargetClass(e.target.value)}
+                                    className="input-modern text-xs py-1 px-2.5 max-w-xs font-semibold"
+                                  >
+                                    {relatedClasses.map((cls) => (
+                                      <option key={cls} value={cls}>
+                                        Kelas {cls}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                            </div>
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="mt-2.5 p-2.5 bg-blue-50/80 border border-blue-200 rounded-xl text-xs text-blue-800 flex items-center gap-2">
+                      <i className="fas fa-info-circle text-blue-500" />
+                      <span>
+                        Soal ini terdaftar khusus untuk <strong>Kelas {form.kelasList[0] || editQ.kelas}</strong>. Perubahan yang disimpan tidak akan memengaruhi soal kelas lain pada jenjang yang sama.
+                      </span>
+                    </div>
+                  );
+                })()}
                 {form.kelasList.length > 0 && (
                   <p className="text-xs text-blue-600 mt-1.5">
                     <i className="fas fa-info-circle mr-1" />

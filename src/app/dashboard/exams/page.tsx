@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SessionUser, Exam, Question, ShuffleConfig } from '@/types';
+import { compressImageClientSide } from '@/lib/client-image-compressor';
 
 type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
 
@@ -159,11 +160,16 @@ export default function ExamsPage() {
   const [qForm, setQForm] = useState<QuestionForm>({
     type: 'PG',
     content: '',
+    image_url: '',
     options: [],
     correct_answer: '',
     is_required: true,
     point: '',
   });
+  const [uploadingQImage, setUploadingQImage] = useState(false);
+  const qImageFileRef = useRef<HTMLInputElement>(null);
+  const [qScopeMode, setQScopeMode] = useState<'ALL' | 'FORK'>('ALL');
+  const [forkTargetClass, setForkTargetClass] = useState<string>('');
 
   // Filter & Pencarian
   const [searchQuery, setSearchQuery] = useState('');
@@ -502,18 +508,57 @@ export default function ExamsPage() {
     setQForm({
       type: 'PG',
       content: '',
+      image_url: '',
       options: [],
       correct_answer: '',
       is_required: true,
       point: '',
     });
+    const examClasses = String(activeExam?.kelas || '')
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean);
+    setQScopeMode('ALL');
+    setForkTargetClass(examClasses[0] || '');
     setShowQModal(true);
   }
 
   function openEditQuestion(q: Question) {
     setEditQ(q);
-    setQForm({ ...q, point: String(q.point ?? '') });
+    setQForm({ ...q, point: String(q.point ?? ''), image_url: q.image_url || '' });
+    const examClasses = String(activeExam?.kelas || '')
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean);
+    setQScopeMode('ALL');
+    setForkTargetClass(examClasses[0] || '');
     setShowQModal(true);
+  }
+
+  async function handleUploadQImage(e: React.ChangeEvent<HTMLInputElement>) {
+    const s = getSession();
+    if (!s || !e.target.files?.length) return;
+    setUploadingQImage(true);
+    const rawFile = e.target.files[0];
+    try {
+      const file = await compressImageClientSide(rawFile, 'question');
+      const formData = new FormData();
+      formData.append('userID', s.userID);
+      formData.append('token', s.token);
+      formData.append('file', file);
+      const res = await fetch('/api/question-bank/upload-image', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.success) {
+        setQForm((f) => ({ ...f, image_url: data.url }));
+      } else {
+        alert('Gagal upload gambar: ' + (data.message || 'Error'));
+      }
+    } catch {
+      alert('Terjadi kesalahan saat mengunggah gambar.');
+    } finally {
+      setUploadingQImage(false);
+      if (qImageFileRef.current) qImageFileRef.current.value = '';
+    }
   }
 
   async function saveQuestion() {
@@ -524,6 +569,52 @@ export default function ExamsPage() {
       alert('Bobot nilai wajib diisi dan harus lebih dari 0.');
       return;
     }
+
+    const examClasses = String(activeExam?.kelas || '')
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean);
+
+    // Jika user memilih memisahkan jadwal ujian khusus untuk 1 kelas
+    if (examClasses.length > 1 && qScopeMode === 'FORK' && forkTargetClass) {
+      setSaving(true);
+      try {
+        const payload = {
+          userID: s.userID,
+          token: s.token,
+          sourceExamId: activeExamId,
+          forkClass: forkTargetClass,
+          questionId: editQ ? (editQ as Question).question_id : undefined,
+          questionData: {
+            ...qForm,
+            point: parsedPoint,
+          },
+        };
+        const res = await fetch('/api/exams/fork-question', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (data.success) {
+          alert(data.message || `Jadwal ujian berhasil dipisahkan khusus kelas ${forkTargetClass}!`);
+          setShowQModal(false);
+          await loadExams(s);
+          if (data.newExamId) {
+            setActiveExamId(data.newExamId);
+            loadQuestions(data.newExamId, s);
+          }
+        } else {
+          alert(data.message || 'Gagal memisahkan jadwal ujian.');
+        }
+      } catch (e) {
+        alert('Terjadi kesalahan saat memisahkan ujian: ' + String(e));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     setSaving(true);
     const payload = {
       userID: s.userID,
@@ -1529,7 +1620,7 @@ export default function ExamsPage() {
 
       {/* MODAL 4: Tambah / Edit Butir Soal */}
       {showQModal && (
-        <ModalWrapper onClose={() => setShowQModal(false)}>
+        <ModalWrapper onClose={() => setShowQModal(false)} maxWidth="640px">
           <div className="p-6">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-4">
               {editQ ? 'Edit Butir Soal' : 'Tambah Butir Soal'}
@@ -1573,6 +1664,149 @@ export default function ExamsPage() {
                   style={{ userSelect: 'text' } as React.CSSProperties}
                 />
               </div>
+
+              {/* Gambar Soal (Opsional) */}
+              <div>
+                <label className="block text-sm font-semibold text-slate-600 mb-1">
+                  Gambar Soal <span className="text-slate-400 font-normal">(opsional - untuk soal bergambar)</span>
+                </label>
+                {qForm.image_url ? (
+                  <div className="relative inline-block">
+                    <img
+                      src={qForm.image_url}
+                      alt="Preview Gambar Soal"
+                      className="max-h-40 rounded-xl border border-slate-200 object-contain bg-slate-50"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setQForm((f) => ({ ...f, image_url: '' }))}
+                      className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full text-xs flex items-center justify-center hover:bg-red-600 shadow-sm cursor-pointer"
+                      title="Hapus gambar"
+                    >
+                      <i className="fas fa-times" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <label
+                      className={`flex items-center gap-3 px-4 py-3 rounded-xl border-2 border-dashed cursor-pointer transition-all w-fit ${
+                        uploadingQImage
+                          ? 'border-purple-300 bg-purple-50'
+                          : 'border-slate-300 hover:border-purple-400 hover:bg-purple-50/50'
+                      }`}
+                    >
+                      {uploadingQImage ? (
+                        <>
+                          <i className="fas fa-circle-notch fa-spin text-purple-600" />
+                          <span className="text-sm text-purple-700 font-semibold">Mengupload...</span>
+                        </>
+                      ) : (
+                        <>
+                          <i className="fas fa-image text-slate-400 text-lg" />
+                          <span className="text-sm text-slate-600 font-semibold">Upload Gambar Soal</span>
+                          <span className="text-xs text-slate-400">JPG, PNG, WebP (Maks 5MB)</span>
+                        </>
+                      )}
+                      <input
+                        ref={qImageFileRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleUploadQImage}
+                        disabled={uploadingQImage}
+                      />
+                    </label>
+                    <div className="flex items-center gap-2 max-w-md">
+                      <span className="text-xs text-slate-400">atau URL:</span>
+                      <input
+                        type="text"
+                        placeholder="https://..."
+                        value={qForm.image_url || ''}
+                        onChange={(e) => setQForm((f) => ({ ...f, image_url: e.target.value }))}
+                        className="input-modern text-xs py-1.5 px-2.5 flex-1"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Cakupan Kelas / Pemisahan Soal jika Ujian Gabungan Multi-Kelas */}
+              {(() => {
+                const examClasses = String(activeExam?.kelas || '')
+                  .split(',')
+                  .map((k) => k.trim())
+                  .filter(Boolean);
+                if (examClasses.length <= 1) return null;
+
+                return (
+                  <div className="p-3.5 bg-purple-50/90 border border-purple-200 rounded-xl space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+                        <i className="fas fa-code-branch text-purple-600" />
+                        Cakupan Kelas untuk Soal Ini
+                      </label>
+                      <span className="text-[11px] bg-purple-200/70 text-purple-800 font-semibold px-2 py-0.5 rounded-full">
+                        {examClasses.length} Kelas Gabungan
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-purple-800 leading-relaxed">
+                      Jadwal ujian ini saat ini terhubung ke: <strong>{examClasses.join(', ')}</strong>.
+                    </p>
+                    <div className="space-y-2 pt-1 border-t border-purple-200/60">
+                      <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="examQScope"
+                          checked={qScopeMode === 'ALL'}
+                          onChange={() => setQScopeMode('ALL')}
+                          className="mt-0.5 text-purple-600 focus:ring-purple-500"
+                        />
+                        <div>
+                          <span className="font-semibold text-slate-800">
+                            Terapkan ke semua kelas ({examClasses.join(', ')})
+                          </span>
+                          <p className="text-[11px] text-slate-500">
+                            Semua siswa di kelas tersebut akan mendapatkan soal ini.
+                          </p>
+                        </div>
+                      </label>
+                      <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="examQScope"
+                          checked={qScopeMode === 'FORK'}
+                          onChange={() => setQScopeMode('FORK')}
+                          className="mt-0.5 text-purple-600 focus:ring-purple-500"
+                        />
+                        <div className="flex-1">
+                          <span className="font-semibold text-purple-900">
+                            Pisahkan hanya untuk 1 kelas saja (Pecah Ujian)
+                          </span>
+                          <p className="text-[11px] text-slate-500 mb-1.5">
+                            Kelas lain tetap menggunakan soal asli tanpa perubahan. Sistem akan otomatis memisahkan jadwal ujian khusus untuk kelas yang dipilih.
+                          </p>
+                          {qScopeMode === 'FORK' && (
+                            <div className="mt-1 flex items-center gap-2">
+                              <span className="text-xs font-semibold text-slate-700">Pilih Kelas:</span>
+                              <select
+                                value={forkTargetClass}
+                                onChange={(e) => setForkTargetClass(e.target.value)}
+                                className="input-modern text-xs py-1 px-2.5 max-w-xs font-semibold"
+                              >
+                                {examClasses.map((cls) => (
+                                  <option key={cls} value={cls}>
+                                    Kelas {cls}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })()}
               {(qForm.type === 'PG' || qForm.type === 'PG_KOMPLEKS') && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">

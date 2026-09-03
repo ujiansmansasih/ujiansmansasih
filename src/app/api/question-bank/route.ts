@@ -176,6 +176,7 @@ export async function PUT(request: NextRequest) {
       isRequired,
       point,
       tags,
+      forkClass,
     } = body;
 
     const user = await verifySession(userID, token);
@@ -271,7 +272,7 @@ export async function PUT(request: NextRequest) {
 
     const { data: existing } = await supabaseAdmin
       .from('question_bank')
-      .select('bank_id, subject, kelas')
+      .select('*')
       .eq('bank_id', bankId)
       .maybeSingle();
     if (!existing) {
@@ -282,9 +283,57 @@ export async function PUT(request: NextRequest) {
       if (!canGuruAccessScope(user.kelas || '', existing.subject, existing.kelas)) {
         return NextResponse.json({ success: false, message: 'Akses ditolak. Soal ini bukan wilayah tugas Anda.' });
       }
-      if (!canGuruAccessScope(user.kelas || '', subject || existing.subject, kelas || existing.kelas)) {
+      const checkKelas = forkClass || kelas || existing.kelas;
+      if (!canGuruAccessScope(user.kelas || '', subject || existing.subject, checkKelas)) {
         return NextResponse.json({ success: false, message: 'Akses ditolak. Perubahan mapel/kelas tidak sesuai assignment admin.' });
       }
+    }
+
+    // Jika memilih memisahkan / fork soal khusus untuk 1 kelas tertentu:
+    if (forkClass) {
+      const cleanForkClass = String(forkClass).trim();
+      const existingClasses = String(existing.kelas || '')
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean);
+
+      // Jika soal lama berisi beberapa kelas (misal 'X-A, X-B, X-C'), keluarkan forkClass dari soal lama
+      if (existingClasses.includes(cleanForkClass) && existingClasses.length > 1) {
+        const remaining = existingClasses.filter((c) => c !== cleanForkClass);
+        await supabaseAdmin
+          .from('question_bank')
+          .update({ kelas: remaining.join(',') })
+          .eq('bank_id', bankId);
+      }
+
+      // Buat butir soal baru khusus untuk cleanForkClass dengan konten baru (termasuk gambar baru)
+      const newBankId = 'BNK-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+      const activeJenisUjian = await getActiveJenisUjian();
+      const { error: insertErr } = await supabaseAdmin.from('question_bank').insert({
+        bank_id: newBankId,
+        subject: subject || existing.subject,
+        kelas: cleanForkClass,
+        type: type || existing.type,
+        content: baseUpdate.content,
+        image_url: baseUpdate.image_url || '',
+        options: baseUpdate.options,
+        correct_answer: baseUpdate.correct_answer,
+        is_required: baseUpdate.is_required,
+        point: baseUpdate.point,
+        tags: baseUserTags,
+        jenis_ujian: existing.jenis_ujian || activeJenisUjian,
+      });
+
+      if (insertErr) {
+        return NextResponse.json({ success: false, message: 'Gagal membuat soal baru: ' + insertErr.message });
+      }
+
+      return NextResponse.json({
+        success: true,
+        forked: true,
+        newBankId,
+        message: `Berhasil memisahkan soal khusus untuk kelas ${cleanForkClass}. Butir soal kelas lainnya tetap utuh tanpa perubahan.`,
+      });
     }
 
     const { error } = await supabaseAdmin
