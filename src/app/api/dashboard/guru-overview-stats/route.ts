@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
-import { parseClassCsv } from '@/lib/class-utils';
-import { filterRowsByGuruScope } from '@/lib/guru-scope';
+import { parseClassCsv, isJenjangClass } from '@/lib/class-utils';
+import { filterRowsByGuruScope, parseGuruScopes } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 
 type ExamRow = {
@@ -56,11 +56,45 @@ export async function GET(request: NextRequest) {
     : examRows;
 
   const classSet = new Set<string>();
+
+  // 1. Dari kelas assignment guru (user.kelas)
+  const scopes = parseGuruScopes(user.kelas || '');
+  for (const scope of scopes) {
+    for (const k of scope.kelas) {
+      if (k) classSet.add(k);
+    }
+  }
+
+  // 2. Dari Bank Soal (kelas butir soal yang diinput guru)
+  const { data: qbData } = await supabaseAdmin
+    .from('question_bank')
+    .select('subject, kelas');
+
+  const visibleQbRows = user.role === 'Guru'
+    ? filterRowsByGuruScope(
+      (qbData || []) as Array<{ subject?: string; kelas?: string }>,
+      user.kelas || '',
+      (row) => row.subject,
+      (row) => row.kelas
+    )
+    : ((qbData || []) as Array<{ subject?: string; kelas?: string }>);
+
+  for (const q of visibleQbRows) {
+    for (const k of parseClassCsv(q.kelas)) {
+      if (k) classSet.add(k);
+    }
+  }
+
+  // 3. Dari Ujian yang sedang aktif/diujikan
   for (const exam of visibleExamRows) {
     for (const kelas of parseClassCsv(exam.kelas)) {
       if (kelas) classSet.add(kelas);
     }
   }
+
+  // Abaikan label jenjang (misal 'X') jika sudah ada kelas konkret ('X-A', 'X-B', dst.)
+  const concreteClasses = Array.from(classSet).filter((k) => !isJenjangClass(k));
+  const finalClassCount = concreteClasses.length > 0 ? concreteClasses.length : classSet.size;
 
   const examIds = Array.from(
     new Set(
@@ -72,7 +106,7 @@ export async function GET(request: NextRequest) {
 
   if (examIds.length === 0) {
     return NextResponse.json({
-      totalClasses: classSet.size,
+      totalClasses: finalClassCount,
       totalParticipants: 0,
     });
   }
@@ -94,7 +128,7 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
-    totalClasses: classSet.size,
+    totalClasses: finalClassCount,
     totalParticipants: participantSet.size,
   });
 }

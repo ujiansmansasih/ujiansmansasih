@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
+import { isJenjangClass } from '@/lib/class-utils';
 
 interface ExamSummary {
   exam_id: string;
@@ -262,7 +263,14 @@ export default function DashboardPage() {
           : listMapel.length > 0
             ? listMapel.length
             : uniqueSubjects.size;
-        let totalClasses = listKelas.length > 0 ? listKelas.length : uniqueClasses.size;
+        const guruScopes = isGuru ? parseGuruScopes(s.kelas || '') : [];
+        const guruAssignedClasses = Array.from(
+          new Set(guruScopes.flatMap((scope) => scope.kelas).filter(Boolean))
+        ).filter((k) => !isJenjangClass(k));
+
+        let totalClasses = isGuru && guruAssignedClasses.length > 0
+          ? guruAssignedClasses.length
+          : (listKelas.length > 0 ? listKelas.length : uniqueClasses.size);
         let totalParticipants = 0;
         if (isGuru && guruOverviewRes.status === 'fulfilled' && guruOverviewRes.value && guruOverviewRes.value.ok) {
           try {
@@ -272,11 +280,12 @@ export default function DashboardPage() {
             };
             const parsedClasses = Number(guruOverview.totalClasses);
             const parsedParticipants = Number(guruOverview.totalParticipants);
-            totalClasses = Number.isFinite(parsedClasses) ? Math.max(0, Math.floor(parsedClasses)) : uniqueClasses.size;
+            if (Number.isFinite(parsedClasses) && parsedClasses > 0) {
+              totalClasses = Math.max(totalClasses, Math.floor(parsedClasses));
+            }
             totalParticipants = Number.isFinite(parsedParticipants) ? Math.max(0, Math.floor(parsedParticipants)) : 0;
           } catch {
-            totalClasses = uniqueClasses.size;
-            totalParticipants = 0;
+            // fallback totalClasses already initialized
           }
         }
         let nextSubjectScoreStats: SubjectScoreStat[] = [];
@@ -412,7 +421,7 @@ export default function DashboardPage() {
         iconClass: 'text-emerald-600 bg-emerald-50',
       },
       {
-        label: 'Kelas Diujikan',
+        label: 'Kelas',
         value: stats.totalClasses,
         icon: 'fa-school',
         iconClass: 'text-amber-600 bg-amber-50',
