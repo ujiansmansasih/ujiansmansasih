@@ -45,8 +45,20 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       {
+        name: 'Halaman Utama',
+        short_name: 'SIMUTU',
+        description: 'Buka Halaman Get Started SIMUTU',
+        url: '/',
+        icons: [
+          {
+            src: pwaIcon('icon-192x192.png'),
+            sizes: '192x192',
+          },
+        ],
+      },
+      {
         name: 'Masuk Ujian',
-        short_name: 'Masuk',
+        short_name: 'Login',
         description: 'Masuk ke portal ujian online SIMUTU',
         url: '/login',
         icons: [
