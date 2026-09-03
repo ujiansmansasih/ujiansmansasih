@@ -68,7 +68,7 @@ export default function GetStartedPage() {
       </div>
 
       {/* Navigation Header */}
-      <header className="relative z-10 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/50">
+      <header className="relative z-10 w-full max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/50">
         <div className="flex items-center gap-3 min-w-0">
           <img
             src="/icon-simutu.webp"
@@ -102,94 +102,107 @@ export default function GetStartedPage() {
         </div>
       </header>
 
-      {/* Main Hero Section */}
-      <main className="relative z-10 flex-1 flex flex-col justify-center max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-8 sm:py-16">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          
-          {/* Left Column: Headline & Stats */}
-          <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-center lg:text-left">
-            {/* School & Active Exam Badge */}
-            <div className="inline-flex flex-wrap items-center justify-center lg:justify-start gap-1.5 sm:gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/30 backdrop-blur-sm shadow-sm max-w-full truncate">
-                <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse flex-shrink-0" />
-                <span className="truncate">{appName}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 backdrop-blur-sm max-w-full truncate">
-                <i className="fas fa-layer-group text-[10px] sm:text-[11px] flex-shrink-0" />
-                <span className="truncate">{activeJenisUjian}</span>
-              </span>
-            </div>
-
-            {/* Main Title */}
-            <div className="space-y-2">
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.15] font-heading">
-                SIMUTU
-                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 text-xl sm:text-2xl lg:text-3xl font-extrabold mt-1 sm:mt-1.5">
-                  Sistem Manajemen Ujian Terpadu
-                </span>
-              </h1>
-              <p className="text-slate-300 text-xs sm:text-sm lg:text-base max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal pt-1">
-                Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
-              </p>
-            </div>
-
-            {/* Mobile Visual Card (Shown prominently on mobile screens) */}
-            <div className="lg:hidden flex justify-center py-2">
-              <div className="relative w-44 h-44 xs:w-52 xs:h-52 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-blue-600/25 to-indigo-600/25 blur-lg animate-pulse" />
-                <div className="relative z-10 w-full h-full rounded-2xl bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-4 border border-white/15 backdrop-blur-xl shadow-xl flex flex-col items-center justify-center text-center">
-                  <div className="relative w-24 h-24 xs:w-28 xs:h-28 filter drop-shadow-[0_8px_16px_rgba(37,99,235,0.4)] flex items-center justify-center">
-                    <img
-                      src="/icon-simutu.webp"
-                      alt="Logo Utama SIMUTU"
-                      className="w-full h-full object-contain"
-                      onError={(e) => {
-                        e.currentTarget.src = '/icon-simutu.png';
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-
-          {/* Right Column: Desktop Interactive Visual 3D Logo Showcase */}
-          <div className="hidden lg:flex justify-center items-center relative col-span-5">
-            <div className="relative w-64 h-64 lg:w-72 lg:h-72 xl:w-80 xl:h-80 flex items-center justify-center">
-              
-              {/* Outer Glowing Rings */}
-              <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-blue-600/25 to-indigo-600/25 blur-xl animate-pulse" />
-              <div className="absolute w-[90%] h-[90%] rounded-full border border-blue-500/20 animate-spin" style={{ animationDuration: '25s' }} />
-              <div className="absolute w-[105%] h-[105%] rounded-full border border-dashed border-indigo-400/20 animate-spin" style={{ animationDuration: '40s', animationDirection: 'reverse' }} />
-
-              {/* Central Card Container */}
-              <div className="relative z-10 w-full h-full rounded-3xl bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-6 border border-white/15 backdrop-blur-xl shadow-2xl shadow-blue-900/40 flex flex-col items-center justify-center text-center">
-                
-                {/* 3D Icon Presentation */}
-                <div className="relative w-36 h-36 lg:w-44 lg:h-44 filter drop-shadow-[0_12px_24px_rgba(37,99,235,0.45)] transition-transform hover:scale-105 duration-300 flex items-center justify-center">
-                  <img
-                    src="/icon-simutu.webp"
-                    alt="Logo Utama SIMUTU"
-                    className="w-full h-full object-contain"
-                    onError={(e) => {
-                      e.currentTarget.src = '/icon-simutu.png';
-                    }}
-                  />
-                </div>
-
-                {/* Floating Micro-Badges */}
-                <div className="absolute -top-2.5 -right-2.5 px-2.5 py-1 rounded-lg bg-slate-900/95 border border-blue-500/40 text-[10px] font-bold text-blue-300 shadow-lg backdrop-blur-md flex items-center gap-1.5">
-                  <i className="fas fa-shield-alt text-blue-400" /> Anti Curang
-                </div>
-                <div className="absolute -bottom-2.5 -left-2.5 px-2.5 py-1 rounded-lg bg-slate-900/95 border border-indigo-500/40 text-[10px] font-bold text-indigo-300 shadow-lg backdrop-blur-md flex items-center gap-1.5">
-                  <i className="fas fa-key text-indigo-400" /> PIN Dinamis
-                </div>
-              </div>
-
+      {/* Main Hero Section (Centered with Floating Glowing Embossed Logo at the Top) */}
+      <main className="relative z-10 flex-1 flex flex-col justify-center max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-8 sm:py-16">
+        
+        {/* Floating Glowing Embossed Logo at the Very Top */}
+        <div className="flex justify-center items-center mb-6 sm:mb-8">
+          <div className="relative flex items-center justify-center">
+            {/* Ambient Multi-Layer Radial Glow Rings */}
+            <div className="absolute w-36 h-36 sm:w-48 sm:h-48 rounded-full bg-gradient-to-tr from-blue-600/35 via-cyan-400/25 to-indigo-600/30 blur-2xl animate-pulse pointer-events-none" />
+            <div className="absolute w-44 h-44 sm:w-56 sm:h-56 rounded-full border border-blue-500/20 animate-spin pointer-events-none" style={{ animationDuration: '30s' }} />
+            <div className="absolute w-52 h-52 sm:w-64 sm:h-64 rounded-full border border-dashed border-cyan-400/15 animate-spin pointer-events-none" style={{ animationDuration: '45s', animationDirection: 'reverse' }} />
+            
+            {/* 3D Embossed Floating Logo (No Card Container) */}
+            <div className="relative z-10 w-28 h-28 sm:w-36 sm:h-36 md:w-40 md:h-40 transition-transform duration-300 hover:scale-110 flex items-center justify-center">
+              <img
+                src="/icon-simutu.webp"
+                alt="Logo Utama SIMUTU"
+                className="w-full h-full object-contain filter drop-shadow-[0_15px_30px_rgba(37,99,235,0.55)] drop-shadow-[0_0_25px_rgba(56,189,248,0.45)]"
+                onError={(e) => {
+                  e.currentTarget.src = '/icon-simutu.png';
+                }}
+              />
             </div>
           </div>
+        </div>
 
+        {/* Central Headline & Badges */}
+        <div className="space-y-4 sm:space-y-6 text-center max-w-3xl mx-auto">
+          {/* School & Active Exam Badge */}
+          <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/30 backdrop-blur-sm shadow-sm max-w-full truncate">
+              <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse flex-shrink-0" />
+              <span className="truncate">{appName}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 backdrop-blur-sm max-w-full truncate">
+              <i className="fas fa-layer-group text-[10px] sm:text-[11px] flex-shrink-0" />
+              <span className="truncate">{activeJenisUjian}</span>
+            </span>
+          </div>
+
+          {/* Main Title */}
+          <div className="space-y-2">
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.1] font-heading">
+              SIMUTU
+              <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 text-xl sm:text-3xl lg:text-4xl font-extrabold mt-1 sm:mt-2">
+                Sistem Manajemen Ujian Terpadu
+              </span>
+            </h1>
+            <p className="text-slate-300 text-xs sm:text-sm lg:text-base max-w-2xl mx-auto leading-relaxed font-normal pt-1">
+              Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
+            </p>
+          </div>
+        </div>
+
+        {/* Role Access Cards */}
+        <div className="pt-10 sm:pt-14 space-y-4 sm:space-y-5">
+          <div className="text-center space-y-1 max-w-xl mx-auto px-2">
+            <h3 className="text-lg sm:text-2xl font-bold text-white">Akses Akun Sesuai Peran</h3>
+            <p className="text-slate-400 text-xs">Pilih akses sesuai peran Anda di sekolah</p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+            <Link
+              href="/login"
+              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
+            >
+              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-slate-950 transition-all">
+                <i className="fas fa-user-shield" />
+              </div>
+              <p className="font-bold text-white text-xs sm:text-sm">Administrator</p>
+            </Link>
+
+            <Link
+              href="/login"
+              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
+            >
+              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-all">
+                <i className="fas fa-university" />
+              </div>
+              <p className="font-bold text-white text-xs sm:text-sm">Kepala Sekolah</p>
+            </Link>
+
+            <Link
+              href="/login"
+              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
+            >
+              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-indigo-500 group-hover:text-white transition-all">
+                <i className="fas fa-chalkboard-teacher" />
+              </div>
+              <p className="font-bold text-white text-xs sm:text-sm">Guru</p>
+            </Link>
+
+            <Link
+              href="/login"
+              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
+            >
+              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all">
+                <i className="fas fa-user-graduate" />
+              </div>
+              <p className="font-bold text-white text-xs sm:text-sm">Siswa</p>
+            </Link>
+          </div>
         </div>
 
         {/* Feature Bento Grid Section */}
@@ -277,55 +290,6 @@ export default function GetStartedPage() {
           </div>
         </div>
 
-        {/* Role Access Cards */}
-        <div className="pt-12 sm:pt-16 space-y-5 sm:space-y-6">
-          <div className="text-center space-y-1 max-w-xl mx-auto px-2">
-            <h3 className="text-lg sm:text-2xl font-bold text-white">Akses Akun Sesuai Peran</h3>
-            <p className="text-slate-400 text-xs">Pilih akses sesuai peran Anda di sekolah</p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
-            <Link
-              href="/login"
-              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
-            >
-              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-slate-950 transition-all">
-                <i className="fas fa-user-shield" />
-              </div>
-              <p className="font-bold text-white text-xs sm:text-sm">Administrator</p>
-            </Link>
-
-            <Link
-              href="/login"
-              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
-            >
-              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-all">
-                <i className="fas fa-university" />
-              </div>
-              <p className="font-bold text-white text-xs sm:text-sm">Kepala Sekolah</p>
-            </Link>
-
-            <Link
-              href="/login"
-              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
-            >
-              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-indigo-500 group-hover:text-white transition-all">
-                <i className="fas fa-chalkboard-teacher" />
-              </div>
-              <p className="font-bold text-white text-xs sm:text-sm">Guru</p>
-            </Link>
-
-            <Link
-              href="/login"
-              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
-            >
-              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all">
-                <i className="fas fa-user-graduate" />
-              </div>
-              <p className="font-bold text-white text-xs sm:text-sm">Siswa</p>
-            </Link>
-          </div>
-        </div>
       </main>
 
       {/* Footer */}
