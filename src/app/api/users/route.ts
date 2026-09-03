@@ -155,25 +155,22 @@ export async function PUT(request: NextRequest) {
     if (isActive !== undefined) updates.is_active = isActive !== false;
     if (password) updates.password = password;
 
-    // Jika user_id diubah, cek duplikasi dulu
+    // Jika user_id diubah, cascade update ke semua tabel terkait dahulu
     if (newUserId && newUserId !== userId) {
-      const { data: existing } = await supabaseAdmin
-        .from('users').select('user_id').eq('user_id', newUserId).single();
-      if (existing) return NextResponse.json({ success: false, message: 'User ID baru sudah digunakan.' });
+      // 1. Update tabel responses
+      await supabaseAdmin.from('responses').update({ user_id: newUserId }).eq('user_id', userId);
+      // 2. Update user_id di tabel users (terakhir, setelah dependensi bersih)
       updates.user_id = newUserId;
     }
 
     const { error } = await supabaseAdmin.from('users').update(updates).eq('user_id', userId);
     if (error) {
       const msg = (error as { message?: string })?.message || JSON.stringify(error);
-      if (msg.includes('foreign key') || msg.includes('violates')) {
-        return NextResponse.json({ success: false, message: 'Tidak dapat mengubah User ID karena data ujian user ini masih ada. Hapus data ujian terlebih dahulu.' });
-      }
       throw new Error(msg);
     }
     return NextResponse.json({ success: true });
   } catch (err) {
-    return NextResponse.json({ success: false, message: 'Gagal update user: ' + String(err) });
+    return NextResponse.json({ success: false, message: 'Gagal update user: ' + (err instanceof Error ? err.message : String(err)) });
   }
 }
 
