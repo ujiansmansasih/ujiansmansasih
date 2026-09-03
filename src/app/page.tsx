@@ -73,142 +73,139 @@ export default function GetStartedPage() {
       <div className="min-h-[100dvh] flex flex-col justify-between relative z-10">
         
         {/* Navigation Header */}
-        <header className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-4 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/60 flex-shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/60 flex-shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <img
               src="/icon-simutu.webp"
               alt="Logo SIMUTU"
-              className="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_12px_rgba(37,99,235,0.4)] flex-shrink-0 transition-transform hover:scale-105"
+              className="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_12px_rgba(37,99,235,0.4)] flex-shrink-0 transition-transform hover:scale-105"
               onError={(e) => {
                 e.currentTarget.src = '/icon-simutu.png';
               }}
             />
             <div className="min-w-0">
-              <span className="font-extrabold text-sm sm:text-xl tracking-tight text-white font-heading">
+              <span className="font-extrabold text-base sm:text-xl tracking-tight text-white font-heading block leading-tight">
                 SIMUTU
               </span>
-              <p className="text-[9px] sm:text-[11px] text-slate-400 truncate hidden xs:block">Sistem Manajemen Ujian Terpadu</p>
+              <p className="text-[10px] sm:text-[11px] text-slate-400 truncate hidden xs:block">Sistem Manajemen Ujian Terpadu</p>
             </div>
           </div>
 
-          {/* Date, Time (Active on Mobile, Tablet & Desktop) & Login Button */}
+          {/* Date, Time & Login Button */}
           <div className="flex items-center gap-2.5 sm:gap-4 flex-shrink-0">
             <div className="flex flex-col items-end text-right">
-              <span className="text-[9px] xs:text-[10px] sm:text-xs font-semibold text-slate-300 leading-tight">
+              <span className="text-[10px] sm:text-xs font-semibold text-slate-300 leading-tight">
                 {dateStr || 'Memuat tanggal...'}
               </span>
-              <span className="text-[10px] xs:text-[11px] sm:text-xs font-mono font-bold text-cyan-400 leading-tight">
+              <span className="text-[11px] sm:text-xs font-mono font-bold text-cyan-400 leading-tight">
                 {timeStr || '...'}
               </span>
             </div>
 
             <Link
               href="/login"
-              className="group relative inline-flex items-center justify-center gap-1 sm:gap-2 px-3 sm:px-5 py-1.5 sm:py-2.5 min-h-[34px] sm:min-h-[42px] rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-[11px] sm:text-sm font-bold shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation"
+              className="group relative inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation"
             >
               <span>Masuk</span>
-              <i className="fas fa-arrow-right text-[9px] sm:text-xs transition-transform group-hover:translate-x-1" />
+              <i className="fas fa-arrow-right text-[10px] sm:text-xs transition-transform group-hover:translate-x-1" />
             </Link>
           </div>
         </header>
 
-        {/* Main Content Halaman 1 */}
-        <div className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full px-3 sm:px-6 lg:px-8 py-3 sm:py-6">
+        {/* Main Content Halaman 1 (Breathes naturally and evenly across mobile height) */}
+        <div className="flex-1 flex flex-col justify-around max-w-5xl mx-auto w-full px-3.5 sm:px-6 lg:px-8 py-4 sm:py-8">
           
-          {/* Floating Glowing Embossed Logo */}
-          <div className="flex justify-center items-center mb-3 sm:mb-5">
-            <div className="relative flex items-center justify-center">
-              {/* Subtle Compact Glow Behind Logo */}
-              <div className="absolute w-20 h-20 sm:w-28 sm:h-28 rounded-full bg-blue-500/30 blur-lg pointer-events-none" />
-              <div className="absolute w-24 h-24 sm:w-32 sm:h-32 rounded-full border border-blue-400/20 pointer-events-none" />
+          {/* Upper Section: Glowing Logo, Badges, and Title */}
+          <div className="space-y-4 sm:space-y-6 text-center max-w-3xl mx-auto flex flex-col items-center">
+            
+            {/* Floating Glowing Embossed Logo */}
+            <div className="relative flex items-center justify-center mb-1 sm:mb-2">
+              <div className="absolute w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-blue-500/30 blur-xl pointer-events-none" />
+              <div className="absolute w-32 h-32 sm:w-40 sm:h-40 rounded-full border border-blue-400/20 pointer-events-none" />
               
-              {/* 3D Embossed Floating Logo */}
-              <div className="relative z-10 w-16 h-16 xs:w-20 xs:h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 transition-transform duration-300 hover:scale-105 flex items-center justify-center">
+              <div className="relative z-10 w-24 h-24 xs:w-28 xs:h-28 sm:w-32 sm:h-32 md:w-36 md:h-36 transition-transform duration-300 hover:scale-105 flex items-center justify-center">
                 <img
                   src="/icon-simutu.webp"
                   alt="Logo Utama SIMUTU"
-                  className="w-full h-full object-contain filter drop-shadow-[0_8px_20px_rgba(37,99,235,0.5)]"
+                  className="w-full h-full object-contain filter drop-shadow-[0_10px_24px_rgba(37,99,235,0.55)]"
                   onError={(e) => {
                     e.currentTarget.src = '/icon-simutu.png';
                   }}
                 />
               </div>
             </div>
-          </div>
 
-          {/* Central Headline & Badges */}
-          <div className="space-y-2.5 sm:space-y-4 text-center max-w-3xl mx-auto">
-            {/* School & Active Exam Badge */}
-            <div className="inline-flex flex-wrap items-center justify-center gap-1 sm:gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-xs font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/30 backdrop-blur-sm shadow-sm max-w-full truncate">
-                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-blue-400 animate-pulse flex-shrink-0" />
+            {/* School & Active Exam Badges */}
+            <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/30 backdrop-blur-sm shadow-sm max-w-full truncate">
+                <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse flex-shrink-0" />
                 <span className="truncate">{appName}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-xs font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 backdrop-blur-sm max-w-full truncate">
-                <i className="fas fa-layer-group text-[9px] sm:text-[11px] flex-shrink-0" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 backdrop-blur-sm max-w-full truncate">
+                <i className="fas fa-layer-group text-[10px] sm:text-[11px] flex-shrink-0" />
                 <span className="truncate">{activeJenisUjian}</span>
               </span>
             </div>
 
-            {/* Main Title */}
-            <div className="space-y-1 sm:space-y-1.5">
-              <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-[1.15] font-heading">
+            {/* Main Title & Subtitle */}
+            <div className="space-y-1.5 sm:space-y-2">
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.1] font-heading">
                 SIMUTU
-                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 text-base sm:text-2xl lg:text-3xl font-extrabold mt-0.5 sm:mt-1.5">
+                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 text-lg xs:text-xl sm:text-3xl lg:text-4xl font-extrabold mt-1 sm:mt-2">
                   Sistem Manajemen Ujian Terpadu
                 </span>
               </h1>
-              <p className="text-slate-300 text-[11px] sm:text-xs lg:text-sm max-w-2xl mx-auto leading-relaxed font-normal">
+              <p className="text-slate-300 text-xs sm:text-sm lg:text-base max-w-2xl mx-auto leading-relaxed font-normal pt-1 px-2">
                 Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
               </p>
             </div>
           </div>
 
-          {/* 4 Role Access Cards (4 Kolom Berjejer Berdampingan di Mobile & Desktop) */}
-          <div className="pt-4 sm:pt-8 space-y-2 sm:space-y-3">
+          {/* Lower Section: 4 Role Access Cards (4 Kolom Berjejer Rapi di Mobile & Desktop) */}
+          <div className="space-y-2.5 sm:space-y-4 pt-4 sm:pt-6">
             <div className="text-center">
-              <h3 className="text-xs sm:text-lg font-bold text-white tracking-wide">Akses Akun Sesuai Peran</h3>
+              <h3 className="text-xs sm:text-base font-bold text-white tracking-wide">Akses Akun Sesuai Peran</h3>
             </div>
 
-            <div className="grid grid-cols-4 gap-1.5 sm:gap-3 md:gap-4">
+            <div className="grid grid-cols-4 gap-2 sm:gap-4">
               <Link
                 href="/login"
-                className="p-2 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
+                className="py-3 px-1.5 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
-                <div className="w-8 h-8 sm:w-11 sm:h-11 mx-auto rounded-lg sm:rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-xs sm:text-base md:text-lg mb-1 sm:mb-2 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-slate-950 transition-all flex-shrink-0">
+                <div className="w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-sm sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-slate-950 transition-all flex-shrink-0">
                   <i className="fas fa-user-shield" />
                 </div>
-                <p className="font-bold text-white text-[10px] sm:text-xs md:text-sm truncate w-full text-center">Administrator</p>
+                <p className="font-bold text-white text-[10px] xs:text-[11px] sm:text-sm truncate w-full text-center">Administrator</p>
               </Link>
 
               <Link
                 href="/login"
-                className="p-2 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
+                className="py-3 px-1.5 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
-                <div className="w-8 h-8 sm:w-11 sm:h-11 mx-auto rounded-lg sm:rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-xs sm:text-base md:text-lg mb-1 sm:mb-2 group-hover:scale-110 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-all flex-shrink-0">
+                <div className="w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-sm sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-all flex-shrink-0">
                   <i className="fas fa-university" />
                 </div>
-                <p className="font-bold text-white text-[10px] sm:text-xs md:text-sm truncate w-full text-center">Kepala Sekolah</p>
+                <p className="font-bold text-white text-[10px] xs:text-[11px] sm:text-sm truncate w-full text-center">Kepala Sekolah</p>
               </Link>
 
               <Link
                 href="/login"
-                className="p-2 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
+                className="py-3 px-1.5 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
-                <div className="w-8 h-8 sm:w-11 sm:h-11 mx-auto rounded-lg sm:rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-xs sm:text-base md:text-lg mb-1 sm:mb-2 group-hover:scale-110 group-hover:bg-indigo-500 group-hover:text-white transition-all flex-shrink-0">
+                <div className="w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-sm sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 group-hover:bg-indigo-500 group-hover:text-white transition-all flex-shrink-0">
                   <i className="fas fa-chalkboard-teacher" />
                 </div>
-                <p className="font-bold text-white text-[10px] sm:text-xs md:text-sm truncate w-full text-center">Guru</p>
+                <p className="font-bold text-white text-[10px] xs:text-[11px] sm:text-sm truncate w-full text-center">Guru</p>
               </Link>
 
               <Link
                 href="/login"
-                className="p-2 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
+                className="py-3 px-1.5 xs:py-3.5 xs:px-2 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
-                <div className="w-8 h-8 sm:w-11 sm:h-11 mx-auto rounded-lg sm:rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-xs sm:text-base md:text-lg mb-1 sm:mb-2 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all flex-shrink-0">
+                <div className="w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-sm sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all flex-shrink-0">
                   <i className="fas fa-user-graduate" />
                 </div>
-                <p className="font-bold text-white text-[10px] sm:text-xs md:text-sm truncate w-full text-center">Siswa</p>
+                <p className="font-bold text-white text-[10px] xs:text-[11px] sm:text-sm truncate w-full text-center">Siswa</p>
               </Link>
             </div>
           </div>
@@ -216,10 +213,10 @@ export default function GetStartedPage() {
         </div>
 
         {/* Scroll Indicator ke Halaman 2 */}
-        <div className="flex justify-center pb-2 pt-1 flex-shrink-0">
+        <div className="flex justify-center pb-3 pt-1 flex-shrink-0">
           <a
             href="#fitur"
-            className="flex items-center gap-1.5 text-[10px] sm:text-xs font-semibold text-slate-400 hover:text-cyan-300 transition-colors animate-bounce px-3 py-1 rounded-full bg-slate-900/40 border border-white/5 backdrop-blur-sm"
+            className="flex items-center gap-1.5 text-[10px] sm:text-xs font-semibold text-slate-400 hover:text-cyan-300 transition-colors animate-bounce px-3.5 py-1.5 rounded-full bg-slate-900/60 border border-white/10 backdrop-blur-sm"
           >
             <span>Fitur Unggulan</span>
             <i className="fas fa-chevron-down text-[8px] sm:text-[10px]" />
