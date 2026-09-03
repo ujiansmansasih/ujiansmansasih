@@ -164,7 +164,13 @@ export async function PUT(request: NextRequest) {
     }
 
     const { error } = await supabaseAdmin.from('users').update(updates).eq('user_id', userId);
-    if (error) throw error;
+    if (error) {
+      const msg = (error as { message?: string })?.message || JSON.stringify(error);
+      if (msg.includes('foreign key') || msg.includes('violates')) {
+        return NextResponse.json({ success: false, message: 'Tidak dapat mengubah User ID karena data ujian user ini masih ada. Hapus data ujian terlebih dahulu.' });
+      }
+      throw new Error(msg);
+    }
     return NextResponse.json({ success: true });
   } catch (err) {
     return NextResponse.json({ success: false, message: 'Gagal update user: ' + String(err) });

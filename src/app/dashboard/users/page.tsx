@@ -843,10 +843,15 @@ export default function UsersPage() {
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-1">User ID</label>
+                <label className="block text-sm font-semibold text-slate-600 mb-1">
+                  User ID / Username
+                  {(form.role === 'Guru' || form.role === 'Kepala Sekolah') && <span className="text-blue-500 font-normal ml-1">(gunakan NIP)</span>}
+                  {form.role === 'Siswa' && <span className="text-blue-500 font-normal ml-1">(gunakan NIS)</span>}
+                </label>
                 <input type="text" value={form.user_id || ''}
                   onChange={e => setForm(f => ({ ...f, user_id: e.target.value }))}
-                  className="input-modern" placeholder="Contoh: SIS002"
+                  className="input-modern"
+                  placeholder={(form.role === 'Guru' || form.role === 'Kepala Sekolah') ? 'Contoh: 197702142010011013' : form.role === 'Siswa' ? 'Contoh: 2026001' : 'User ID'}
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
               <div>
@@ -859,10 +864,10 @@ export default function UsersPage() {
               {(form.role === 'Guru' || form.role === 'Kepala Sekolah') && (
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-semibold text-slate-600 mb-1">
-                    NIP <span className="text-blue-500 font-normal">(otomatis jadi password)</span>
+                    NIP <span className="text-blue-500 font-normal">(digunakan sebagai User ID/Username login)</span>
                   </label>
                   <input type="text" value={form.nip || ''}
-                    onChange={e => setForm(f => ({ ...f, nip: e.target.value, password: e.target.value }))}
+                    onChange={e => setForm(f => ({ ...f, nip: e.target.value, user_id: e.target.value }))}
                     className="input-modern" placeholder="Contoh: 197702142010011013"
                     style={{ userSelect: 'text' } as React.CSSProperties} />
                 </div>
@@ -871,11 +876,11 @@ export default function UsersPage() {
               {form.role === 'Siswa' && (
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-semibold text-slate-600 mb-1">
-                    NIS <span className="text-blue-500 font-normal">(otomatis jadi password)</span>
+                    NIS <span className="text-blue-500 font-normal">(digunakan sebagai User ID/Username login)</span>
                   </label>
                   <input type="text" value={form.nis || ''}
-                    onChange={e => setForm(f => ({ ...f, nis: e.target.value, password: e.target.value }))}
-                    className="input-modern" placeholder="Contoh: 1234567890"
+                    onChange={e => setForm(f => ({ ...f, nis: e.target.value, user_id: e.target.value }))}
+                    className="input-modern" placeholder="Contoh: 2026001"
                     style={{ userSelect: 'text' } as React.CSSProperties} />
                 </div>
               )}
@@ -883,14 +888,13 @@ export default function UsersPage() {
               <div className="sm:col-span-2">
                 <label className="block text-sm font-semibold text-slate-600 mb-1">
                   Password
-                  {(form.role === 'Guru' || form.role === 'Kepala Sekolah') && <span className="text-slate-400 font-normal ml-1">(terisi otomatis dari NIP)</span>}
-                  {form.role === 'Siswa' && <span className="text-slate-400 font-normal ml-1">(terisi otomatis dari NIS)</span>}
+                  {form.role !== 'Admin' && !editUser && <span className="text-slate-400 font-normal ml-1">(default: smansasih)</span>}
                   {editUser && <span className="text-slate-400 font-normal ml-1">(kosongkan jika tidak diubah)</span>}
                 </label>
                 <input type="text" value={form.password || ''}
                   onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                   className="input-modern"
-                  placeholder={(form.role === 'Guru' || form.role === 'Kepala Sekolah') ? 'Otomatis dari NIP' : form.role === 'Siswa' ? 'Otomatis dari NIS' : 'Password'}
+                  placeholder={editUser ? 'Kosongkan jika tidak diubah' : 'Default: smansasih'}
                   style={{ userSelect: 'text' } as React.CSSProperties} />
               </div>
               <div>
