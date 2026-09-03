@@ -67,15 +67,20 @@ export async function POST(request: NextRequest) {
       try { parsedOptions = JSON.parse(options); } catch { parsedOptions = []; }
     }
 
+    const correctValue = correct !== undefined ? correct : (body.correct_answer || '');
+    const requiredValue = isRequired !== undefined
+      ? (isRequired !== 'FALSE' && isRequired !== false)
+      : (body.is_required !== false);
+
     const { error } = await supabaseAdmin.from('questions').insert({
       question_id: questionId,
       exam_id: examId,
       type,
       content,
-      image_url: image || '',
+      image_url: image || body.image_url || '',
       options: parsedOptions || [],
-      correct_answer: correct || '',
-      is_required: isRequired !== 'FALSE' && isRequired !== false,
+      correct_answer: correctValue,
+      is_required: requiredValue,
       point: parsedPoint,
     });
 
@@ -107,13 +112,18 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Bobot nilai wajib diisi dan harus lebih dari 0.' });
     }
 
+    const correctValue = correct !== undefined ? correct : (body.correct_answer || '');
+    const requiredValue = isRequired !== undefined
+      ? (isRequired !== 'FALSE' && isRequired !== false)
+      : (body.is_required !== false);
+
     const { error } = await supabaseAdmin.from('questions').update({
       type,
       content,
-      image_url: image || '',
+      image_url: image || body.image_url || '',
       options: parsedOptions || [],
-      correct_answer: correct || '',
-      is_required: isRequired !== 'FALSE' && isRequired !== false,
+      correct_answer: correctValue,
+      is_required: requiredValue,
       point: parsedPoint,
     }).eq('question_id', questionId);
 

@@ -841,16 +841,16 @@ export default function ExamsPage() {
                           <div className="flex items-center justify-end gap-1">
                             {/* Tombol Kelola Soal */}
                             <button
-                              onClick={() => openQuestionsPanel(exam.exam_id)}
-                              title="Kelola & Lihat Soal"
-                              className={`p-1.5 rounded-lg transition-all text-xs font-semibold flex items-center gap-1 ${
+                              onClick={() => isSelected ? setActiveExamId(null) : openQuestionsPanel(exam.exam_id)}
+                              title={isSelected ? 'Tutup Tampilan Soal' : 'Kelola & Lihat Soal'}
+                              className={`p-1.5 rounded-lg transition-all text-xs font-semibold flex items-center gap-1 cursor-pointer ${
                                 isSelected
                                   ? 'bg-blue-600 text-white shadow-sm'
                                   : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
                               }`}
                             >
-                              <i className="fas fa-list-ol" />
-                              <span className="hidden sm:inline">Soal</span>
+                              <i className={`fas ${isSelected ? 'fa-times' : 'fa-list-ol'}`} />
+                              <span className="hidden sm:inline">{isSelected ? 'Tutup' : 'Soal'}</span>
                             </button>
 
                             {/* Tombol Kloning / Duplikasi */}
@@ -894,16 +894,26 @@ export default function ExamsPage() {
         <div className="lg:col-span-5 dash-card dash-card-table flex-1 min-h-0 flex flex-col">
           {/* Header Panel Soal */}
           <div className="flex-shrink-0 p-3 sm:p-4 border-b border-slate-100 space-y-2 bg-white/95 z-10">
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base">
-                <i className="fas fa-tasks text-purple-600" />
-                <span>{activeExam ? `${activeExam.subject}` : 'Soal Ujian'}</span>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base min-w-0">
+                <i className="fas fa-tasks text-purple-600 flex-shrink-0" />
+                <span className="truncate">{activeExam ? `${activeExam.subject}` : 'Soal Ujian'}</span>
                 {activeExamId && (
-                  <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">
+                  <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full flex-shrink-0">
                     {questions.length} Butir
                   </span>
                 )}
               </h2>
+              {activeExamId && (
+                <button
+                  onClick={() => setActiveExamId(null)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer flex-shrink-0"
+                  title="Tutup Panel Soal"
+                >
+                  <i className="fas fa-times" />
+                  <span className="hidden sm:inline">Tutup</span>
+                </button>
+              )}
             </div>
 
             {/* Tombol Aksi Soal */}

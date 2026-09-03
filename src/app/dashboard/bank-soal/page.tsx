@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
 import { buildClassOptionsWithJenjang, isJenjangClass } from '@/lib/class-utils';
@@ -291,19 +292,36 @@ function clearLegacyBlueprintDrafts(activeUserID = '') {
   }
 }
 
-// Modal wrapper selalu muncul dari atas
+// Modal wrapper dengan React Portal, backdrop aman, keyboard Escape & scroll yang responsif
 function ModalBox({ onClose, children, maxWidth = 'max-w-2xl' }: {
   onClose: () => void; children: React.ReactNode; maxWidth?: string;
 }) {
-  return (
-    <div className="fixed inset-0 z-1000 overflow-y-auto">
-      <div className="fixed inset-0 bg-white" onClick={onClose} />
-      <div className={`mx-auto w-full px-0`}>
-        <div className="relative bg-white rounded-2xl shadow-2xl">
-          {children}
-        </div>
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 fade-in">
+      {/* Clickable Backdrop */}
+      <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
+      {/* Modal Container */}
+      <div
+        className={`relative z-10 w-full ${maxWidth} bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto animate-scaleIn max-h-[92vh] flex flex-col`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -2282,7 +2300,7 @@ export default function BankSoalPage() {
       {/* Modal tambah/edit soal */}
       {showModal && (
         <ModalBox onClose={() => { setShowModal(false); setBulkEditIds([]); }}>
-          <div className="space-y-7 p-5">
+          <div className="space-y-6 p-5 overflow-y-auto max-h-[88vh]">
             <h3 className="text-lg font-bold text-slate-800 font-heading mb-2">
               {isBulkEdit ? `Edit Massal ${bulkEditIds.length} Soal` : editQ ? 'Edit Soal Bank' : 'Tambah Soal ke Bank'}
             </h3>
@@ -3004,38 +3022,82 @@ export default function BankSoalPage() {
       )}
       {showSelectedSubjectView && (
         <ModalBox onClose={() => setShowSelectedSubjectView(false)} maxWidth="max-w-6xl">
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
-                  <i className="fas fa-eye text-blue-500" /> View Seluruh Soal
-                </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  {filterSubject ? `${filterSubject} - ${selectedSubjectQuestions.length} soal - ${selectedSubjectTotalPoint} poin` : 'Pilih mata pelajaran terlebih dahulu.'}
-                </p>
-              </div>
-              <button onClick={() => setShowSelectedSubjectView(false)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
-                <i className="fas fa-times" />
+          {/* Header */}
+          <div className="flex-shrink-0 px-5 py-3.5 border-b border-slate-200 bg-white flex items-center justify-between gap-3 z-10">
+            <div className="min-w-0">
+              <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base">
+                <i className="fas fa-eye text-blue-500" /> View Seluruh Soal
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {filterSubject ? `${filterSubject} • ${selectedSubjectQuestions.length} soal • ${selectedSubjectTotalPoint} poin` : 'Pilih mata pelajaran terlebih dahulu.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                onClick={() => {
+                  setShowSelectedSubjectView(false);
+                  openNew();
+                }}
+                className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5 shadow-sm"
+                title="Tambah Butir Soal Baru"
+              >
+                <i className="fas fa-plus" />
+                <span>Tambah Butir Soal</span>
+              </button>
+              <button
+                onClick={() => setShowSelectedSubjectView(false)}
+                className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-all cursor-pointer"
+                title="Tutup View Soal (Esc)"
+              >
+                <i className="fas fa-times text-base" />
               </button>
             </div>
+          </div>
+
+          {/* Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-slate-50/50">
             {selectedSubjectQuestions.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">
-                <i className="fas fa-folder-open text-3xl mb-2 block" />
-                <p className="text-sm">Tidak ada soal pada mata pelajaran ini.</p>
+              <div className="p-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl bg-white">
+                <i className="fas fa-folder-open text-4xl mb-3 text-slate-300 block" />
+                <p className="text-sm font-semibold text-slate-600">Tidak ada soal pada mata pelajaran ini.</p>
+                <p className="text-xs text-slate-400 mt-1 mb-4">Tambahkan butir soal baru atau ubah filter mata pelajaran.</p>
+                <button
+                  onClick={() => {
+                    setShowSelectedSubjectView(false);
+                    openNew();
+                  }}
+                  className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-2"
+                >
+                  <i className="fas fa-plus" /> Tambah Butir Soal Sekarang
+                </button>
               </div>
             ) : (
-              <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+              <div className="space-y-4">
                 {selectedSubjectQuestions.map((q, idx) => {
                   const options = getQuestionOptions(q.options);
                   return (
-                    <div key={q.bank_id} className="border border-slate-200 rounded-2xl p-4 bg-white">
-                      <div className="flex items-center gap-2 mb-3 flex-wrap">
-                        <span className="text-xs font-bold text-slate-400">#{idx + 1}</span>
-                        <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>
-                          {TYPE_LABELS[q.type] || q.type}
-                        </span>
-                        <span className="text-xs text-slate-500">Kelas {q.kelas}</span>
-                        <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
+                    <div key={q.bank_id} className="border border-slate-200 rounded-2xl p-4 bg-white shadow-2xs">
+                      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-bold text-slate-400 font-mono">#{idx + 1}</span>
+                          <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>
+                            {TYPE_LABELS[q.type] || q.type}
+                          </span>
+                          <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded">Kelas {q.kelas}</span>
+                          <span className="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded">{q.point} poin</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => {
+                              setShowSelectedSubjectView(false);
+                              openEdit(q);
+                            }}
+                            className="text-xs px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 font-semibold flex items-center gap-1 cursor-pointer transition-all"
+                            title="Edit butir soal ini"
+                          >
+                            <i className="fas fa-edit text-xs" /> Edit
+                          </button>
+                        </div>
                       </div>
 
                       <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl" dangerouslySetInnerHTML={{ __html: q.content }} />
@@ -3079,7 +3141,7 @@ export default function BankSoalPage() {
                               const optionHtmlDisplay = stripOptionPrefixForDisplay(optionHtml);
                               const isKey = stripHtml(optionHtml).toLowerCase() === stripHtml(q.correct_answer).toLowerCase();
                               return (
-                                <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50' : 'border-slate-200'}`}>
+                                <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50 font-medium' : 'border-slate-200'}`}>
                                   <span dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
                                   {isKey && <i className="fas fa-check-circle text-green-500 ml-auto" />}
                                 </div>
@@ -3099,6 +3161,33 @@ export default function BankSoalPage() {
                 })}
               </div>
             )}
+          </div>
+
+          {/* Sticky Footer */}
+          <div className="flex-shrink-0 px-6 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span className="font-semibold text-slate-700">{selectedSubjectQuestions.length} Butir Soal</span>
+              <span>•</span>
+              <span className="font-semibold text-amber-600">{selectedSubjectTotalPoint} Total Poin</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setShowSelectedSubjectView(false);
+                  openNew();
+                }}
+                className="btn-primary text-xs px-3.5 py-1.5 flex items-center gap-1.5 shadow-sm"
+              >
+                <i className="fas fa-plus" />
+                <span>Tambah Butir Soal</span>
+              </button>
+              <button
+                onClick={() => setShowSelectedSubjectView(false)}
+                className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-all cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </ModalBox>
       )}
@@ -3460,70 +3549,95 @@ export default function BankSoalPage() {
         </ModalBox>
       )}
       {previewQ && (
-        <ModalBox onClose={() => setPreviewQ(null)} maxWidth="max-w-lg">
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
-                <i className="fas fa-eye text-blue-500" /> Preview Soal
-              </h3>
-              <button onClick={() => setPreviewQ(null)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
-                <i className="fas fa-times" />
-              </button>
+        <ModalBox onClose={() => setPreviewQ(null)} maxWidth="max-w-xl">
+          {/* Header */}
+          <div className="flex-shrink-0 px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
+            <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base">
+              <i className="fas fa-eye text-blue-500" /> Preview Soal
+            </h3>
+            <button
+              onClick={() => setPreviewQ(null)}
+              className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-all cursor-pointer"
+              title="Tutup (Esc)"
+            >
+              <i className="fas fa-times text-base" />
+            </button>
+          </div>
+
+          {/* Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 bg-white">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`badge ${TYPE_COLORS[previewQ.type]}`}>{TYPE_LABELS[previewQ.type]}</span>
+              <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded">{previewQ.subject} • Kelas {previewQ.kelas}</span>
+              <span className="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded">{previewQ.point} poin</span>
             </div>
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className={`badge ${TYPE_COLORS[previewQ.type]}`}>{TYPE_LABELS[previewQ.type]}</span>
-                <span className="text-xs text-slate-400">{previewQ.subject} - Kelas {previewQ.kelas}</span>
-                <span className="text-xs text-amber-600 font-semibold">{previewQ.point} poin</span>
+            <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl" dangerouslySetInnerHTML={{ __html: previewQ.content }} />
+            {previewQ.image_url && (
+              <div className="w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                <img src={previewQ.image_url} alt="Gambar soal"
+                  className="w-full h-auto object-contain max-h-64"
+                  loading="lazy" />
               </div>
-              <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl" dangerouslySetInnerHTML={{ __html: previewQ.content }} />
-              {previewQ.image_url && (
-                <div className="w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
-                  <img src={previewQ.image_url} alt="Gambar soal"
-                    className="w-full h-auto object-contain max-h-64"
-                    loading="lazy" />
-                </div>
-              )}
-              {Array.isArray(previewQ.options) && (previewQ.options as unknown[]).length > 0 && (
-                <div className="space-y-2">
-                  {previewQ.type === 'JODOH' ? (
-                    (previewQ.options as Array<{ q: string; a: string }>).map((pair, i) => (
-                      <div key={i} className="flex items-center gap-3 text-sm">
-                        <span className="flex-1 bg-blue-50 p-2 rounded-lg text-blue-800">{pair.q}</span>
-                        <i className="fas fa-arrow-right text-slate-400" />
-                        <span className="flex-1 bg-green-50 p-2 rounded-lg text-green-800">{pair.a}</span>
+            )}
+            {Array.isArray(previewQ.options) && (previewQ.options as unknown[]).length > 0 && (
+              <div className="space-y-2">
+                {previewQ.type === 'JODOH' ? (
+                  (previewQ.options as Array<{ q: string; a: string }>).map((pair, i) => (
+                    <div key={i} className="flex items-center gap-3 text-sm">
+                      <span className="flex-1 bg-blue-50 p-2 rounded-lg text-blue-800">{pair.q}</span>
+                      <i className="fas fa-arrow-right text-slate-400" />
+                      <span className="flex-1 bg-green-50 p-2 rounded-lg text-green-800">{pair.a}</span>
+                    </div>
+                  ))
+                ) : previewQ.type === 'BS' ? (
+                  (() => {
+                    let keyObj: Record<string, string> = {};
+                    try { keyObj = JSON.parse(previewQ.correct_answer); } catch { /* empty */ }
+                    return (previewQ.options as string[]).map((stmt, i) => (
+                      <div key={i} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm">
+                        <span className="flex-1 text-slate-700">{stripHtml(String(stmt))}</span>
+                        <span className={`ml-3 font-bold ${keyObj[i] === 'Benar' ? 'text-green-600' : 'text-red-500'}`}>{keyObj[i] || '-'}</span>
                       </div>
-                    ))
-                  ) : previewQ.type === 'BS' ? (
-                    (() => {
-                      let keyObj: Record<string, string> = {};
-                      try { keyObj = JSON.parse(previewQ.correct_answer); } catch { /* empty */ }
-                      return (previewQ.options as string[]).map((stmt, i) => (
-                        <div key={i} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm">
-                          <span className="flex-1 text-slate-700">{stripHtml(String(stmt))}</span>
-                          <span className={`ml-3 font-bold ${keyObj[i] === 'Benar' ? 'text-green-600' : 'text-red-500'}`}>{keyObj[i] || '-'}</span>
-                        </div>
-                      ));
-                    })()
-                  ) : (
-                    (previewQ.options as string[]).map((opt, i) => {
-                      const optionHtml = String(opt || '');
-                      const optionHtmlDisplay = stripOptionPrefixForDisplay(optionHtml);
-                      const isKey = stripHtml(optionHtml).toLowerCase() === stripHtml(previewQ.correct_answer).toLowerCase();
-                      return (
-                        <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50' : 'border-slate-200'}`}>
-                          <span dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
-                          {isKey && <i className="fas fa-check-circle text-green-500 ml-auto" />}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              )}
-              {previewQ.type === 'Esai' && (
-                <div className="p-3 bg-amber-50 rounded-xl text-sm text-amber-700 italic">Soal esai - dinilai manual oleh guru</div>
-              )}
-            </div>
+                    ));
+                  })()
+                ) : (
+                  (previewQ.options as string[]).map((opt, i) => {
+                    const optionHtml = String(opt || '');
+                    const optionHtmlDisplay = stripOptionPrefixForDisplay(optionHtml);
+                    const isKey = stripHtml(optionHtml).toLowerCase() === stripHtml(previewQ.correct_answer).toLowerCase();
+                    return (
+                      <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50 font-medium' : 'border-slate-200'}`}>
+                        <span dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
+                        {isKey && <i className="fas fa-check-circle text-green-500 ml-auto" />}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+            {previewQ.type === 'Esai' && (
+              <div className="p-3 bg-amber-50 rounded-xl text-sm text-amber-700 italic">Soal esai - dinilai manual oleh guru</div>
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="flex-shrink-0 px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+            <button
+              onClick={() => {
+                const targetQ = previewQ;
+                setPreviewQ(null);
+                openEdit(targetQ);
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+            >
+              <i className="fas fa-edit" /> Edit Butir Soal
+            </button>
+            <button
+              onClick={() => setPreviewQ(null)}
+              className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-all cursor-pointer"
+            >
+              Tutup
+            </button>
           </div>
         </ModalBox>
       )}
