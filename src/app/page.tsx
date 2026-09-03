@@ -287,46 +287,42 @@ export default function GetStartedPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
             <Link
               href="/login"
-              className="p-3 sm:p-4 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px]"
+              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
             >
-              <div className="w-9 h-9 sm:w-10 sm:h-10 mx-auto rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center text-base sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 transition-transform">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-slate-950 transition-all">
                 <i className="fas fa-user-shield" />
               </div>
               <p className="font-bold text-white text-xs sm:text-sm">Administrator</p>
-              <p className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Pengaturan</p>
             </Link>
 
             <Link
               href="/login"
-              className="p-3 sm:p-4 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px]"
+              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
             >
-              <div className="w-9 h-9 sm:w-10 sm:h-10 mx-auto rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-base sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 transition-transform">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-all">
                 <i className="fas fa-university" />
               </div>
               <p className="font-bold text-white text-xs sm:text-sm">Kepala Sekolah</p>
-              <p className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Supervisi</p>
             </Link>
 
             <Link
               href="/login"
-              className="p-3 sm:p-4 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px]"
+              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
             >
-              <div className="w-9 h-9 sm:w-10 sm:h-10 mx-auto rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-base sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 transition-transform">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-indigo-500 group-hover:text-white transition-all">
                 <i className="fas fa-chalkboard-teacher" />
               </div>
               <p className="font-bold text-white text-xs sm:text-sm">Guru</p>
-              <p className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">NIP & Sandi</p>
             </Link>
 
             <Link
               href="/login"
-              className="p-3 sm:p-4 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px]"
+              className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation min-h-[44px] flex flex-col items-center justify-center"
             >
-              <div className="w-9 h-9 sm:w-10 sm:h-10 mx-auto rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center text-base sm:text-lg mb-1.5 sm:mb-2 group-hover:scale-110 transition-transform">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 mx-auto rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-base sm:text-lg mb-2 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all">
                 <i className="fas fa-user-graduate" />
               </div>
               <p className="font-bold text-white text-xs sm:text-sm">Siswa</p>
-              <p className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">NIS & PIN</p>
             </Link>
           </div>
         </div>
