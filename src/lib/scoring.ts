@@ -20,7 +20,10 @@ export function calculateScore(
   let maxPoints = 0;
 
   for (const q of questions) {
-    const weight = q.point || 10;
+    // Soal esai tanpa bobot nilai karena tidak bisa dihitung otomatis oleh aplikasi
+    if (q.type === 'Esai') continue;
+
+    const weight = Number(q.point) > 0 ? Number(q.point) : 10;
     maxPoints += weight;
 
     const userAns = answers[q.question_id];

@@ -568,8 +568,9 @@ export default function ExamsPage() {
   async function saveQuestion() {
     const s = getSession();
     if (!s || !activeExamId) return;
-    const parsedPoint = parseFloat(String(qForm.point || '').replace(',', '.'));
-    if (!Number.isFinite(parsedPoint) || parsedPoint <= 0) {
+    const isEssay = qForm.type === 'Esai';
+    const parsedPoint = isEssay ? 0 : parseFloat(String(qForm.point || '').replace(',', '.'));
+    if (!isEssay && (!Number.isFinite(parsedPoint) || parsedPoint <= 0)) {
       alert('Bobot nilai wajib diisi dan harus lebih dari 0.');
       return;
     }
@@ -1097,9 +1098,15 @@ export default function ExamsPage() {
                           <span className="text-[10px] font-bold px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded border border-slate-200">
                             {q.type}
                           </span>
-                          <span className="text-[11px] font-semibold text-amber-600">
-                            {q.point} Poin
-                          </span>
+                          {q.type === 'Esai' ? (
+                            <span className="text-[10px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
+                              Tanpa Bobot (Esai)
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-amber-600">
+                              {q.point} Poin
+                            </span>
+                          )}
                         </div>
                         <p
                           className="text-xs text-slate-700 line-clamp-2 leading-relaxed"
@@ -1673,14 +1680,17 @@ export default function ExamsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Bobot Nilai</label>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">
+                    Bobot Nilai {qForm.type === 'Esai' && <span className="text-amber-600 font-normal text-xs">(tanpa bobot nilai)</span>}
+                  </label>
                   <input
                     type="number"
-                    value={qForm.point}
+                    value={qForm.type === 'Esai' ? '' : qForm.point}
+                    disabled={qForm.type === 'Esai'}
                     onChange={(e) => setQForm((f) => ({ ...f, point: e.target.value }))}
-                    className="input-modern"
+                    className={`input-modern ${qForm.type === 'Esai' ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''}`}
                     min={1}
-                    placeholder="Bobot nilai (misal: 2)"
+                    placeholder={qForm.type === 'Esai' ? 'Esai: tidak dinilai otomatis' : 'Bobot nilai (misal: 2)'}
                   />
                 </div>
               </div>

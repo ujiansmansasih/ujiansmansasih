@@ -112,8 +112,9 @@ export async function POST(request: NextRequest) {
     if (!subject || !kelas || !type || !content) {
       return NextResponse.json({ success: false, message: 'Data tidak lengkap. Subject, kelas, tipe, dan konten wajib diisi.' });
     }
-    const parsedPoint = parseRequiredPoint(point);
-    if (parsedPoint === null) {
+    const isEssay = type === 'Esai';
+    const parsedPoint = isEssay ? 0 : parseRequiredPoint(point);
+    if (!isEssay && (parsedPoint === null || parsedPoint <= 0)) {
       return NextResponse.json({ success: false, message: 'Bobot nilai wajib diisi dan harus lebih dari 0.' });
     }
 
@@ -191,8 +192,9 @@ export async function PUT(request: NextRequest) {
       try { parsedOptions = JSON.parse(options); } catch { parsedOptions = []; }
     }
     if (!Array.isArray(parsedOptions)) parsedOptions = [];
-    const parsedPoint = parseRequiredPoint(point);
-    if (parsedPoint === null) {
+    const isEssay = type === 'Esai';
+    const parsedPoint = isEssay ? 0 : parseRequiredPoint(point);
+    if (!isEssay && (parsedPoint === null || parsedPoint <= 0)) {
       return NextResponse.json({ success: false, message: 'Bobot nilai wajib diisi dan harus lebih dari 0.' });
     }
     const baseUserTags = removeWorkflowMetaTags(normalizeTagList(tags));

@@ -695,8 +695,9 @@ export default function BankSoalPage() {
   async function save() {
     if (!session) return;
     if (!form.content.trim()) { alert('Isi soal wajib diisi.'); return; }
-    const parsedPoint = parseFloat(String(form.point || '').replace(',', '.'));
-    if (!Number.isFinite(parsedPoint) || parsedPoint <= 0) {
+    const isEssay = form.type === 'Esai';
+    const parsedPoint = isEssay ? 0 : parseFloat(String(form.point || '').replace(',', '.'));
+    if (!isEssay && (!Number.isFinite(parsedPoint) || parsedPoint <= 0)) {
       alert('Bobot nilai wajib diisi dan harus lebih dari 0.');
       return;
     }
@@ -1630,7 +1631,7 @@ export default function BankSoalPage() {
         displayGrouped[mapel] = list;
         visible.push(...list);
         duplicates[mapel] = 0;
-        totalPoin[mapel] = list.reduce((s, q) => s + (q.point || 0), 0);
+        totalPoin[mapel] = list.reduce((s, q) => s + (q.type === 'Esai' ? 0 : (q.point || 0)), 0);
         targetPoin[mapel] = computedTarget;
         continue;
       }
@@ -1643,7 +1644,7 @@ export default function BankSoalPage() {
         if (seen.has(sig)) continue;
         seen.add(sig);
         uniqueList.push(q);
-        uniquePoint += q.point || 0;
+        if (q.type !== 'Esai') uniquePoint += q.point || 0;
       }
 
       displayGrouped[mapel] = uniqueList;
@@ -2109,7 +2110,13 @@ export default function BankSoalPage() {
                                     {TYPE_LABELS[q.type] || q.type}
                                   </span>
                                   <span className="text-xs text-slate-500 font-medium">Kelas {q.kelas}</span>
-                                  <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
+                                  {q.type === 'Esai' ? (
+                                    <span className="text-xs text-slate-400 font-semibold bg-slate-100 px-1.5 py-0.5 rounded">
+                                      Tanpa Bobot (Esai)
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
+                                  )}
                                   {q.question_level && q.question_level !== '-' && (
                                     <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
                                       {q.question_level}
@@ -2687,14 +2694,17 @@ export default function BankSoalPage() {
               {/* Bobot & Tags */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">Bobot Nilai</label>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">
+                    Bobot Nilai {form.type === 'Esai' && <span className="text-amber-600 font-normal text-xs">(tanpa bobot nilai)</span>}
+                  </label>
                   <input
                     type="number"
-                    value={form.point}
+                    value={form.type === 'Esai' ? '' : form.point}
+                    disabled={form.type === 'Esai'}
                     onChange={e => setForm(f => ({ ...f, point: e.target.value }))}
-                    className="input-modern"
+                    className={`input-modern ${form.type === 'Esai' ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''}`}
                     min={1}
-                    placeholder="Isi bobot nilai"
+                    placeholder={form.type === 'Esai' ? 'Esai: tidak dinilai otomatis' : 'Isi bobot nilai'}
                   />
                 </div>
                 <div>

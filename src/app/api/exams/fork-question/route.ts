@@ -117,7 +117,8 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const parsedPoint = parseRequiredPoint(questionData?.point);
+    const isEssay = questionData?.type === 'Esai';
+    const parsedPoint = isEssay ? 0 : parseRequiredPoint(questionData?.point);
 
     let parsedOptions = questionData?.options;
     if (typeof parsedOptions === 'string') {
@@ -137,13 +138,26 @@ export async function POST(request: NextRequest) {
         newQuestionsToInsert.push({
           question_id: 'Q-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
           exam_id: newExamId,
-          type: questionData.type || q.type,
-          content: questionData.content !== undefined ? questionData.content : q.content,
-          image_url: questionData.image_url || questionData.image || '',
+          type: questionData?.type || q.type,
+          content: questionData?.content !== undefined ? questionData.content : q.content,
+          image_url:
+            questionData?.image_url !== undefined
+              ? questionData.image_url
+              : questionData?.image !== undefined
+              ? questionData.image
+              : q.image_url,
           options: parsedOptions !== undefined ? parsedOptions : q.options,
-          correct_answer: questionData.correct_answer !== undefined ? questionData.correct_answer : (questionData.correct || q.correct_answer),
-          is_required: questionData.is_required !== undefined ? questionData.is_required : q.is_required,
-          point: parsedPoint !== null ? parsedPoint : q.point,
+          correct_answer:
+            questionData?.correct_answer !== undefined
+              ? questionData.correct_answer
+              : questionData?.correct !== undefined
+              ? questionData.correct
+              : q.correct_answer,
+          is_required:
+            questionData?.is_required !== undefined
+              ? questionData.is_required
+              : q.is_required,
+          point: isEssay ? 0 : (parsedPoint !== null ? parsedPoint : q.point),
         });
         targetQuestionApplied = true;
       } else {
@@ -173,7 +187,7 @@ export async function POST(request: NextRequest) {
         options: parsedOptions || [],
         correct_answer: questionData.correct_answer || questionData.correct || '',
         is_required: questionData.is_required !== false,
-        point: parsedPoint || 1,
+        point: isEssay ? 0 : (parsedPoint || 1),
       });
     }
 
