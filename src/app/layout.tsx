@@ -8,12 +8,12 @@ import PwaInstallPrompt from './pwa-install-prompt';
 const PWA_ICON_ROOT = '/pwa-icons';
 
 export const metadata: Metadata = {
-  title: 'Ujian Online',
-  description: 'Sistem Ujian Online Terintegrasi',
+  title: 'SIMUTU',
+  description: 'SIMUTU - Sistem Manajemen Ujian Terpadu',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
-    title: 'PSAJ Online',
+    title: 'SIMUTU',
     statusBarStyle: 'default',
   },
   formatDetection: {
@@ -22,6 +22,7 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: '/favicon.ico' },
+      { url: '/icon-simutu.png', sizes: '512x512', type: 'image/png' },
       { url: `${PWA_ICON_ROOT}/icon-192x192.png`, sizes: '192x192', type: 'image/png' },
       { url: `${PWA_ICON_ROOT}/icon-512x512.png`, sizes: '512x512', type: 'image/png' },
     ],

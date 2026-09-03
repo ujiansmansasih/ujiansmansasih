@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 interface AppConfig {
   app_name: string;
@@ -375,6 +376,15 @@ export default function LoginPage() {
 
       {/* Card Login */}
       <div className="relative z-10 w-full max-w-sm fade-in">
+        <div className="mb-3 flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-200/90 hover:text-white bg-slate-900/60 hover:bg-slate-900/90 px-3 py-1.5 rounded-xl border border-white/15 backdrop-blur-md transition-all shadow-sm"
+          >
+            <i className="fas fa-arrow-left text-[10px]" />
+            <span>Beranda SIMUTU</span>
+          </Link>
+        </div>
         <div className="rounded-3xl p-10 shadow-2xl" style={{
           background: 'rgba(255, 255, 255, 0.5)',
           backdropFilter: 'blur(20px)',
