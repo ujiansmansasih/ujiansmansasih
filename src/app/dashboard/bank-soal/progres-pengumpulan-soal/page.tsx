@@ -229,6 +229,9 @@ export default function ProgresPengumpulanSoalPage() {
       setQuestions(parsedQuestions);
       setListMapel(nextMapel);
       setListKelas(nextKelas);
+      if (activeSession.role === 'Guru' && nextMapel.length > 0) {
+        setFilterSubject((prev) => prev || nextMapel[0]);
+      }
       setLastUpdatedAt(new Date());
     } catch (err) {
       setErrorMessage(`Gagal memuat data progres: ${String(err)}`);
@@ -405,7 +408,7 @@ export default function ProgresPengumpulanSoalPage() {
                 onChange={(e) => setFilterSubject(e.target.value)}
                 className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[130px] max-w-[200px]"
               >
-                <option value="">Semua Mapel</option>
+                {subjectOptions.length !== 1 && <option value="">Semua Mapel</option>}
                 {subjectOptions.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
               </select>
             </div>

@@ -480,7 +480,7 @@ export default function BankSoalPage() {
       }
       setListMapel(nextMapel);
       setListKelas(nextKelas);
-      const defaultSubjectFilter = '';
+      const defaultSubjectFilter = (s.role === 'Guru' && nextMapel.length > 0) ? nextMapel[0] : '';
       const defaultKelasFilter = '';
       const defaultTypeFilter = '';
 
@@ -488,8 +488,7 @@ export default function BankSoalPage() {
       setFilterKelas(defaultKelasFilter);
       setFilterType(defaultTypeFilter);
 
-      // Form tambah soal tetap diarahkan ke mapel pertama yang tersedia,
-      // sementara filter daftar default menampilkan semua data.
+      // Form tambah soal tetap diarahkan ke mapel pertama yang tersedia
       setForm(f => ({ ...f, subject: nextMapel[0] || '' }));
 
       const nextBlueprintSubject = defaultSubjectFilter || nextMapel[0] || '';
@@ -1693,7 +1692,6 @@ export default function BankSoalPage() {
     }, {});
 
     const sortedKeys = Object.keys(rawGrouped).sort();
-    const dedupe = isAggregateClassFilter(appliedFilterKelas);
     const displayGrouped: Record<string, BankQuestion[]> = {};
     const visible: BankQuestion[] = [];
     const duplicates: Record<string, number> = {};
@@ -1709,36 +1707,25 @@ export default function BankSoalPage() {
             .filter(Boolean)
         )
       );
+      const concreteClasses = mapelClasses.filter((k) => !isJenjangClass(k));
+      const effectiveClasses = concreteClasses.length > 0 ? concreteClasses : mapelClasses;
 
       // Jika filter kelas spesifik dipilih (misal 'X-1'), target adalah 100 poin (1 paket ujian).
-      // Jika filter semua kelas / jenjang, target dihitung proporsional per jumlah kelas/jenjang unik (kelasCount * 100).
-      const classCount = appliedFilterKelas && !isJenjangClass(appliedFilterKelas) ? 1 : Math.max(1, mapelClasses.length);
+      // Jika filter semua kelas / jenjang, target dihitung proporsional per jumlah kelas unik (kelasCount * 100).
+      const classCount = appliedFilterKelas && !isJenjangClass(appliedFilterKelas) ? 1 : Math.max(1, effectiveClasses.length);
       const computedTarget = classCount * 100;
 
-      if (!dedupe) {
-        displayGrouped[mapel] = list;
-        visible.push(...list);
-        duplicates[mapel] = 0;
-        totalPoin[mapel] = list.reduce((s, q) => s + (q.type === 'Esai' ? 0 : (q.point || 0)), 0);
-        targetPoin[mapel] = computedTarget;
-        continue;
-      }
+      // Urutkan soal per kelas agar rapi dan terstruktur saat menampilkan semua kelas
+      const sortedList = [...list].sort((a, b) => {
+        const classComp = String(a.kelas || '').localeCompare(String(b.kelas || ''), undefined, { numeric: true, sensitivity: 'base' });
+        if (classComp !== 0) return classComp;
+        return 0;
+      });
 
-      const seen = new Set<string>();
-      const uniqueList: BankQuestion[] = [];
-      let uniquePoint = 0;
-      for (const q of list) {
-        const sig = buildQuestionSignature(q);
-        if (seen.has(sig)) continue;
-        seen.add(sig);
-        uniqueList.push(q);
-        if (q.type !== 'Esai') uniquePoint += q.point || 0;
-      }
-
-      displayGrouped[mapel] = uniqueList;
-      visible.push(...uniqueList);
-      duplicates[mapel] = Math.max(0, list.length - uniqueList.length);
-      totalPoin[mapel] = uniquePoint;
+      displayGrouped[mapel] = sortedList;
+      visible.push(...sortedList);
+      duplicates[mapel] = 0;
+      totalPoin[mapel] = sortedList.reduce((s, q) => s + (q.type === 'Esai' ? 0 : (q.point || 0)), 0);
       targetPoin[mapel] = computedTarget;
     }
 
@@ -1747,7 +1734,7 @@ export default function BankSoalPage() {
       groupedByMapel: displayGrouped,
       sortedMapelKeys: sortedKeys,
       visibleQuestions: visible,
-      dedupeAcrossClasses: dedupe,
+      dedupeAcrossClasses: false,
       duplicateRowsByMapel: duplicates,
       totalPoinByMapel: totalPoin,
       targetPoinByMapel: targetPoin,
@@ -1823,21 +1810,45 @@ export default function BankSoalPage() {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
-              <select value={filterSubject} onChange={e => setFilterSubject(e.target.value)} className="input-modern text-sm">
-                <option value="">Semua Mapel</option>
+              <select
+                value={filterSubject}
+                onChange={e => {
+                  const val = e.target.value;
+                  setFilterSubject(val);
+                  if (session) void loadQuestions(session, val, filterKelas, filterType);
+                }}
+                className="input-modern text-sm"
+              >
+                {listMapel.length !== 1 && <option value="">Semua Mapel</option>}
                 {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
-              <select value={filterKelas} onChange={e => setFilterKelas(e.target.value)} className="input-modern text-sm">
+              <select
+                value={filterKelas}
+                onChange={e => {
+                  const val = e.target.value;
+                  setFilterKelas(val);
+                  if (session) void loadQuestions(session, filterSubject, val, filterType);
+                }}
+                className="input-modern text-sm"
+              >
                 <option value="">Semua Kelas</option>
                 {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1">Tipe Soal</label>
-              <select value={filterType} onChange={e => setFilterType(e.target.value)} className="input-modern text-sm">
+              <select
+                value={filterType}
+                onChange={e => {
+                  const val = e.target.value;
+                  setFilterType(val);
+                  if (session) void loadQuestions(session, filterSubject, filterKelas, val);
+                }}
+                className="input-modern text-sm"
+              >
                 <option value="">Semua Tipe</option>
                 {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
@@ -2037,16 +2048,9 @@ export default function BankSoalPage() {
                     );
                   })}
                 </div>
-                {dedupeAcrossClasses && totalDuplicateRows > 0 && (
-                  <div className="text-[11px] text-slate-500">
-                    Mode kelas gabungan aktif: jumlah soal dan poin dihitung per soal unik, tidak mengulang soal yang sama antar kelas.
-                  </div>
-                )}
-                {!dedupeAcrossClasses && (
-                  <div className="text-[11px] text-slate-500">
-                    Target poin untuk kelas terpilih adalah 100 poin.
-                  </div>
-                )}
+                <div className="text-[11px] text-slate-500">
+                  Target poin adalah 100 poin per kelas (total target otomatis menyesuaikan jumlah kelas yang terfilter/terdata).
+                </div>
               </div>
             )}
           </div>
