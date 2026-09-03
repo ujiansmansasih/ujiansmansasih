@@ -30,9 +30,12 @@ interface SubjectExecutionSummary {
 
 interface SubjectScoreStat {
   subject: string;
+  rawSubject?: string;
+  kelas?: string;
   lowest: number;
   highest: number;
   average: number;
+  count?: number;
 }
 
 const DONUT_RADIUS = 54;
@@ -157,6 +160,7 @@ export default function DashboardPage() {
   const [masterSubjects, setMasterSubjects] = useState<string[]>([]);
   const [subjectScoreStats, setSubjectScoreStats] = useState<SubjectScoreStat[]>([]);
   const [selectedMapelGraph, setSelectedMapelGraph] = useState<SubjectScoreStat | null>(null);
+  const [guruScoreClassFilter, setGuruScoreClassFilter] = useState<string>('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -348,18 +352,29 @@ export default function DashboardPage() {
       : 0;
   const pendingArcLength = Math.max(0, DONUT_CIRCUMFERENCE - executedArcLength);
 
-  const scoreChartWidth = Math.max(680, 88 + subjectScoreStats.length * 108);
+  const availableScoreClasses = useMemo(() => {
+    return Array.from(
+      new Set(subjectScoreStats.map((s) => s.kelas).filter(Boolean)) as Set<string>
+    ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }));
+  }, [subjectScoreStats]);
+
+  const displayedScoreStats = useMemo(() => {
+    if (!guruScoreClassFilter) return subjectScoreStats;
+    return subjectScoreStats.filter((s) => s.kelas === guruScoreClassFilter);
+  }, [subjectScoreStats, guruScoreClassFilter]);
+
+  const scoreChartWidth = Math.max(680, 88 + displayedScoreStats.length * 108);
   const scoreChartHeight = 210;
   const scoreChartPad = { top: 8, right: 14, bottom: 30, left: 34 };
   const scorePlotHeight = scoreChartHeight - scoreChartPad.top - scoreChartPad.bottom;
   const scorePlotWidth = scoreChartWidth - scoreChartPad.left - scoreChartPad.right;
-  const scoreGroupStep = subjectScoreStats.length > 0 ? scorePlotWidth / subjectScoreStats.length : 0;
+  const scoreGroupStep = displayedScoreStats.length > 0 ? scorePlotWidth / displayedScoreStats.length : 0;
   const scoreBarWidth = Math.max(10, Math.min(18, scoreGroupStep * 0.18));
   const scoreBarGap = Math.max(3, Math.min(8, scoreBarWidth * 0.35));
   const scoreGroupWidth = scoreBarWidth * 3 + scoreBarGap * 2;
   const scoreTicks = [0, 20, 40, 60, 80, 100];
   const selectedMapelIndex = selectedMapelGraph
-    ? subjectScoreStats.findIndex((s) => s.subject === selectedMapelGraph.subject)
+    ? displayedScoreStats.findIndex((s) => s.subject === selectedMapelGraph.subject)
     : -1;
 
   const summaryCards = isAdminLike
@@ -606,7 +621,26 @@ export default function DashboardPage() {
           <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2 flex-wrap">
               <i className="fas fa-chart-bar text-blue-500 text-xs" />
-              <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading">Statistik Nilai per Mapel</h2>
+              <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading">
+                {session?.role === 'Guru' ? 'Statistik Nilai per Mapel & Kelas' : 'Statistik Nilai per Mapel'}
+              </h2>
+              {availableScoreClasses.length > 1 && (
+                <div className="flex items-center gap-1.5 ml-1">
+                  <span className="text-[11px] font-semibold text-slate-500 hidden sm:inline">Kelas:</span>
+                  <select
+                    value={guruScoreClassFilter}
+                    onChange={(e) => setGuruScoreClassFilter(e.target.value)}
+                    className="h-7 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer shadow-2xs"
+                  >
+                    <option value="">Semua Kelas ({availableScoreClasses.length})</option>
+                    {availableScoreClasses.map((cls) => (
+                      <option key={cls} value={cls}>
+                        Kelas {cls}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <span className="text-[11px] text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
                 <i className="fas fa-mouse-pointer text-[10px]" /> Klik batang grafik untuk perbesar
               </span>
@@ -630,7 +664,7 @@ export default function DashboardPage() {
           <div className="p-3 sm:p-3.5 space-y-2">
             {loading ? (
               <div className="text-center py-12 text-slate-300 text-xs">Memuat grafik...</div>
-            ) : subjectScoreStats.length === 0 ? (
+            ) : displayedScoreStats.length === 0 ? (
               <div className="text-center py-12 text-slate-400 text-xs">
                 <i className="fas fa-chart-column mb-2 block text-xl opacity-30" />
                 Belum ada data nilai mapel yang sudah selesai diujikan.
@@ -664,7 +698,7 @@ export default function DashboardPage() {
                     );
                   })}
 
-                  {subjectScoreStats.map((item, idx) => {
+                  {displayedScoreStats.map((item, idx) => {
                     const centerX = scoreChartPad.left + scoreGroupStep * idx + scoreGroupStep / 2;
                     const groupStartX = centerX - scoreGroupWidth / 2;
                     const bars = [
@@ -722,16 +756,42 @@ export default function DashboardPage() {
                           );
                         })}
 
-                        <text
-                          x={centerX}
-                          y={scoreChartHeight - 6}
-                          textAnchor="middle"
-                          fontSize="10"
-                          fill="#64748b"
-                          className="group-hover:fill-blue-600 group-hover:font-semibold transition-colors"
-                        >
-                          {shortenLabel(item.subject, 10)}
-                        </text>
+                        {item.kelas ? (
+                          <>
+                            <text
+                              x={centerX}
+                              y={scoreChartHeight - 15}
+                              textAnchor="middle"
+                              fontSize="9"
+                              fill="#64748b"
+                              className="group-hover:fill-blue-600 font-medium transition-colors"
+                            >
+                              {shortenLabel(item.rawSubject || item.subject, 10)}
+                            </text>
+                            <text
+                              x={centerX}
+                              y={scoreChartHeight - 3}
+                              textAnchor="middle"
+                              fontSize="10"
+                              fill="#2563eb"
+                              fontWeight="bold"
+                              className="group-hover:fill-blue-700 transition-colors"
+                            >
+                              {item.kelas}
+                            </text>
+                          </>
+                        ) : (
+                          <text
+                            x={centerX}
+                            y={scoreChartHeight - 6}
+                            textAnchor="middle"
+                            fontSize="10"
+                            fill="#64748b"
+                            className="group-hover:fill-blue-600 group-hover:font-semibold transition-colors"
+                          >
+                            {shortenLabel(item.subject, 12)}
+                          </text>
+                        )}
                       </g>
                     );
                   })}
@@ -739,12 +799,12 @@ export default function DashboardPage() {
               </div>
             )}
             <p className="text-[10px] text-slate-400 mt-1 flex items-center justify-between">
-              <span>* Nilai terendah, rata-rata, dan tertinggi per mapel yang selesai diujikan.</span>
+              <span>* Nilai terendah, rata-rata, dan tertinggi per mapel/kelas yang selesai diujikan.</span>
               <span
                 className="text-blue-600 font-medium cursor-pointer hover:underline"
-                onClick={() => subjectScoreStats.length > 0 && setSelectedMapelGraph(subjectScoreStats[0])}
+                onClick={() => displayedScoreStats.length > 0 && setSelectedMapelGraph(displayedScoreStats[0])}
               >
-                Perbesar grafik mapel &rarr;
+                Perbesar grafik &rarr;
               </span>
             </p>
           </div>
@@ -768,11 +828,23 @@ export default function DashboardPage() {
                   <i className="fas fa-chart-column text-sm" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-base font-bold text-slate-800 font-heading truncate">
-                    {selectedMapelGraph.subject}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Rincian grafik &amp; pencapaian nilai siswa (Skala 0 - 100)
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-base font-bold text-slate-800 font-heading truncate">
+                      {selectedMapelGraph.rawSubject || selectedMapelGraph.subject}
+                    </h3>
+                    {selectedMapelGraph.kelas && (
+                      <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                        Kelas {selectedMapelGraph.kelas}
+                      </span>
+                    )}
+                    {Boolean(selectedMapelGraph.count) && (
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        {selectedMapelGraph.count} Siswa Selesai
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Rincian statistik &amp; pencapaian nilai siswa (Skala 0 - 100)
                   </p>
                 </div>
               </div>
@@ -880,24 +952,24 @@ export default function DashboardPage() {
                 <button
                   onClick={() => {
                     if (selectedMapelIndex > 0) {
-                      setSelectedMapelGraph(subjectScoreStats[selectedMapelIndex - 1]);
+                      setSelectedMapelGraph(displayedScoreStats[selectedMapelIndex - 1]);
                     }
                   }}
                   disabled={selectedMapelIndex <= 0}
                   className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                 >
-                  <i className="fas fa-chevron-left mr-1" /> Mapel Sebelumnya
+                  <i className="fas fa-chevron-left mr-1" /> Sebelumnya
                 </button>
                 <button
                   onClick={() => {
-                    if (selectedMapelIndex < subjectScoreStats.length - 1) {
-                      setSelectedMapelGraph(subjectScoreStats[selectedMapelIndex + 1]);
+                    if (selectedMapelIndex < displayedScoreStats.length - 1) {
+                      setSelectedMapelGraph(displayedScoreStats[selectedMapelIndex + 1]);
                     }
                   }}
-                  disabled={selectedMapelIndex >= subjectScoreStats.length - 1}
+                  disabled={selectedMapelIndex >= displayedScoreStats.length - 1}
                   className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                 >
-                  Mapel Berikutnya <i className="fas fa-chevron-right ml-1" />
+                  Berikutnya <i className="fas fa-chevron-right ml-1" />
                 </button>
               </div>
               <button

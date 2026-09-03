@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
-import { filterRowsByGuruScope } from '@/lib/guru-scope';
+import { filterRowsByGuruScope, canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { parseClassCsv } from '@/lib/class-utils';
 
 type ExamRow = {
   exam_id: string;
@@ -14,12 +15,15 @@ type ExamRow = {
 
 type ResponseRow = {
   exam_id: string;
+  user_id: string | null;
   score: number | string | null;
   status: string | null;
 };
 
 type SubjectAggregate = {
   subject: string;
+  rawSubject: string;
+  kelas?: string;
   min: number;
   max: number;
   sum: number;
@@ -40,6 +44,10 @@ function normalizeSubject(raw: unknown): string {
   return String(raw || '').trim();
 }
 
+function normalizeText(raw: unknown): string {
+  return String(raw || '').trim();
+}
+
 function parseScore(raw: unknown): number | null {
   const numeric = Number(raw);
   if (!Number.isFinite(numeric)) return null;
@@ -51,6 +59,8 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const userID = searchParams.get('userID');
   const token = searchParams.get('token');
+  const filterKelasParam = normalizeText(searchParams.get('kelas'));
+  const groupByParam = normalizeText(searchParams.get('groupBy'));
 
   if (!userID || !token) {
     return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
@@ -73,16 +83,13 @@ export async function GET(request: NextRequest) {
   }
 
   const activeJenisUjian = await getActiveJenisUjian();
-  const now = new Date();
   const examRows = ((examsData || []) as ExamRow[]).filter((row) => {
     if (!row.jenis_ujian) {
       if (activeJenisUjian !== DEFAULT_JENIS_UJIAN) return false;
     } else if (row.jenis_ujian !== activeJenisUjian) {
       return false;
     }
-    const endDate = parseDateSafe(row.end_date);
-    if (!endDate) return false;
-    return endDate.getTime() <= now.getTime();
+    return true;
   });
 
   const visibleExamRows = user.role === 'Guru'
@@ -98,42 +105,103 @@ export async function GET(request: NextRequest) {
     return NextResponse.json([]);
   }
 
-  const examIdToSubject = new Map<string, string>();
+  const examMap = new Map<string, ExamRow>();
   for (const exam of visibleExamRows) {
-    const subject = normalizeSubject(exam.subject);
-    if (!subject) continue;
-    examIdToSubject.set(String(exam.exam_id), subject);
+    const id = normalizeText(exam.exam_id);
+    if (id) examMap.set(id, exam);
   }
 
-  const examIds = Array.from(examIdToSubject.keys());
+  const examIds = Array.from(examMap.keys());
   if (examIds.length === 0) return NextResponse.json([]);
 
   const { data: responsesData, error: responsesError } = await supabaseAdmin
     .from('responses')
-    .select('exam_id, score, status')
+    .select('exam_id, user_id, score, status')
     .in('exam_id', examIds);
 
   if (responsesError) {
     return NextResponse.json({ error: 'Gagal memuat data nilai.' }, { status: 500 });
   }
 
-  const perSubject = new Map<string, SubjectAggregate>();
-  for (const row of (responsesData || []) as ResponseRow[]) {
+  const validResponses = ((responsesData || []) as ResponseRow[]).filter((row) => {
     const status = normalizeStatus(row.status);
-    if (status !== 'completed' && status !== 'selesai' && status !== 'curang') continue;
+    return (status === 'completed' || status === 'selesai' || status === 'curang') && parseScore(row.score) !== null;
+  });
 
-    const examId = String(row.exam_id || '');
-    const subject = examIdToSubject.get(examId);
+  if (validResponses.length === 0) {
+    return NextResponse.json([]);
+  }
+
+  // Ambil kelas spesifik siswa dari tabel users
+  const isGuru = user.role === 'Guru';
+  const shouldGroupByClass = isGuru || groupByParam === 'class' || Boolean(filterKelasParam);
+
+  const studentUserIds = Array.from(
+    new Set(validResponses.map((row) => normalizeText(row.user_id)).filter(Boolean))
+  );
+
+  let studentClassMap = new Map<string, string>();
+  if (studentUserIds.length > 0) {
+    // Supabase in() batasi per batch jika sangat banyak
+    const batchSize = 200;
+    for (let i = 0; i < studentUserIds.length; i += batchSize) {
+      const chunk = studentUserIds.slice(i, i + batchSize);
+      const { data: studentUsers } = await supabaseAdmin
+        .from('users')
+        .select('user_id, kelas')
+        .in('user_id', chunk);
+
+      for (const su of studentUsers || []) {
+        const uid = normalizeText((su as { user_id?: string }).user_id);
+        const cls = normalizeText((su as { kelas?: string }).kelas);
+        if (uid && cls) {
+          studentClassMap.set(uid, cls);
+        }
+      }
+    }
+  }
+
+  const perAggregate = new Map<string, SubjectAggregate>();
+
+  for (const row of validResponses) {
+    const examId = normalizeText(row.exam_id);
+    const exam = examMap.get(examId);
+    if (!exam) continue;
+
+    const subject = normalizeSubject(exam.subject);
     if (!subject) continue;
 
     const score = parseScore(row.score);
     if (score === null) continue;
 
-    const key = subject.toLowerCase();
-    const current = perSubject.get(key);
+    const studentId = normalizeText(row.user_id);
+    const studentClass = studentClassMap.get(studentId) || parseClassCsv(exam.kelas)[0] || '-';
+
+    // Jika filter kelas diberikan pada query parameter
+    if (filterKelasParam && studentClass.toLowerCase() !== filterKelasParam.toLowerCase()) {
+      continue;
+    }
+
+    // Untuk role Guru, pastikan guru mengampu mapel dan kelas spesifik tersebut
+    if (isGuru) {
+      const isAssigned = canGuruAccessScope(user.kelas || '', subject, studentClass);
+      if (!isAssigned) continue;
+    }
+
+    const key = shouldGroupByClass
+      ? `${subject.toLowerCase()}:::${studentClass.toLowerCase()}`
+      : subject.toLowerCase();
+
+    const displaySubject = shouldGroupByClass && studentClass && studentClass !== '-'
+      ? `${subject} (${studentClass})`
+      : subject;
+
+    const current = perAggregate.get(key);
     if (!current) {
-      perSubject.set(key, {
-        subject,
+      perAggregate.set(key, {
+        subject: displaySubject,
+        rawSubject: subject,
+        kelas: shouldGroupByClass ? studentClass : undefined,
         min: score,
         max: score,
         sum: score,
@@ -148,18 +216,28 @@ export async function GET(request: NextRequest) {
     current.count += 1;
   }
 
-  const result = Array.from(perSubject.values())
+  const result = Array.from(perAggregate.values())
     .filter((item) => item.count > 0)
     .map((item) => {
       const average = item.sum / item.count;
       return {
         subject: item.subject,
-        lowest: Number(item.min.toFixed(2)),
-        highest: Number(item.max.toFixed(2)),
-        average: Number(average.toFixed(2)),
+        rawSubject: item.rawSubject,
+        kelas: item.kelas,
+        lowest: Number(item.min.toFixed(1)),
+        highest: Number(item.max.toFixed(1)),
+        average: Number(average.toFixed(1)),
+        count: item.count,
       };
     })
-    .sort((a, b) => a.subject.localeCompare(b.subject, 'id', { sensitivity: 'base' }));
+    .sort((a, b) => {
+      const cmpSubject = a.rawSubject.localeCompare(b.rawSubject, 'id', { sensitivity: 'base' });
+      if (cmpSubject !== 0) return cmpSubject;
+      if (a.kelas && b.kelas) {
+        return a.kelas.localeCompare(b.kelas, 'id', { numeric: true, sensitivity: 'base' });
+      }
+      return a.subject.localeCompare(b.subject, 'id', { sensitivity: 'base' });
+    });
 
   return NextResponse.json(result);
 }
