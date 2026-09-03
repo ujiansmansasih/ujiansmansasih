@@ -403,16 +403,14 @@ export default function LoginPage() {
         <div className="rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-2xl bg-gradient-to-b from-slate-900/90 via-slate-900/95 to-slate-950/95 border border-white/15 backdrop-blur-2xl text-slate-100">
           <div className="text-center mb-6">
             <div className="flex justify-center mb-3">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 p-0.5 shadow-lg shadow-blue-500/30 ring-1 ring-white/20 flex items-center justify-center overflow-hidden">
-                <img
-                  src={config.app_logo || '/icon-simutu.webp'}
-                  alt="Logo"
-                  className="w-full h-full object-contain p-1 rounded-xl"
-                  onError={(e) => {
-                    e.currentTarget.src = '/icon-simutu.png';
-                  }}
-                />
-              </div>
+              <img
+                src={config.app_logo || '/icon-simutu.webp'}
+                alt="Logo"
+                className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-[0_8px_16px_rgba(37,99,235,0.4)] transition-transform hover:scale-105"
+                onError={(e) => {
+                  e.currentTarget.src = '/icon-simutu.png';
+                }}
+              />
             </div>
             <h1 className="text-base sm:text-lg font-bold text-white font-heading">{config.app_name}</h1>
             <p className="text-blue-300 text-xs sm:text-sm font-medium mt-0.5">{config.exam_name}</p>
