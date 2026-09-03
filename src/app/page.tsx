@@ -154,21 +154,7 @@ export default function GetStartedPage() {
               </div>
             </div>
 
-            {/* Quick Metrics / Stats Bar */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-3 sm:pt-4 max-w-lg mx-auto lg:mx-0 border-t border-white/10">
-              <div className="p-2 sm:p-3 rounded-xl bg-slate-900/50 border border-white/5 text-center lg:text-left">
-                <p className="text-base sm:text-xl font-extrabold text-blue-400">100%</p>
-                <p className="text-[10px] sm:text-[11px] text-slate-400 leading-tight mt-0.5">Ujian Digital</p>
-              </div>
-              <div className="p-2 sm:p-3 rounded-xl bg-slate-900/50 border border-white/5 text-center lg:text-left">
-                <p className="text-base sm:text-xl font-extrabold text-cyan-400">Real-Time</p>
-                <p className="text-[10px] sm:text-[11px] text-slate-400 leading-tight mt-0.5">Audit & Supervisi</p>
-              </div>
-              <div className="p-2 sm:p-3 rounded-xl bg-slate-900/50 border border-white/5 text-center lg:text-left">
-                <p className="text-base sm:text-xl font-extrabold text-indigo-400">5 Tipe</p>
-                <p className="text-[10px] sm:text-[11px] text-slate-400 leading-tight mt-0.5">Bentuk Soal</p>
-              </div>
-            </div>
+
           </div>
 
           {/* Right Column: Desktop Interactive Visual 3D Logo Showcase */}
