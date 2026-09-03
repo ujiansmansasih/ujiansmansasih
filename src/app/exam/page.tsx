@@ -88,6 +88,38 @@ function serializeAnswersForSync(value: Answers): string {
   }
 }
 
+function playWarningSound(type: 'warning' | 'alert' = 'warning') {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    if (type === 'warning') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(440, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.18);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.22);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.25);
+    } else {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.38);
+    }
+  } catch {
+    // AudioContext might be prevented without user gesture
+  }
+}
+
 export default function ExamPage() {
   const router = useRouter();
   const [session, setSession] = useState<SessionUser | null>(null);
@@ -104,6 +136,10 @@ export default function ExamPage() {
   const [loadError, setLoadError] = useState('');
   const [restoredFromRecovery, setRestoredFromRecovery] = useState(false);
   const [reloadSeq, setReloadSeq] = useState(0);
+  const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg'>('md');
+  const [scratchpadOpen, setScratchpadOpen] = useState(false);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [showFiveMinAlert, setShowFiveMinAlert] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() => {
     if (typeof navigator === 'undefined') return true;
     return navigator.onLine;
@@ -122,6 +158,7 @@ export default function ExamPage() {
   const answersRef = useRef<Answers>({});
   const sessionRef = useRef<SessionUser | null>(null);
   const deadlineHandledRef = useRef(false);
+  const fiveMinAlertHandledRef = useRef(false);
   const violationThrottleRef = useRef<Record<string, number>>({});
   const forceSubmitByViolationRef = useRef(false);
   const kickedOutRef = useRef(false);
@@ -131,6 +168,26 @@ export default function ExamPage() {
   const lastSyncedAnswersRef = useRef(serializeAnswersForSync({}));
   const syncInFlightRef = useRef(false);
   const lastServerValidationAtRef = useRef(0);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('exam_font_size');
+      if (saved === 'sm' || saved === 'md' || saved === 'lg') {
+        setFontSize(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleSetFontSize = (size: 'sm' | 'md' | 'lg') => {
+    setFontSize(size);
+    try {
+      localStorage.setItem('exam_font_size', size);
+    } catch {
+      // ignore
+    }
+  };
 
   const clearExamRecoveryCache = useCallback((s: SessionUser) => {
     if (!s.examData) return;
@@ -383,6 +440,11 @@ export default function ExamPage() {
         if (session.examData) {
           const keys = getExamStorageKeys(session.examData.id, session.userID);
           sessionStorage.setItem(keys.timerKey, String(next));
+        }
+        if (next === 300 && !fiveMinAlertHandledRef.current) {
+          fiveMinAlertHandledRef.current = true;
+          setShowFiveMinAlert(true);
+          playWarningSound('alert');
         }
         if (next <= 0) { clearInterval(timerRef.current!); handleAutoSubmit(); }
         return next;
@@ -662,6 +724,7 @@ export default function ExamPage() {
       // Abaikan kegagalan log, hitungan lokal tetap berjalan.
     }
 
+    playWarningSound('warning');
     if (nextViolation >= MAX_VIOLATIONS) {
       forceSubmitByViolationRef.current = true;
       await logAndForceSubmit();
@@ -1074,19 +1137,64 @@ export default function ExamPage() {
         </div>
       )}
 
-      {/* Progress bar kompak */}
-      <div className="bg-white border-b border-slate-200 sticky top-[76px] sm:top-[57px] z-20">
-        <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2 flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs text-slate-500">
-          <span className="font-bold text-green-600 whitespace-nowrap">{answeredCount}/{questions.length}</span>
-          <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
-            <div className="bg-green-500 h-1.5 rounded-full transition-all"
-              style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }} />
+      {/* Progress bar & Toolbar */}
+      <div className="bg-white border-b border-slate-200 sticky top-[76px] sm:top-[57px] z-20 shadow-xs">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-[200px] max-w-xl">
+            <span className="font-bold text-green-600 whitespace-nowrap">{answeredCount}/{questions.length}</span>
+            <div className="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div className="bg-green-500 h-2 rounded-full transition-all"
+                style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }} />
+            </div>
+            <button onClick={() => setSidebarOpen(v => !v)}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-all whitespace-nowrap flex-shrink-0">
+              <i className="fas fa-th text-xs text-blue-500" />
+              <span>Daftar Soal</span>
+            </button>
           </div>
-          <button onClick={() => setSidebarOpen(v => !v)}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition-all whitespace-nowrap flex-shrink-0">
-            <i className="fas fa-th text-xs" />
-            <span>Soal</span>
-          </button>
+
+          <div className="flex items-center gap-2">
+            {/* Font Size Selector */}
+            <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                onClick={() => handleSetFontSize('sm')}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all ${
+                  fontSize === 'sm' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+                title="Ukuran Huruf Kecil"
+              >
+                A-
+              </button>
+              <button
+                onClick={() => handleSetFontSize('md')}
+                className={`px-2 py-0.5 rounded text-xs font-bold transition-all ${
+                  fontSize === 'md' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+                title="Ukuran Huruf Normal"
+              >
+                A
+              </button>
+              <button
+                onClick={() => handleSetFontSize('lg')}
+                className={`px-2 py-0.5 rounded text-sm font-bold transition-all ${
+                  fontSize === 'lg' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+                title="Ukuran Huruf Besar"
+              >
+                A+
+              </button>
+            </div>
+
+            {/* Scratchpad Button */}
+            <button
+              onClick={() => setScratchpadOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-semibold transition-all"
+              title="Buka Lembar Coretan"
+            >
+              <i className="fas fa-pencil-alt text-amber-600 text-xs" />
+              <span className="hidden sm:inline">Coretan</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1108,20 +1216,33 @@ export default function ExamPage() {
                   <i className={`fas fa-flag ${flagged.has(q.question_id) ? '' : 'far'}`} />
                 </button>
               </div>
-              <div className="question-content question-text whitespace-pre-line text-slate-800 mb-5 sm:mb-6 text-sm sm:text-base leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: q.content }} />
+              <div
+                className={`question-content question-text whitespace-pre-line text-slate-800 mb-5 sm:mb-6 leading-relaxed ${
+                  fontSize === 'sm' ? 'text-xs sm:text-sm' : fontSize === 'lg' ? 'text-base sm:text-lg' : 'text-sm sm:text-base'
+                }`}
+                dangerouslySetInnerHTML={{ __html: q.content }}
+              />
               {q.image_url && (
-                <div className="mb-5 sm:mb-6">
+                <div className="mb-5 sm:mb-6 relative group">
                   <img
                     src={q.image_url}
                     alt="Gambar soal"
                     loading="lazy"
                     decoding="async"
-                    className="w-full h-auto max-w-full max-h-[52vh] sm:max-h-[70vh] object-contain rounded-xl border border-slate-200 bg-white"
+                    onClick={() => setPreviewImage(q.image_url || null)}
+                    className="w-full h-auto max-w-full max-h-[52vh] sm:max-h-[70vh] object-contain rounded-xl border border-slate-200 bg-white cursor-zoom-in hover:shadow-md transition-all"
                   />
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                    <span className="flex items-center gap-1"><i className="fas fa-search-plus" /> Klik gambar untuk memperbesar</span>
+                  </div>
                 </div>
               )}
-              <QuestionInput q={q} answers={answers} setAnswer={setAnswer} />
+              <QuestionInput
+                q={q}
+                answers={answers}
+                setAnswer={setAnswer}
+                fontSizeClass={fontSize === 'sm' ? 'text-xs sm:text-sm' : fontSize === 'lg' ? 'text-base sm:text-lg' : 'text-sm sm:text-base'}
+              />
             </div>
           )}
           <div className="hidden sm:flex gap-3 mt-4">
@@ -1188,6 +1309,62 @@ export default function ExamPage() {
           </div>
         </aside>
       </div>
+
+      {/* Modal Coretan / Scratchpad */}
+      {scratchpadOpen && (
+        <ScratchpadModal onClose={() => setScratchpadOpen(false)} />
+      )}
+
+      {/* Modal Zoom Gambar Soal */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm fade-in"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="relative max-w-4xl max-h-[90vh] bg-white rounded-2xl p-2.5 shadow-2xl flex flex-col items-center"
+            onClick={e => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setPreviewImage(null)}
+              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-slate-900/70 text-white hover:bg-slate-900 flex items-center justify-center transition-all z-10"
+              title="Tutup Preview"
+            >
+              <i className="fas fa-times" />
+            </button>
+            <img
+              src={previewImage}
+              alt="Preview Gambar Soal"
+              className="max-w-full max-h-[80vh] object-contain rounded-xl"
+            />
+            <p className="text-xs text-slate-500 mt-2">Klik area luar atau tombol silang untuk menutup.</p>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Peringatan Sisa Waktu 5 Menit */}
+      {showFiveMinAlert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm fade-in">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 text-center border border-amber-200">
+            <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4 text-2xl animate-bounce">
+              <i className="fas fa-hourglass-half" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-800 mb-2 font-heading">
+              Waktu Ujian Tinggal 5 Menit!
+            </h3>
+            <p className="text-xs text-slate-600 mb-5 leading-relaxed">
+              Sisa waktu pengerjaan Anda tersisa <strong>5 menit</strong> lagi. Periksa kembali jawaban Anda dan pastikan seluruh nomor sudah terjawab.
+            </p>
+            <button
+              onClick={() => setShowFiveMinAlert(false)}
+              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs transition-all shadow-md shadow-amber-500/20"
+            >
+              Saya Mengerti, Lanjutkan
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Modal konfirmasi soal belum dijawab */}
       {confirmModal.show && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -1291,6 +1468,154 @@ export default function ExamPage() {
   );
 }
 
+function ScratchpadModal({ onClose }: { onClose: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [color, setColor] = useState('#1e293b');
+  const [isEraser, setIsEraser] = useState(false);
+  const [isDrawing, setIsDrawing] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * (window.devicePixelRatio || 1);
+    canvas.height = rect.height * (window.devicePixelRatio || 1);
+    ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+  }, []);
+
+  const getPos = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    if ('touches' in e && e.touches.length > 0) {
+      return {
+        x: e.touches[0].clientX - rect.left,
+        y: e.touches[0].clientY - rect.top,
+      };
+    }
+    const mouse = e as React.MouseEvent<HTMLCanvasElement>;
+    return {
+      x: mouse.clientX - rect.left,
+      y: mouse.clientY - rect.top,
+    };
+  };
+
+  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const { x, y } = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.strokeStyle = isEraser ? '#ffffff' : color;
+    ctx.lineWidth = isEraser ? 24 : 3;
+    setIsDrawing(true);
+  };
+
+  const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    if (!isDrawing) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const { x, y } = getPos(e);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const stopDrawing = () => {
+    setIsDrawing(false);
+  };
+
+  const clearCanvas = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs fade-in">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col h-[78vh] sm:h-[82vh] overflow-hidden border border-slate-200">
+        <div className="flex items-center justify-between px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-100 bg-slate-50">
+          <div className="flex items-center gap-2">
+            <i className="fas fa-pencil-alt text-amber-500" />
+            <h3 className="font-bold text-slate-800 text-sm sm:text-base font-heading">Coretan / Scratchpad</h3>
+          </div>
+          <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
+            <button
+              onClick={() => { setIsEraser(false); setColor('#1e293b'); }}
+              className={`w-6 h-6 rounded-full border-2 ${!isEraser && color === '#1e293b' ? 'ring-2 ring-blue-500 scale-110' : ''}`}
+              style={{ background: '#1e293b' }}
+              title="Hitam"
+            />
+            <button
+              onClick={() => { setIsEraser(false); setColor('#2563eb'); }}
+              className={`w-6 h-6 rounded-full border-2 ${!isEraser && color === '#2563eb' ? 'ring-2 ring-blue-500 scale-110' : ''}`}
+              style={{ background: '#2563eb' }}
+              title="Biru"
+            />
+            <button
+              onClick={() => { setIsEraser(false); setColor('#dc2626'); }}
+              className={`w-6 h-6 rounded-full border-2 ${!isEraser && color === '#dc2626' ? 'ring-2 ring-blue-500 scale-110' : ''}`}
+              style={{ background: '#dc2626' }}
+              title="Merah"
+            />
+            <button
+              onClick={() => setIsEraser(true)}
+              className={`px-2 py-1 text-xs font-semibold rounded-lg border transition-all ${isEraser ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+              title="Penghapus"
+            >
+              <i className="fas fa-eraser mr-1" /> Hapus
+            </button>
+            <button
+              onClick={clearCanvas}
+              className="px-2 py-1 text-xs font-semibold rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-all"
+              title="Bersihkan Semua"
+            >
+              <i className="fas fa-trash mr-1" /> Reset
+            </button>
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 ml-1"
+            >
+              <i className="fas fa-times text-base" />
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 relative bg-white touch-none cursor-crosshair">
+          <canvas
+            ref={canvasRef}
+            onMouseDown={startDrawing}
+            onMouseMove={draw}
+            onMouseUp={stopDrawing}
+            onMouseLeave={stopDrawing}
+            onTouchStart={startDrawing}
+            onTouchMove={draw}
+            onTouchEnd={stopDrawing}
+            className="w-full h-full block"
+          />
+        </div>
+        <div className="px-4 py-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span>Gunakan jari atau mouse untuk berhitung/mencoret.</span>
+          <button
+            onClick={onClose}
+            className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const OPTION_PREFIX_PATTERNS: RegExp[] = [
   // Contoh: "A. ...", "A)...", "(A) ..."
   /^(\s*)(?:\([A-Za-z]\)|[A-Za-z][\.\):])(?:\s|&nbsp;|\u00A0)*/i,
@@ -1314,8 +1639,11 @@ function stripOptionPrefixForDisplay(optionHtml: string): string {
   return cleaned;
 }
 
-function QuestionInput({ q, answers, setAnswer }: {
-  q: Question; answers: Answers; setAnswer: (id: string, v: unknown) => void;
+function QuestionInput({ q, answers, setAnswer, fontSizeClass = 'text-sm sm:text-base' }: {
+  q: Question;
+  answers: Answers;
+  setAnswer: (id: string, v: unknown) => void;
+  fontSizeClass?: string;
 }) {
   const opts = Array.isArray(q.options) ? q.options as unknown[] : [];
 
@@ -1331,7 +1659,7 @@ function QuestionInput({ q, answers, setAnswer }: {
               <input type="radio" name={q.question_id} value={text} checked={isChecked}
                 onChange={() => setAnswer(q.question_id, text)} className="sr-only" />
               <div className="custom-radio"><div className="custom-radio-dot" /></div>
-              <span className="question-content" dangerouslySetInnerHTML={{ __html: displayText }} />
+              <span className={`question-content ${fontSizeClass}`} dangerouslySetInnerHTML={{ __html: displayText }} />
             </label>
           );
         })}
@@ -1376,23 +1704,22 @@ function QuestionInput({ q, answers, setAnswer }: {
                   }
                 }} />
               <div className="custom-radio rounded-md"><div className="custom-radio-dot rounded-sm" /></div>
-              <span className="question-content" dangerouslySetInnerHTML={{ __html: displayText }} />
+              <span className={`question-content ${fontSizeClass}`} dangerouslySetInnerHTML={{ __html: displayText }} />
             </label>
           );
         })}
-        {/* <- TARUH DI SINI - setelah opts.map, sebelum </div> penutup */}
-      {kurang && selected.length > 0 && (
-        <div className="mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-xs text-amber-700">
-          <i className="fas fa-info-circle flex-shrink-0" />
+        {kurang && selected.length > 0 && (
+          <div className="mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-xs text-amber-700">
+            <i className="fas fa-info-circle flex-shrink-0" />
             Soal ini membutuhkan minimal 2 jawaban. Periksa kembali apakah ada jawaban lain yang benar.
-        </div>
-      )}
-      {selected.length === 0 && (
-        <div className="mt-2 p-2.5 bg-blue-50 border border-blue-200 rounded-xl flex items-center gap-2 text-xs text-blue-700">
-          <i className="fas fa-info-circle flex-shrink-0" />
-          Pilih minimal 2 jawaban yang benar untuk soal ini.
-        </div>
-      )}
+          </div>
+        )}
+        {selected.length === 0 && (
+          <div className="mt-2 p-2.5 bg-blue-50 border border-blue-200 rounded-xl flex items-center gap-2 text-xs text-blue-700">
+            <i className="fas fa-info-circle flex-shrink-0" />
+            Pilih minimal 2 jawaban yang benar untuk soal ini.
+          </div>
+        )}
       </div>
     );
   }
@@ -1405,7 +1732,7 @@ function QuestionInput({ q, answers, setAnswer }: {
           const stmtText = stripOptionPrefixForDisplay(String(stmt));
           return (
           <div key={i} className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 p-3 sm:p-4 bg-slate-50 rounded-xl border border-slate-200">
-            <div className="flex-1 question-content text-sm" dangerouslySetInnerHTML={{ __html: stmtText }} />
+            <div className={`flex-1 question-content ${fontSizeClass}`} dangerouslySetInnerHTML={{ __html: stmtText }} />
             <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto sm:flex-shrink-0">
               {['Benar', 'Salah'].map(val => (
                 <button key={val}
@@ -1449,7 +1776,7 @@ function QuestionInput({ q, answers, setAnswer }: {
           return (
             <div key={i} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
               {/* Kolom pertanyaan */}
-              <div className="w-full sm:flex-1 p-3 bg-blue-50 rounded-xl border border-blue-100 text-sm font-medium text-blue-800">
+              <div className={`w-full sm:flex-1 p-3 bg-blue-50 rounded-xl border border-blue-100 font-medium text-blue-800 ${fontSizeClass}`}>
                 {pair.q}
               </div>
               <i className="fas fa-arrow-right text-slate-400 hidden sm:block flex-shrink-0" />
@@ -1457,7 +1784,7 @@ function QuestionInput({ q, answers, setAnswer }: {
               <select
                 value={currentVal}
                 onChange={e => setAnswer(q.question_id, { ...jodohAns, [pair.q]: e.target.value })}
-                className={`w-full sm:flex-1 input-modern text-sm ${currentVal ? 'border-green-300 bg-green-50' : ''}`}>
+                className={`w-full sm:flex-1 input-modern ${fontSizeClass} ${currentVal ? 'border-green-300 bg-green-50' : ''}`}>
                 <option value="">-- Pilih jawaban --</option>
                 {allAnswers.map(a => (
                   <option
@@ -1466,7 +1793,7 @@ function QuestionInput({ q, answers, setAnswer }: {
                     disabled={usedByOthers.includes(a)}
                     style={{ color: usedByOthers.includes(a) ? '#94a3b8' : undefined }}
                   >
-                    {usedByOthers.includes(a) ? `v ${a} (sudah dipilih)` : a}
+                    {usedByOthers.includes(a) ? `✓ ${a} (sudah dipilih)` : a}
                   </option>
                 ))}
               </select>
@@ -1491,7 +1818,7 @@ function QuestionInput({ q, answers, setAnswer }: {
       <textarea value={String(answers[q.question_id] || '')}
         onChange={e => setAnswer(q.question_id, e.target.value)}
         rows={6} placeholder="Tuliskan jawaban Anda di sini..."
-        className="w-full p-3 sm:p-4 border-2 border-slate-200 rounded-xl text-sm resize-y focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all"
+        className={`w-full p-3 sm:p-4 border-2 border-slate-200 rounded-xl resize-y focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all ${fontSizeClass}`}
         style={{ userSelect: 'text' }} />
     );
   }
