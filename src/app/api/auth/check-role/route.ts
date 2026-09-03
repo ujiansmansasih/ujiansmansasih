@@ -114,7 +114,7 @@ export async function POST(request: NextRequest) {
       const { data, error } = await supabaseAdmin
         .from('users')
         .select('user_id, role, kelas, is_active, password')
-        .eq('user_id', userId.trim())
+        .ilike('user_id', userId.trim())
         .limit(1);
       if (!error && data) { users = data; break; }
       lastError = error;

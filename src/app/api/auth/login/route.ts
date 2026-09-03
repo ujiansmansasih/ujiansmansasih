@@ -162,7 +162,7 @@ export async function POST(request: NextRequest) {
       const { data, error } = await supabaseAdmin
         .from('users')
         .select('*')
-        .eq('user_id', userId.trim())
+        .ilike('user_id', userId.trim())
         .limit(1);
       if (!error && data && data.length > 0) { users = data; break; }
       if (attempt < 3) await new Promise(r => setTimeout(r, 500 * attempt));
