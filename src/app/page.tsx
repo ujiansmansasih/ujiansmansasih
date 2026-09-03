@@ -138,12 +138,12 @@ export default function GetStartedPage() {
           />
         </div>
 
-        {/* Background Visual Custom untuk Mobile: Margin Atas & Bawah 12px, Margin Kanan & Kiri 10px */}
-        <div className="fixed top-[12px] bottom-[12px] left-[10px] right-[10px] pointer-events-none z-0 overflow-hidden rounded-2xl border border-white/10 shadow-2xl sm:hidden bg-slate-900">
+        {/* Background Visual Custom untuk Mobile: Auto-Resize Presisi Tanpa Terpotong (object-contain) */}
+        <div className="fixed top-[12px] bottom-[12px] left-[10px] right-[10px] pointer-events-none z-0 overflow-hidden rounded-2xl flex items-center justify-center sm:hidden">
           <img
             src={mobileImg}
             alt="Tema Get Started Mobile"
-            className="w-full h-full object-cover object-center rounded-2xl"
+            className="w-full h-full object-contain object-center rounded-2xl"
           />
         </div>
 
