@@ -81,11 +81,8 @@ export default function GetStartedPage() {
             />
           </div>
           <div className="min-w-0">
-            <span className="font-extrabold text-base sm:text-xl tracking-tight text-white flex items-center gap-1.5 font-heading">
+            <span className="font-extrabold text-base sm:text-xl tracking-tight text-white font-heading">
               SIMUTU
-              <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30">
-                PRO
-              </span>
             </span>
             <p className="text-[10px] sm:text-[11px] text-slate-400 truncate hidden xs:block">Sistem Manajemen Ujian Terpadu</p>
           </div>
@@ -111,7 +108,7 @@ export default function GetStartedPage() {
       <main className="relative z-10 flex-1 flex flex-col justify-center max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-8 sm:py-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           
-          {/* Left Column: Headline & CTA */}
+          {/* Left Column: Headline & Stats */}
           <div className="lg:col-span-7 space-y-5 sm:space-y-8 text-center lg:text-left">
             {/* School & Active Exam Badge */}
             <div className="inline-flex flex-wrap items-center justify-center lg:justify-start gap-1.5 sm:gap-2">
@@ -134,7 +131,7 @@ export default function GetStartedPage() {
                 </span>
               </h1>
               <p className="text-slate-300 text-xs sm:text-base lg:text-lg max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal pt-1 sm:pt-2">
-                Platform pelaksanaan dan evaluasi ujian online berbasis komputer terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
+                Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
               </p>
             </div>
 
@@ -153,37 +150,17 @@ export default function GetStartedPage() {
                       }}
                     />
                   </div>
-                  <h3 className="text-sm font-extrabold text-white tracking-wide">SIMUTU PLATFORM</h3>
+                  <h3 className="text-sm font-extrabold text-white tracking-wide">SIMUTU</h3>
                   <p className="text-[10px] text-blue-300 font-medium">Ujian Nyaman • Tertib • Akurat</p>
                 </div>
               </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 sm:gap-3.5 pt-1">
-              <Link
-                href="/login"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 sm:px-7 py-3.5 sm:py-4 min-h-[48px] rounded-xl sm:rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-sm sm:text-base font-extrabold shadow-xl shadow-blue-600/35 hover:shadow-blue-500/50 hover:scale-[1.02] active:scale-[0.98] transition-all ring-2 ring-white/20 touch-manipulation"
-              >
-                <i className="fas fa-play-circle text-base sm:text-lg text-cyan-300" />
-                <span>Mulai Ujian Sekarang</span>
-                <i className="fas fa-chevron-right text-xs opacity-75 ml-1" />
-              </Link>
-
-              <a
-                href="#fitur"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 sm:py-4 min-h-[44px] rounded-xl sm:rounded-2xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs sm:text-sm font-bold border border-slate-700/80 hover:border-slate-600 transition-all backdrop-blur-sm touch-manipulation"
-              >
-                <i className="fas fa-th-large text-slate-400" />
-                <span>Jelajahi Fitur</span>
-              </a>
             </div>
 
             {/* Quick Metrics / Stats Bar */}
             <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-3 sm:pt-4 max-w-lg mx-auto lg:mx-0 border-t border-white/10">
               <div className="p-2 sm:p-3 rounded-xl bg-slate-900/50 border border-white/5 text-center lg:text-left">
                 <p className="text-base sm:text-xl font-extrabold text-blue-400">100%</p>
-                <p className="text-[10px] sm:text-[11px] text-slate-400 leading-tight mt-0.5">Computer Based</p>
+                <p className="text-[10px] sm:text-[11px] text-slate-400 leading-tight mt-0.5">Ujian Digital</p>
               </div>
               <div className="p-2 sm:p-3 rounded-xl bg-slate-900/50 border border-white/5 text-center lg:text-left">
                 <p className="text-base sm:text-xl font-extrabold text-cyan-400">Real-Time</p>
@@ -221,7 +198,7 @@ export default function GetStartedPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <h3 className="text-xl font-extrabold text-white tracking-wide">SIMUTU PLATFORM</h3>
+                  <h3 className="text-xl font-extrabold text-white tracking-wide">SIMUTU</h3>
                   <p className="text-xs text-blue-300 font-medium">Ujian Nyaman • Tertib • Akurat</p>
                 </div>
 
