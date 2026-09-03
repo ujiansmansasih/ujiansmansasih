@@ -27,8 +27,12 @@ interface DetailData {
   };
   student: { nama: string; kelas: string };
   questions: Array<{
-    question_id: string; type: string; content: string;
-    options: unknown; correct_answer: string; point: number;
+    question_id: string;
+    type: string;
+    content: string;
+    options: unknown;
+    correct_answer: string;
+    point: number;
   }>;
   exam: { subject: string; kelas: string; start_date: string };
 }
@@ -40,9 +44,12 @@ export default function HasilUjianPage() {
   const [results, setResults] = useState<StudentResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [filterClass, setFilterClass] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
   const [detailData, setDetailData] = useState<DetailData | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
+  const [detailFilterTab, setDetailFilterTab] = useState<'all' | 'wrong' | 'correct' | 'essay'>('all');
 
   // State penilaian esai
   const [essayScores, setEssayScores] = useState<Record<string, number>>({});
@@ -76,7 +83,7 @@ export default function HasilUjianPage() {
     style.id = 'print-style';
     style.innerHTML = `
       @media print {
-        @page { size: A4 portrait; margin: 10mm 12mm; }
+        @page { size: A4 portrait; margin: 8mm 10mm; }
         body * { display: none !important; }
         #print-root,
         #print-root * { display: block !important; }
@@ -104,7 +111,13 @@ export default function HasilUjianPage() {
   }, []);
 
   useEffect(() => {
-    if (!selectedExam) return;
+    if (!selectedExam) {
+      setResults([]);
+      return;
+    }
+    setFilterClass('');
+    setFilterStatus('');
+    setSelectedResponses(new Set());
     const s = (() => {
       try {
         const raw = sessionStorage.getItem('ujianSession');
@@ -129,51 +142,41 @@ export default function HasilUjianPage() {
     void loadSelectedResults();
   }, [selectedExam]);
 
-  async function loadResults() {
-    const s = (() => {
-      try {
-        const raw = sessionStorage.getItem('ujianSession');
-        return raw ? JSON.parse(raw) : null;
-      } catch { return null; }
-    })();
-    if (!s || !selectedExam) return;
-    setLoading(true);
-    const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${s.userID}&token=${s.token}`);
-    const data = await res.json();
-    setResults(Array.isArray(data) ? data : []);
-    setLoading(false);
-  }
-
   async function loadDetail(responseId: string) {
     if (!session) return;
     setDetailLoading(true);
     setShowDetail(true);
     setActiveResponseId(responseId);
     setEssaySaved(false);
+    setDetailFilterTab('all');
 
-    const res = await fetch(`/api/responses/detail?responseId=${responseId}&userID=${session.userID}&token=${session.token}`);
-    const data = await res.json();
-    setDetailData(data);
+    try {
+      const res = await fetch(`/api/responses/detail?responseId=${responseId}&userID=${session.userID}&token=${session.token}`);
+      const data = await res.json();
+      setDetailData(data);
 
-    // Load nilai esai yang sudah tersimpan
-    if (data?.response?.answers_json) {
-      const saved: Record<string, number> = {};
-      const aj = data.response.answers_json as Record<string, unknown>;
-      for (const [k, v] of Object.entries(aj)) {
-        if (k.startsWith('__essay_score__')) {
-          const qid = k.replace('__essay_score__', '');
-          const parsed = parseFloat(String(v));
-          if (Number.isFinite(parsed)) {
-            saved[qid] = parsed;
+      // Load nilai esai yang sudah tersimpan
+      if (data?.response?.answers_json) {
+        const saved: Record<string, number> = {};
+        const aj = data.response.answers_json as Record<string, unknown>;
+        for (const [k, v] of Object.entries(aj)) {
+          if (k.startsWith('__essay_score__')) {
+            const qid = k.replace('__essay_score__', '');
+            const parsed = parseFloat(String(v));
+            if (Number.isFinite(parsed)) {
+              saved[qid] = parsed;
+            }
           }
         }
+        setEssayScores(saved);
+      } else {
+        setEssayScores({});
       }
-      setEssayScores(saved);
-    } else {
-      setEssayScores({});
+    } catch {
+      setDetailData(null);
+    } finally {
+      setDetailLoading(false);
     }
-
-    setDetailLoading(false);
   }
 
   async function saveEssayScores() {
@@ -193,11 +196,9 @@ export default function HasilUjianPage() {
     const data = await res.json();
     if (data.success) {
       setEssaySaved(true);
-      // Update score di daftar siswa
       setResults(prev => prev.map(r =>
         r.responseId === activeResponseId ? { ...r, score: data.newScore } : r
       ));
-      // Update detailData score
       setDetailData(prev => prev
         ? { ...prev, response: { ...prev.response, score: data.newScore } }
         : prev
@@ -223,14 +224,15 @@ export default function HasilUjianPage() {
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Sertifikat Hasil Ujian</title>
+  <title>Sertifikat Hasil Ujian - ${detailData.student?.nama || 'Siswa'}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: Arial, sans-serif; font-size: 10px; color: #1e293b; background: white; padding: 12px 16px; }
-    @page { size: A4 portrait; margin: 10mm 12mm; }
+    @page { size: A4 portrait; margin: 8mm 10mm; }
     @media print {
       body { padding: 0; }
       button { display: none !important; }
+      .no-print { display: none !important; }
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -300,9 +302,9 @@ ${htmlContent}
     q: DetailData['questions'][0],
     rawAns: unknown,
     allAnswers: Record<string, unknown> = {}
-  ): { text: string; color: string } {
+  ): { text: string; color: string; isCorrect: boolean } {
     if (rawAns === undefined || rawAns === null || rawAns === '') {
-      return { text: 'Tidak dijawab', color: '#94a3b8' };
+      return { text: 'Tidak dijawab', color: '#94a3b8', isCorrect: false };
     }
 
     if (q.type === 'PG') {
@@ -311,12 +313,13 @@ ${htmlContent}
       return {
         text: truncateText(answer, 44),
         color: ok ? '#16a34a' : '#dc2626',
+        isCorrect: ok,
       };
     }
 
     if (q.type === 'PG_KOMPLEKS') {
       const arr = Array.isArray(rawAns) ? rawAns as string[] : [];
-      if (arr.length === 0) return { text: 'Tidak dijawab', color: '#94a3b8' };
+      if (arr.length === 0) return { text: 'Tidak dijawab', color: '#94a3b8', isCorrect: false };
       const labels = arr.map(a => truncateText(String(a), 22));
       let keyTokens: string[] = [];
       try {
@@ -328,7 +331,7 @@ ${htmlContent}
       const ansNorm = Array.from(new Set(arr.map(v => resolveOptionToken(q.options, String(v)))));
       const keyNorm = Array.from(new Set(keyTokens.map(v => resolveOptionToken(q.options, String(v)))));
       const ok = keyNorm.length > 0 && ansNorm.length === keyNorm.length && keyNorm.every(v => ansNorm.includes(v));
-      return { text: labels.join(', '), color: ok ? '#16a34a' : '#dc2626' };
+      return { text: labels.join(', '), color: ok ? '#16a34a' : '#dc2626', isCorrect: ok };
     }
 
     if (q.type === 'BS') {
@@ -353,6 +356,7 @@ ${htmlContent}
       return {
         text: parts.length ? truncateText(parts.join(' | '), 56) : 'Tidak dijawab',
         color: ok ? '#16a34a' : '#dc2626',
+        isCorrect: ok,
       };
     }
 
@@ -364,6 +368,7 @@ ${htmlContent}
       return {
         text: parts.length ? truncateText(parts.join(', '), 56) : 'Tidak dijawab',
         color: ok ? '#16a34a' : '#dc2626',
+        isCorrect: ok,
       };
     }
 
@@ -378,10 +383,10 @@ ${htmlContent}
     } else if (String(q.correct_answer || '').trim()) {
       ok = normalizeText(rawAns) === normalizeText(q.correct_answer);
     } else {
-      return { text: ansText, color: '#94a3b8' };
+      return { text: ansText, color: '#94a3b8', isCorrect: false };
     }
 
-    return { text: ansText, color: ok ? '#16a34a' : '#dc2626' };
+    return { text: ansText, color: ok ? '#16a34a' : '#dc2626', isCorrect: ok };
   }
 
   function hasAnswerValue(v: unknown): boolean {
@@ -465,20 +470,34 @@ ${htmlContent}
     return cleanAns === cleanKey;
   }
 
+  const classOptions = useMemo(() => {
+    const set = new Set<string>();
+    results.forEach((r) => {
+      const c = r.class?.trim();
+      if (c) set.add(c);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [results]);
+
   const normalizedSearch = search.trim().toLowerCase();
   const filtered = useMemo(() => {
-    return results.filter((r) =>
-      r.name?.toLowerCase().includes(normalizedSearch) ||
-      r.studentId?.toLowerCase().includes(normalizedSearch)
-    );
-  }, [results, normalizedSearch]);
+    return results.filter((r) => {
+      const matchSearch =
+        !normalizedSearch ||
+        r.name?.toLowerCase().includes(normalizedSearch) ||
+        r.studentId?.toLowerCase().includes(normalizedSearch) ||
+        r.class?.toLowerCase().includes(normalizedSearch);
+      const matchClass = !filterClass || r.class === filterClass;
+      const matchStatus = !filterStatus || r.status === filterStatus;
+      return matchSearch && matchClass && matchStatus;
+    });
+  }, [results, normalizedSearch, filterClass, filterStatus]);
 
   async function printBatch(responseIds: string[]) {
     if (!session || responseIds.length === 0) return;
     setPrintingBatch(true);
 
     try {
-      // Fetch semua detail siswa yang dipilih
       const allDetails = await Promise.all(
         responseIds.map(async (id) => {
           const res = await fetch(`/api/responses/detail?responseId=${id}&userID=${session.userID}&token=${session.token}`);
@@ -486,7 +505,6 @@ ${htmlContent}
         })
       );
 
-      // Render HTML setiap siswa
       const htmlParts: string[] = [];
       for (let i = 0; i < allDetails.length; i++) {
         const data = allDetails[i];
@@ -627,7 +645,7 @@ ${htmlContent}
                 <div style="font-size:8px;color:#64748b;">Belum</div>
               </div>
               <div style="border:1px solid #bfdbfe;border-radius:7px;padding:6px;text-align:center;background:#eff6ff;">
-                <div style="font-size:13px;font-weight:bold;color:#2563eb;">${objectiveSummary.correct}/${objectiveSummary.total}</div>
+                <div style="font-size:13px;font-weight:bold;color:#2563eb;">${objectiveSummary.correct}/{objectiveSummary.total}</div>
                 <div style="font-size:8px;color:#64748b;">Objektif Benar</div>
               </div>
             </div>
@@ -674,7 +692,7 @@ ${htmlContent}
     body { font-family:Arial,sans-serif; background:white; }
     .student-sheet { break-after: page; page-break-after: always; }
     .student-sheet:last-child { break-after: auto; page-break-after: auto; }
-    @page { size:A4 portrait; margin:10mm 12mm; }
+    @page { size:A4 portrait; margin:8mm 10mm; }
     @media print {
       -webkit-print-color-adjust:exact;
       print-color-adjust:exact;
@@ -708,19 +726,58 @@ ${htmlParts.join('')}
 
   return (
     <>
-        <div className="space-y-3 sm:space-y-4 fade-in">
+      <div className="space-y-3 sm:space-y-4 fade-in">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 font-heading">Hasil Ujian</h1>
-          <p className="text-slate-500 text-sm">Lihat detail jawaban siswa, nilai esai, dan unduh laporan</p>
+          <p className="text-slate-500 text-sm">Lihat detail jawaban siswa, nilai esai, dan unduh laporan sertifikat hasil ujian</p>
         </div>
 
-        <div className="dash-card p-2.5 sm:p-3">
-          <div className="flex flex-col sm:flex-row gap-2">
-            <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern flex-1">
+        <div className="dash-card p-2.5 sm:p-3 space-y-2">
+          <div className="flex flex-col md:flex-row gap-2">
+            <select
+              value={selectedExam}
+              onChange={e => setSelectedExam(e.target.value)}
+              className="input-modern flex-1"
+            >
               <option value="">-- Pilih Ujian --</option>
               {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>)}
             </select>
-            </div>
+            {results.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {classOptions.length > 0 && (
+                  <select
+                    value={filterClass}
+                    onChange={e => setFilterClass(e.target.value)}
+                    className="input-modern text-sm py-2 px-3 min-w-[140px]"
+                  >
+                    <option value="">Semua Kelas ({classOptions.length})</option>
+                    {classOptions.map(cls => (
+                      <option key={cls} value={cls}>Kelas {cls}</option>
+                    ))}
+                  </select>
+                )}
+                <select
+                  value={filterStatus}
+                  onChange={e => setFilterStatus(e.target.value)}
+                  className="input-modern text-sm py-2 px-3 min-w-[140px]"
+                >
+                  <option value="">Semua Status</option>
+                  <option value="Completed">Selesai (Completed)</option>
+                  <option value="In Progress">Sedang Ujian</option>
+                  <option value="Curang">Pelanggaran / Curang</option>
+                </select>
+                {(filterClass || filterStatus || search) && (
+                  <button
+                    onClick={() => { setFilterClass(''); setFilterStatus(''); setSearch(''); }}
+                    className="text-xs px-2.5 py-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 flex items-center gap-1"
+                    title="Reset Filter"
+                  >
+                    <i className="fas fa-rotate-left" /> Reset
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {results.length > 0 && (
@@ -756,14 +813,18 @@ ${htmlParts.join('')}
                   </button>
                 )}
               </div>
-              <input type="text" placeholder="Cari siswa..." value={search}
+              <input
+                type="text"
+                placeholder="Cari siswa / NIS / kelas..."
+                value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="input-modern w-full lg:w-52 text-sm"
-                style={{ userSelect: 'text' } as React.CSSProperties} />
+                className="input-modern w-full lg:w-56 text-sm"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
             </div>
             {filtered.length === 0 ? (
               <div className="p-6 text-center text-slate-400 text-sm">
-                Tidak ada siswa yang sesuai pencarian.
+                Tidak ada siswa yang sesuai pencarian atau filter yang dipilih.
               </div>
             ) : (
               <>
@@ -798,13 +859,22 @@ ${htmlParts.join('')}
 
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="text-slate-600">Kelas <span className="font-semibold">{r.class}</span></span>
-                          <span className="text-slate-400 truncate">{r.submitTime}</span>
+                          <span className="text-slate-400 truncate">{r.submitTime || '-'}</span>
                         </div>
 
-                        <span className="inline-flex text-xs font-bold px-2 py-1 rounded-lg"
-                          style={{ background: p.bg, color: p.color, border: `1px solid ${p.border}` }}>
-                          {p.label}
-                        </span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`badge ${
+                            r.status === 'Completed' ? 'bg-green-100 text-green-700' :
+                            r.status === 'Curang' ? 'bg-red-100 text-red-700' :
+                            'bg-amber-100 text-amber-700'
+                          }`}>
+                            {r.status}
+                          </span>
+                          <span className="inline-flex text-xs font-bold px-2 py-0.5 rounded-lg"
+                            style={{ background: p.bg, color: p.color, border: `1px solid ${p.border}` }}>
+                            {p.label}
+                          </span>
+                        </div>
 
                         <button onClick={() => loadDetail(r.responseId)}
                           className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
@@ -818,13 +888,22 @@ ${htmlParts.join('')}
                 <div className="hidden md:block overflow-x-auto">
                   <table className="table-modern min-w-[760px]">
                     <thead>
-                      <tr><th></th><th>Nama Siswa</th><th>Kelas</th><th>Nilai</th><th>Predikat</th><th>Selesai</th><th>Aksi</th></tr>
+                      <tr>
+                        <th className="w-10"></th>
+                        <th>Nama Siswa</th>
+                        <th>Kelas</th>
+                        <th>Nilai</th>
+                        <th>Predikat</th>
+                        <th>Status</th>
+                        <th>Selesai</th>
+                        <th>Aksi</th>
+                      </tr>
                     </thead>
                     <tbody>
                       {filtered.map(r => {
                         const p = getPredikat(r.score);
                         return (
-                          <tr key={r.responseId} className={selectedResponses.has(r.responseId) ? 'bg-blue-50' : ''}>
+                          <tr key={r.responseId} className={selectedResponses.has(r.responseId) ? 'bg-blue-50/60' : ''}>
                             <td>
                               <input type="checkbox"
                                 checked={selectedResponses.has(r.responseId)}
@@ -843,7 +922,7 @@ ${htmlParts.join('')}
                               <div className="font-semibold text-slate-800 text-sm">{r.name}</div>
                               <div className="text-xs text-slate-400">{r.studentId}</div>
                             </td>
-                            <td className="text-sm">{r.class}</td>
+                            <td className="text-sm font-medium text-slate-600">{r.class}</td>
                             <td>
                               <span className="font-bold text-lg font-heading" style={{ color: p.color }}>
                                 {r.score}<span className="text-xs text-slate-400 font-normal">/100</span>
@@ -855,7 +934,16 @@ ${htmlParts.join('')}
                                 {p.label}
                               </span>
                             </td>
-                            <td className="text-xs text-slate-500">{r.submitTime}</td>
+                            <td>
+                              <span className={`badge ${
+                                r.status === 'Completed' ? 'bg-green-100 text-green-700' :
+                                r.status === 'Curang' ? 'bg-red-100 text-red-700' :
+                                'bg-amber-100 text-amber-700'
+                              }`}>
+                                {r.status}
+                              </span>
+                            </td>
+                            <td className="text-xs text-slate-500">{r.submitTime || '-'}</td>
                             <td>
                               <button onClick={() => loadDetail(r.responseId)}
                                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
@@ -885,7 +973,7 @@ ${htmlParts.join('')}
       {showDetail && (
         <div className="fixed inset-0 z-[1000] flex items-start justify-center p-3 pt-4 overflow-y-auto no-print">
           <div className="fixed inset-0 bg-black/50" onClick={() => setShowDetail(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-3xl mb-6">
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-4xl mb-6">
 
             {/* Toolbar */}
             <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 p-3 border-b border-slate-100 sticky top-0 bg-white rounded-t-2xl z-10">
@@ -895,7 +983,7 @@ ${htmlParts.join('')}
               <div className="w-full sm:w-auto flex items-center justify-end gap-2">
                 <button onClick={printDetail}
                   className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-xl bg-blue-500 text-white text-xs font-semibold hover:bg-blue-600 transition-all">
-                  <i className="fas fa-print" /> Cetak / PDF
+                  <i className="fas fa-print" /> Cetak Lembar Siswa
                 </button>
                 <button onClick={() => setShowDetail(false)}
                   className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
@@ -915,6 +1003,24 @@ ${htmlParts.join('')}
               const objectiveSummary = buildObjectiveTypeSummary(detailData.questions, answers);
               const answerSummary = buildAnswerSummary(detailData.questions, answers);
               const typeEntries = Object.entries(answerSummary.byType);
+
+              const correctCount = detailData.questions.filter(q => {
+                const ans = getAnswerPreview(q, answers[q.question_id], answers);
+                return ans.isCorrect;
+              }).length;
+              const wrongCount = detailData.questions.filter(q => {
+                const ans = getAnswerPreview(q, answers[q.question_id], answers);
+                return !ans.isCorrect && q.type !== 'Esai';
+              }).length;
+              const essayCount = detailData.questions.filter(q => q.type === 'Esai').length;
+
+              const filteredQuestionsForView = detailData.questions.filter(q => {
+                const ans = getAnswerPreview(q, answers[q.question_id], answers);
+                if (detailFilterTab === 'wrong') return !ans.isCorrect && q.type !== 'Esai';
+                if (detailFilterTab === 'correct') return ans.isCorrect;
+                if (detailFilterTab === 'essay') return q.type === 'Esai';
+                return true;
+              });
 
               return (
                 <div>
@@ -966,7 +1072,6 @@ ${htmlParts.join('')}
                                   <p className="text-[13px] text-slate-700 font-medium"
                                     dangerouslySetInnerHTML={{ __html: q.content }} />
                                 </div>
-                                {/* Input nilai */}
                                 <div className="flex-shrink-0 flex flex-col items-center gap-1">
                                   <label className="text-xs text-slate-500 font-semibold">Nilai</label>
                                   <div className="flex items-center gap-1">
@@ -1001,7 +1106,6 @@ ${htmlParts.join('')}
                                   )}
                                 </div>
                               </div>
-                              {/* Jawaban siswa */}
                               <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
                                 <p className="text-xs text-slate-400 font-semibold mb-1">Jawaban siswa:</p>
                                 <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
@@ -1023,6 +1127,53 @@ ${htmlParts.join('')}
                       )}
                     </div>
                   )}
+
+                  {/* Filter tab interaktif di modal */}
+                  <div className="no-print px-4 pt-2 flex items-center gap-2 border-b border-slate-100 overflow-x-auto">
+                    <span className="text-xs font-semibold text-slate-500 mr-1">Filter Butir:</span>
+                    <button
+                      onClick={() => setDetailFilterTab('all')}
+                      className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                        detailFilterTab === 'all'
+                          ? 'bg-blue-500 text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      Semua ({detailData.questions.length})
+                    </button>
+                    <button
+                      onClick={() => setDetailFilterTab('wrong')}
+                      className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                        detailFilterTab === 'wrong'
+                          ? 'bg-red-500 text-white shadow-sm'
+                          : 'bg-red-50 text-red-600 hover:bg-red-100'
+                      }`}
+                    >
+                      <i className="fas fa-times-circle" /> Salah ({wrongCount})
+                    </button>
+                    <button
+                      onClick={() => setDetailFilterTab('correct')}
+                      className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                        detailFilterTab === 'correct'
+                          ? 'bg-green-600 text-white shadow-sm'
+                          : 'bg-green-50 text-green-700 hover:bg-green-100'
+                      }`}
+                    >
+                      <i className="fas fa-check-circle" /> Benar ({correctCount})
+                    </button>
+                    {essayCount > 0 && (
+                      <button
+                        onClick={() => setDetailFilterTab('essay')}
+                        className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                          detailFilterTab === 'essay'
+                            ? 'bg-amber-500 text-white shadow-sm'
+                            : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                        }`}
+                      >
+                        <i className="fas fa-pen" /> Esai ({essayCount})
+                      </button>
+                    )}
+                  </div>
 
                   {/* Laporan cetak */}
                   <div id="print-content" style={{ fontFamily: 'Arial, sans-serif' }}>
@@ -1173,12 +1324,13 @@ ${htmlParts.join('')}
                           </tr>
                         </thead>
                         <tbody>
-                          {detailData.questions.map((q, idx) => {
+                          {filteredQuestionsForView.map((q, idx) => {
+                            const originalIdx = detailData.questions.findIndex(x => x.question_id === q.question_id);
                             const ans = getAnswerPreview(q, answers[q.question_id], answers);
                             return (
                               <tr key={q.question_id} style={{ background: idx % 2 ? '#f8fafc' : 'white' }}>
                                 <td style={{ padding: '2px 4px', textAlign: 'center', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '8px', color: '#64748b' }}>
-                                  {idx + 1}
+                                  {originalIdx >= 0 ? originalIdx + 1 : idx + 1}
                                 </td>
                                 <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '8px', color: '#334155', whiteSpace: 'nowrap' }}>
                                   {typeLabel(q.type)}
@@ -1215,4 +1367,3 @@ ${htmlParts.join('')}
     </>
   );
 }
-
