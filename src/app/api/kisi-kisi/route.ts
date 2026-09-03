@@ -332,17 +332,9 @@ export async function GET(request: NextRequest) {
 
   if (user.role === 'Guru') {
     rows = filterRowsByGuruScope(rows, user.kelas || '', row => row.subject, row => row.kelas) as KisiKisiRow[];
-  } else if (user.role === 'Kepala Sekolah') {
-    const { data: guruUsers, error: guruError } = await supabaseAdmin
-      .from('users')
-      .select('user_id')
-      .eq('role', 'Guru');
-    if (guruError) {
-      return NextResponse.json({ error: `Gagal membaca data guru: ${guruError.message}` }, { status: 500 });
-    }
-    const guruIds = new Set((guruUsers || []).map(row => normalizeText((row as { user_id?: string }).user_id)));
-    rows = rows.filter(row => guruIds.has(normalizeText(row.created_by)));
   }
+  // Catatan: Admin dan Kepala Sekolah dapat melihat seluruh Administrasi Soal (kisi-kisi) semua mapel & kelas
+
   if (kelas) {
     rows = rows.filter((row) => matchesClassFilter(row.kelas, kelas));
   }
@@ -368,12 +360,34 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // Fallback mapel -> nama guru (untuk data dengan legacy ID seperti guru007, guru002, dll.)
+  const subjectTeacherMap = new Map<string, string>();
+  try {
+    const { data: guruList } = await supabaseAdmin
+      .from('users')
+      .select('nama, kelas')
+      .eq('role', 'Guru');
+    for (const g of guruList || []) {
+      const tokens = String(g.kelas || '').split(',').map(t => t.trim());
+      for (const t of tokens) {
+        const sub = t.split(':')[0]?.trim();
+        if (sub && !subjectTeacherMap.has(sub.toLowerCase())) {
+          subjectTeacherMap.set(sub.toLowerCase(), normalizeText(g.nama));
+        }
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+
   const responseRows: KisiKisiResponseRow[] = rows.map((row) => {
     const creatorId = normalizeText(row.created_by);
+    const subKey = normalizeText(row.subject).toLowerCase();
+    const resolvedName = creatorNameMap.get(creatorId) || subjectTeacherMap.get(subKey) || creatorId || '-';
     return {
       ...row,
       kelas: toJenjangClassLabel(row.kelas),
-      created_by_name: creatorNameMap.get(creatorId) || creatorId || '-',
+      created_by_name: resolvedName,
     };
   });
 
