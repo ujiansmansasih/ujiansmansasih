@@ -168,9 +168,13 @@ export default function KartuUjianPage() {
         const cfgRes = await fetch("/api/config");
         const cfg = await cfgRes.json();
 
-        const siswa = (Array.isArray(users) ? users : []).filter(
-          (u: Student) => u.role === "Siswa" && u.is_active,
-        );
+        const siswa = (Array.isArray(users) ? users : [])
+          .filter((u: Student) => u.role === "Siswa" && u.is_active)
+          .sort((a: Student, b: Student) => {
+            const kelasCmp = String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { sensitivity: 'base' });
+            if (kelasCmp !== 0) return kelasCmp;
+            return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+          });
         setStudents(siswa);
         setListKelas(cfg.listKelas || []);
         if (savedTtdLocal && !cfg.config?.kartu_ttd_url) {
@@ -665,11 +669,16 @@ function KartuCard({
     signBlockMinHeight: "86px",
     rowPaddingBottom: "3px",
   };
+  const studentPassword = String(student.password ?? '').trim() || 'smansasih';
+  const studentUserId = String(student.user_id ?? '').trim();
+  const studentNama = String(student.nama ?? '').trim();
+  const studentKelas = String(student.kelas ?? '').trim();
+
   const loginRows = [
-    ["Nama", student.nama],
-    ["Kelas", student.kelas],
-    ["User ID", student.user_id],
-    ["Password", student.password || student.nis || student.user_id],
+    ["Nama", studentNama],
+    ["Kelas", studentKelas],
+    ["User ID", studentUserId],
+    ["Password", studentPassword],
   ] as const;
 
   return (
