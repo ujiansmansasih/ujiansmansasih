@@ -1648,13 +1648,25 @@ export default function BankSoalPage() {
 
     for (const mapel of sortedKeys) {
       const list = rawGrouped[mapel];
+      const mapelClasses = Array.from(
+        new Set(
+          list
+            .flatMap((q) => String(q.kelas || '').split(',').map((k) => k.trim()))
+            .filter(Boolean)
+        )
+      );
+
+      // Jika filter kelas spesifik dipilih (misal 'X-1'), target adalah 100 poin (1 paket ujian).
+      // Jika filter semua kelas / jenjang, target dihitung proporsional per jumlah kelas/jenjang unik (kelasCount * 100).
+      const classCount = appliedFilterKelas && !isJenjangClass(appliedFilterKelas) ? 1 : Math.max(1, mapelClasses.length);
+      const computedTarget = classCount * 100;
 
       if (!dedupe) {
         displayGrouped[mapel] = list;
         visible.push(...list);
         duplicates[mapel] = 0;
         totalPoin[mapel] = list.reduce((s, q) => s + (q.point || 0), 0);
-        targetPoin[mapel] = 100;
+        targetPoin[mapel] = computedTarget;
         continue;
       }
 
@@ -1673,7 +1685,7 @@ export default function BankSoalPage() {
       visible.push(...uniqueList);
       duplicates[mapel] = Math.max(0, list.length - uniqueList.length);
       totalPoin[mapel] = uniquePoint;
-      targetPoin[mapel] = 100;
+      targetPoin[mapel] = computedTarget;
     }
 
     const totalDuplicates = Object.values(duplicates).reduce((s, v) => s + v, 0);
@@ -1883,20 +1895,23 @@ export default function BankSoalPage() {
             {sortedMapelKeys.map(mapel => {
               const total = totalPoinByMapel[mapel] || 0;
               const target = targetPoinByMapel[mapel] || 100;
-              const ok    = total === target;
-              const over  = total > target;
+              const isComplete = total >= target;
+              const isOver = total > target;
+
               return (
                 <div key={mapel}
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border-2 transition-all
-                    ${ok   ? 'bg-green-50 border-green-300 text-green-700'
-                    : over  ? 'bg-red-50 border-red-300 text-red-700'
-                    :         'bg-amber-50 border-amber-300 text-amber-700'}`}>
-                  <i className={`fas ${ok ? 'fa-check-circle' : over ? 'fa-exclamation-circle' : 'fa-clock'}`} />
+                    ${isComplete
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                      : total >= target * 0.6
+                      ? 'bg-amber-50 border-amber-300 text-amber-700'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+                  <i className={`fas ${isComplete ? (isOver ? 'fa-check-double text-emerald-600' : 'fa-check-circle text-emerald-600') : 'fa-clock text-amber-500'}`} />
                   <span>{mapel}</span>
                   <span className="font-bold">{total} / {target} poin</span>
-                  {ok   && <span className="text-green-500">Lengkap</span>}
-                  {over && <span className="text-red-500">! Melebihi</span>}
-                  {!ok && !over && <span className="opacity-70">Kurang {target - total} poin</span>}
+                  {total === target && <span className="text-emerald-600 font-bold">Lengkap</span>}
+                  {isOver && <span className="text-emerald-700 font-bold">Tuntas ({total} Poin)</span>}
+                  {total < target && <span className="opacity-80">Kurang {Math.round(target - total)} poin</span>}
                 </div>
               );
             })}
@@ -1982,14 +1997,11 @@ export default function BankSoalPage() {
                       {(() => {
                         const total = totalPoinByMapel[mapel] || 0;
                         const target = targetPoinByMapel[mapel] || 100;
-                        const ok    = total === target;
-                        const over  = total > target;
+                        const isComplete = total >= target;
                         return (
-                          <span className={`ml-1 text-xs font-bold px-2 py-0.5 rounded-full
-                            ${ok   ? 'bg-green-500 text-white'
-                            : over  ? 'bg-red-500 text-white'
-                            :         'bg-amber-400 text-white'}`}>
-                            {total}/{target} poin
+                          <span className={`ml-1 text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm
+                            ${isComplete ? 'bg-emerald-500 text-white' : total > 0 ? 'bg-amber-500 text-white' : 'bg-slate-400 text-white'}`}>
+                            {total}/{target} poin {isComplete ? '✓' : ''}
                           </span>
                         );
                       })()}
