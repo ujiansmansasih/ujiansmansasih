@@ -66,7 +66,7 @@ export default function GetStartedPage() {
   }, []);
 
   // =========================================================================
-  // TEMA PILIHAN (CUSTOM VISUAL THEME)
+  // TEMA PILIHAN (CUSTOM VISUAL THEME - FULL SCREEN IMAGE TANPA KARTU VISUAL)
   // =========================================================================
   if (theme === 'custom') {
     const desktopImg = bgDesktop || bgMobile || '/fotosekolah.png';
@@ -74,7 +74,7 @@ export default function GetStartedPage() {
 
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans flex flex-col justify-between">
-        {/* Background Visual Custom untuk Desktop & Mobile */}
+        {/* Background Visual Custom untuk Desktop & Mobile (Bersih Tanpa Kartu) */}
         <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
           {/* Gambar Desktop/Laptop */}
           <img
@@ -88,8 +88,6 @@ export default function GetStartedPage() {
             alt="Tema Get Started Mobile"
             className="block sm:hidden w-full h-full object-cover object-center"
           />
-          {/* Subtle dark gradient overlay agar teks dan tombol selalu terbaca tajam */}
-          <div className="absolute inset-0 bg-gradient-to-b from-slate-950/80 via-slate-950/40 to-slate-950/90" />
         </div>
 
         {/* Navigation Header Full-Width */}
@@ -111,7 +109,7 @@ export default function GetStartedPage() {
             </div>
           </div>
 
-          {/* Date, Time & Header Login Button */}
+          {/* Date, Time & Header Login Button (Untuk Tampilan Laptop/Desktop di Pojok Atas) */}
           <div className="flex items-center gap-2.5 sm:gap-6 flex-shrink-0">
             <div className="flex flex-col items-end text-right">
               <span className="text-[10px] sm:text-xs font-semibold text-slate-200 leading-tight">
@@ -132,81 +130,29 @@ export default function GetStartedPage() {
           </div>
         </header>
 
-        {/* Floating Center Action Container */}
-        <main className="flex-1 flex flex-col items-center justify-center max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 relative z-10 text-center">
-          <div className="p-6 sm:p-10 rounded-3xl bg-slate-950/75 border border-white/20 backdrop-blur-xl shadow-2xl space-y-5 max-w-xl w-full">
-            
-            {/* Logo & Badge */}
-            <div className="flex flex-col items-center gap-2">
-              <img
-                src="/icon-simutu.webp"
-                alt="Logo SIMUTU"
-                className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-[0_8px_20px_rgba(37,99,235,0.6)]"
-                onError={(e) => {
-                  e.currentTarget.src = '/icon-simutu.png';
-                }}
-              />
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 backdrop-blur-sm">
-                <i className="fas fa-layer-group text-xs" />
-                <span>{activeJenisUjian}</span>
-              </span>
-            </div>
+        {/* Ruang Tengah Bersih (Menampilkan gambar custom sepenuhnya) */}
+        <main className="flex-1 w-full" />
 
-            {/* Title & School */}
-            <div className="space-y-1">
-              <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight font-heading">
-                SIMUTU
-              </h1>
-              <p className="text-xs sm:text-sm font-semibold text-cyan-300">
-                {appName}
-              </p>
-            </div>
+        {/* Area Bawah: Tombol Masuk Khusus Mobile (Ditempatkan di atas Footer) */}
+        <div className="sm:hidden px-4 pb-4 pt-2 relative z-10 flex justify-center">
+          <Link
+            href="/login"
+            className="group relative inline-flex items-center justify-center gap-2 px-8 py-3.5 w-full max-w-sm rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-sm font-extrabold shadow-2xl shadow-blue-600/50 hover:shadow-blue-600/70 active:scale-[0.98] transition-all ring-1 ring-white/30 touch-manipulation text-center backdrop-blur-sm"
+          >
+            <span>Masuk ke Aplikasi</span>
+            <i className="fas fa-arrow-right text-xs transition-transform group-hover:translate-x-1" />
+          </Link>
+        </div>
 
-            {/* Main Action Button */}
-            <div className="pt-2">
-              <Link
-                href="/login"
-                className="group relative inline-flex items-center justify-center gap-2.5 px-8 py-3.5 w-full rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-base font-extrabold shadow-xl shadow-blue-600/50 hover:shadow-blue-600/70 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/30 touch-manipulation"
-              >
-                <span>Masuk ke Aplikasi</span>
-                <i className="fas fa-arrow-right text-sm transition-transform group-hover:translate-x-1" />
-              </Link>
-            </div>
-
-            {/* 4 Role Fast Links */}
-            <div className="pt-4 border-t border-white/10 space-y-2">
-              <p className="text-[11px] font-bold text-slate-400 tracking-wider uppercase">Akses Akun Sesuai Peran</p>
-              <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
-                {[
-                  { role: 'Administrator', icon: 'fa-user-shield', color: 'text-amber-400' },
-                  { role: 'Kepala Sekolah', icon: 'fa-university', color: 'text-emerald-400' },
-                  { role: 'Guru', icon: 'fa-chalkboard-teacher', color: 'text-indigo-400' },
-                  { role: 'Siswa', icon: 'fa-user-graduate', color: 'text-blue-400' },
-                ].map(r => (
-                  <Link
-                    key={r.role}
-                    href="/login"
-                    className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-all flex flex-col items-center justify-center gap-1 min-w-0"
-                  >
-                    <i className={`fas ${r.icon} text-sm ${r.color}`} />
-                    <span className="text-[9px] sm:text-[10px] font-semibold text-white truncate w-full">{r.role}</span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-          </div>
-        </main>
-
-        {/* Footer */}
-        <footer className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 border-t border-white/10 bg-slate-950/70 backdrop-blur-sm flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-[11px] text-slate-400 relative z-10 flex-shrink-0">
-          <div className="flex items-center justify-center sm:justify-start gap-2">
+        {/* Footer (Tampil Sama Seperti Tampilan Laptop) */}
+        <footer className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 border-t border-white/15 bg-slate-950/70 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-[11px] text-slate-300 relative z-10 flex-shrink-0">
+          <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
             <img src="/icon-simutu.webp" alt="SIMUTU" className="w-4 h-4 object-contain" />
-            <span className="font-semibold text-slate-300">SIMUTU</span>
-            <span>—</span>
-            <span>Sistem Manajemen Ujian Terpadu</span>
+            <span className="font-semibold text-slate-200">SIMUTU</span>
+            <span className="hidden xs:inline">—</span>
+            <span className="hidden xs:inline">Sistem Manajemen Ujian Terpadu</span>
           </div>
-          <p className="text-slate-500 text-[10px] sm:text-xs">
+          <p className="text-slate-400 text-[10px] sm:text-xs">
             © {new Date().getFullYear()} {appName} • All rights reserved.
           </p>
         </footer>
