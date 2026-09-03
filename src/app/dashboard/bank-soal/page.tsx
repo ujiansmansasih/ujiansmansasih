@@ -354,6 +354,9 @@ export default function BankSoalPage() {
   const [bsAnswerMap, setBsAnswerMap] = useState<Record<number, 'Benar' | 'Salah'>>({});
 
   const [showImport, setShowImport] = useState(false);
+  const [cloneQModal, setCloneQModal] = useState<BankQuestion | null>(null);
+  const [cloneQTargetClasses, setCloneQTargetClasses] = useState<string[]>([]);
+  const [cloningQ, setCloningQ] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkEditIds, setBulkEditIds] = useState<string[]>([]);
   const [selectedExam, setSelectedExam] = useState('');
@@ -804,9 +807,24 @@ export default function BankSoalPage() {
     setSaving(false);
   }
 
-  async function duplicateQ(q: BankQuestion) {
-    if (!session) return;
-    if (!confirm(`Duplikasi butir soal ini (${q.type} - Kelas ${q.kelas})?`)) return;
+  function openCloneQModal(q: BankQuestion) {
+    setCloneQModal(q);
+    const sourceKelas = String(q.kelas || '').trim();
+    const sourceJenjang = extractJenjangKelas(sourceKelas);
+    const siblingClasses = listKelas.filter((k) => {
+      const j = extractJenjangKelas(k);
+      return j === sourceJenjang && k !== sourceKelas;
+    });
+    setCloneQTargetClasses(siblingClasses.length > 0 ? [siblingClasses[0]] : []);
+  }
+
+  async function handleExecuteCloneQ() {
+    if (!session || !cloneQModal) return;
+    if (cloneQTargetClasses.length === 0) {
+      alert('Pilih minimal satu kelas tujuan untuk kloning.');
+      return;
+    }
+    setCloningQ(true);
     try {
       const res = await fetch('/api/question-bank/duplicate', {
         method: 'POST',
@@ -814,19 +832,28 @@ export default function BankSoalPage() {
         body: JSON.stringify({
           userID: session.userID,
           token: session.token,
-          sourceBankId: q.bank_id,
+          sourceBankId: cloneQModal.bank_id,
+          targetKelasList: cloneQTargetClasses,
         }),
       });
       const data = await res.json();
       if (data.success) {
-        alert('Soal berhasil diduplikasi ke Bank Soal!');
+        alert(data.message || `Butir soal berhasil dikloning ke kelas ${cloneQTargetClasses.join(', ')}!`);
+        setCloneQModal(null);
+        setCloneQTargetClasses([]);
         loadQuestions(session, filterSubject, filterKelas, filterType);
       } else {
-        alert(data.message || 'Gagal menduplikasi soal.');
+        alert(data.message || 'Gagal mengkloning butir soal.');
       }
-    } catch {
-      alert('Terjadi kesalahan saat menduplikasi soal.');
+    } catch (e) {
+      alert('Terjadi kesalahan saat mengkloning butir soal: ' + String(e));
+    } finally {
+      setCloningQ(false);
     }
+  }
+
+  async function duplicateQ(q: BankQuestion) {
+    openCloneQModal(q);
   }
 
   function toggleExpandQuestion(bankId: string) {
@@ -2263,8 +2290,15 @@ export default function BankSoalPage() {
                                       </div>
                                       <div className="flex items-center gap-2">
                                         <button
+                                          onClick={() => openCloneQModal(q)}
+                                          className="px-3.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                                          title="Kloning / Salin butir soal ini ke kelas lain"
+                                        >
+                                          <i className="fas fa-copy text-xs" /> Kloning ke Kelas Lain
+                                        </button>
+                                        <button
                                           onClick={() => openEdit(q)}
-                                          className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold flex items-center gap-1.5 shadow-2xs transition-all"
+                                          className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
                                           title="Buka form edit untuk soal ini"
                                         >
                                           <i className="fas fa-edit text-xs" /> Edit Soal Ini
@@ -2303,7 +2337,11 @@ export default function BankSoalPage() {
                                   <i className="fas fa-edit text-xs" />
                                   <span className="hidden md:inline">Edit</span>
                                 </button>
-                                <button onClick={() => void duplicateQ(q)} className="p-1.5 rounded-lg hover:bg-purple-50 text-purple-600" title="Duplikasi / Salin Soal ini">
+                                <button
+                                  onClick={() => openCloneQModal(q)}
+                                  className="p-1.5 rounded-lg hover:bg-purple-50 text-purple-600 cursor-pointer"
+                                  title="Kloning / Salin Soal ini ke Kelas Lain"
+                                >
                                   <i className="fas fa-copy text-xs" />
                                 </button>
                                 <button onClick={() => setPreviewQ(q)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-500" title="Preview Modal">
@@ -2720,6 +2758,163 @@ export default function BankSoalPage() {
               <button onClick={() => { setShowModal(false); setBulkEditIds([]); }} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
               <button onClick={save} disabled={saving} className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
                 {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> {isBulkEdit ? 'Simpan Perubahan Massal' : 'Simpan ke Bank'}</>}
+              </button>
+            </div>
+          </div>
+        </ModalBox>
+      )}
+
+      {/* Modal Kloning Butir Soal ke Kelas Lain */}
+      {cloneQModal && (
+        <ModalBox onClose={() => setCloneQModal(null)} maxWidth="max-w-lg">
+          <div className="p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-800 font-heading flex items-center gap-2">
+                <i className="fas fa-copy text-purple-600" />
+                Kloning Butir Soal ke Kelas Lain
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCloneQModal(null)}
+                className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
+              >
+                <i className="fas fa-times text-xs" />
+              </button>
+            </div>
+
+            {/* Info Soal Sumber */}
+            <div className="p-3 bg-purple-50/80 border border-purple-200/80 rounded-xl space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-purple-950">
+                  {cloneQModal.subject}
+                </span>
+                <span className="bg-purple-200/80 text-purple-900 font-bold px-2 py-0.5 rounded-full">
+                  Kelas Asal: {cloneQModal.kelas}
+                </span>
+              </div>
+              <p
+                className="text-xs text-slate-700 line-clamp-3 leading-relaxed"
+                dangerouslySetInnerHTML={{
+                  __html:
+                    String(cloneQModal.content || '')
+                      .replace(/<[^>]*>/g, ' ')
+                      .slice(0, 140) + '...',
+                }}
+              />
+              {cloneQModal.image_url && (
+                <div className="pt-1">
+                  <img
+                    src={cloneQModal.image_url}
+                    alt="Preview"
+                    className="max-h-24 rounded-lg border border-purple-200 object-contain bg-white"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Pilihan Kelas Tujuan */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700">
+                  Pilih Kelas Tujuan Kloning:
+                </label>
+                {(() => {
+                  const sourceJenjang = extractJenjangKelas(cloneQModal.kelas);
+                  const siblingClasses = listKelas.filter(
+                    (k) => extractJenjangKelas(k) === sourceJenjang && k !== cloneQModal.kelas
+                  );
+                  return (
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCloneQTargetClasses(siblingClasses.length > 0 ? [...siblingClasses] : [...listKelas])
+                        }
+                        className="text-[11px] px-2 py-0.5 rounded bg-blue-50 text-blue-600 font-semibold hover:bg-blue-100"
+                      >
+                        Pilih Sejenjang
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCloneQTargetClasses([])}
+                        className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-500 font-semibold hover:bg-slate-200"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 max-h-48 overflow-y-auto">
+                {listKelas.map((k) => {
+                  const isCurrent = k === cloneQModal.kelas;
+                  const isChecked = cloneQTargetClasses.includes(k);
+                  return (
+                    <label
+                      key={k}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 transition-all text-xs font-semibold select-none cursor-pointer ${
+                        isCurrent
+                          ? 'opacity-40 border-slate-200 text-slate-400 cursor-not-allowed'
+                          : isChecked
+                          ? 'bg-purple-600 border-purple-600 text-white shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-700 hover:border-purple-300'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        disabled={isCurrent}
+                        className="sr-only"
+                        onChange={() => {
+                          if (isCurrent) return;
+                          setCloneQTargetClasses((prev) =>
+                            prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]
+                          );
+                        }}
+                      />
+                      {isChecked && <i className="fas fa-check text-[10px]" />}
+                      Kelas {k}
+                      {isCurrent && <span className="text-[10px] font-normal">(Asal)</span>}
+                    </label>
+                  );
+                })}
+              </div>
+
+              {cloneQTargetClasses.length > 0 && (
+                <p className="text-[11px] text-purple-700 font-medium pt-1">
+                  <i className="fas fa-info-circle mr-1" />
+                  Soal ini akan disalin ke: <strong>{cloneQTargetClasses.join(', ')}</strong>. Jika sebelumnya sudah ada soal dengan teks yang sama di kelas tujuan, soal tersebut akan otomatis diperbarui.
+                </p>
+              )}
+            </div>
+
+            {/* Tombol Aksi */}
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setCloneQModal(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteCloneQ}
+                disabled={cloningQ || cloneQTargetClasses.length === 0}
+                className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {cloningQ ? (
+                  <>
+                    <i className="fas fa-circle-notch fa-spin" />
+                    <span>Mengkloning...</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="fas fa-copy" />
+                    <span>Kloning ke {cloneQTargetClasses.length} Kelas</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

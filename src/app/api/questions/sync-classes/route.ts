@@ -54,6 +54,15 @@ export async function POST(request: NextRequest) {
     let addedToSourceCount = 0;
     const searchContent = String(oldContent || '').trim();
 
+    const isEssay = questionData.type === 'Esai';
+    const finalPoint = isEssay ? 0 : (questionData.point !== undefined ? Number(questionData.point) || 1 : 1);
+    const finalImageUrl = questionData.image_url !== undefined ? questionData.image_url : (questionData.image || '');
+    const finalCorrect = questionData.correct_answer !== undefined ? questionData.correct_answer : (questionData.correct || '');
+    let finalOptions = questionData.options;
+    if (typeof finalOptions === 'string') {
+      try { finalOptions = JSON.parse(finalOptions); } catch { finalOptions = []; }
+    }
+
     for (const targetClass of cleanTargets) {
       // Cari apakah ada jadwal ujian untuk kelas target ini
       const targetExam = siblingExams?.find((e: { exam_id: string; kelas: string }) => {
@@ -81,11 +90,11 @@ export async function POST(request: NextRequest) {
             .update({
               type: questionData.type,
               content: questionData.content,
-              image_url: questionData.image_url || '',
-              options: questionData.options,
-              correct_answer: questionData.correct_answer,
-              is_required: questionData.is_required,
-              point: questionData.point,
+              image_url: finalImageUrl,
+              options: finalOptions,
+              correct_answer: finalCorrect,
+              is_required: questionData.is_required !== false,
+              point: finalPoint,
             })
             .eq('question_id', matchedQ.question_id);
           replacedCount++;
@@ -97,11 +106,11 @@ export async function POST(request: NextRequest) {
             exam_id: targetExam.exam_id,
             type: questionData.type,
             content: questionData.content,
-            image_url: questionData.image_url || '',
-            options: questionData.options,
-            correct_answer: questionData.correct_answer,
-            is_required: questionData.is_required,
-            point: questionData.point,
+            image_url: finalImageUrl,
+            options: finalOptions,
+            correct_answer: finalCorrect,
+            is_required: questionData.is_required !== false,
+            point: finalPoint,
           });
           insertedCount++;
         }
