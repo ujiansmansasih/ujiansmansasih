@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, Exam } from '@/types';
 import { getPredikat } from '@/lib/scoring';
 import { formatDateTimeWib } from '@/lib/timezone';
+import ItemAnalysisView from './item-analysis-view';
 
 interface StudentResult {
   responseId: string;
@@ -58,6 +59,7 @@ export default function HasilUjianPage() {
   const [activeResponseId, setActiveResponseId] = useState<string>('');
   const [selectedResponses, setSelectedResponses] = useState<Set<string>>(new Set());
   const [printingBatch, setPrintingBatch] = useState(false);
+  const [mainTab, setMainTab] = useState<'rekap' | 'analisis'>('rekap');
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -780,7 +782,51 @@ ${htmlParts.join('')}
           </div>
         </div>
 
-        {results.length > 0 && (
+        {selectedExam && (
+          <div className="flex items-center gap-2 bg-slate-100/90 p-1.5 rounded-2xl w-fit flex-shrink-0 border border-slate-200/80">
+            <button
+              onClick={() => setMainTab('rekap')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                mainTab === 'rekap'
+                  ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <i className="fas fa-users-rectangle text-sm" />
+              <span>Rekap Nilai Siswa</span>
+              <span className="ml-1 px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-[11px] font-extrabold">
+                {results.length}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setMainTab('analisis')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                mainTab === 'analisis'
+                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <i className="fas fa-chart-pie text-sm" />
+              <span>Analisis Butir Soal & Psikometri</span>
+              <span className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                mainTab === 'analisis' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
+              }`}>
+                FASE 2
+              </span>
+            </button>
+          </div>
+        )}
+
+        {selectedExam && mainTab === 'analisis' && (
+          <ItemAnalysisView
+            examId={selectedExam}
+            session={session!}
+            availableClasses={classOptions}
+          />
+        )}
+
+        {selectedExam && mainTab === 'rekap' && results.length > 0 && (
           <div className="dash-card dash-card-table flex-1 flex flex-col min-h-0">
             <div className="p-2.5 sm:p-3 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 flex-shrink-0 bg-white/95 z-10">
               <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
@@ -961,7 +1007,7 @@ ${htmlParts.join('')}
           </div>
         )}
 
-        {!loading && selectedExam && results.length === 0 && (
+        {!loading && selectedExam && mainTab === 'rekap' && results.length === 0 && (
           <div className="dash-card p-8 text-center text-slate-400">
             <i className="fas fa-inbox text-4xl mb-2 block" />
             Belum ada peserta yang mengerjakan ujian ini.
