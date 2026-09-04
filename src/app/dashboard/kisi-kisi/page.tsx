@@ -248,9 +248,7 @@ export default function KisiKisiPage() {
             nextKelas = [];
           } else {
             const scopedSubjects = Array.from(new Set(scopes.map((scope) => scope.subject)));
-            const allowMapel = new Set(scopedSubjects.map((value) => value.toLowerCase()));
-            nextMapel = nextMapel.filter((value) => allowMapel.has(value.toLowerCase()));
-            if (nextMapel.length === 0) nextMapel = scopedSubjects;
+            nextMapel = scopedSubjects;
 
             const scopedClasses = Array.from(new Set(scopes.flatMap((scope) => scope.kelas)));
             if (scopedClasses.length > 0) {
@@ -280,10 +278,15 @@ export default function KisiKisiPage() {
         subject: (prev.subject && nextMapel.includes(prev.subject)) ? prev.subject : (nextMapel[0] || ''),
         kelas: (prev.kelas && nextKelas.includes(prev.kelas)) ? prev.kelas : (nextKelas[0] || ''),
       }));
-      // Default tampilkan semua data agar item yang sudah tersimpan
-      // tidak tersembunyi oleh filter mapel/kelas pertama.
-      setFilterSubject('');
-      setFilterKelas('');
+      const isGuruRole = String(s.role || '').toLowerCase() === 'guru';
+      const defaultSubjectFilter = (isGuruRole || nextMapel.length === 1) && nextMapel.length > 0
+        ? nextMapel[0]
+        : '';
+      const defaultKelasFilter = (isGuruRole || nextKelas.length === 1) && nextKelas.length > 0
+        ? nextKelas[0]
+        : '';
+      setFilterSubject(defaultSubjectFilter);
+      setFilterKelas(defaultKelasFilter);
     }
 
     void loadConfigAndData();
@@ -913,14 +916,14 @@ export default function KisiKisiPage() {
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1">Filter Mapel</label>
               <select value={filterSubject} onChange={e => setFilterSubject(e.target.value)} className="input-modern">
-                <option value="">Semua Mapel</option>
+                {listMapel.length !== 1 && <option value="">Semua Mapel</option>}
                 {listMapel.map(mapel => <option key={mapel} value={mapel}>{mapel}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1">Filter Kelas</label>
               <select value={filterKelas} onChange={e => setFilterKelas(e.target.value)} className="input-modern">
-                <option value="">Semua Kelas</option>
+                {listKelas.length !== 1 && <option value="">Semua Kelas</option>}
                 {listKelas.map(kelas => <option key={kelas} value={kelas}>{kelas}</option>)}
               </select>
             </div>

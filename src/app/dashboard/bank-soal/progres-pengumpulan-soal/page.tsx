@@ -187,9 +187,7 @@ export default function ProgresPengumpulanSoalPage() {
           nextKelas = [];
         } else {
           const scopeSubjects = uniqueSorted(scopes.map((scope) => scope.subject));
-          const allowedSubjects = new Set(scopeSubjects.map((subject) => normalizeText(subject)));
-          const scopedMapel = nextMapel.filter((subject) => allowedSubjects.has(normalizeText(subject)));
-          nextMapel = scopedMapel.length > 0 ? scopedMapel : scopeSubjects;
+          nextMapel = scopeSubjects;
 
           const explicitScopeKelas = uniqueSorted(scopes.flatMap((scope) => scope.kelas)).filter((k) => !isJenjangClass(k));
           if (explicitScopeKelas.length > 0) {

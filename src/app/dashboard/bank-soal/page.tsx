@@ -454,11 +454,7 @@ export default function BankSoalPage() {
             nextKelas = [];
           } else {
             const scopeSubjects = Array.from(new Set(scopes.map(scope => scope.subject)));
-            const allowedMapel = new Set(scopeSubjects.map(value => value.toLowerCase()));
-            nextMapel = nextMapel.filter(mapel => allowedMapel.has(mapel.toLowerCase()));
-            if (nextMapel.length === 0) {
-              nextMapel = scopeSubjects;
-            }
+            nextMapel = scopeSubjects;
 
             const scopedClasses = Array.from(new Set(scopes.flatMap(scope => scope.kelas)));
             if (scopedClasses.length > 0) {
