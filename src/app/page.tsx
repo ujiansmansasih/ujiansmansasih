@@ -1,134 +1,64 @@
-'use client';
-
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { supabaseAdmin } from '@/lib/supabase';
+import GetStartedClock from './get-started-clock';
 
-interface CachedThemeConfig {
+export const dynamic = 'force-dynamic';
+
+interface PageConfig {
+  activeJenisUjian: string;
+  appName: string;
   theme: string;
   bgDesktop: string;
   bgMobile: string;
-  appName: string;
-  activeJenisUjian: string;
 }
 
-const STORAGE_KEY = 'simutu_getstarted_theme_cache';
+const DEFAULT_CONFIG: PageConfig = {
+  activeJenisUjian: 'Sumatif Akhir Tahun',
+  appName: 'SMA NEGERI 1 SUMBERASIH',
+  theme: 'default',
+  bgDesktop: '',
+  bgMobile: '',
+};
 
-export default function GetStartedPage() {
-  const [mounted, setMounted] = useState(false);
-  const [timeStr, setTimeStr] = useState<string>('');
-  const [dateStr, setDateStr] = useState<string>('');
-  const [activeJenisUjian, setActiveJenisUjian] = useState<string>('Sumatif Akhir Tahun');
-  const [appName, setAppName] = useState<string>('SMA NEGERI 1 SUMBERASIH');
-  const [theme, setTheme] = useState<string>('default');
-  const [bgDesktop, setBgDesktop] = useState<string>('');
-  const [bgMobile, setBgMobile] = useState<string>('');
-
-  useEffect(() => {
-    setMounted(true);
-
-    // 1. Baca cache lokal seketika saat client dimount (0ms, mencegah kedipan & aman SSR)
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const cached = JSON.parse(raw) as CachedThemeConfig;
-        if (cached.theme) setTheme(cached.theme);
-        if (cached.bgDesktop) setBgDesktop(cached.bgDesktop);
-        if (cached.bgMobile) setBgMobile(cached.bgMobile);
-        if (cached.appName) setAppName(cached.appName);
-        if (cached.activeJenisUjian) setActiveJenisUjian(cached.activeJenisUjian);
-      }
-    } catch {}
-
-    // 2. Jam dan Tanggal Realtime WIB
-    function updateClock() {
-      const now = new Date();
-      setTimeStr(
-        now.toLocaleTimeString('id-ID', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: false,
-          timeZone: 'Asia/Jakarta',
-        }) + ' WIB'
-      );
-      setDateStr(
-        now.toLocaleDateString('id-ID', {
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-          timeZone: 'Asia/Jakarta',
-        })
-      );
-    }
-
-    updateClock();
-    const interval = setInterval(updateClock, 1000);
-
-    // 3. Ambil data konfigurasi terbaru dari server
-    fetch('/api/config')
-      .then(res => res.json())
-      .then(data => {
-        if (data?.config) {
-          const newJenisUjian = data.config.active_jenis_ujian || 'Sumatif Akhir Tahun';
-          const newAppName = data.config.app_name || 'SMA NEGERI 1 SUMBERASIH';
-          const newTheme = data.config.get_started_theme === 'custom' ? 'custom' : 'default';
-          const newBgDesktop = data.config.get_started_bg_desktop || '';
-          const newBgMobile = data.config.get_started_bg_mobile || '';
-
-          setActiveJenisUjian(newJenisUjian);
-          setAppName(newAppName);
-          setTheme(newTheme);
-          setBgDesktop(newBgDesktop);
-          setBgMobile(newBgMobile);
-
-          // Simpan ke localStorage agar kunjungan berikutnya / refresh langsung instan tanpa berkedip
-          try {
-            localStorage.setItem(
-              STORAGE_KEY,
-              JSON.stringify({
-                theme: newTheme,
-                bgDesktop: newBgDesktop,
-                bgMobile: newBgMobile,
-                appName: newAppName,
-                activeJenisUjian: newJenisUjian,
-              })
-            );
-          } catch {}
-        }
-      })
-      .catch(() => {});
-
-    return () => clearInterval(interval);
-  }, []);
-
-  // Sebelum client mount (SSR phase), render container placeholder yang konsisten (Bebas Hydration Mismatch Error)
-  if (!mounted) {
-    return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <img
-            src="/icon-simutu.webp"
-            alt="SIMUTU"
-            className="w-12 h-12 object-contain animate-pulse drop-shadow-[0_4px_16px_rgba(37,99,235,0.4)]"
-            onError={(e) => {
-              e.currentTarget.src = '/icon-simutu.png';
-            }}
-          />
-        </div>
-      </div>
+async function getPageConfig(): Promise<PageConfig> {
+  try {
+    const fetchPromise = supabaseAdmin.from('config').select('key, value');
+    const timeoutPromise = new Promise<{ data: null }>((resolve) =>
+      setTimeout(() => resolve({ data: null }), 1800)
     );
+
+    const res = await Promise.race([fetchPromise, timeoutPromise]);
+    if (!res.data) return DEFAULT_CONFIG;
+
+    const cfg: Record<string, string> = {};
+    (res.data as Array<{ key: string; value: string }>).forEach((row) => {
+      cfg[row.key] = row.value;
+    });
+
+    return {
+      activeJenisUjian: cfg.active_jenis_ujian || DEFAULT_CONFIG.activeJenisUjian,
+      appName: cfg.app_name || DEFAULT_CONFIG.appName,
+      theme: cfg.get_started_theme === 'custom' ? 'custom' : 'default',
+      bgDesktop: cfg.get_started_bg_desktop || '',
+      bgMobile: cfg.get_started_bg_mobile || '',
+    };
+  } catch {
+    return DEFAULT_CONFIG;
   }
+}
+
+export default async function GetStartedPage() {
+  const { activeJenisUjian, appName, theme, bgDesktop, bgMobile } = await getPageConfig();
 
   // =========================================================================
   // TEMA PILIHAN (CUSTOM VISUAL THEME - FULL SCREEN IMAGE TANPA KARTU VISUAL)
   // =========================================================================
   if (theme === 'custom') {
-    const desktopImg = bgDesktop || bgMobile || '/fotosekolah.png';
-    const mobileImg = bgMobile || bgDesktop || '/fotosekolah.png';
+    const desktopImg = bgDesktop || bgMobile || '/fotosekolah1.png';
+    const mobileImg = bgMobile || bgDesktop || '/fotosekolah1.png';
 
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans flex flex-col justify-between fade-in">
+      <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans flex flex-col justify-between">
         {/* Background Visual Custom untuk Desktop (Full Edge-to-Edge) */}
         <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden hidden sm:block">
           <img
@@ -154,9 +84,6 @@ export default function GetStartedPage() {
               src="/icon-simutu.webp"
               alt="Logo SIMUTU"
               className="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_12px_rgba(37,99,235,0.5)] flex-shrink-0"
-              onError={(e) => {
-                e.currentTarget.src = '/icon-simutu.png';
-              }}
             />
             <div className="min-w-0">
               <span className="font-extrabold text-base sm:text-xl tracking-tight text-white font-heading block leading-tight">
@@ -166,16 +93,9 @@ export default function GetStartedPage() {
             </div>
           </div>
 
-          {/* Date, Time & Header Login Button (Untuk Tampilan Laptop/Desktop di Pojok Atas) */}
+          {/* Date, Time & Header Login Button */}
           <div className="flex items-center gap-2.5 sm:gap-6 flex-shrink-0">
-            <div className="flex flex-col items-end text-right">
-              <span className="text-[10px] sm:text-xs font-semibold text-slate-200 leading-tight">
-                {dateStr || 'Memuat tanggal...'}
-              </span>
-              <span className="text-[11px] sm:text-xs font-mono font-bold text-cyan-400 leading-tight">
-                {timeStr || '...'}
-              </span>
-            </div>
+            <GetStartedClock />
 
             <Link
               href="/login"
@@ -201,7 +121,7 @@ export default function GetStartedPage() {
           </Link>
         </div>
 
-        {/* Footer (Tampil Sama Seperti Tampilan Laptop) */}
+        {/* Footer */}
         <footer className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 border-t border-white/15 bg-slate-950/70 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-[11px] text-slate-300 relative z-10 flex-shrink-0">
           <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
             <img src="/icon-simutu.webp" alt="SIMUTU" className="w-4 h-4 object-contain" />
@@ -221,17 +141,17 @@ export default function GetStartedPage() {
   // TEMA DEFAULT (2 HALAMAN INTERAKTIF)
   // =========================================================================
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans fade-in">
+    <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans">
       {/* Background Decorative Gradients & Grid */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <div className="absolute top-[-10%] left-[-10%] w-[70vw] sm:w-[50vw] h-[70vw] sm:h-[50vw] rounded-full bg-blue-600/15 blur-[100px] sm:blur-[130px]" />
         <div className="absolute top-[30%] right-[-10%] w-[65vw] sm:w-[45vw] h-[65vw] sm:h-[45vw] rounded-full bg-indigo-600/15 blur-[100px] sm:blur-[140px]" />
         <div className="absolute bottom-[-10%] left-[10%] w-[80vw] sm:w-[60vw] h-[60vw] sm:h-[40vw] rounded-full bg-cyan-600/10 blur-[100px] sm:blur-[130px]" />
-        <div 
+        <div
           className="absolute inset-0 opacity-[0.03]"
           style={{
             backgroundImage: `radial-gradient(rgba(255, 255, 255, 0.8) 1px, transparent 1px)`,
-            backgroundSize: '28px 28px'
+            backgroundSize: '28px 28px',
           }}
         />
       </div>
@@ -240,7 +160,6 @@ export default function GetStartedPage() {
       {/* HALAMAN 1: Header Navigasi, Hero Logo, Urutan Elemen & 4 Kartu Akses Role */}
       {/* ========================================================================= */}
       <div className="min-h-[100dvh] flex flex-col justify-between relative z-10">
-        
         {/* Navigation Header (Edge-to-Edge Full Width on Laptop/Desktop) */}
         <header className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/75 flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
@@ -248,9 +167,6 @@ export default function GetStartedPage() {
               src="/icon-simutu.webp"
               alt="Logo SIMUTU"
               className="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_12px_rgba(37,99,235,0.4)] flex-shrink-0 transition-transform hover:scale-105"
-              onError={(e) => {
-                e.currentTarget.src = '/icon-simutu.png';
-              }}
             />
             <div className="min-w-0">
               <span className="font-extrabold text-base sm:text-xl tracking-tight text-white font-heading block leading-tight">
@@ -262,14 +178,7 @@ export default function GetStartedPage() {
 
           {/* Date, Time & Login Button (Desktop Header) */}
           <div className="flex items-center gap-2.5 sm:gap-6 flex-shrink-0">
-            <div className="flex flex-col items-end text-right">
-              <span className="text-[10px] sm:text-xs font-semibold text-slate-300 leading-tight">
-                {dateStr || 'Memuat tanggal...'}
-              </span>
-              <span className="text-[11px] sm:text-xs font-mono font-bold text-cyan-400 leading-tight">
-                {timeStr || '...'}
-              </span>
-            </div>
+            <GetStartedClock />
 
             {/* Tombol Masuk di Header untuk Tampilan Laptop / Desktop */}
             <Link
@@ -284,34 +193,30 @@ export default function GetStartedPage() {
 
         {/* Main Content Halaman 1 */}
         <div className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-3 sm:py-6">
-          
-          {/* 1. Logo Utama SIMUTU (Margin bawah 16px di mobile) */}
+          {/* 1. Logo Utama SIMUTU */}
           <div className="flex justify-center items-center mb-4 sm:mb-6">
             <div className="relative flex items-center justify-center">
               <div className="absolute w-24 h-24 xs:w-28 xs:h-28 sm:w-36 sm:h-36 rounded-full bg-blue-500/30 blur-lg pointer-events-none" />
               <div className="absolute w-28 h-28 xs:w-32 xs:h-32 sm:w-40 sm:h-40 rounded-full border border-blue-400/20 pointer-events-none" />
-              
+
               <div className="relative z-10 w-20 h-20 xs:w-24 xs:h-24 sm:w-32 sm:h-32 transition-transform duration-300 hover:scale-105 flex items-center justify-center">
                 <img
                   src="/icon-simutu.webp"
                   alt="Logo Utama SIMUTU"
                   className="w-full h-full object-contain filter drop-shadow-[0_8px_20px_rgba(37,99,235,0.55)]"
-                  onError={(e) => {
-                    e.currentTarget.src = '/icon-simutu.png';
-                  }}
                 />
               </div>
             </div>
           </div>
 
-          {/* 2 & 3. SMA NEGERI 1 SUMBERASIH & Sumatif Akhir Tahun (Setelah sumatif margin 16px di mobile) */}
+          {/* 2 & 3. SMA NEGERI 1 SUMBERASIH & Sumatif Akhir Tahun */}
           <div className="flex flex-col items-center gap-1.5 text-center mb-4 sm:mb-6">
             {/* 2. SMA NEGERI 1 SUMBERASIH */}
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold bg-blue-500/15 text-blue-300 border border-blue-400/30 backdrop-blur-sm shadow-sm max-w-full">
               <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse flex-shrink-0" />
               <span className="truncate tracking-wide">{appName}</span>
             </span>
-            
+
             {/* 3. Sumatif Akhir Tahun */}
             <span className="inline-flex items-center gap-1.5 px-3.5 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/30 backdrop-blur-sm shadow-sm max-w-full">
               <i className="fas fa-layer-group text-[10px] sm:text-xs flex-shrink-0" />
@@ -321,17 +226,15 @@ export default function GetStartedPage() {
 
           {/* 4 & 5. Judul SIMUTU & Sistem Manajemen Ujian Terpadu */}
           <div className="text-center space-y-1 sm:space-y-1.5 mb-2.5 sm:mb-3.5">
-            {/* 4. SIMUTU */}
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-none font-heading">
               SIMUTU
             </h1>
-            {/* 5. Sistem Manajemen Ujian Terpadu */}
             <h2 className="text-lg xs:text-xl sm:text-2xl lg:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 leading-snug">
               Sistem Manajemen Ujian Terpadu
             </h2>
           </div>
 
-          {/* 6. Deskripsi (DIBESARKAN) */}
+          {/* 6. Deskripsi */}
           <div className="text-center max-w-2xl mx-auto px-1 sm:px-2">
             <p className="text-slate-200 text-[13px] xs:text-sm sm:text-base leading-relaxed font-normal">
               Platform pelaksanaan dan evaluasi ujian online berbasis digital terintegrasi. Dirancang khusus untuk kemudahan siswa, transparansi guru, dan monitoring kepala sekolah secara realtime & aman.
@@ -397,7 +300,6 @@ export default function GetStartedPage() {
               </Link>
             </div>
           </div>
-
         </div>
 
         {/* Scroll Indicator ke Halaman 2 */}
@@ -410,16 +312,13 @@ export default function GetStartedPage() {
             <i className="fas fa-chevron-down text-[8px] sm:text-[10px]" />
           </a>
         </div>
-
       </div>
 
       {/* ========================================================================= */}
       {/* HALAMAN 2: Fitur Unggulan SIMUTU (Bento Grid) & Footer Full-Width         */}
       {/* ========================================================================= */}
       <div id="fitur" className="min-h-[100dvh] flex flex-col justify-between relative z-10 border-t border-white/10 bg-slate-950/80 backdrop-blur-sm">
-        
         <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 w-full space-y-6 sm:space-y-8 flex flex-col justify-center">
-          
           <div className="text-center space-y-1.5 sm:space-y-2 max-w-2xl mx-auto px-2">
             <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-blue-400 bg-blue-500/10 px-2.5 sm:px-3 py-1 rounded-full border border-blue-500/20">
               Keunggulan Aplikasi
@@ -433,7 +332,6 @@ export default function GetStartedPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
-            
             {/* Card 1: Keamanan & Anti-Curang */}
             <div className="p-4 sm:p-5 rounded-xl sm:rounded-2xl bg-gradient-to-b from-slate-900/80 to-slate-950/80 border border-white/10 hover:border-blue-500/40 transition-all group backdrop-blur-sm">
               <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-base sm:text-lg mb-2.5 sm:mb-3 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all">
@@ -499,7 +397,6 @@ export default function GetStartedPage() {
                 Mendukung STS Ganjil, SAS Semester, STS Genap, dan SAT Akhir Tahun dengan isolasi data aman tanpa risiko data terhapus.
               </p>
             </div>
-
           </div>
         </main>
 
@@ -515,7 +412,6 @@ export default function GetStartedPage() {
             © {new Date().getFullYear()} {appName} • All rights reserved.
           </p>
         </footer>
-
       </div>
     </div>
   );
