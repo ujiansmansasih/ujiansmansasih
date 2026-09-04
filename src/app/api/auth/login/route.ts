@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { DYNAMIC_PIN_LENGTH, matchesDynamicExamPin, normalizePinToken } from '@/lib/exam-pin';
 import { getWibDateKey } from '@/lib/timezone';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 
 // Validasi PIN dinamis 6 karakter untuk siswa.
 async function validateExamPIN(pin: string, userKelas: string) {
@@ -208,6 +209,25 @@ export async function POST(request: NextRequest) {
     if (role === 'Siswa') {
       if (!pin) {
         return NextResponse.json({ success: false, message: 'Siswa wajib mengisi PIN Sesi Ujian.' });
+      }
+
+      // Validasi pembatasan IP jaringan sekolah jika fitur diaktifkan
+      const { data: configRows } = await supabaseAdmin
+        .from('config')
+        .select('key, value')
+        .in('key', ['exam_ip_restriction_enabled', 'exam_allowed_ips']);
+
+      const cfgMap: Record<string, string> = {};
+      (configRows || []).forEach(r => { cfgMap[r.key] = r.value; });
+
+      if (cfgMap.exam_ip_restriction_enabled === 'true' && cfgMap.exam_allowed_ips?.trim()) {
+        const clientIp = getClientIp(request);
+        if (!isIpAllowed(clientIp, cfgMap.exam_allowed_ips)) {
+          return NextResponse.json({
+            success: false,
+            message: `Akses ditolak: Anda mencoba login di luar jaringan resmi sekolah yang diizinkan (IP terdeteksi: ${clientIp}). Hubungi pengawas/proktor.`,
+          });
+        }
       }
 
       const check = await validateExamPIN(pin, user.kelas);

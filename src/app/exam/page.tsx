@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { SessionUser } from '@/types';
+import ExamWatermark from './exam-watermark';
 
 interface Question {
   question_id: string;
@@ -140,6 +141,7 @@ export default function ExamPage() {
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [showFiveMinAlert, setShowFiveMinAlert] = useState(false);
+  const [watermarkEnabled, setWatermarkEnabled] = useState(true);
   const [isOnline, setIsOnline] = useState<boolean>(() => {
     if (typeof navigator === 'undefined') return true;
     return navigator.onLine;
@@ -367,6 +369,9 @@ export default function ExamPage() {
         }
 
         lastServerValidationAtRef.current = Date.now();
+        if (d.watermarkEnabled !== undefined && !isCancelled) {
+          setWatermarkEnabled(Boolean(d.watermarkEnabled));
+        }
         const freshQuestions = Array.isArray(d.questions) ? d.questions as Question[] : [];
         if (!isCancelled) setQuestions(freshQuestions);
         try {
@@ -1083,7 +1088,12 @@ export default function ExamPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col pb-20 sm:pb-0">
+    <div className="min-h-screen bg-slate-50 flex flex-col pb-20 sm:pb-0 relative">
+      <ExamWatermark
+        username={session?.username}
+        userId={session?.userID}
+        enabled={watermarkEnabled}
+      />
       <header className="exam-header sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
           <div className="flex items-start sm:items-center gap-2 sm:gap-3 min-w-0">

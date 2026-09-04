@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
 import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
+import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 
 type AuditDistribution = {
   type: 'AUDIT_DISTRIBUSI_SOAL_V1';
@@ -127,6 +128,24 @@ export async function GET(request: NextRequest) {
   const user = await verifySessionUser(userID, token);
   if (!user) {
     return NextResponse.json({ error: 'Sesi habis. Login di perangkat lain terdeteksi.' });
+  }
+
+  // Cek konfigurasi enterprise: pembatasan IP jaringan sekolah
+  const { data: configRows } = await supabaseAdmin
+    .from('config')
+    .select('key, value')
+    .in('key', ['exam_ip_restriction_enabled', 'exam_allowed_ips', 'exam_watermark_enabled']);
+
+  const cfgMap: Record<string, string> = {};
+  (configRows || []).forEach(r => { cfgMap[r.key] = r.value; });
+
+  if (cfgMap.exam_ip_restriction_enabled === 'true' && cfgMap.exam_allowed_ips?.trim()) {
+    const clientIp = getClientIp(request);
+    if (!isIpAllowed(clientIp, cfgMap.exam_allowed_ips)) {
+      return NextResponse.json({
+        error: `Akses ujian ditolak: Perangkat Anda terhubung di luar jaringan resmi sekolah yang diizinkan (IP: ${clientIp}). Hubungi pengawas/proktor.`,
+      });
+    }
   }
 
   // Ambil metadata ujian untuk validasi hard deadline + shuffle config
@@ -325,5 +344,6 @@ export async function GET(request: NextRequest) {
     questions: finalQuestions,
     savedAnswers,
     remainingSeconds: deadlineInfo.remainingSeconds,
+    watermarkEnabled: cfgMap.exam_watermark_enabled !== 'false',
   });
 }

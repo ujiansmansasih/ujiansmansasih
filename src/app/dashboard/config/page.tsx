@@ -34,6 +34,9 @@ interface ConfigForm {
   get_started_theme: string;
   get_started_bg_desktop: string;
   get_started_bg_mobile: string;
+  exam_watermark_enabled: string;
+  exam_ip_restriction_enabled: string;
+  exam_allowed_ips: string;
 }
 
 const DEFAULT_CONFIG: ConfigForm = {
@@ -50,6 +53,9 @@ const DEFAULT_CONFIG: ConfigForm = {
   get_started_theme: 'default',
   get_started_bg_desktop: '',
   get_started_bg_mobile: '',
+  exam_watermark_enabled: 'true',
+  exam_ip_restriction_enabled: 'false',
+  exam_allowed_ips: '',
 };
 
 const STAFF_ROLES: UserRole[] = ['Admin', 'Guru', 'Kepala Sekolah', 'Siswa'];
@@ -182,6 +188,9 @@ export default function ConfigPage() {
             get_started_theme: toSafeString(d.config.get_started_theme, 'default') === 'custom' ? 'custom' : 'default',
             get_started_bg_desktop: toSafeString(d.config.get_started_bg_desktop, ''),
             get_started_bg_mobile: toSafeString(d.config.get_started_bg_mobile, ''),
+            exam_watermark_enabled: toSafeString(d.config.exam_watermark_enabled, 'true') === 'false' ? 'false' : 'true',
+            exam_ip_restriction_enabled: toSafeString(d.config.exam_ip_restriction_enabled, 'false') === 'true' ? 'true' : 'false',
+            exam_allowed_ips: toSafeString(d.config.exam_allowed_ips, ''),
           }));
         }
         setListKelas(normalizeStringList(d.listKelas));
@@ -194,6 +203,27 @@ export default function ConfigPage() {
 
     void loadConfig();
   }, []);
+
+  const [fetchingIp, setFetchingIp] = useState(false);
+
+  async function insertMyIp() {
+    setFetchingIp(true);
+    try {
+      const res = await fetch('/api/config/my-ip');
+      const data = await res.json();
+      if (data.ip) {
+        setConfig(c => {
+          const current = (c.exam_allowed_ips || '').trim();
+          const next = current ? `${current}\n${data.ip}` : data.ip;
+          return { ...c, exam_allowed_ips: next };
+        });
+      }
+    } catch {
+      alert('Gagal mengambil IP saat ini.');
+    } finally {
+      setFetchingIp(false);
+    }
+  }
 
   const sortedKelas = useMemo(
     () => [...listKelas].sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' })),
@@ -633,6 +663,101 @@ export default function ConfigPage() {
                 <span>{opt.label}</span>
               </label>
             ))}
+          </div>
+        </div>
+      </div>
+
+      {/* KARTU KEAMANAN & ANTI-BOCOR (ENTERPRISE) */}
+      <div className="dash-card p-4 sm:p-5 space-y-5 border border-indigo-100 bg-gradient-to-br from-white via-indigo-50/20 to-blue-50/20">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-sm sm:text-base">
+            <span className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-600 flex items-center justify-center text-sm">
+              <i className="fas fa-shield-halved" />
+            </span>
+            <span>Keamanan & Anti-Bocor Ujian (Enterprise)</span>
+          </h2>
+          <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 border border-indigo-200 uppercase tracking-wider">
+            FASE 1
+          </span>
+        </div>
+
+        <div className="space-y-3.5">
+          {/* Toggle 1: Dynamic Screen Watermark */}
+          <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 bg-white shadow-sm space-y-2">
+            <div className="flex items-start sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <i className="fas fa-fingerprint text-indigo-500" />
+                  <span>Dynamic Screen Watermark (Anti-Foto HP)</span>
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  Menampilkan watermark identitas siswa (Nama & NISN) secara samar di latar lembar soal. Siswa tetap membaca dengan sangat nyaman, namun jika layar difoto via HP lain, identitas siswa langsung tertangkap kamera secara jelas.
+                </p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-1 sm:mt-0">
+                <input
+                  type="checkbox"
+                  checked={config.exam_watermark_enabled === 'true'}
+                  onChange={e => setConfig(c => ({ ...c, exam_watermark_enabled: e.target.checked ? 'true' : 'false' }))}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600" />
+              </label>
+            </div>
+          </div>
+
+          {/* Toggle 2: Pembatasan Jaringan IP Sekolah */}
+          <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 bg-white shadow-sm space-y-3">
+            <div className="flex items-start sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <i className="fas fa-network-wired text-blue-500" />
+                  <span>Pembatasan Jaringan Sekolah (IP Whitelist)</span>
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  Hanya mengizinkan siswa membuka soal jika terhubung ke jaringan WiFi atau Lab sekolah yang didaftarkan. Siswa di luar jaringan resmi sekolah akan ditolak otomatis.
+                </p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-1 sm:mt-0">
+                <input
+                  type="checkbox"
+                  checked={config.exam_ip_restriction_enabled === 'true'}
+                  onChange={e => setConfig(c => ({ ...c, exam_ip_restriction_enabled: e.target.checked ? 'true' : 'false' }))}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600" />
+              </label>
+            </div>
+
+            {config.exam_ip_restriction_enabled === 'true' && (
+              <div className="pt-3 border-t border-slate-100 space-y-2.5 fade-in">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Daftar IP / Subnet Sekolah yang Diizinkan:
+                  </label>
+                  <button
+                    type="button"
+                    onClick={insertMyIp}
+                    disabled={fetchingIp}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl transition-all border border-blue-200 self-start sm:self-auto"
+                  >
+                    <i className="fas fa-location-crosshairs text-[11px]" />
+                    <span>{fetchingIp ? 'Mengecek...' : 'Gunakan IP Saya Saat Ini'}</span>
+                  </button>
+                </div>
+                <textarea
+                  rows={3}
+                  value={config.exam_allowed_ips ?? ''}
+                  onChange={e => setConfig(c => ({ ...c, exam_allowed_ips: e.target.value }))}
+                  placeholder="Contoh: 192.168.1.*, 10.0.0.0/24, atau 114.122.34.56 (pisahkan dengan baris baru atau koma)"
+                  className="input-modern text-xs font-mono"
+                  style={{ userSelect: 'text' } as React.CSSProperties}
+                />
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Mendukung format IP spesifik (misal <code className="text-blue-600 font-mono">192.168.1.50</code>), wildcard (misal <code className="text-blue-600 font-mono">192.168.1.*</code>), maupun CIDR subnet lab (misal <code className="text-blue-600 font-mono">10.0.0.0/24</code>).
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>
