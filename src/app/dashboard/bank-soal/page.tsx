@@ -2288,7 +2288,7 @@ export default function BankSoalPage() {
                                   <div className="mt-2 space-y-3 pt-1 text-sm">
                                     {/* Isi Soal Lengkap */}
                                     <div
-                                      className="p-3.5 bg-white rounded-xl border border-slate-200 text-slate-800 leading-relaxed font-medium shadow-2xs"
+                                      className="p-3.5 bg-white rounded-xl border border-slate-200 text-slate-800 leading-relaxed font-medium shadow-2xs question-content whitespace-pre-line"
                                       dangerouslySetInnerHTML={{ __html: q.content }}
                                     />
 
@@ -3711,7 +3711,7 @@ export default function BankSoalPage() {
                         </div>
                       </div>
 
-                      <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl" dangerouslySetInnerHTML={{ __html: q.content }} />
+                      <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl question-content whitespace-pre-line" dangerouslySetInnerHTML={{ __html: q.content }} />
 
                       {q.image_url && (
                         <div className="mt-3 w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
@@ -4182,7 +4182,7 @@ export default function BankSoalPage() {
               <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded">{previewQ.subject} • Kelas {previewQ.kelas}</span>
               <span className="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded">{previewQ.point} poin</span>
             </div>
-            <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl" dangerouslySetInnerHTML={{ __html: previewQ.content }} />
+            <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl question-content whitespace-pre-line" dangerouslySetInnerHTML={{ __html: previewQ.content }} />
             {previewQ.image_url && (
               <div className="w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
                 <img src={previewQ.image_url} alt="Gambar soal"

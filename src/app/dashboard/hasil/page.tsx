@@ -1069,7 +1069,7 @@ ${htmlParts.join('')}
                                     </span>
                                     <span className="text-xs text-slate-400">Maks. {q.point} poin</span>
                                   </div>
-                                  <p className="text-[13px] text-slate-700 font-medium"
+                                  <p className="text-[13px] text-slate-700 font-medium question-content whitespace-pre-line"
                                     dangerouslySetInnerHTML={{ __html: q.content }} />
                                 </div>
                                 <div className="flex-shrink-0 flex flex-col items-center gap-1">
