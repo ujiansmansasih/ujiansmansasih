@@ -31,7 +31,7 @@ async function validateExamPIN(pin: string, userKelas: string) {
     return e.jenis_ujian === activeJenisUjian;
   });
 
-  const exams = examsForPeriod.length > 0 ? examsForPeriod : (allExams || []);
+  const exams = examsForPeriod;
 
   let upcomingMatchFound = false;
   let expiredMatchFound = false;

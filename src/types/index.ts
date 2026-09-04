@@ -31,6 +31,7 @@ export interface Exam {
   status: 'Aktif' | 'Non-Aktif' | 'Completed';
   end_date: string;
   shuffle_config: ShuffleConfig;
+  jenis_ujian?: string;
   // Formatted strings for display
   dateStr?: string;
   endDateStr?: string;

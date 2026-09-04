@@ -329,7 +329,7 @@ export async function GET(request: NextRequest) {
     if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return row.jenis_ujian === activeJenisUjian;
   });
-  rows = rowsForPeriod.length > 0 ? rowsForPeriod : rows;
+  rows = rowsForPeriod;
 
   if (user.role === 'Guru') {
     rows = filterRowsByGuruScope(rows, user.kelas || '', row => row.subject, row => row.kelas) as KisiKisiRow[];

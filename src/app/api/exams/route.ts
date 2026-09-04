@@ -158,8 +158,8 @@ export async function GET(request: NextRequest) {
     return e.jenis_ujian === activeJenisUjian;
   });
 
-  // Jika belum ada ujian pada jenis_ujian terpilih, tampilkan semua ujian agar data tidak tampak hilang
-  const exams = examsForPeriod.length > 0 ? examsForPeriod : (allFetchedExams || []);
+  // Hanya tampilkan ujian yang sesuai dengan jenis_ujian aktif periode saat ini
+  const exams = examsForPeriod;
 
   if (user.role === 'Guru') {
     const filtered = filterRowsByGuruScope(
