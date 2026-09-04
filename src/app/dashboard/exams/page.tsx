@@ -9,14 +9,17 @@ import { extractJenjangKelas } from '@/lib/class-utils';
 type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
 
 type BankQuestionItem = {
-  id: string;
+  id?: string | number;
+  bank_id?: string;
   subject: string;
   kelas: string;
   type: Question['type'];
   content: string;
   image?: string;
+  image_url?: string;
   options: string[] | string;
   correct?: string;
+  correct_answer?: string;
   is_required?: boolean;
   point?: number;
 };
@@ -197,9 +200,11 @@ export default function ExamsPage() {
   const [bankQuestions, setBankQuestions] = useState<BankQuestionItem[]>([]);
   const [loadingBank, setLoadingBank] = useState(false);
   const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
-  const [importMode, setImportMode] = useState<'append' | 'replace'>('append');
+  const [importMode, setImportMode] = useState<'append' | 'replace'>('replace');
   const [importingBank, setImportingBank] = useState(false);
   const [bankTypeFilter, setBankTypeFilter] = useState('ALL');
+  const [bankClassFilter, setBankClassFilter] = useState('ALL');
+  const [importTargetExamIds, setImportTargetExamIds] = useState<string[]>([]);
 
   const safeDuration =
     Number.isFinite(Number(examForm.duration)) && Number(examForm.duration) > 0
@@ -431,15 +436,27 @@ export default function ExamsPage() {
     setShowImportBankModal(true);
     setLoadingBank(true);
     setSelectedBankIds([]);
+    setImportTargetExamIds([]);
+    setBankTypeFilter('ALL');
+    setImportMode('replace');
+    const examClass = String(activeExam.kelas || '').split(',')[0]?.trim() || '';
+    setBankClassFilter(examClass || 'ALL');
     try {
-      const examJenisUjian = activeExam.jenis_ujian || 'Penilaian Tengah Semester Ganjil';
       const res = await fetch(
         `/api/question-bank?userID=${s.userID}&token=${s.token}&subject=${encodeURIComponent(
           activeExam.subject
-        )}&jenis_ujian=${encodeURIComponent(examJenisUjian)}`
+        )}&jenis_ujian=ALL`
       );
       const data = await res.json();
-      setBankQuestions(Array.isArray(data) ? data : []);
+      const rawList: BankQuestionItem[] = Array.isArray(data) ? data : [];
+      setBankQuestions(rawList);
+
+      // Auto-select butir soal dari kelas yang cocok secara otomatis menggunakan bank_id / id unik
+      const matchedByClass = examClass
+        ? rawList.filter((q) => q.kelas === examClass)
+        : rawList;
+      const initialSelection = matchedByClass.length > 0 ? matchedByClass : rawList;
+      setSelectedBankIds(initialSelection.map((q) => String(q.bank_id || q.id)));
     } catch {
       setBankQuestions([]);
     } finally {
@@ -454,8 +471,8 @@ export default function ExamsPage() {
   }
 
   function toggleSelectAllBank() {
-    const visibleIds = filteredBankQuestions.map((q) => q.id);
-    if (selectedBankIds.length >= visibleIds.length) {
+    const visibleIds = filteredBankQuestions.map((q) => String(q.bank_id || q.id));
+    if (selectedBankIds.length >= visibleIds.length && visibleIds.length > 0) {
       setSelectedBankIds([]);
     } else {
       setSelectedBankIds(visibleIds);
@@ -466,15 +483,23 @@ export default function ExamsPage() {
     const s = getSession();
     if (!s || !activeExamId) return;
     if (selectedBankIds.length === 0) {
-      alert('Pilih minimal satu soal dari Bank Soal untuk diimpor.');
+      alert('Pilih minimal satu butir soal dari Bank Soal untuk diimpor.');
       return;
     }
-    if (
-      importMode === 'replace' &&
-      !confirm('PERHATIAN: Mode "Ganti Semua" akan menghapus butir soal lama di ujian ini. Lanjutkan?')
-    ) {
+    const totalTargetExams = 1 + importTargetExamIds.length;
+    const confirmMessage =
+      totalTargetExams > 1
+        ? `PERHATIAN: Sebanyak ${selectedBankIds.length} butir soal akan diimpor dan diterapkan langsung ke ${totalTargetExams} jadwal ujian kelas sekaligus.\n\nMode: ${
+            importMode === 'replace' ? 'Ganti Semua (Timpa Soal Lama)' : 'Tambahkan ke Soal yang Ada'
+          }.\n\nLanjutkan proses impor massal?`
+        : importMode === 'replace'
+        ? `PERHATIAN: Mode "Ganti Semua" akan menggantikan butir soal lama pada ujian ini dengan ${selectedBankIds.length} butir soal baru. Lanjutkan?`
+        : `Impor ${selectedBankIds.length} butir soal ke ujian ini?`;
+
+    if (!confirm(confirmMessage)) {
       return;
     }
+
     setImportingBank(true);
     try {
       const res = await fetch('/api/exams/import-bank', {
@@ -484,15 +509,17 @@ export default function ExamsPage() {
           userID: s.userID,
           token: s.token,
           examId: activeExamId,
+          examIds: importTargetExamIds,
           questionBankIds: selectedBankIds,
           mode: importMode,
         }),
       });
       const data = await res.json();
       if (data.success) {
-        alert(data.message || 'Soal berhasil diimpor!');
+        alert(data.message || 'Soal berhasil diimpor ke jadwal ujian!');
         setShowImportBankModal(false);
         loadQuestions(activeExamId, s);
+        loadExams(s);
       } else {
         alert(data.message || 'Gagal mengimpor soal.');
       }
@@ -788,13 +815,32 @@ export default function ExamsPage() {
     });
   }, [exams, statusFilter, classFilter, searchQuery]);
 
+  // Daftar kelas yang tersedia di Bank Soal untuk mapel aktif
+  const availableBankClasses = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const bq of bankQuestions) {
+      const k = String(bq.kelas || '').trim();
+      if (k) map.set(k, (map.get(k) || 0) + 1);
+    }
+    return Array.from(map.entries()).map(([kelas, count]) => ({ kelas, count }));
+  }, [bankQuestions]);
+
+  // Daftar ujian lain dengan mapel yang sama (untuk multi-distribusi soal ke kelas lain sekaligus)
+  const siblingExams = useMemo(() => {
+    if (!activeExam) return [];
+    return exams.filter(
+      (e) => e.subject === activeExam.subject && e.exam_id !== activeExam.exam_id
+    );
+  }, [exams, activeExam]);
+
   // Filter Bank Soal dalam modal import
   const filteredBankQuestions = useMemo(() => {
     return bankQuestions.filter((q) => {
+      if (bankClassFilter !== 'ALL' && q.kelas !== bankClassFilter) return false;
       if (bankTypeFilter !== 'ALL' && q.type !== bankTypeFilter) return false;
       return true;
     });
-  }, [bankQuestions, bankTypeFilter]);
+  }, [bankQuestions, bankClassFilter, bankTypeFilter]);
 
   // Statistik Cepat
   const activeExamsCount = exams.filter((e) => e.status === 'Aktif').length;
@@ -1576,39 +1622,65 @@ export default function ExamsPage() {
             </div>
 
             {/* Filter Toolbar di dalam Modal */}
-            <div className="flex items-center justify-between gap-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex-shrink-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex-shrink-0">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={toggleSelectAllBank}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
                 >
                   {selectedBankIds.length >= filteredBankQuestions.length && filteredBankQuestions.length > 0
                     ? 'Batal Pilih Semua'
-                    : 'Pilih Semua'}
+                    : `Pilih Semua (${filteredBankQuestions.length})`}
                 </button>
-                <span className="text-xs text-slate-500">
-                  Terpilih: <b>{selectedBankIds.length}</b> dari {filteredBankQuestions.length} butir
+                <span className="text-xs text-slate-500 font-medium">
+                  Terpilih: <b className="text-purple-700">{selectedBankIds.length}</b> dari {filteredBankQuestions.length} butir
                 </span>
               </div>
 
-              {/* Filter Tipe Soal */}
-              <select
-                value={bankTypeFilter}
-                onChange={(e) => setBankTypeFilter(e.target.value)}
-                className="text-xs py-1 px-2.5 bg-white border border-slate-200 rounded-lg outline-none font-medium text-slate-700"
-              >
-                <option value="ALL">Semua Tipe</option>
-                <option value="PG">Pilihan Ganda</option>
-                <option value="PG_KOMPLEKS">PG Kompleks</option>
-                <option value="BS">Benar/Salah</option>
-                <option value="JODOH">Menjodohkan</option>
-                <option value="Esai">Esai</option>
-              </select>
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Filter Sumber Kelas Bank Soal */}
+                <div className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold">
+                  <span>Sumber:</span>
+                  <select
+                    value={bankClassFilter}
+                    onChange={(e) => {
+                      const newClass = e.target.value;
+                      setBankClassFilter(newClass);
+                      const matched = newClass === 'ALL'
+                        ? bankQuestions
+                        : bankQuestions.filter((q) => q.kelas === newClass);
+                      setSelectedBankIds(matched.map((q) => String(q.bank_id || q.id)));
+                    }}
+                    className="text-xs py-1 px-2 bg-white border border-slate-200 rounded-lg outline-none font-bold text-blue-700 cursor-pointer shadow-2xs"
+                  >
+                    <option value="ALL">Semua Kelas ({bankQuestions.length} soal)</option>
+                    {availableBankClasses.map((c) => (
+                      <option key={c.kelas} value={c.kelas}>
+                        Kelas {c.kelas} ({c.count} butir)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Filter Tipe Soal */}
+                <select
+                  value={bankTypeFilter}
+                  onChange={(e) => setBankTypeFilter(e.target.value)}
+                  className="text-xs py-1 px-2.5 bg-white border border-slate-200 rounded-lg outline-none font-medium text-slate-700 cursor-pointer shadow-2xs"
+                >
+                  <option value="ALL">Semua Tipe</option>
+                  <option value="PG">Pilihan Ganda</option>
+                  <option value="PG_KOMPLEKS">PG Kompleks</option>
+                  <option value="BS">Benar/Salah</option>
+                  <option value="JODOH">Menjodohkan</option>
+                  <option value="Esai">Esai</option>
+                </select>
+              </div>
             </div>
 
             {/* Daftar Soal dari Bank Soal */}
-            <div className="flex-1 overflow-y-auto min-h-[220px] max-h-[380px] border border-slate-200 rounded-xl divide-y divide-slate-100">
+            <div className="flex-1 overflow-y-auto min-h-[200px] max-h-[320px] border border-slate-200 rounded-xl divide-y divide-slate-100 bg-white">
               {loadingBank ? (
                 <div className="p-10 text-center text-slate-400 space-y-2">
                   <i className="fas fa-circle-notch fa-spin text-2xl text-purple-600" />
@@ -1619,17 +1691,19 @@ export default function ExamsPage() {
                   <i className="fas fa-folder-open text-3xl text-slate-300 block mb-1" />
                   <p className="text-xs font-semibold text-slate-600">
                     Tidak ada butir soal di Bank Soal untuk mapel "{activeExam.subject}"
+                    {bankClassFilter !== 'ALL' && ` pada Kelas ${bankClassFilter}`}
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    Silakan input atau import soal terlebih dahulu di menu Bank Soal.
+                    Silakan ubah filter Sumber Kelas di atas atau input soal di menu Bank Soal.
                   </p>
                 </div>
               ) : (
                 filteredBankQuestions.map((bq, idx) => {
-                  const isChecked = selectedBankIds.includes(bq.id);
+                  const itemKey = String(bq.bank_id || bq.id);
+                  const isChecked = selectedBankIds.includes(itemKey);
                   return (
                     <label
-                      key={bq.id}
+                      key={itemKey}
                       className={`p-3 flex items-start gap-3 cursor-pointer transition-colors ${
                         isChecked ? 'bg-purple-50/70' : 'hover:bg-slate-50'
                       }`}
@@ -1637,8 +1711,8 @@ export default function ExamsPage() {
                       <input
                         type="checkbox"
                         checked={isChecked}
-                        onChange={() => toggleSelectBankId(bq.id)}
-                        className="mt-0.5 rounded text-purple-600 focus:ring-purple-500"
+                        onChange={() => toggleSelectBankId(itemKey)}
+                        className="mt-0.5 rounded text-purple-600 focus:ring-purple-500 cursor-pointer"
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
@@ -1648,7 +1722,7 @@ export default function ExamsPage() {
                           </span>
                           {bq.kelas && (
                             <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
-                              {bq.kelas}
+                              Kelas {bq.kelas}
                             </span>
                           )}
                           <span className="text-[11px] text-amber-600 font-semibold">
@@ -1671,12 +1745,79 @@ export default function ExamsPage() {
               )}
             </div>
 
+            {/* Distribusi Sekaligus ke Ujian Kelas Lain (Jika Ada Ujian Mapel Sama) */}
+            {siblingExams.length > 0 && (
+              <div className="bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200/80 rounded-xl p-3 space-y-2 flex-shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                  <span className="text-xs font-bold text-purple-900 flex items-center gap-1.5">
+                    <i className="fas fa-layer-group text-purple-600" />
+                    Terapkan paket soal ini ke jadwal ujian kelas lain ({activeExam.subject}):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (importTargetExamIds.length === siblingExams.length) {
+                        setImportTargetExamIds([]);
+                      } else {
+                        setImportTargetExamIds(siblingExams.map((e) => e.exam_id));
+                      }
+                    }}
+                    className="text-[11px] font-bold text-purple-700 hover:text-purple-900 bg-white px-2.5 py-0.5 rounded-lg border border-purple-200 shadow-2xs cursor-pointer self-start sm:self-auto transition-colors"
+                  >
+                    {importTargetExamIds.length === siblingExams.length
+                      ? 'Batalkan Pilihan'
+                      : `Pilih Semua (${siblingExams.length} Kelas Lain)`}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
+                  {siblingExams.map((se) => {
+                    const isChecked = importTargetExamIds.includes(se.exam_id);
+                    return (
+                      <label
+                        key={se.exam_id}
+                        className={`flex items-center gap-2 p-1.5 rounded-lg border text-xs cursor-pointer transition-all ${
+                          isChecked
+                            ? 'bg-purple-600 text-white border-purple-600 font-bold shadow-2xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            setImportTargetExamIds((prev) =>
+                              prev.includes(se.exam_id)
+                                ? prev.filter((id) => id !== se.exam_id)
+                                : [...prev, se.exam_id]
+                            );
+                          }}
+                          className="sr-only"
+                        />
+                        <i className={`fas ${isChecked ? 'fa-check-square' : 'fa-square'} text-xs`} />
+                        <span className="truncate">Kelas {se.kelas}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Mode Import & Tombol Eksekusi */}
             <div className="border-t border-slate-100 pt-3 space-y-3 flex-shrink-0">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-700">Metode Penambahan:</span>
                 <div className="flex items-center gap-4">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-emerald-700 font-semibold">
+                    <input
+                      type="radio"
+                      name="importMode"
+                      checked={importMode === 'replace'}
+                      onChange={() => setImportMode('replace')}
+                      className="text-emerald-600"
+                    />
+                    <span>Ganti Semua (Timpa Bersih - Direkomendasikan)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-slate-600">
                     <input
                       type="radio"
                       name="importMode"
@@ -1686,16 +1827,6 @@ export default function ExamsPage() {
                     />
                     <span>Tambahkan ke Soal yang Ada</span>
                   </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-red-600">
-                    <input
-                      type="radio"
-                      name="importMode"
-                      checked={importMode === 'replace'}
-                      onChange={() => setImportMode('replace')}
-                      className="text-red-600"
-                    />
-                    <span>Ganti Semua (Timpa)</span>
-                  </label>
                 </div>
               </div>
 
@@ -1703,7 +1834,7 @@ export default function ExamsPage() {
                 <button
                   type="button"
                   onClick={() => setShowImportBankModal(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 transition-colors"
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
@@ -1711,17 +1842,22 @@ export default function ExamsPage() {
                   type="button"
                   onClick={handleExecuteImportBank}
                   disabled={importingBank || selectedBankIds.length === 0}
-                  className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5"
+                  className="flex-2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {importingBank ? (
                     <>
                       <i className="fas fa-circle-notch fa-spin" />
-                      <span>Mengimpor Soal...</span>
+                      <span>Mengimpor Soal ke Ujian...</span>
                     </>
                   ) : (
                     <>
                       <i className="fas fa-file-import" />
-                      <span>Impor {selectedBankIds.length} Soal</span>
+                      <span>
+                        Impor {selectedBankIds.length} Soal
+                        {importTargetExamIds.length > 0
+                          ? ` ke ${1 + importTargetExamIds.length} Jadwal Ujian Sekaligus`
+                          : ' ke Ujian Ini'}
+                      </span>
                     </>
                   )}
                 </button>

@@ -216,7 +216,7 @@ export default function ExamPage() {
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
 
     const s = sessionRef.current;
-    if (s && (reason === 'force_submit' || reason === 'blocked_curang')) {
+    if (s) {
       clearExamRecoveryCache(s);
     }
 
@@ -227,7 +227,7 @@ export default function ExamPage() {
     }
 
     if (message) alert(message);
-    router.replace('/login');
+    router.replace('/');
   }, [clearExamRecoveryCache, router]);
 
   const handleSessionLogoutSignal = useCallback((
@@ -267,9 +267,9 @@ export default function ExamPage() {
     let retryTimeout: NodeJS.Timeout | null = null;
 
     const raw = sessionStorage.getItem('ujianSession');
-    if (!raw) { router.replace('/login'); return; }
+    if (!raw) { router.replace('/'); return; }
     const s: SessionUser = JSON.parse(raw);
-    if (s.role !== 'Siswa' || !s.examData) { router.replace('/login'); return; }
+    if (s.role !== 'Siswa' || !s.examData) { router.replace('/'); return; }
     setSession(s);
     sessionRef.current = s;
     setLoadError('');
@@ -347,7 +347,15 @@ export default function ExamPage() {
 
         if (d.error) {
           const msg = String(d.error || 'Gagal memuat soal.');
-          if (msg.toLowerCase().includes('sesi habis') || msg.toLowerCase().includes('login')) {
+          const msgLower = msg.toLowerCase();
+          if (
+            msgLower.includes('sesi') ||
+            msgLower.includes('login') ||
+            msgLower.includes('akses ditolak') ||
+            msgLower.includes('diskualifikasi') ||
+            msgLower.includes('selesai') ||
+            msgLower.includes('habis')
+          ) {
             forceLogoutToLogin(msg, 'invalid_session');
             return;
           }
@@ -1039,10 +1047,16 @@ export default function ExamPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-center">
-          <i className="fas fa-circle-notch fa-spin text-4xl text-blue-500 mb-4" />
-          <p className="text-slate-600 font-medium">Memuat soal ujian...</p>
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-100">
+        <div className="text-center p-6 fade-in">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-600/30 text-white text-2xl mx-auto mb-4">
+            <i className="fas fa-file-alt" />
+          </div>
+          <div className="flex items-center justify-center gap-2 text-slate-200 font-semibold text-base mb-1">
+            <i className="fas fa-circle-notch fa-spin text-blue-400" />
+            <span>Memuat Lembar Ujian...</span>
+          </div>
+          <p className="text-slate-400 text-xs">Menyiapkan butir soal dan data pengerjaan</p>
         </div>
       </div>
     );

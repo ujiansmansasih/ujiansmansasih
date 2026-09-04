@@ -394,6 +394,11 @@ export async function PUT(request: NextRequest) {
 
         const activeJenisUjian = await getActiveJenisUjian();
         const searchContent = String(oldContent || existing.content || '').trim();
+        const cleanOldContent = searchContent
+          .replace(/<[^>]*>/g, ' ')
+          .toLowerCase()
+          .replace(/\s+/g, ' ')
+          .trim();
 
         // 2. Untuk kelas tambahan (misal X-B, X-C), gantikan soal lama jika ada, atau buat baru
         const otherClasses = cleanTargetClasses.slice(1);
@@ -402,17 +407,25 @@ export async function PUT(request: NextRequest) {
 
         for (const otherClass of otherClasses) {
           let matchedQuestionId: string | null = null;
-          if (searchContent) {
-            const { data: matchedRows } = await supabaseAdmin
+          if (cleanOldContent) {
+            const { data: classRows } = await supabaseAdmin
               .from('question_bank')
-              .select('bank_id')
+              .select('bank_id, content')
               .eq('subject', subject || existing.subject)
-              .eq('kelas', otherClass)
-              .eq('content', searchContent)
-              .limit(1);
+              .eq('kelas', otherClass);
 
-            if (matchedRows && matchedRows.length > 0) {
-              matchedQuestionId = matchedRows[0].bank_id;
+            if (classRows && classRows.length > 0) {
+              const matched = classRows.find((r) => {
+                const c = String(r.content || '')
+                  .replace(/<[^>]*>/g, ' ')
+                  .toLowerCase()
+                  .replace(/\s+/g, ' ')
+                  .trim();
+                return c === cleanOldContent;
+              });
+              if (matched) {
+                matchedQuestionId = matched.bank_id;
+              }
             }
           }
 

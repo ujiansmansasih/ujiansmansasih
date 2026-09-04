@@ -69,83 +69,58 @@ export async function POST(request: NextRequest) {
     const report: Record<string, { totalSoal: number; totalPoint: number; inserted: number; updated: number }> = {};
 
     for (const tKelas of cleanTargets) {
-      // Ambil seluruh soal saat ini di kelas target
-      const { data: targetQuestions } = await supabaseAdmin
+      // 1. Hapus seluruh butir soal lama di kelas target untuk mapel ini
+      // Ini mencegah duplikasi dan butir soal usang/tertumpuk saat ada soal yang diedit/diubah
+      const { error: deleteErr } = await supabaseAdmin
         .from('question_bank')
-        .select('*')
+        .delete()
         .eq('subject', subject)
         .eq('kelas', tKelas);
 
-      const existingMap = new Map<string, typeof sourceQuestions[0]>();
-      for (const tq of targetQuestions || []) {
-        existingMap.set(cleanContent(tq.content), tq);
+      if (deleteErr) {
+        throw new Error(`Gagal membersihkan soal lama di kelas ${tKelas}: ${deleteErr.message}`);
       }
 
-      let inserted = 0;
-      let updated = 0;
-
-      for (const sq of sourceQuestions) {
+      // 2. Salin seluruh butir soal dari kelas acuan ke kelas target
+      const nowTimestamp = Date.now();
+      const rowsToInsert = sourceQuestions.map((sq, idx) => {
         const isEssay = sq.type === 'Esai';
         const finalPoint = isEssay ? 0 : Number(sq.point !== undefined && sq.point !== null ? sq.point : 1);
-        const sqClean = cleanContent(sq.content);
-        const matched = existingMap.get(sqClean);
+        const newBankId = `BNK-${nowTimestamp}_${idx}_${Math.random().toString(36).substring(2, 6)}`;
+        return {
+          bank_id: newBankId,
+          subject,
+          kelas: tKelas,
+          type: sq.type,
+          content: sq.content,
+          image_url: sq.image_url || '',
+          options: sq.options || [],
+          correct_answer: sq.correct_answer || '',
+          is_required: sq.is_required !== false,
+          point: finalPoint,
+          tags: sq.tags || [],
+          jenis_ujian: sq.jenis_ujian || activeJenisUjian || DEFAULT_JENIS_UJIAN,
+          created_by: user.user_id || 'Guru',
+        };
+      });
 
-        if (matched) {
-          // Update data & pastikan poin sama persis
-          await supabaseAdmin
-            .from('question_bank')
-            .update({
-              type: sq.type,
-              content: sq.content,
-              image_url: sq.image_url || '',
-              options: sq.options || [],
-              correct_answer: sq.correct_answer || '',
-              is_required: sq.is_required !== false,
-              point: finalPoint,
-              tags: sq.tags || [],
-              jenis_ujian: sq.jenis_ujian || activeJenisUjian || DEFAULT_JENIS_UJIAN,
-            })
-            .eq('bank_id', matched.bank_id);
-          updated++;
-        } else {
-          // Insert butir soal baru
-          const newBankId = `BNK-${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-          await supabaseAdmin.from('question_bank').insert({
-            bank_id: newBankId,
-            subject,
-            kelas: tKelas,
-            type: sq.type,
-            content: sq.content,
-            image_url: sq.image_url || '',
-            options: sq.options || [],
-            correct_answer: sq.correct_answer || '',
-            is_required: sq.is_required !== false,
-            point: finalPoint,
-            tags: sq.tags || [],
-            jenis_ujian: sq.jenis_ujian || activeJenisUjian || DEFAULT_JENIS_UJIAN,
-            created_by: user.user_id || 'Guru',
-          });
-          inserted++;
+      if (rowsToInsert.length > 0) {
+        const { error: insertErr } = await supabaseAdmin.from('question_bank').insert(rowsToInsert);
+        if (insertErr) {
+          throw new Error(`Gagal menyalin soal ke kelas ${tKelas}: ${insertErr.message}`);
         }
       }
 
-      // Hitung total akhir di kelas target
-      const { data: finalTargetQuestions } = await supabaseAdmin
-        .from('question_bank')
-        .select('type, point')
-        .eq('subject', subject)
-        .eq('kelas', tKelas);
-
-      const finalTotalP = (finalTargetQuestions || []).reduce(
+      const targetTotalP = rowsToInsert.reduce(
         (sum, q) => sum + (q.type === 'Esai' ? 0 : Number(q.point || 0)),
         0
       );
 
       report[tKelas] = {
-        totalSoal: (finalTargetQuestions || []).length,
-        totalPoint: finalTotalP,
-        inserted,
-        updated,
+        totalSoal: rowsToInsert.length,
+        totalPoint: targetTotalP,
+        inserted: rowsToInsert.length,
+        updated: 0,
       };
     }
 
@@ -155,12 +130,12 @@ export async function POST(request: NextRequest) {
     );
 
     const reportText = Object.entries(report)
-      .map(([cls, r]) => `Kelas ${cls}: ${r.totalSoal} soal (${r.totalPoint} poin) [${r.inserted} baru, ${r.updated} disinkronkan]`)
+      .map(([cls, r]) => `Kelas ${cls}: ${r.totalSoal} soal (${r.totalPoint} poin)`)
       .join(' | ');
 
     return NextResponse.json({
       success: true,
-      message: `Paket soal ${subject} berhasil disinkronkan dari acuan Kelas ${sourceKelas} (${sourceQuestions.length} soal, ${sourceTotalP} poin) ke kelas: ${cleanTargets.join(', ')}. Hasil: ${reportText}`,
+      message: `Paket soal ${subject} berhasil disinkronkan dari acuan Kelas ${sourceKelas} (${sourceQuestions.length} soal, ${sourceTotalP} poin) ke kelas: ${cleanTargets.join(', ')}. Setiap kelas target kini memiliki ${sourceQuestions.length} butir soal persis sama. [${reportText}]`,
       report,
     });
   } catch (err) {

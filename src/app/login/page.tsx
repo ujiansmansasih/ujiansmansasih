@@ -136,6 +136,7 @@ export default function LoginPage() {
   const [activeTab, setActiveTab] = useState<'tertib' | 'cara'>('tertib');
   const [pin, setPin]             = useState('');
   const [pinLoading, setPinLoading] = useState(false);
+  const [isStartingExam, setIsStartingExam] = useState(false);
   const [pinError, setPinError]   = useState('');
   const [pinPhaseInfo, setPinPhaseInfo] = useState<StudentPinPhaseInfo | null>(null);
   const [pinTickerMs, setPinTickerMs] = useState(Date.now());
@@ -179,14 +180,11 @@ export default function LoginPage() {
       const session = sessionStorage.getItem('ujianSession');
       if (session) {
         const s = JSON.parse(session) as { role?: string } | null;
-        if (s?.role === 'Siswa') {
-          router.replace('/exam');
-          return;
-        }
         if (s?.role === 'Admin' || s?.role === 'Guru' || s?.role === 'Kepala Sekolah') {
           router.replace('/dashboard');
           return;
         }
+        // Pastikan sesi siswa dibersihkan saat mengakses login agar tidak otomatis melompat ke soal
         sessionStorage.removeItem('ujianSession');
       }
     } catch {
@@ -341,8 +339,10 @@ export default function LoginPage() {
       }
       sessionStorage.setItem('ujianSession', JSON.stringify(data));
       if (data.role === 'Siswa') {
-        setPopup('none');
-        if (data.viewResultsOnly) { router.replace('/exam/result'); return; }
+        if (data.viewResultsOnly) {
+          router.replace('/exam/result');
+          return;
+        }
         if (data.examData?.id) {
           setExamPreview({
             subject: data.examData?.subject || '',
@@ -355,6 +355,7 @@ export default function LoginPage() {
           router.replace('/exam');
         }
       } else {
+        setPopup('none');
         router.replace('/dashboard');
       }
     } catch {
@@ -537,13 +538,29 @@ export default function LoginPage() {
             </div>
 
             <button
-              onClick={() => { setPopup('none'); router.replace('/exam'); }}
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:opacity-95 text-white font-extrabold text-sm sm:text-base transition-all shadow-lg shadow-blue-600/30 ring-1 ring-white/20">
-              Mulai Sekarang
+              onClick={() => {
+                setIsStartingExam(true);
+                router.replace('/exam');
+              }}
+              disabled={isStartingExam}
+              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:opacity-95 text-white font-extrabold text-sm sm:text-base transition-all shadow-lg shadow-blue-600/30 ring-1 ring-white/20 disabled:opacity-80 flex items-center justify-center gap-2">
+              {isStartingExam ? (
+                <>
+                  <i className="fas fa-circle-notch fa-spin text-sm" />
+                  <span>Membuka Ujian...</span>
+                </>
+              ) : (
+                <span>Mulai Sekarang</span>
+              )}
             </button>
             <button
-              onClick={() => { setPopup('none'); sessionStorage.clear(); }}
-              className="w-full mt-2.5 py-2 text-slate-400 hover:text-slate-200 text-xs sm:text-sm transition-all font-medium">
+              onClick={() => {
+                if (isStartingExam) return;
+                setPopup('none');
+                sessionStorage.clear();
+              }}
+              disabled={isStartingExam}
+              className="w-full mt-2.5 py-2 text-slate-400 hover:text-slate-200 text-xs sm:text-sm transition-all font-medium disabled:opacity-40 disabled:cursor-not-allowed">
               Batal
             </button>
           </div>
