@@ -39,8 +39,7 @@ function parseInlineClassList(raw: string): string[] {
 
 function subjectMatches(scopeSubjectNorm: string, targetSubjectNorm: string): boolean {
   if (!scopeSubjectNorm || !targetSubjectNorm) return false;
-  if (scopeSubjectNorm === targetSubjectNorm) return true;
-  return scopeSubjectNorm.includes(targetSubjectNorm) || targetSubjectNorm.includes(scopeSubjectNorm);
+  return scopeSubjectNorm === targetSubjectNorm;
 }
 
 function kelasMatches(scope: GuruScope, targetKelasRaw: unknown): boolean {

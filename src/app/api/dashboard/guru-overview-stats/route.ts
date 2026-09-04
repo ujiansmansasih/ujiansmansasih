@@ -66,9 +66,16 @@ export async function GET(request: NextRequest) {
   }
 
   // 2. Dari Bank Soal (kelas butir soal yang diinput guru pada periode ujian aktif)
-  const { data: qbData } = await supabaseAdmin
+  const guruSubjects = Array.from(new Set(scopes.map((s) => s.subject).filter(Boolean)));
+  let qbQuery = supabaseAdmin
     .from('question_bank')
     .select('subject, kelas, jenis_ujian');
+
+  if (user.role === 'Guru' && guruSubjects.length > 0) {
+    qbQuery = qbQuery.in('subject', guruSubjects);
+  }
+
+  const { data: qbData } = await qbQuery;
 
   const qbRows = ((qbData || []) as Array<{ subject?: string; kelas?: string; jenis_ujian?: string }>).filter((row) => {
     if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;

@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
-import { canGuruAccessScope, filterRowsByGuruScope } from '@/lib/guru-scope';
+import { canGuruAccessScope, filterRowsByGuruScope, parseGuruScopes } from '@/lib/guru-scope';
 import { matchesClassFilter } from '@/lib/class-utils';
 import {
   detectQuestionDifficulty,
@@ -42,14 +42,35 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
   }
 
-  let query = supabaseAdmin.from('question_bank').select('*').order('created_at') as any;
-  if (subject) query = query.ilike('subject', `%${subject}%`);
-  if (type) query = query.eq('type', type);
+  const scopes = user.role === 'Guru' ? parseGuruScopes(user.kelas || '') : [];
+  const guruSubjects = Array.from(new Set(scopes.map((s) => s.subject).filter(Boolean)));
 
-  const { data, error } = await query;
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  let baseQuery = supabaseAdmin.from('question_bank').select('*').order('created_at') as any;
+  if (subject) {
+    baseQuery = baseQuery.ilike('subject', `%${subject}%`);
+  } else if (user.role === 'Guru' && guruSubjects.length > 0) {
+    baseQuery = baseQuery.in('subject', guruSubjects);
+  }
+  if (type) {
+    baseQuery = baseQuery.eq('type', type);
+  }
 
-  let rows = data || [];
+  // Fetch all rows with auto-pagination so we are never capped at 1000 rows
+  const PAGE_SIZE = 1000;
+  let allRows: Record<string, unknown>[] = [];
+  let page = 0;
+  while (true) {
+    const from = page * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+    const { data, error } = await baseQuery.range(from, to);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!data || data.length === 0) break;
+    allRows = allRows.concat(data as Record<string, unknown>[]);
+    if (data.length < PAGE_SIZE) break;
+    page++;
+  }
+
+  let rows = allRows;
   
   // Filter jenis_ujian di Bank Soal HANYA jika diminta eksplisit via query parameter.
   // Secara default Bank Soal menampilkan semua soal agar soal guru tidak hilang saat ganti periode ujian.
