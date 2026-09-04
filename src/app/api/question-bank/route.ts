@@ -72,11 +72,21 @@ export async function GET(request: NextRequest) {
 
   let rows = allRows;
   
-  // Filter jenis_ujian di Bank Soal HANYA jika diminta eksplisit via query parameter.
-  // Secara default Bank Soal menampilkan semua soal agar soal guru tidak hilang saat ganti periode ujian.
+  const activeJenisUjian = await getActiveJenisUjian();
   const jenisUjianParam = searchParams.get('jenis_ujian');
-  if (jenisUjianParam && jenisUjianParam !== 'ALL') {
+  const isArchive = searchParams.get('archive') === 'true' || jenisUjianParam === 'ARCHIVE';
+
+  if (isArchive) {
+    // Mode Arsip: ambil soal periode lama yang tidak sama dengan periode aktif saat ini
+    rows = rows.filter((row: { jenis_ujian?: string }) => (row.jenis_ujian || '') !== activeJenisUjian);
+  } else if (jenisUjianParam === 'ALL') {
+    // Tampilkan semua soal jika secara eksplisit diminta ALL
+  } else if (jenisUjianParam && jenisUjianParam !== 'ACTIVE') {
+    // Filter spesifik berdasarkan jenis_ujian yang diminta
     rows = rows.filter((row: { jenis_ujian?: string }) => row.jenis_ujian === jenisUjianParam);
+  } else {
+    // Default: Hanya tampilkan soal aktif sesuai periode ujian saat ini (PTS)
+    rows = rows.filter((row: { jenis_ujian?: string }) => (row.jenis_ujian || DEFAULT_JENIS_UJIAN) === activeJenisUjian);
   }
 
   if (user.role === 'Guru') {

@@ -428,9 +428,38 @@ export default function BankSoalPage() {
   // FIX #3: State untuk toggle collapse per mata pelajaran
   const [collapsedMapel, setCollapsedMapel] = useState<Set<string>>(new Set());
 
+  // Mode Soal Aktif vs Arsip Soal
+  const [bankTab, setBankTab] = useState<'ACTIVE' | 'ARCHIVE'>('ACTIVE');
+  const [activeJenisUjian, setActiveJenisUjian] = useState<string>('Penilaian Tengah Semester Ganjil');
+
   // FITUR BARU: Download Word per mata pelajaran
   const [downloadingWord, setDownloadingWord] = useState<string | null>(null); // mapel yg sedang didownload
   const isAdmin = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
+
+  const loadQuestions = useCallback(async (
+    s: SessionUser,
+    subject: string,
+    kelas: string,
+    type: string,
+    tab: 'ACTIVE' | 'ARCHIVE' = bankTab
+  ) => {
+    setLoading(true);
+    const params = new URLSearchParams({
+      userID: s.userID,
+      token: s.token,
+      subject,
+      kelas,
+      type,
+      jenis_ujian: tab === 'ARCHIVE' ? 'ARCHIVE' : 'ACTIVE',
+    });
+    const res = await fetch(`/api/question-bank?${params}`);
+    const data = await res.json();
+    setQuestions(Array.isArray(data) ? data : []);
+    setAppliedFilterSubject(subject);
+    setAppliedFilterKelas(kelas);
+    setAppliedFilterType(type);
+    setLoading(false);
+  }, [bankTab]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -441,9 +470,12 @@ export default function BankSoalPage() {
     async function loadInitialData() {
       let nextMapel: string[] = [];
       let nextKelas: string[] = [];
+      let nextActiveJenisUjian = 'Penilaian Tengah Semester Ganjil';
       try {
         const cfgRes = await fetch('/api/config');
         const cfg = await cfgRes.json();
+        nextActiveJenisUjian = cfg.active_jenis_ujian || cfg.exam_name || 'Penilaian Tengah Semester Ganjil';
+        setActiveJenisUjian(nextActiveJenisUjian);
         nextMapel = normalizeStringList(cfg.listMapel);
         nextKelas = normalizeStringList(cfg.listKelas);
 
@@ -504,7 +536,7 @@ export default function BankSoalPage() {
       setBlueprintSubject(nextBlueprintSubject);
       setBlueprintKelas(nextBlueprintKelas);
 
-      await loadQuestions(s, defaultSubjectFilter, defaultKelasFilter, defaultTypeFilter);
+      await loadQuestions(s, defaultSubjectFilter, defaultKelasFilter, defaultTypeFilter, 'ACTIVE');
       if (s.role === 'Admin' || s.role === 'Kepala Sekolah') {
         await reloadExams(s);
       } else {
@@ -513,18 +545,6 @@ export default function BankSoalPage() {
     }
 
     void loadInitialData();
-  }, []);
-
-  const loadQuestions = useCallback(async (s: SessionUser, subject: string, kelas: string, type: string) => {
-    setLoading(true);
-    const params = new URLSearchParams({ userID: s.userID, token: s.token, subject, kelas, type });
-    const res = await fetch(`/api/question-bank?${params}`);
-    const data = await res.json();
-    setQuestions(Array.isArray(data) ? data : []);
-    setAppliedFilterSubject(subject);
-    setAppliedFilterKelas(kelas);
-    setAppliedFilterType(type);
-    setLoading(false);
   }, []);
 
   const reloadExams = useCallback(async (s: SessionUser) => {
@@ -537,40 +557,16 @@ export default function BankSoalPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (filterSubject && listMapel.length > 0 && !listMapel.some(m => m.toLowerCase() === filterSubject.toLowerCase())) {
-      setFilterSubject('');
+  function handleTabChange(nextTab: 'ACTIVE' | 'ARCHIVE') {
+    setBankTab(nextTab);
+    setSelectedIds(new Set());
+    if (session) {
+      void loadQuestions(session, filterSubject, filterKelas, filterType, nextTab);
     }
-  }, [filterSubject, listMapel]);
-
-  useEffect(() => {
-    if (form.subject && listMapel.length > 0 && !listMapel.includes(form.subject)) {
-      setForm(f => ({ ...f, subject: listMapel[0] || '' }));
-    }
-  }, [form.subject, listMapel]);
-
-  useEffect(() => {
-    if (blueprintSubject && listMapel.length > 0 && !listMapel.includes(blueprintSubject)) {
-      setBlueprintSubject(listMapel[0] || '');
-      return;
-    }
-    if (!blueprintSubject && listMapel.length > 0) {
-      setBlueprintSubject(filterSubject || listMapel[0] || '');
-    }
-  }, [blueprintSubject, filterSubject, listMapel]);
-
-  useEffect(() => {
-    if (blueprintKelas && listKelas.length > 0 && !listKelas.includes(blueprintKelas)) {
-      setBlueprintKelas(listKelas[0] || '');
-      return;
-    }
-    if (!blueprintKelas && listKelas.length > 0) {
-      setBlueprintKelas(filterKelas || listKelas[0] || '');
-    }
-  }, [blueprintKelas, filterKelas, listKelas]);
+  }
 
   function applyFilter() {
-    if (session) loadQuestions(session, filterSubject, filterKelas, filterType);
+    if (session) void loadQuestions(session, filterSubject, filterKelas, filterType, bankTab);
   }
 
   async function openSelectedSubjectView() {
@@ -581,7 +577,7 @@ export default function BankSoalPage() {
     }
     setLoadingSelectedSubjectView(true);
     try {
-      await loadQuestions(session, filterSubject, filterKelas, filterType);
+      await loadQuestions(session, filterSubject, filterKelas, filterType, bankTab);
       setShowSelectedSubjectView(true);
     } finally {
       setLoadingSelectedSubjectView(false);
@@ -1800,6 +1796,48 @@ export default function BankSoalPage() {
               <i className="fas fa-plus" /> Tulis Soal
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Tab Switcher: Soal Aktif vs Arsip Soal */}
+      {showTopPanels && (
+        <div className="flex flex-col gap-2 flex-shrink-0">
+          <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+            <button
+              onClick={() => handleTabChange('ACTIVE')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                bankTab === 'ACTIVE'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              <i className="fas fa-check-circle text-xs" />
+              Soal Aktif ({activeJenisUjian})
+            </button>
+            <button
+              onClick={() => handleTabChange('ARCHIVE')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                bankTab === 'ARCHIVE'
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              <i className="fas fa-box-archive text-xs" />
+              Arsip Soal (Sumatif Akhir Tahun)
+            </button>
+          </div>
+
+          {bankTab === 'ARCHIVE' && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-start gap-2.5">
+              <i className="fas fa-info-circle text-amber-600 text-base mt-0.5 flex-shrink-0" />
+              <div>
+                <div className="font-bold">Mode Arsip Soal (Sumatif Akhir Tahun — Non Aktif)</div>
+                <div className="text-amber-800 text-xs mt-0.5">
+                  Soal-soal pada mode arsip ini berasal dari periode ujian sebelumnya (Sumatif Akhir Tahun) dan telah dinonaktifkan sehingga <strong>tidak masuk dan tidak tampil</strong> pada ujian aktif saat ini ({activeJenisUjian}). Anda tetap dapat meninjau, mengunduh file Word, atau mengeditnya.
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

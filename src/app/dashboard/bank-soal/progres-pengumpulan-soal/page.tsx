@@ -162,6 +162,7 @@ export default function ProgresPengumpulanSoalPage() {
   const [listKelas, setListKelas] = useState<string[]>([]);
   const [filterSubject, setFilterSubject] = useState('');
   const [filterKelas, setFilterKelas] = useState('');
+  const [activeJenisUjian, setActiveJenisUjian] = useState<string>('Penilaian Tengah Semester Ganjil');
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const loadData = useCallback(async (activeSession: SessionUser) => {
@@ -171,11 +172,14 @@ export default function ProgresPengumpulanSoalPage() {
     try {
       const [cfgRes, questionRes] = await Promise.all([
         fetch('/api/config'),
-        fetch(`/api/question-bank?${new URLSearchParams({ userID: activeSession.userID, token: activeSession.token })}`),
+        fetch(`/api/question-bank?${new URLSearchParams({ userID: activeSession.userID, token: activeSession.token, jenis_ujian: 'ACTIVE' })}`),
       ]);
 
       const cfgPayload: Record<string, unknown> = cfgRes.ok ? await cfgRes.json() as Record<string, unknown> : {};
       const questionPayload = questionRes.ok ? await questionRes.json() : [];
+
+      const currentActiveJenis = String(cfgPayload.active_jenis_ujian || cfgPayload.exam_name || 'Penilaian Tengah Semester Ganjil');
+      setActiveJenisUjian(currentActiveJenis);
 
       let nextMapel = normalizeStringList(cfgPayload.listMapel);
       let nextKelas = normalizeStringList(cfgPayload.listKelas).filter((k) => !isJenjangClass(k));
@@ -348,9 +352,14 @@ export default function ProgresPengumpulanSoalPage() {
         {/* Header Title & Actions */}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Progres Pengumpulan Soal</h1>
-            <p className="text-xs text-slate-500">
-              Pantau progres poin bank soal per mapel dan kelas (target {TARGET_POINT_PER_CLASS} poin/kelas).
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Progres Pengumpulan Soal</h1>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
+                {activeJenisUjian}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Pantau progres poin bank soal aktif per mapel dan kelas (target {TARGET_POINT_PER_CLASS} poin/kelas).
             </p>
           </div>
           <div className="flex items-center gap-2">
