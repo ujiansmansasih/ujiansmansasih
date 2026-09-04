@@ -65,19 +65,24 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // 2. Dari Bank Soal (kelas butir soal yang diinput guru)
+  // 2. Dari Bank Soal (kelas butir soal yang diinput guru pada periode ujian aktif)
   const { data: qbData } = await supabaseAdmin
     .from('question_bank')
-    .select('subject, kelas');
+    .select('subject, kelas, jenis_ujian');
+
+  const qbRows = ((qbData || []) as Array<{ subject?: string; kelas?: string; jenis_ujian?: string }>).filter((row) => {
+    if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
+    return row.jenis_ujian === activeJenisUjian;
+  });
 
   const visibleQbRows = user.role === 'Guru'
     ? filterRowsByGuruScope(
-      (qbData || []) as Array<{ subject?: string; kelas?: string }>,
+      qbRows,
       user.kelas || '',
       (row) => row.subject,
       (row) => row.kelas
     )
-    : ((qbData || []) as Array<{ subject?: string; kelas?: string }>);
+    : qbRows;
 
   for (const q of visibleQbRows) {
     for (const k of parseClassCsv(q.kelas)) {
