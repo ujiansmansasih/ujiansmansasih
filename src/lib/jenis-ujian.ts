@@ -2,9 +2,9 @@
 import { supabaseAdmin } from '@/lib/supabase';
 
 export const JENIS_UJIAN_OPTIONS = [
-  'Sumatif Tengah Semester Ganjil',
+  'Penilaian Tengah Semester Ganjil',
   'Sumatif Akhir Semester',
-  'Sumatif Tengah Semester Genap',
+  'Penilaian Tengah Semester Genap',
   'Sumatif Akhir Tahun',
 ] as const;
 

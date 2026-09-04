@@ -432,7 +432,7 @@ export default function ExamsPage() {
     setLoadingBank(true);
     setSelectedBankIds([]);
     try {
-      const examJenisUjian = activeExam.jenis_ujian || 'Sumatif Tengah Semester Ganjil';
+      const examJenisUjian = activeExam.jenis_ujian || 'Penilaian Tengah Semester Ganjil';
       const res = await fetch(
         `/api/question-bank?userID=${s.userID}&token=${s.token}&subject=${encodeURIComponent(
           activeExam.subject

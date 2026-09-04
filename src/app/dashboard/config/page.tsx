@@ -345,9 +345,9 @@ export default function ConfigPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { id: 'Sumatif Tengah Semester Ganjil', label: 'Sumatif Tengah Semester Ganjil', desc: 'STS Ganjil / PTS 1', icon: 'fa-calendar-alt' },
+            { id: 'Penilaian Tengah Semester Ganjil', label: 'Penilaian Tengah Semester Ganjil', desc: 'PTS Ganjil / PTS 1', icon: 'fa-calendar-alt' },
             { id: 'Sumatif Akhir Semester', label: 'Sumatif Akhir Semester', desc: 'SAS / PAS Ganjil', icon: 'fa-book-reader' },
-            { id: 'Sumatif Tengah Semester Genap', label: 'Sumatif Tengah Semester Genap', desc: 'STS Genap / PTS 2', icon: 'fa-calendar-check' },
+            { id: 'Penilaian Tengah Semester Genap', label: 'Penilaian Tengah Semester Genap', desc: 'PTS Genap / PTS 2', icon: 'fa-calendar-check' },
             { id: 'Sumatif Akhir Tahun', label: 'Sumatif Akhir Tahun', desc: 'SAT / PAT / UKK Genap', icon: 'fa-graduation-cap' },
           ].map(item => {
             const isSelected = (config.active_jenis_ujian || 'Sumatif Akhir Tahun') === item.id;
