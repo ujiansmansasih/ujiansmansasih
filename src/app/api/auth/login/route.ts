@@ -19,7 +19,7 @@ async function validateExamPIN(pin: string, userKelas: string) {
 
   const { data: allExams, error } = await supabaseAdmin
     .from('exams')
-    .select('*')
+    .select('exam_id, pin, subject, duration, kelas, start_date, end_date, status, jenis_ujian')
     .order('start_date', { ascending: false });
 
   if (error || !allExams || allExams.length === 0) {
@@ -132,31 +132,36 @@ async function persistSessionToken(userID: string, token: string): Promise<boole
   const tkn = String(token || '').trim();
   if (!uid || !tkn) return false;
 
-  for (let writeAttempt = 1; writeAttempt <= 4; writeAttempt++) {
-    const { error: writeError } = await supabaseAdmin
+  for (let writeAttempt = 1; writeAttempt <= 3; writeAttempt++) {
+    // Gunakan update dengan select atomic balik untuk meminimalkan beban koneksi database
+    const { data, error: writeError } = await supabaseAdmin
       .from('users')
       .update({ session_token: tkn })
-      .eq('user_id', uid);
+      .eq('user_id', uid)
+      .select('session_token')
+      .maybeSingle();
+
+    if (!writeError && data?.session_token === tkn) {
+      return true;
+    }
 
     if (!writeError) {
-      for (let readAttempt = 1; readAttempt <= 8; readAttempt++) {
-        const { data } = await supabaseAdmin
-          .from('users')
-          .select('session_token')
-          .eq('user_id', uid)
-          .limit(1);
+      // Fallback 1 kali cek cepat jika select balik kosong
+      const { data: checkData } = await supabaseAdmin
+        .from('users')
+        .select('session_token')
+        .eq('user_id', uid)
+        .limit(1);
 
-        const currentToken = String(data?.[0]?.session_token || '');
-        if (currentToken === tkn) return true;
-        // Exponential backoff for read verification: 200ms, 400ms, 800ms, 1600ms, 3200ms, 6400ms, 12800ms, 25600ms
-        const exponentialDelay = 200 * Math.pow(2, readAttempt - 1);
-        await delay(exponentialDelay);
+      if (String(checkData?.[0]?.session_token || '') === tkn) {
+        return true;
       }
     }
 
-    // Exponential backoff for write retry: 200ms, 400ms, 800ms, 1600ms
-    const exponentialWriteDelay = 200 * Math.pow(2, writeAttempt - 1);
-    await delay(exponentialWriteDelay);
+    // Exponential backoff ringan: 150ms, 300ms
+    if (writeAttempt < 3) {
+      await delay(150 * Math.pow(2, writeAttempt - 1));
+    }
   }
 
   return false;

@@ -29,11 +29,8 @@ export async function verifySessionUser(
 
   if (!uid || !tkn) return null;
 
-  const attempts = Math.max(1, options.attempts ?? 8);
-  // Exponential backoff: 200ms, 400ms, 800ms, 1600ms, 3200ms, 6400ms, 12800ms, 25600ms
-  // Increased from 6 to 8 attempts for better resilience during free tier resource exhaustion
-  // More forgiving for Supabase free tier connection pool recovery
-  const baseDelayMs = Math.max(200, options.baseDelayMs ?? 200);
+  const maxAttempts = Math.max(1, options.attempts ?? 3);
+  const baseDelayMs = Math.max(150, options.baseDelayMs ?? 150);
   const requireActive = options.requireActive ?? false;
 
   const isAllowed = (user: SessionUser): boolean => {
@@ -46,9 +43,10 @@ export async function verifySessionUser(
 
   let lastReadError: unknown = null;
   let hasSuccessfulRead = false;
+  let seenMismatchedTokenCount = 0;
 
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    // Coba cocokkan langsung user_id + session_token untuk mempercepat validasi token aktif.
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    // 1. Coba cocokkan langsung user_id + session_token (Fast Path: 1 Query)
     const { data: exactData, error: exactError } = await supabaseAdmin
       .from('users')
       .select('user_id, role, kelas, session_token, is_active')
@@ -66,7 +64,7 @@ export async function verifySessionUser(
       }
     }
 
-    // Fallback: cek berdasarkan user_id jika replika belum langsung sinkron.
+    // 2. Fallback: cek berdasarkan user_id jika ada perbedaan token / replika
     const { data, error } = await supabaseAdmin
       .from('users')
       .select('user_id, role, kelas, session_token, is_active')
@@ -79,16 +77,26 @@ export async function verifySessionUser(
       hasSuccessfulRead = true;
       const user = (data?.[0] || null) as SessionUser | null;
 
-      if (user && String(user.session_token || '') === tkn) {
-        if (isAllowed(user)) return user;
+      if (user) {
+        if (String(user.session_token || '') === tkn) {
+          if (isAllowed(user)) return user;
+          return null;
+        } else {
+          // Token di DB berbeda dengan token request
+          seenMismatchedTokenCount++;
+          // Berikan 1 kali toleransi retry untuk lag replikasi DB, jika tetap beda langsung return null
+          if (seenMismatchedTokenCount >= 2) {
+            return null;
+          }
+        }
+      } else {
+        // User tidak ditemukan sama sekali di DB
         return null;
       }
     }
 
-    if (attempt < attempts) {
-      // Exponential backoff: baseDelay * 2^(attempt-1)
-      // Attempt 1: 200ms, 2: 400ms, 3: 800ms, etc.
-      const exponentialDelay = baseDelayMs * Math.pow(2, attempt - 1);
+    if (attempt < maxAttempts) {
+      const exponentialDelay = baseDelayMs * Math.pow(1.5, attempt - 1);
       await delay(exponentialDelay);
     }
   }
