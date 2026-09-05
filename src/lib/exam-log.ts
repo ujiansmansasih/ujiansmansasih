@@ -2,6 +2,9 @@
 // Format log terstruktur untuk event ujian.
 
 export type ExamLogEventType =
+  | 'EXAM_START'
+  | 'EXAM_SUBMIT'
+  | 'ANSWER_SYNC'
   | 'VIOLATION_TAB_SWITCH'
   | 'VIOLATION_OTHER'
   | 'MONITOR_FORCE_SUBMIT'

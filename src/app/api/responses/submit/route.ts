@@ -7,6 +7,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { calculateScore } from '@/lib/scoring';
 import { Question } from '@/types';
 import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
+import { encodeExamLog } from '@/lib/exam-log';
 
 export async function POST(request: NextRequest) {
   try {
@@ -109,6 +110,30 @@ export async function POST(request: NextRequest) {
         status: finalStatus,
       })
       .eq('response_id', existing.response_id);
+
+    try {
+      const answeredCount = Object.keys(safeAnswers).filter(k => safeAnswers[k] !== undefined && safeAnswers[k] !== '').length;
+      await supabaseAdmin.from('logs').insert({
+        log_id: `LOG-SUBMIT-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        user_id: userID,
+        exam_id: examID,
+        violation_count: 0,
+        details: encodeExamLog({
+          eventType: 'EXAM_SUBMIT',
+          source: 'student-submit',
+          message: `Siswa menyelesaikan dan mengumpulkan ujian. Nilai: ${score}. Terjawab: ${answeredCount}/${questions.length}.`,
+          meta: {
+            score,
+            answeredCount,
+            totalQuestions: questions.length,
+            submitTime: new Date().toISOString(),
+            status: finalStatus,
+          },
+        }),
+      });
+    } catch {
+      // Abaikan kegagalan log agar submit tetap sukses
+    }
 
     return NextResponse.json({ success: true, score });
   } catch (err) {

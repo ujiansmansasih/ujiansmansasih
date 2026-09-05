@@ -4,6 +4,7 @@ import { SessionUser, Exam } from '@/types';
 import { getPredikat } from '@/lib/scoring';
 import { formatDateTimeWib } from '@/lib/timezone';
 import ItemAnalysisView from './item-analysis-view';
+import AuditTrailModal from './audit-trail-modal';
 
 interface StudentResult {
   responseId: string;
@@ -60,6 +61,7 @@ export default function HasilUjianPage() {
   const [selectedResponses, setSelectedResponses] = useState<Set<string>>(new Set());
   const [printingBatch, setPrintingBatch] = useState(false);
   const [mainTab, setMainTab] = useState<'rekap' | 'analisis'>('rekap');
+  const [auditStudentId, setAuditStudentId] = useState<string | null>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -922,10 +924,16 @@ ${htmlParts.join('')}
                           </span>
                         </div>
 
-                        <button onClick={() => loadDetail(r.responseId)}
-                          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
-                          <i className="fas fa-eye" /> Detail & Nilai
-                        </button>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button onClick={() => loadDetail(r.responseId)}
+                            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
+                            <i className="fas fa-eye" /> Detail & Nilai
+                          </button>
+                          <button onClick={() => setAuditStudentId(r.studentId)}
+                            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold transition-all">
+                            <i className="fas fa-fingerprint text-indigo-500" /> Audit Trail
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -990,11 +998,19 @@ ${htmlParts.join('')}
                               </span>
                             </td>
                             <td className="text-xs text-slate-500">{r.submitTime || '-'}</td>
-                            <td>
-                              <button onClick={() => loadDetail(r.responseId)}
-                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all">
-                                <i className="fas fa-eye" /> Detail & Nilai
-                              </button>
+                            <td className="whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                <button onClick={() => loadDetail(r.responseId)}
+                                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-all"
+                                  title="Lihat lembar jawaban & penilaian">
+                                  <i className="fas fa-eye" /> Detail
+                                </button>
+                                <button onClick={() => setAuditStudentId(r.studentId)}
+                                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold transition-all"
+                                  title="Forensik Rekam Jejak Digital & Timeline Siswa">
+                                  <i className="fas fa-fingerprint text-indigo-500" /> Audit
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1409,6 +1425,16 @@ ${htmlParts.join('')}
             })()}
           </div>
         </div>
+      )}
+
+      {/* Modal Forensik & Rekam Jejak Digital (Audit Trail) */}
+      {auditStudentId && selectedExam && session && (
+        <AuditTrailModal
+          examId={selectedExam}
+          studentId={auditStudentId}
+          session={session}
+          onClose={() => setAuditStudentId(null)}
+        />
       )}
     </>
   );
