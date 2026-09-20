@@ -206,6 +206,13 @@ export default function ExamsPage() {
   const [bankClassFilter, setBankClassFilter] = useState('ALL');
   const [importTargetExamIds, setImportTargetExamIds] = useState<string[]>([]);
 
+  // Seleksi Massal & Hapus Mapel Ujian (Superadmin & Admin Ujian)
+  const [selectedExamIds, setSelectedExamIds] = useState<Set<string>>(new Set());
+  const [deletingExamId, setDeletingExamId] = useState<string | null>(null);
+  const [deletingExamsBulk, setDeletingExamsBulk] = useState(false);
+  const [showDeleteSubjectModal, setShowDeleteSubjectModal] = useState(false);
+  const [selectedSubjectToDelete, setSelectedSubjectToDelete] = useState<string>('');
+
   const safeDuration =
     Number.isFinite(Number(examForm.duration)) && Number(examForm.duration) > 0
       ? Number(examForm.duration)
@@ -363,16 +370,149 @@ export default function ExamsPage() {
     setSaving(false);
   }
 
-  async function deleteExam(examId: string) {
+  // =========================================================================
+  // FUNGSI HAPUS JADWAL & MAPEL UJIAN (SUPERADMIN & ADMIN UJIAN)
+  // =========================================================================
+  async function deleteExam(exam: Exam) {
     const s = getSession();
-    if (!s || !confirm('Hapus jadwal ujian ini beserta seluruh butir soalnya?')) return;
-    await fetch('/api/exams', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userID: s.userID, token: s.token, examId }),
-    });
-    loadExams(s);
-    if (activeExamId === examId) setActiveExamId(null);
+    if (!s) return;
+
+    const confirmMsg =
+      `KONFIRMASI HAPUS MAPEL UJIAN:\n\n` +
+      `Mata Pelajaran : ${exam.subject}\n` +
+      `Kelas          : ${exam.kelas}\n` +
+      `ID Ujian       : ${exam.exam_id}\n\n` +
+      `PERHATIAN: Menghapus jadwal ujian ini akan menghapus permanen:\n` +
+      `- Seluruh butir soal di dalam ujian ini\n` +
+      `- Semua riwayat respon / lembar jawaban siswa\n` +
+      `- Seluruh catatan log aktivitas terkait\n\n` +
+      `Apakah Anda yakin ingin melanjutkan penghapusan?`;
+
+    if (!confirm(confirmMsg)) return;
+
+    setDeletingExamId(exam.exam_id);
+    try {
+      const res = await fetch('/api/exams', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userID: s.userID, token: s.token, examId: exam.exam_id }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        alert(data.message || 'Jadwal mapel ujian berhasil dihapus.');
+        loadExams(s);
+        if (activeExamId === exam.exam_id) setActiveExamId(null);
+        setSelectedExamIds((prev) => {
+          const next = new Set(prev);
+          next.delete(exam.exam_id);
+          return next;
+        });
+      } else {
+        alert(`Gagal menghapus ujian: ${String(data?.message || 'Error tidak diketahui')}`);
+      }
+    } catch {
+      alert('Terjadi kesalahan koneksi saat menghapus jadwal ujian.');
+    } finally {
+      setDeletingExamId(null);
+    }
+  }
+
+  async function handleDeleteSelectedExams() {
+    const s = getSession();
+    if (!s || selectedExamIds.size === 0) return;
+    const count = selectedExamIds.size;
+
+    const confirmMsg =
+      `⚠️ PERINGATAN HAPUS MASSAL MAPEL UJIAN:\n\n` +
+      `Anda akan menghapus ${count} jadwal ujian terpilih sekaligus.\n` +
+      `Seluruh butir soal dan jawaban siswa yang terkait akan ikut terhapus permanen.\n\n` +
+      `Apakah Anda yakin ingin menghapus ${count} ujian terpilih?`;
+
+    if (!confirm(confirmMsg)) return;
+
+    setDeletingExamsBulk(true);
+    try {
+      const res = await fetch('/api/exams', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: s.userID,
+          token: s.token,
+          examIds: Array.from(selectedExamIds),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        alert(data.message || `Berhasil menghapus ${count} jadwal ujian.`);
+        loadExams(s);
+        if (activeExamId && selectedExamIds.has(activeExamId)) {
+          setActiveExamId(null);
+        }
+        setSelectedExamIds(new Set());
+      } else {
+        alert(`Gagal menghapus ujian terpilih: ${String(data?.message || 'Error tidak diketahui')}`);
+      }
+    } catch {
+      alert('Terjadi kesalahan koneksi saat menghapus ujian terpilih.');
+    } finally {
+      setDeletingExamsBulk(false);
+    }
+  }
+
+  async function handleDeleteBySubject() {
+    const s = getSession();
+    if (!s || !selectedSubjectToDelete) {
+      alert('Pilih mata pelajaran yang ingin dihapus terlebih dahulu.');
+      return;
+    }
+
+    const matched = exams.filter((e) => e.subject === selectedSubjectToDelete);
+    const count = matched.length;
+
+    const confirmPrompt =
+      `⚠️ PERINGATAN KRITIS: HAPUS SEMUA JADWAL MAPEL!\n\n` +
+      `Mata Pelajaran: "${selectedSubjectToDelete}"\n` +
+      `Ditemukan: ${count} jadwal ujian di berbagai kelas.\n\n` +
+      `Seluruh jadwal, butir soal, dan nilai siswa untuk mapel "${selectedSubjectToDelete}" akan dihapus permanen.\n\n` +
+      `Ketik nama mapel "${selectedSubjectToDelete}" untuk konfirmasi penghapusan:`;
+
+    const userInput = prompt(confirmPrompt);
+    if (!userInput || userInput.trim().toLowerCase() !== selectedSubjectToDelete.trim().toLowerCase()) {
+      if (userInput !== null) {
+        alert('Konfirmasi dibatalkan: Nama mata pelajaran tidak sesuai.');
+      }
+      return;
+    }
+
+    setDeletingExamsBulk(true);
+    try {
+      const res = await fetch('/api/exams', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: s.userID,
+          token: s.token,
+          subject: selectedSubjectToDelete,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        alert(data.message || `Seluruh jadwal mapel "${selectedSubjectToDelete}" berhasil dihapus.`);
+        setShowDeleteSubjectModal(false);
+        setSelectedSubjectToDelete('');
+        loadExams(s);
+        if (activeExam && activeExam.subject === selectedSubjectToDelete) {
+          setActiveExamId(null);
+        }
+        setSelectedExamIds(new Set());
+      } else {
+        alert(`Gagal menghapus mapel ujian: ${String(data?.message || 'Error tidak diketahui')}`);
+      }
+    } catch {
+      alert('Terjadi kesalahan koneksi saat menghapus mapel ujian.');
+    } finally {
+      setDeletingExamsBulk(false);
+    }
   }
 
   // Buka Modal Kloning Ujian
@@ -842,6 +982,45 @@ export default function ExamsPage() {
     });
   }, [bankQuestions, bankClassFilter, bankTypeFilter]);
 
+  // Daftar Mata Pelajaran unik yang terdaftar pada jadwal ujian
+  const uniqueExamSubjects = useMemo(() => {
+    const map = new Map<string, { subject: string; count: number; classes: Set<string> }>();
+    for (const e of exams) {
+      const sub = e.subject;
+      if (!sub) continue;
+      const existing = map.get(sub) || { subject: sub, count: 0, classes: new Set<string>() };
+      existing.count += 1;
+      String(e.kelas || '')
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean)
+        .forEach((k) => existing.classes.add(k));
+      map.set(sub, existing);
+    }
+    return Array.from(map.values()).sort((a, b) => a.subject.localeCompare(b.subject, 'id'));
+  }, [exams]);
+
+  const isAllExamsSelected =
+    filteredExams.length > 0 &&
+    filteredExams.every((e) => selectedExamIds.has(e.exam_id));
+
+  const toggleSelectAllExams = () => {
+    if (isAllExamsSelected) {
+      setSelectedExamIds(new Set());
+    } else {
+      setSelectedExamIds(new Set(filteredExams.map((e) => e.exam_id)));
+    }
+  };
+
+  const toggleSelectSingleExam = (examId: string) => {
+    setSelectedExamIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(examId)) next.delete(examId);
+      else next.add(examId);
+      return next;
+    });
+  };
+
   // Statistik Cepat
   const activeExamsCount = exams.filter((e) => e.status === 'Aktif').length;
 
@@ -858,7 +1037,37 @@ export default function ExamsPage() {
               Buat jadwal ujian, distribusikan kelas, kelola PIN dinamis, dan atur paket butir soal
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center flex-wrap gap-2 sm:gap-3">
+            {selectedExamIds.size > 0 && (
+              <button
+                onClick={handleDeleteSelectedExams}
+                disabled={deletingExamsBulk}
+                className="flex items-center gap-2 px-3.5 py-2.5 bg-red-600 hover:bg-red-700 text-white shadow-md shadow-red-600/20 active:scale-95 transition-all text-sm font-semibold rounded-xl cursor-pointer disabled:opacity-50"
+              >
+                {deletingExamsBulk ? (
+                  <i className="fas fa-circle-notch fa-spin text-xs" />
+                ) : (
+                  <i className="fas fa-trash-alt text-xs" />
+                )}
+                <span>Hapus Terpilih ({selectedExamIds.size})</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => {
+                if (uniqueExamSubjects.length > 0) {
+                  setSelectedSubjectToDelete(uniqueExamSubjects[0].subject);
+                }
+                setShowDeleteSubjectModal(true);
+              }}
+              disabled={uniqueExamSubjects.length === 0}
+              className="flex items-center gap-2 px-4 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200/80 active:scale-95 transition-all text-sm font-semibold rounded-xl cursor-pointer disabled:opacity-50"
+              title="Hapus seluruh jadwal ujian berdasarkan nama Mata Pelajaran"
+            >
+              <i className="fas fa-layer-group text-red-600" />
+              <span>Hapus Mapel Ujian</span>
+            </button>
+
             <button
               onClick={openNewExam}
               className="btn-primary flex items-center gap-2 px-5 py-2.5 shadow-md shadow-blue-500/20 active:scale-95 transition-all text-sm font-semibold rounded-xl"
@@ -995,6 +1204,15 @@ export default function ExamsPage() {
               <table className="table-modern w-full min-w-[620px]">
                 <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                   <tr>
+                    <th className="w-10 text-center">
+                      <input
+                        type="checkbox"
+                        checked={isAllExamsSelected}
+                        onChange={toggleSelectAllExams}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        title="Pilih / Batalkan Semua Jadwal Ujian"
+                      />
+                    </th>
                     <th>Mata Pelajaran</th>
                     <th>Kelas</th>
                     <th>Status & Waktu</th>
@@ -1005,6 +1223,7 @@ export default function ExamsPage() {
                 <tbody>
                   {filteredExams.map((exam) => {
                     const isSelected = activeExamId === exam.exam_id;
+                    const isChecked = selectedExamIds.has(exam.exam_id);
                     return (
                       <tr
                         key={exam.exam_id}
@@ -1014,6 +1233,14 @@ export default function ExamsPage() {
                             : 'hover:bg-slate-50/80'
                         }`}
                       >
+                        <td className="text-center" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSelectSingleExam(exam.exam_id)}
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                          />
+                        </td>
                         <td>
                           <div className="font-bold text-slate-800 text-sm leading-tight">
                             {exam.subject}
@@ -1110,9 +1337,9 @@ export default function ExamsPage() {
 
                             {/* Tombol Hapus */}
                             <button
-                              onClick={() => deleteExam(exam.exam_id)}
-                              title="Hapus Ujian"
-                              className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-all text-xs"
+                              onClick={() => deleteExam(exam)}
+                              title="Hapus Ujian Ini"
+                              className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-all text-xs cursor-pointer"
                             >
                               <i className="fas fa-trash" />
                             </button>
@@ -1141,15 +1368,25 @@ export default function ExamsPage() {
                   </span>
                 )}
               </h2>
-              {activeExamId && (
-                <button
-                  onClick={() => setActiveExamId(null)}
-                  className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer flex-shrink-0"
-                  title="Tutup Panel Soal"
-                >
-                  <i className="fas fa-times" />
-                  <span className="hidden sm:inline">Tutup</span>
-                </button>
+              {activeExam && (
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    onClick={() => deleteExam(activeExam)}
+                    className="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                    title="Hapus Jadwal Ujian Ini"
+                  >
+                    <i className="fas fa-trash-alt text-[11px]" />
+                    <span className="hidden sm:inline">Hapus Ujian</span>
+                  </button>
+                  <button
+                    onClick={() => setActiveExamId(null)}
+                    className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                    title="Tutup Panel Soal"
+                  >
+                    <i className="fas fa-times" />
+                    <span className="hidden sm:inline">Tutup</span>
+                  </button>
+                </div>
               )}
             </div>
 
@@ -2349,6 +2586,124 @@ export default function ExamsPage() {
                   <>
                     <i className="fas fa-copy" />
                     <span>Kloning ke {cloneExamQTargets.length} Kelas</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </ModalWrapper>
+      )}
+
+      {/* Modal Hapus Berdasarkan Mapel Ujian */}
+      {showDeleteSubjectModal && (
+        <ModalWrapper onClose={() => !deletingExamsBulk && setShowDeleteSubjectModal(false)}>
+          <div className="p-5 sm:p-6 space-y-4 max-w-lg w-full">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center text-sm font-bold flex-shrink-0">
+                  <i className="fas fa-trash-alt" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-800 font-heading text-base">
+                    Hapus Seluruh Jadwal Mapel
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Hapus seluruh jadwal kelas, butir soal, dan respons untuk mapel terpilih
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowDeleteSubjectModal(false)}
+                disabled={deletingExamsBulk}
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-all cursor-pointer"
+              >
+                <i className="fas fa-times" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Pilih Mata Pelajaran:
+                </label>
+                <select
+                  value={selectedSubjectToDelete}
+                  onChange={(e) => setSelectedSubjectToDelete(e.target.value)}
+                  disabled={deletingExamsBulk}
+                  className="w-full text-sm py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-red-500 focus:bg-white text-slate-800 transition-all"
+                >
+                  <option value="">-- Pilih Mata Pelajaran --</option>
+                  {uniqueExamSubjects.map((sub) => (
+                    <option key={sub.subject} value={sub.subject}>
+                      {sub.subject} ({sub.count} jadwal kelas)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {(() => {
+                const subInfo = uniqueExamSubjects.find((s) => s.subject === selectedSubjectToDelete);
+                if (!subInfo) return null;
+                const classesArr = Array.from(subInfo.classes);
+                return (
+                  <div className="bg-red-50/70 border border-red-200 rounded-xl p-3.5 space-y-2 text-xs">
+                    <div className="font-bold text-red-800 flex items-center gap-1.5">
+                      <i className="fas fa-info-circle text-red-600" />
+                      Ringkasan Data yang Akan Dihapus:
+                    </div>
+                    <ul className="list-disc list-inside space-y-1 text-slate-700 pl-1">
+                      <li>
+                        <strong>Mata Pelajaran:</strong> {subInfo.subject}
+                      </li>
+                      <li>
+                        <strong>Total Jadwal:</strong> {subInfo.count} jadwal ujian
+                      </li>
+                      <li>
+                        <strong>Kelas Terkait:</strong>{' '}
+                        <span className="font-semibold text-slate-800">
+                          {classesArr.length > 0 ? classesArr.join(', ') : '-'}
+                        </span>
+                      </li>
+                      <li>
+                        <strong>Butir Soal & Jawaban:</strong> Semua butir soal, pilihan jawaban, log, dan lembar jawaban siswa pada mapel ini akan ikut terhapus permanen.
+                      </li>
+                    </ul>
+                  </div>
+                );
+              })()}
+
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-800 flex items-start gap-2">
+                <i className="fas fa-exclamation-triangle text-amber-600 flex-shrink-0 mt-0.5" />
+                <span>
+                  Perhatian: Tindakan ini <strong>tidak dapat dibatalkan</strong>. Sistem akan meminta konfirmasi pengetikan nama mapel untuk mencegah ketidaksengajaan.
+                </span>
+              </div>
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteSubjectModal(false)}
+                disabled={deletingExamsBulk}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 transition-all cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteBySubject}
+                disabled={deletingExamsBulk || !selectedSubjectToDelete}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-md shadow-red-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {deletingExamsBulk ? (
+                  <>
+                    <i className="fas fa-circle-notch fa-spin" />
+                    <span>Menghapus...</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="fas fa-trash-alt" />
+                    <span>Hapus Semua Jadwal Mapel</span>
                   </>
                 )}
               </button>

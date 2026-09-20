@@ -302,47 +302,69 @@ export async function PUT(request: NextRequest) {
   }
 }
 
-// DELETE: Hapus ujian
+// DELETE: Hapus ujian (single, batch, atau berdasarkan nama mapel)
 export async function DELETE(request: NextRequest) {
   try {
-    const { userID, token, examId } = await request.json();
+    const { userID, token, examId, examIds, subject } = await request.json();
 
-    // Verifikasi session
+    // Verifikasi session (Admin & Kepala Sekolah)
     const user = await verifySessionUser(userID, token, {
       requireActive: true,
-      requiredRole: 'Admin',
+      allowRoles: ['Admin', 'Kepala Sekolah'],
     });
     if (!user) {
-      return NextResponse.json({ success: false, message: 'Sesi tidak valid.' });
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Hanya Admin / Superadmin yang dapat menghapus jadwal ujian.' }, { status: 403 });
     }
 
-    // Cek ujian ada
-    const { data: exam } = await supabaseAdmin
-      .from('exams')
-      .select('subject, kelas')
-      .eq('exam_id', examId)
-      .maybeSingle();
-
-    if (!exam) {
-      return NextResponse.json({ success: false, message: 'Ujian tidak ditemukan.' });
+    // 1. Hapus banyak ujian sekaligus berdasarkan examIds
+    if (Array.isArray(examIds) && examIds.length > 0) {
+      await supabaseAdmin.from('questions').delete().in('exam_id', examIds);
+      await supabaseAdmin.from('responses').delete().in('exam_id', examIds);
+      await supabaseAdmin.from('logs').delete().in('exam_id', examIds);
+      const { error, count } = await supabaseAdmin.from('exams').delete({ count: 'exact' }).in('exam_id', examIds);
+      if (error) throw error;
+      return NextResponse.json({ success: true, count: count || examIds.length, message: `${examIds.length} jadwal mapel ujian berhasil dihapus.` });
     }
 
-    // Hapus questions dulu (foreign key)
-    await supabaseAdmin.from('questions').delete().eq('exam_id', examId);
+    // 2. Hapus seluruh jadwal ujian untuk nama mapel tertentu
+    if (subject) {
+      const { data: matchedExams } = await supabaseAdmin.from('exams').select('exam_id').eq('subject', subject);
+      const ids = (matchedExams || []).map((e: { exam_id: string }) => e.exam_id);
+      if (ids.length > 0) {
+        await supabaseAdmin.from('questions').delete().in('exam_id', ids);
+        await supabaseAdmin.from('responses').delete().in('exam_id', ids);
+        await supabaseAdmin.from('logs').delete().in('exam_id', ids);
+        const { error, count } = await supabaseAdmin.from('exams').delete({ count: 'exact' }).in('exam_id', ids);
+        if (error) throw error;
+        return NextResponse.json({ success: true, count: count || ids.length, message: `Seluruh jadwal mapel "${subject}" (${ids.length} jadwal) berhasil dihapus.` });
+      }
+      return NextResponse.json({ success: false, message: `Tidak ada jadwal ujian ditemukan untuk mapel "${subject}".` }, { status: 404 });
+    }
 
-    // Hapus responses
-    await supabaseAdmin.from('responses').delete().eq('exam_id', examId);
+    // 3. Hapus single exam berdasarkan examId
+    if (examId) {
+      const { data: exam } = await supabaseAdmin
+        .from('exams')
+        .select('subject, kelas')
+        .eq('exam_id', examId)
+        .maybeSingle();
 
-    // Hapus logs
-    await supabaseAdmin.from('logs').delete().eq('exam_id', examId);
+      if (!exam) {
+        return NextResponse.json({ success: false, message: 'Jadwal ujian tidak ditemukan.' }, { status: 404 });
+      }
 
-    // Hapus ujian
-    const { error } = await supabaseAdmin.from('exams').delete().eq('exam_id', examId);
-    if (error) throw error;
+      await supabaseAdmin.from('questions').delete().eq('exam_id', examId);
+      await supabaseAdmin.from('responses').delete().eq('exam_id', examId);
+      await supabaseAdmin.from('logs').delete().eq('exam_id', examId);
+      const { error } = await supabaseAdmin.from('exams').delete().eq('exam_id', examId);
+      if (error) throw error;
 
-    return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, message: `Mapel ujian "${exam.subject}" (Kelas ${exam.kelas}) berhasil dihapus.` });
+    }
+
+    return NextResponse.json({ success: false, message: 'Parameter ID ujian atau nama mapel tidak valid.' }, { status: 400 });
   } catch (err) {
     console.error('Delete exam error:', err);
-    return NextResponse.json({ success: false, message: 'Gagal hapus ujian: ' + String(err) });
+    return NextResponse.json({ success: false, message: 'Gagal hapus ujian: ' + String(err) }, { status: 500 });
   }
 }
