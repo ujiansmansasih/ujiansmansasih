@@ -2,7 +2,7 @@
 // src/app/dashboard/monitor/page.tsx - Monitor Ujian Real-time
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { SessionUser } from '@/types';
+import { SessionUser, Question } from '@/types';
 
 interface ExamMonitor {
   exam_id: string;
@@ -111,6 +111,19 @@ export default function MonitorPage() {
   const [cleaningLegacyLogs, setCleaningLegacyLogs] = useState(false);
   const [pruningExpiredLogs, setPruningExpiredLogs] = useState(false);
   const [cleaningLocalCache, setCleaningLocalCache] = useState(false);
+
+  // States untuk Fitur Kelola & Hapus Soal Ujian (Superadmin / Admin)
+  const [showQuestionsModal, setShowQuestionsModal] = useState(false);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [questionsExam, setQuestionsExam] = useState<ExamMonitor | null>(null);
+  const [examQuestions, setExamQuestions] = useState<Question[]>([]);
+  const [questionSearch, setQuestionSearch] = useState('');
+  const [questionTypeFilter, setQuestionTypeFilter] = useState('');
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<string>>(new Set());
+  const [deletingQuestionId, setDeletingQuestionId] = useState<string | null>(null);
+  const [deletingBulk, setDeletingBulk] = useState(false);
+  const [previewQuestionImage, setPreviewQuestionImage] = useState<string | null>(null);
+
   const requestSeqRef = useRef(0);
   const inFlightRef = useRef(false);
   const canMonitorAdminAccess = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
@@ -548,6 +561,178 @@ export default function MonitorPage() {
     }
   }
 
+  // =========================================================================
+  // FUNGSI KELOLA & HAPUS SOAL UJIAN (SUPERADMIN & ADMIN UJIAN)
+  // =========================================================================
+  const loadQuestionsForExam = useCallback(async (exam: ExamMonitor, opts: { silent?: boolean } = {}) => {
+    if (!session) return;
+    const { silent = false } = opts;
+    if (!silent) setLoadingQuestions(true);
+    try {
+      const res = await fetch(`/api/questions?examID=${encodeURIComponent(exam.exam_id)}&userID=${encodeURIComponent(session.userID)}&token=${encodeURIComponent(session.token)}`);
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data)) {
+        throw new Error(String(data?.error || data?.message || 'Gagal memuat daftar soal.'));
+      }
+      setExamQuestions(data as Question[]);
+      setSelectedQuestionIds(new Set());
+    } catch (err) {
+      if (!silent) {
+        alert(String((err as Error)?.message || 'Terjadi kesalahan saat memuat soal.'));
+      }
+      setExamQuestions([]);
+    } finally {
+      if (!silent) setLoadingQuestions(false);
+    }
+  }, [session]);
+
+  const openQuestionsModal = useCallback(async (examTarget?: ExamMonitor) => {
+    const target = examTarget || selectedExam;
+    if (!target) {
+      alert('Pilih ujian terlebih dahulu.');
+      return;
+    }
+    setQuestionsExam(target);
+    setShowQuestionsModal(true);
+    setQuestionSearch('');
+    setQuestionTypeFilter('');
+    setSelectedQuestionIds(new Set());
+    setDeletingQuestionId(null);
+    setDeletingBulk(false);
+    await loadQuestionsForExam(target);
+  }, [selectedExam, loadQuestionsForExam]);
+
+  const handleDeleteSingleQuestion = async (q: Question, idx: number) => {
+    if (!session || !questionsExam) return;
+    const confirmMsg =
+      `Konfirmasi Hapus Soal #${idx + 1} (${q.type}):\n\n` +
+      `ID Soal: ${q.question_id}\n` +
+      `Bobot: ${q.point || 0} poin\n\n` +
+      `PERHATIAN: Soal akan dihapus permanen dari database ujian "${questionsExam.subject}".\n` +
+      `Lanjutkan hapus soal ini?`;
+
+    if (!confirm(confirmMsg)) return;
+
+    setDeletingQuestionId(q.question_id);
+    try {
+      const res = await fetch('/api/questions', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          questionId: q.question_id,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        setExamQuestions((prev) => prev.filter((item) => item.question_id !== q.question_id));
+        setSelectedQuestionIds((prev) => {
+          const next = new Set(prev);
+          next.delete(q.question_id);
+          return next;
+        });
+        if (selectedExam && selectedExam.exam_id === questionsExam.exam_id) {
+          void loadStudents(session, selectedExam, { silent: true });
+        }
+      } else {
+        alert(`Gagal menghapus soal: ${String(data?.message || 'Error tidak diketahui')}`);
+      }
+    } catch {
+      alert('Terjadi kesalahan koneksi saat menghapus soal.');
+    } finally {
+      setDeletingQuestionId(null);
+    }
+  };
+
+  const handleDeleteSelectedQuestions = async () => {
+    if (!session || !questionsExam || selectedQuestionIds.size === 0) return;
+    const count = selectedQuestionIds.size;
+    const confirmMsg =
+      `PERINGATAN HAPUS MASSAL:\n\n` +
+      `Anda akan menghapus ${count} soal terpilih dari ujian "${questionsExam.subject}".\n` +
+      `Tindakan ini tidak dapat dibatalkan.\n\n` +
+      `Apakah Anda yakin ingin menghapus ${count} soal terpilih?`;
+
+    if (!confirm(confirmMsg)) return;
+
+    setDeletingBulk(true);
+    try {
+      const res = await fetch('/api/questions', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          questionIds: Array.from(selectedQuestionIds),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        const deletedSet = new Set(selectedQuestionIds);
+        setExamQuestions((prev) => prev.filter((item) => !deletedSet.has(item.question_id)));
+        setSelectedQuestionIds(new Set());
+        alert(`Berhasil menghapus ${count} soal.`);
+        if (selectedExam && selectedExam.exam_id === questionsExam.exam_id) {
+          void loadStudents(session, selectedExam, { silent: true });
+        }
+      } else {
+        alert(`Gagal menghapus soal: ${String(data?.message || 'Error tidak diketahui')}`);
+      }
+    } catch {
+      alert('Terjadi kesalahan koneksi saat menghapus soal terpilih.');
+    } finally {
+      setDeletingBulk(false);
+    }
+  };
+
+  const handleDeleteAllQuestions = async () => {
+    if (!session || !questionsExam || examQuestions.length === 0) return;
+    const count = examQuestions.length;
+    const confirmMsg =
+      `⚠️ PERINGATAN KRITIS: HAPUS SEMUA SOAL!\n\n` +
+      `Anda akan menghapus SELURUH (${count}) soal pada ujian:\n` +
+      `"${questionsExam.subject}" (Kelas ${questionsExam.kelas})\n\n` +
+      `Ketik "HAPUS SEMUA" untuk mengonfirmasi tindakan ini:`;
+
+    const userInput = prompt(confirmMsg);
+    if (!userInput || userInput.trim().toUpperCase() !== 'HAPUS SEMUA') {
+      if (userInput !== null) {
+        alert('Konfirmasi dibatalkan: teks konfirmasi tidak sesuai.');
+      }
+      return;
+    }
+
+    setDeletingBulk(true);
+    try {
+      const res = await fetch('/api/questions', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          examId: questionsExam.exam_id,
+          deleteAll: true,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        setExamQuestions([]);
+        setSelectedQuestionIds(new Set());
+        alert(`Seluruh soal (${count} soal) berhasil dihapus dari ujian.`);
+        if (selectedExam && selectedExam.exam_id === questionsExam.exam_id) {
+          void loadStudents(session, selectedExam, { silent: true });
+        }
+      } else {
+        alert(`Gagal menghapus semua soal: ${String(data?.message || 'Error tidak diketahui')}`);
+      }
+    } catch {
+      alert('Terjadi kesalahan saat menghapus semua soal.');
+    } finally {
+      setDeletingBulk(false);
+    }
+  };
+
   async function resetStudent(student: StudentStatus) {
     if (!session || !confirm(
       `Reset sesi ujian untuk ${student.nama}?\n\nJawaban yang sudah dikerjakan tetap tersimpan.\nSiswa dapat login ulang untuk melanjutkan dari jawaban terakhir.\n\nLakukan reset?`
@@ -643,6 +828,39 @@ export default function MonitorPage() {
       );
     });
   }, [auditItems, normalizedAuditSearch]);
+
+  const normalizedQuestionSearch = questionSearch.trim().toLowerCase();
+  const filteredExamQuestions = useMemo(() => {
+    return examQuestions.filter((q) => {
+      const matchType = !questionTypeFilter || q.type === questionTypeFilter;
+      if (!matchType) return false;
+      if (!normalizedQuestionSearch) return true;
+      const contentText = String(q.content || '').toLowerCase();
+      const qidText = String(q.question_id || '').toLowerCase();
+      return contentText.includes(normalizedQuestionSearch) || qidText.includes(normalizedQuestionSearch);
+    });
+  }, [examQuestions, questionTypeFilter, normalizedQuestionSearch]);
+
+  const isAllQuestionsSelected =
+    filteredExamQuestions.length > 0 &&
+    filteredExamQuestions.every((q) => selectedQuestionIds.has(q.question_id));
+
+  const toggleSelectAllQuestions = () => {
+    if (isAllQuestionsSelected) {
+      setSelectedQuestionIds(new Set());
+    } else {
+      setSelectedQuestionIds(new Set(filteredExamQuestions.map((q) => q.question_id)));
+    }
+  };
+
+  const toggleSelectSingleQuestion = (questionId: string) => {
+    setSelectedQuestionIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(questionId)) next.delete(questionId);
+      else next.add(questionId);
+      return next;
+    });
+  };
 
   if (!canMonitorAdminAccess) {
     return (
@@ -744,6 +962,14 @@ export default function MonitorPage() {
                 onClick={() => { void openAuditModal(); }}
                 className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-all">
                 <i className="fas fa-random" /> Audit Distribusi
+              </button>
+            )}
+            {selectedExam && monitorMode === 'single' && (
+              <button
+                onClick={() => { void openQuestionsModal(); }}
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border-2 border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 transition-all shadow-2xs"
+                title="Kelola & Hapus Soal Ujian">
+                <i className="fas fa-trash-alt" /> Hapus Soal Ujian
               </button>
             )}
             <button
@@ -922,16 +1148,28 @@ export default function MonitorPage() {
                                 {new Date(item.end_date).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
                               </p>
                             </div>
-                            <button
-                              onClick={() => {
-                                const found = exams.find((exam) => exam.exam_id === item.exam_id);
-                                if (!found) return;
-                                setMonitorMode('single');
-                                void selectExam(found);
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
-                              Detail
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => {
+                                  const found = exams.find((exam) => exam.exam_id === item.exam_id);
+                                  if (!found) return;
+                                  void openQuestionsModal(found);
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 transition-all"
+                                title="Kelola & Hapus Soal">
+                                <i className="fas fa-trash-alt mr-1" /> Soal
+                              </button>
+                              <button
+                                onClick={() => {
+                                  const found = exams.find((exam) => exam.exam_id === item.exam_id);
+                                  if (!found) return;
+                                  setMonitorMode('single');
+                                  void selectExam(found);
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
+                                Detail
+                              </button>
+                            </div>
                           </div>
 
                           <div className="grid grid-cols-2 gap-2 text-xs">
@@ -990,16 +1228,28 @@ export default function MonitorPage() {
                               <td><span className="text-xs font-semibold text-red-700">{item.curang}</span></td>
                               <td><span className="text-xs font-semibold text-slate-600">{item.belum_mulai}</span></td>
                               <td>
-                                <button
-                                  onClick={() => {
-                                    const found = exams.find((exam) => exam.exam_id === item.exam_id);
-                                    if (!found) return;
-                                    setMonitorMode('single');
-                                    void selectExam(found);
-                                  }}
-                                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
-                                  Pantau Detail
-                                </button>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    onClick={() => {
+                                      const found = exams.find((exam) => exam.exam_id === item.exam_id);
+                                      if (!found) return;
+                                      setMonitorMode('single');
+                                      void selectExam(found);
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-all">
+                                    Pantau Detail
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      const found = exams.find((exam) => exam.exam_id === item.exam_id);
+                                      if (!found) return;
+                                      void openQuestionsModal(found);
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 transition-all"
+                                    title="Hapus Soal Ujian">
+                                    <i className="fas fa-trash-alt mr-1" /> Hapus Soal
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           ))}
@@ -1030,6 +1280,13 @@ export default function MonitorPage() {
                     <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
                       Kelas {selectedExam.kelas} • {selectedExam.duration} mnt
                     </span>
+                    <button
+                      onClick={() => { void openQuestionsModal(); }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-all shadow-2xs"
+                      title="Kelola & Hapus Soal Ujian">
+                      <i className="fas fa-trash-alt text-[11px]" />
+                      <span>Hapus Soal</span>
+                    </button>
                     {stats.inProgress > 0 && (
                       <span className="inline-flex items-center gap-1 text-[11px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full font-semibold border border-blue-200">
                         <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" />
@@ -1530,6 +1787,280 @@ export default function MonitorPage() {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL KELOLA & HAPUS SOAL UJIAN (SUPERADMIN & ADMIN UJIAN) */}
+      {/* ========================================================================= */}
+      {showQuestionsModal && questionsExam && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-5xl my-auto max-h-[92vh] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl flex flex-col">
+            {/* Header Modal */}
+            <div className="px-4 sm:px-6 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/80">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 font-heading">
+                  <i className="fas fa-trash-alt text-rose-600" />
+                  Kelola & Hapus Soal Ujian
+                </h3>
+                <p className="text-xs text-slate-500 truncate mt-0.5">
+                  <span className="font-semibold text-slate-700">{questionsExam.subject}</span> • Kelas {questionsExam.kelas} • Total: <span className="font-bold text-indigo-600">{examQuestions.length} Soal</span>
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  onClick={() => { void loadQuestionsForExam(questionsExam); }}
+                  disabled={loadingQuestions}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-700 bg-white hover:bg-slate-100 transition-all disabled:opacity-60 shadow-2xs">
+                  <i className={`fas fa-sync ${loadingQuestions ? 'fa-spin' : ''} mr-1`} />
+                  Refresh
+                </button>
+                <button
+                  onClick={() => setShowQuestionsModal(false)}
+                  className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-all flex items-center justify-center">
+                  <i className="fas fa-times" />
+                </button>
+              </div>
+            </div>
+
+            {/* Warning Alert Banner */}
+            <div className="px-4 sm:px-6 py-2.5 bg-amber-50/90 border-b border-amber-200/70 text-amber-900 text-xs flex items-center gap-2.5">
+              <i className="fas fa-exclamation-triangle text-amber-600 text-sm flex-shrink-0" />
+              <span>
+                <strong>Akses Khusus Superadmin / Admin Ujian:</strong> Menghapus butir soal saat ujian sedang aktif akan menghapus soal tersebut dari daftar pengerjaan siswa. Lakukan dengan hati-hati.
+              </span>
+            </div>
+
+            {/* Filter & Toolbar Modal */}
+            <div className="px-4 sm:px-6 py-3 border-b border-slate-100 bg-white flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex flex-1 items-center gap-2 flex-wrap">
+                {/* Search */}
+                <div className="relative flex-1 min-w-[200px]">
+                  <input
+                    type="text"
+                    value={questionSearch}
+                    onChange={(e) => setQuestionSearch(e.target.value)}
+                    placeholder="Cari isi pertanyaan / ID soal..."
+                    className="h-8.5 w-full text-xs font-medium rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all shadow-2xs"
+                  />
+                  <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+                </div>
+
+                {/* Filter Type */}
+                <select
+                  value={questionTypeFilter}
+                  onChange={(e) => setQuestionTypeFilter(e.target.value)}
+                  className="h-8.5 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all shadow-2xs cursor-pointer min-w-[140px]"
+                >
+                  <option value="">Semua Tipe ({examQuestions.length})</option>
+                  <option value="PG">Pilihan Ganda (PG)</option>
+                  <option value="PG_KOMPLEKS">PG Kompleks</option>
+                  <option value="BS">Benar / Salah (BS)</option>
+                  <option value="JODOH">Menjodohkan</option>
+                  <option value="Esai">Esai</option>
+                </select>
+              </div>
+
+              {/* Bulk Action Buttons */}
+              <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
+                {filteredExamQuestions.length > 0 && (
+                  <button
+                    onClick={toggleSelectAllQuestions}
+                    className="h-8.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-2xs">
+                    <i className={`far ${isAllQuestionsSelected ? 'fa-check-square text-rose-600' : 'fa-square'}`} />
+                    <span>{isAllQuestionsSelected ? 'Batal Pilih' : 'Pilih Semua'}</span>
+                  </button>
+                )}
+
+                {selectedQuestionIds.size > 0 && (
+                  <button
+                    onClick={() => { void handleDeleteSelectedQuestions(); }}
+                    disabled={deletingBulk}
+                    className="h-8.5 px-3.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-50">
+                    <i className={`fas ${deletingBulk ? 'fa-circle-notch fa-spin' : 'fa-trash-alt'}`} />
+                    <span>Hapus Terpilih ({selectedQuestionIds.size})</span>
+                  </button>
+                )}
+
+                {examQuestions.length > 0 && (
+                  <button
+                    onClick={() => { void handleDeleteAllQuestions(); }}
+                    disabled={deletingBulk}
+                    className="h-8.5 px-3 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-2xs disabled:opacity-50"
+                    title="Hapus seluruh soal dari ujian ini sekaligus">
+                    <i className="fas fa-dumpster-fire text-rose-600" />
+                    <span>Hapus Semua Soal</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Body List Soal */}
+            <div className="p-4 sm:p-6 overflow-y-auto max-h-[64vh] space-y-3.5 bg-slate-50/50">
+              {loadingQuestions ? (
+                <div className="p-12 text-center text-slate-400">
+                  <i className="fas fa-circle-notch fa-spin text-3xl text-rose-500 mb-2" />
+                  <p className="text-xs font-semibold text-slate-500">Memuat daftar butir soal...</p>
+                </div>
+              ) : filteredExamQuestions.length === 0 ? (
+                <div className="p-12 text-center text-slate-400 bg-white rounded-xl border border-slate-200">
+                  <i className="fas fa-folder-open text-4xl text-slate-300 mb-2 block" />
+                  <p className="text-sm font-semibold text-slate-600">
+                    {examQuestions.length === 0 ? 'Belum ada soal pada ujian ini.' : 'Tidak ada soal yang cocok dengan filter / pencarian.'}
+                  </p>
+                </div>
+              ) : (
+                filteredExamQuestions.map((q, idx) => {
+                  const isSelected = selectedQuestionIds.has(q.question_id);
+                  const isDeleting = deletingQuestionId === q.question_id;
+
+                  const typeBadgeColor = {
+                    PG: 'bg-blue-50 text-blue-700 border-blue-200',
+                    PG_KOMPLEKS: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                    BS: 'bg-amber-50 text-amber-700 border-amber-200',
+                    JODOH: 'bg-purple-50 text-purple-700 border-purple-200',
+                    Esai: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                  }[q.type] || 'bg-slate-50 text-slate-700 border-slate-200';
+
+                  const typeLabel = {
+                    PG: 'Pilihan Ganda',
+                    PG_KOMPLEKS: 'PG Kompleks',
+                    BS: 'Benar / Salah',
+                    JODOH: 'Menjodohkan',
+                    Esai: 'Esai',
+                  }[q.type] || q.type;
+
+                  let parsedOptions: unknown[] = [];
+                  if (Array.isArray(q.options)) {
+                    parsedOptions = q.options;
+                  } else if (typeof q.options === 'string') {
+                    try { parsedOptions = JSON.parse(q.options); } catch { parsedOptions = []; }
+                  }
+
+                  return (
+                    <div
+                      key={q.question_id}
+                      className={`rounded-xl border transition-all bg-white p-4 space-y-3 ${
+                        isSelected
+                          ? 'border-rose-300 ring-2 ring-rose-200 bg-rose-50/20'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}>
+                      {/* Top Bar Butir Soal */}
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectSingleQuestion(q.question_id)}
+                            className="w-4 h-4 text-rose-600 rounded border-slate-300 focus:ring-rose-500 cursor-pointer"
+                          />
+                          <span className="font-extrabold text-sm text-slate-800 font-heading">
+                            Soal #{idx + 1}
+                          </span>
+                          <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${typeBadgeColor}`}>
+                            {typeLabel}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                            Poin: {q.point || 0}
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">
+                            {q.question_id}
+                          </span>
+                        </div>
+
+                        {/* Tombol Hapus Soal */}
+                        <button
+                          onClick={() => { void handleDeleteSingleQuestion(q, idx); }}
+                          disabled={isDeleting || deletingBulk}
+                          className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 hover:border-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-2xs disabled:opacity-50">
+                          {isDeleting ? (
+                            <i className="fas fa-circle-notch fa-spin text-rose-600" />
+                          ) : (
+                            <i className="fas fa-trash-alt text-rose-600" />
+                          )}
+                          <span>Hapus Soal</span>
+                        </button>
+                      </div>
+
+                      {/* Konten Teks Soal */}
+                      <div className="text-xs sm:text-sm text-slate-800 leading-relaxed max-h-40 overflow-y-auto bg-slate-50/70 p-3 rounded-lg border border-slate-100">
+                        <div
+                          className="prose prose-sm max-w-none break-words"
+                          dangerouslySetInnerHTML={{ __html: q.content || '<p class="text-slate-400 italic">Tidak ada teks pertanyaan.</p>' }}
+                        />
+                        {q.image_url && (
+                          <div className="mt-2.5">
+                            <img
+                              src={q.image_url}
+                              alt="Gambar Soal"
+                              onClick={() => setPreviewQuestionImage(q.image_url || null)}
+                              className="max-h-32 object-contain rounded-md border border-slate-200 bg-white cursor-pointer hover:opacity-90 transition-opacity"
+                              title="Klik untuk memperbesar gambar"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Ringkasan Opsi Jawaban */}
+                      {parsedOptions.length > 0 && (
+                        <div className="text-xs text-slate-600 bg-white p-2.5 rounded-lg border border-slate-100 space-y-1">
+                          <p className="font-semibold text-[11px] text-slate-400 uppercase tracking-wider">
+                            Pilihan Jawaban ({parsedOptions.length} opsi):
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-28 overflow-y-auto">
+                            {parsedOptions.map((opt, optIdx) => {
+                              const letter = String.fromCharCode(65 + optIdx);
+                              const optText = typeof opt === 'object' && opt !== null
+                                ? JSON.stringify(opt)
+                                : String(opt);
+                              return (
+                                <div key={optIdx} className="flex items-start gap-1.5 truncate text-[11px]">
+                                  <span className="font-bold text-slate-500">{letter}.</span>
+                                  <span className="truncate text-slate-700">{optText}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer Modal */}
+            <div className="px-4 sm:px-6 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-3 text-xs text-slate-500">
+              <span>
+                Menampilkan <strong>{filteredExamQuestions.length}</strong> dari <strong>{examQuestions.length}</strong> butir soal.
+              </span>
+              <button
+                onClick={() => setShowQuestionsModal(false)}
+                className="px-4 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold transition-all">
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Preview Gambar Soal */}
+      {previewQuestionImage && (
+        <div
+          onClick={() => setPreviewQuestionImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm cursor-zoom-out">
+          <div className="relative max-w-4xl max-h-[90vh] p-2 bg-white rounded-xl shadow-2xl overflow-hidden">
+            <img
+              src={previewQuestionImage}
+              alt="Pratinjau Gambar Soal"
+              className="max-h-[85vh] w-auto object-contain rounded-lg"
+            />
+            <button
+              onClick={() => setPreviewQuestionImage(null)}
+              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white flex items-center justify-center transition-all">
+              <i className="fas fa-times text-sm" />
+            </button>
           </div>
         </div>
       )}

@@ -136,19 +136,48 @@ export async function PUT(request: NextRequest) {
   }
 }
 
-// DELETE: Hapus soal
+// DELETE: Hapus soal (single, batch, atau semua soal dalam ujian)
 export async function DELETE(request: NextRequest) {
   try {
-    const { userID, token, questionId } = await request.json();
+    const { userID, token, questionId, questionIds, examId, deleteAll } = await request.json();
 
     const user = await verifyStaff(userID, token);
     if (!user) {
-      return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+      return NextResponse.json({ success: false, message: 'Akses ditolak.' }, { status: 403 });
     }
 
-    await supabaseAdmin.from('questions').delete().eq('question_id', questionId);
-    return NextResponse.json({ success: true });
+    // 1. Hapus semua soal dalam satu ujian jika deleteAll = true
+    if (deleteAll && examId) {
+      const { error, count } = await supabaseAdmin
+        .from('questions')
+        .delete({ count: 'exact' })
+        .eq('exam_id', examId);
+      if (error) throw error;
+      return NextResponse.json({ success: true, count: count || 0, message: 'Semua soal dalam ujian berhasil dihapus.' });
+    }
+
+    // 2. Hapus banyak soal sekaligus (batch)
+    if (Array.isArray(questionIds) && questionIds.length > 0) {
+      const { error, count } = await supabaseAdmin
+        .from('questions')
+        .delete({ count: 'exact' })
+        .in('question_id', questionIds);
+      if (error) throw error;
+      return NextResponse.json({ success: true, count: count || questionIds.length, message: `${questionIds.length} soal berhasil dihapus.` });
+    }
+
+    // 3. Hapus single soal
+    if (questionId) {
+      const { error } = await supabaseAdmin
+        .from('questions')
+        .delete()
+        .eq('question_id', questionId);
+      if (error) throw error;
+      return NextResponse.json({ success: true, message: 'Soal berhasil dihapus.' });
+    }
+
+    return NextResponse.json({ success: false, message: 'Parameter ID soal tidak valid.' }, { status: 400 });
   } catch (err) {
-    return NextResponse.json({ success: false, message: 'Gagal hapus soal.' });
+    return NextResponse.json({ success: false, message: 'Gagal hapus soal: ' + String(err) }, { status: 500 });
   }
 }
