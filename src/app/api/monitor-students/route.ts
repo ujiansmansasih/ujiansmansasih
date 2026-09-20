@@ -134,9 +134,12 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    // Urutkan: In Progress dulu, lalu Belum Mulai, lalu Completed, lalu Curang
-    const ORDER: Record<string, number> = { 'In Progress': 0, 'Belum Mulai': 1, 'Completed': 2, 'Curang': 3 };
-    result.sort((a, b) => (ORDER[a.status] ?? 4) - (ORDER[b.status] ?? 4));
+    // Urutkan siswa selalu alfabetis (A-Z) berdasarkan nama siswa
+    result.sort((a, b) => {
+      const namaCmp = String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+      if (namaCmp !== 0) return namaCmp;
+      return String(a.user_id || '').localeCompare(String(b.user_id || ''), 'id', { sensitivity: 'base' });
+    });
 
     return NextResponse.json(result);
   } catch (err) {

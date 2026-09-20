@@ -30,7 +30,12 @@ export default function ResultsPage() {
       try {
         const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
         const data = await res.json();
-        setExams(Array.isArray(data) ? data : []);
+        const sorted = (Array.isArray(data) ? data : []).sort((a: Exam, b: Exam) => {
+          const subCmp = String(a.subject || '').localeCompare(String(b.subject || ''), 'id', { sensitivity: 'base' });
+          if (subCmp !== 0) return subCmp;
+          return String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { sensitivity: 'base' });
+        });
+        setExams(sorted);
       } catch {
         setExams([]);
       }
@@ -56,7 +61,12 @@ export default function ResultsPage() {
       try {
         const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${s.userID}&token=${s.token}`);
         const data = await res.json();
-        setResults(Array.isArray(data) ? data : []);
+        const sorted = (Array.isArray(data) ? data : []).sort((a: ExamResult, b: ExamResult) => {
+          const classCmp = String(a.class || '').localeCompare(String(b.class || ''), 'id', { numeric: true, sensitivity: 'base' });
+          if (classCmp !== 0) return classCmp;
+          return String(a.name || '').localeCompare(String(b.name || ''), 'id', { sensitivity: 'base' });
+        });
+        setResults(sorted);
       } catch {
         setResults([]);
       } finally {
@@ -177,15 +187,21 @@ export default function ResultsPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return results.filter(r => {
-      const matchSearch = !q ||
-        r.name?.toLowerCase().includes(q) ||
-        r.studentId?.toLowerCase().includes(q) ||
-        r.class?.toLowerCase().includes(q);
-      const matchClass = !filterClass || r.class === filterClass;
-      const matchStatus = !filterStatus || r.status === filterStatus;
-      return matchSearch && matchClass && matchStatus;
-    });
+    return results
+      .filter(r => {
+        const matchSearch = !q ||
+          r.name?.toLowerCase().includes(q) ||
+          r.studentId?.toLowerCase().includes(q) ||
+          r.class?.toLowerCase().includes(q);
+        const matchClass = !filterClass || r.class === filterClass;
+        const matchStatus = !filterStatus || r.status === filterStatus;
+        return matchSearch && matchClass && matchStatus;
+      })
+      .sort((a, b) => {
+        const classCmp = String(a.class || '').localeCompare(String(b.class || ''), 'id', { numeric: true, sensitivity: 'base' });
+        if (classCmp !== 0) return classCmp;
+        return String(a.name || '').localeCompare(String(b.name || ''), 'id', { sensitivity: 'base' });
+      });
   }, [results, search, filterClass, filterStatus]);
 
   const stats = useMemo(() => {

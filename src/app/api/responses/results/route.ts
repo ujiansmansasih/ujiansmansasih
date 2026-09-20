@@ -75,6 +75,10 @@ export async function GET(request: NextRequest) {
       submitTime: formatDateTimeWib(r.submit_time),
       status: r.status,
     };
+  }).sort((a, b) => {
+    const classCmp = String(a.class || '').localeCompare(String(b.class || ''), 'id', { numeric: true, sensitivity: 'base' });
+    if (classCmp !== 0) return classCmp;
+    return String(a.name || '').localeCompare(String(b.name || ''), 'id', { sensitivity: 'base' });
   });
 
   return NextResponse.json(results);

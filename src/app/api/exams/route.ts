@@ -158,8 +158,12 @@ export async function GET(request: NextRequest) {
     return e.jenis_ujian === activeJenisUjian;
   });
 
-  // Hanya tampilkan ujian yang sesuai dengan jenis_ujian aktif periode saat ini
-  const exams = examsForPeriod;
+  // Hanya tampilkan ujian yang sesuai dengan jenis_ujian aktif periode saat ini, urutkan A-Z berdasarkan mapel & kelas
+  const exams = (examsForPeriod || []).sort((a: { subject?: string; kelas?: string }, b: { subject?: string; kelas?: string }) => {
+    const subCmp = String(a.subject || '').localeCompare(String(b.subject || ''), 'id', { sensitivity: 'base' });
+    if (subCmp !== 0) return subCmp;
+    return String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true, sensitivity: 'base' });
+  });
 
   if (user.role === 'Guru') {
     const filtered = filterRowsByGuruScope(
@@ -173,7 +177,7 @@ export async function GET(request: NextRequest) {
   }
 
   const nowForPin = new Date();
-  return NextResponse.json((exams || []).map((exam) => mapExamWithDynamicPin(exam as Record<string, unknown>, nowForPin)));
+  return NextResponse.json(exams.map((exam) => mapExamWithDynamicPin(exam as Record<string, unknown>, nowForPin)));
 }
 
 // POST: Buat ujian baru

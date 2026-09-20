@@ -171,7 +171,7 @@ export default function KartuUjianPage() {
         const siswa = (Array.isArray(users) ? users : [])
           .filter((u: Student) => u.role === "Siswa" && u.is_active)
           .sort((a: Student, b: Student) => {
-            const kelasCmp = String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { sensitivity: 'base' });
+            const kelasCmp = String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true, sensitivity: 'base' });
             if (kelasCmp !== 0) return kelasCmp;
             return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
           });
@@ -273,9 +273,15 @@ export default function KartuUjianPage() {
     if (ttdFileRef.current) ttdFileRef.current.value = "";
   }
 
-  const filtered = students.filter(
-    (s) => !filterKelas || s.kelas === filterKelas,
-  );
+  const filtered = students
+    .filter((s) => !filterKelas || s.kelas === filterKelas)
+    .sort((a, b) => {
+      if (!filterKelas) {
+        const kelasCmp = String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true, sensitivity: 'base' });
+        if (kelasCmp !== 0) return kelasCmp;
+      }
+      return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+    });
   const printLayout = computePrintLayout();
   const cardsPerPage = printLayout.columns * printLayout.rows;
 

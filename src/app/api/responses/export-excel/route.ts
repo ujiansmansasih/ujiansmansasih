@@ -86,11 +86,11 @@ export async function GET(request: NextRequest) {
       userMap[u.user_id] = { nama: u.nama || u.user_id, kelas: u.kelas || '-' };
     }
 
-    const rows = responseList.map((r, index) => {
+    const rows = responseList.map((r) => {
       const score = toScore(r.score);
       const info = userMap[r.user_id] || { nama: r.user_id, kelas: '-' };
       return {
-        no: index + 1,
+        no: 0,
         nama: info.nama,
         kelas: info.kelas,
         idSiswa: r.user_id,
@@ -100,6 +100,14 @@ export async function GET(request: NextRequest) {
         selesai: formatDateTimeWib(r.submit_time, { useDotTimeSeparator: true }),
         status: r.status || '-',
       };
+    }).sort((a, b) => {
+      const classCmp = String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true, sensitivity: 'base' });
+      if (classCmp !== 0) return classCmp;
+      return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+    });
+
+    rows.forEach((r, idx) => {
+      r.no = idx + 1;
     });
 
     const scores = rows.map(r => r.nilai);

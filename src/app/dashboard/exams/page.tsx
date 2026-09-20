@@ -929,30 +929,36 @@ export default function ExamsPage() {
 
   const activeExam = exams.find((e) => e.exam_id === activeExamId);
 
-  // Filter List Ujian
+  // Filter List Ujian (Selalu Alfabet A-Z)
   const filteredExams = useMemo(() => {
-    return exams.filter((exam) => {
-      // 1. Status Filter
-      if (statusFilter !== 'ALL' && exam.status !== statusFilter) {
-        return false;
-      }
-      // 2. Class Filter
-      if (classFilter !== 'ALL') {
-        const rowKelas = String(exam.kelas || '')
-          .split(',')
-          .map((k) => k.trim());
-        if (!rowKelas.includes(classFilter)) return false;
-      }
-      // 3. Search Query
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchSubject = String(exam.subject || '').toLowerCase().includes(q);
-        const matchId = String(exam.exam_id || '').toLowerCase().includes(q);
-        const matchKelas = String(exam.kelas || '').toLowerCase().includes(q);
-        if (!matchSubject && !matchId && !matchKelas) return false;
-      }
-      return true;
-    });
+    return exams
+      .filter((exam) => {
+        // 1. Status Filter
+        if (statusFilter !== 'ALL' && exam.status !== statusFilter) {
+          return false;
+        }
+        // 2. Class Filter
+        if (classFilter !== 'ALL') {
+          const rowKelas = String(exam.kelas || '')
+            .split(',')
+            .map((k) => k.trim());
+          if (!rowKelas.includes(classFilter)) return false;
+        }
+        // 3. Search Query
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const matchSubject = String(exam.subject || '').toLowerCase().includes(q);
+          const matchId = String(exam.exam_id || '').toLowerCase().includes(q);
+          const matchKelas = String(exam.kelas || '').toLowerCase().includes(q);
+          if (!matchSubject && !matchId && !matchKelas) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const subCmp = String(a.subject || '').localeCompare(String(b.subject || ''), 'id', { sensitivity: 'base' });
+        if (subCmp !== 0) return subCmp;
+        return String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true, sensitivity: 'base' });
+      });
   }, [exams, statusFilter, classFilter, searchQuery]);
 
   // Daftar kelas yang tersedia di Bank Soal untuk mapel aktif

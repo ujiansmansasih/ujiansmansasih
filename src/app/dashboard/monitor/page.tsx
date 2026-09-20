@@ -175,7 +175,12 @@ export default function MonitorPage() {
         throw new Error(String(data?.message || 'Gagal memuat ringkasan ujian aktif.'));
       }
 
-      setActiveExamSummary(Array.isArray(data.items) ? data.items : []);
+      const items = (Array.isArray(data.items) ? data.items : []).sort((a: ActiveExamSummary, b: ActiveExamSummary) => {
+        const subCmp = String(a.subject || '').localeCompare(String(b.subject || ''), 'id', { sensitivity: 'base' });
+        if (subCmp !== 0) return subCmp;
+        return String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { sensitivity: 'base' });
+      });
+      setActiveExamSummary(items);
       setActiveSummaryTotals(data.summary || null);
       setLastSummaryRefresh(new Date());
     } catch {
@@ -194,7 +199,11 @@ export default function MonitorPage() {
       const data = await res.json();
       const active = (Array.isArray(data) ? data : [])
         .filter((e: ExamMonitor) => ['Aktif','aktif','Non-Aktif','Completed'].includes(e.status))
-        .sort((a: ExamMonitor, b: ExamMonitor) => new Date(b.start_date).getTime() - new Date(a.start_date).getTime());
+        .sort((a: ExamMonitor, b: ExamMonitor) => {
+          const subCmp = String(a.subject || '').localeCompare(String(b.subject || ''), 'id', { sensitivity: 'base' });
+          if (subCmp !== 0) return subCmp;
+          return String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { sensitivity: 'base' });
+        });
       setExams(active);
       void loadActiveSummary(s, active, { silent: true });
       setSelectedExam(prev => {
@@ -229,7 +238,12 @@ export default function MonitorPage() {
 
       // Abaikan response lawas jika sudah ada request baru.
       if (reqId !== requestSeqRef.current) return;
-      setStudents(Array.isArray(data) ? data : []);
+      const studentList = (Array.isArray(data) ? data : []).sort((a: StudentStatus, b: StudentStatus) => {
+        const namaCmp = String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+        if (namaCmp !== 0) return namaCmp;
+        return String(a.user_id || '').localeCompare(String(b.user_id || ''), 'id', { sensitivity: 'base' });
+      });
+      setStudents(studentList);
       setLastRefresh(new Date());
     } catch {
       if (!silent) {
@@ -252,7 +266,12 @@ export default function MonitorPage() {
       if (!res.ok || !data?.success) {
         throw new Error(String(data?.message || 'Gagal memuat audit distribusi.'));
       }
-      setAuditItems(Array.isArray(data.items) ? data.items : []);
+      const sortedAuditItems = (Array.isArray(data.items) ? data.items : []).sort((a: AuditDistributionItem, b: AuditDistributionItem) => {
+        const namaCmp = String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+        if (namaCmp !== 0) return namaCmp;
+        return String(a.user_id || '').localeCompare(String(b.user_id || ''), 'id', { sensitivity: 'base' });
+      });
+      setAuditItems(sortedAuditItems);
       setAuditSummary(data.summary || null);
     } catch (err) {
       const msg = String((err as Error)?.message || err || 'Gagal memuat audit distribusi.');
@@ -798,15 +817,21 @@ export default function MonitorPage() {
 
   const normalizedSearch = search.trim().toLowerCase();
   const filtered = useMemo(() => {
-    return students.filter((s) => {
-      const matchSearch = !normalizedSearch ||
-        s.nama.toLowerCase().includes(normalizedSearch) ||
-        s.user_id.toLowerCase().includes(normalizedSearch) ||
-        s.kelas.toLowerCase().includes(normalizedSearch);
-      const matchStatus = !filterStatus || s.status === filterStatus;
-      const matchKelas = !filterKelas || s.kelas === filterKelas;
-      return matchSearch && matchStatus && matchKelas;
-    });
+    return students
+      .filter((s) => {
+        const matchSearch = !normalizedSearch ||
+          s.nama.toLowerCase().includes(normalizedSearch) ||
+          s.user_id.toLowerCase().includes(normalizedSearch) ||
+          s.kelas.toLowerCase().includes(normalizedSearch);
+        const matchStatus = !filterStatus || s.status === filterStatus;
+        const matchKelas = !filterKelas || s.kelas === filterKelas;
+        return matchSearch && matchStatus && matchKelas;
+      })
+      .sort((a, b) => {
+        const namaCmp = String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+        if (namaCmp !== 0) return namaCmp;
+        return String(a.user_id || '').localeCompare(String(b.user_id || ''), 'id', { sensitivity: 'base' });
+      });
   }, [students, normalizedSearch, filterStatus, filterKelas]);
 
   const stats = useMemo(() => ({
@@ -819,14 +844,20 @@ export default function MonitorPage() {
 
   const normalizedAuditSearch = auditSearch.trim().toLowerCase();
   const filteredAuditItems = useMemo(() => {
-    return auditItems.filter((item) => {
-      if (!normalizedAuditSearch) return true;
-      return (
-        item.nama.toLowerCase().includes(normalizedAuditSearch) ||
-        item.user_id.toLowerCase().includes(normalizedAuditSearch) ||
-        item.kelas.toLowerCase().includes(normalizedAuditSearch)
-      );
-    });
+    return auditItems
+      .filter((item) => {
+        if (!normalizedAuditSearch) return true;
+        return (
+          item.nama.toLowerCase().includes(normalizedAuditSearch) ||
+          item.user_id.toLowerCase().includes(normalizedAuditSearch) ||
+          item.kelas.toLowerCase().includes(normalizedAuditSearch)
+        );
+      })
+      .sort((a, b) => {
+        const namaCmp = String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+        if (namaCmp !== 0) return namaCmp;
+        return String(a.user_id || '').localeCompare(String(b.user_id || ''), 'id', { sensitivity: 'base' });
+      });
   }, [auditItems, normalizedAuditSearch]);
 
   const normalizedQuestionSearch = questionSearch.trim().toLowerCase();
