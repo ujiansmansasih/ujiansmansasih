@@ -39,10 +39,10 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Increase retry attempts for session verification due to Supabase free tier resource exhaustion
+    // Set retry to 3 attempts with smooth exponential backoff to prevent thundering herd
     const session = await verifySessionUser(userID, token, {
-      attempts: 7,          // Increased from 5 to 7 for better resilience
-      baseDelayMs: 200,     // Exponential backoff: 200ms, 400ms, 800ms, ...
+      attempts: 3,
+      baseDelayMs: 150,
       requireActive: true,
       requiredRole: 'Siswa',
     });
