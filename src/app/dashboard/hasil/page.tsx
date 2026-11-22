@@ -682,7 +682,7 @@ ${htmlContent}
                 <div style="font-size:8px;color:#64748b;">Belum</div>
               </div>
               <div style="border:1px solid #bfdbfe;border-radius:7px;padding:6px;text-align:center;background:#eff6ff;">
-                <div style="font-size:13px;font-weight:bold;color:#2563eb;">${objectiveSummary.correct}/{objectiveSummary.total}</div>
+                <div style="font-size:13px;font-weight:bold;color:#297bbf;">${objectiveSummary.correct}/{objectiveSummary.total}</div>
                 <div style="font-size:8px;color:#64748b;">Objektif Benar</div>
               </div>
             </div>
@@ -1404,7 +1404,7 @@ ${htmlParts.join('')}
                           <div style={{ fontSize: '8px', color: '#64748b' }}>Belum</div>
                         </div>
                         <div style={{ border: '1px solid #bfdbfe', borderRadius: '7px', padding: '6px', textAlign: 'center', background: '#eff6ff' }}>
-                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#2563eb' }}>{objectiveSummary.correct}/{objectiveSummary.total}</div>
+                          <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#297bbf' }}>{objectiveSummary.correct}/{objectiveSummary.total}</div>
                           <div style={{ fontSize: '8px', color: '#64748b' }}>Objektif Benar</div>
                         </div>
                       </div>

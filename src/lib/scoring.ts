@@ -174,7 +174,7 @@ export function getPredikat(score: number): Predikat {
   if (score <= 85) return {
     label: 'Nilai Baik',
     keterangan: 'di atas KKM',
-    color: '#2563eb',
+    color: '#297bbf',
     bg: '#eff6ff',
     border: '#bfdbfe',
   };

@@ -13,10 +13,23 @@ module.exports = {
       },
       colors: {
         brand: {
-          DEFAULT: '#2b369e',
-          light: '#3b47c2',
-          dark: '#1e2671',
-        }
+          DEFAULT: '#297bbf',
+          light: '#4590cf',
+          dark: '#1f6198',
+        },
+        blue: {
+          50: '#eff6fc',
+          100: '#dcebf8',
+          200: '#b9d8f1',
+          300: '#8bbde7',
+          400: '#4c94d2',
+          500: '#297bbf',
+          600: '#236ca9',
+          700: '#1c588b',
+          800: '#16466f',
+          900: '#113657',
+          950: '#0a2238',
+        },
       },
       animation: {
         'fade-in': 'fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards',

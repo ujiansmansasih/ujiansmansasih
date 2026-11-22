@@ -167,7 +167,7 @@ export default async function GetStartedPage() {
 
             <Link
               href="/login"
-              className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-4 sm:px-6 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-xs sm:text-sm font-bold shadow-xl shadow-blue-600/40 hover:shadow-blue-600/60 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/30 touch-manipulation"
+              className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-4 sm:px-6 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-gradient-to-r from-blue-500 via-blue-600 to-blue-700 text-white text-xs sm:text-sm font-bold shadow-xl shadow-blue-500/40 hover:shadow-blue-500/60 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/30 touch-manipulation"
             >
               <span>Masuk</span>
               <i className="fas fa-arrow-right text-[10px] sm:text-xs transition-transform group-hover:translate-x-1" />
@@ -182,7 +182,7 @@ export default async function GetStartedPage() {
         <div className="sm:hidden px-4 pb-4 pt-2 relative z-10 flex justify-center">
           <Link
             href="/login"
-            className="group relative inline-flex items-center justify-center gap-2 px-8 py-3.5 w-full max-w-sm rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-sm font-extrabold shadow-2xl shadow-blue-600/50 hover:shadow-blue-600/70 active:scale-[0.98] transition-all ring-1 ring-white/30 touch-manipulation text-center backdrop-blur-sm"
+            className="group relative inline-flex items-center justify-center gap-2 px-8 py-3.5 w-full max-w-sm rounded-2xl bg-gradient-to-r from-blue-500 via-blue-600 to-blue-700 text-white text-sm font-extrabold shadow-2xl shadow-blue-500/50 hover:shadow-blue-500/70 active:scale-[0.98] transition-all ring-1 ring-white/30 touch-manipulation text-center backdrop-blur-sm"
           >
             <span>Masuk ke Aplikasi</span>
             <i className="fas fa-arrow-right text-xs transition-transform group-hover:translate-x-1" />
@@ -251,7 +251,7 @@ export default async function GetStartedPage() {
             {/* Tombol Masuk di Header untuk Tampilan Laptop / Desktop */}
             <Link
               href="/login"
-              className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation"
+              className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-gradient-to-r from-blue-500 via-blue-600 to-blue-700 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-500/30 hover:shadow-blue-500/50 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation"
             >
               <span>Masuk</span>
               <i className="fas fa-arrow-right text-[10px] sm:text-xs transition-transform group-hover:translate-x-1" />
@@ -321,7 +321,7 @@ export default async function GetStartedPage() {
           <div className="flex sm:hidden justify-center my-4">
             <Link
               href="/login"
-              className="group relative inline-flex items-center justify-center gap-2 px-6 py-2.5 w-full max-w-xs rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white text-sm font-bold shadow-xl shadow-blue-600/40 hover:shadow-blue-600/60 active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation text-center"
+              className="group relative inline-flex items-center justify-center gap-2 px-6 py-2.5 w-full max-w-xs rounded-2xl bg-gradient-to-r from-blue-500 via-blue-600 to-blue-700 text-white text-sm font-bold shadow-xl shadow-blue-500/40 hover:shadow-blue-500/60 active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation text-center"
             >
               <span>Masuk ke Aplikasi</span>
               <i className="fas fa-arrow-right text-xs transition-transform group-hover:translate-x-1" />

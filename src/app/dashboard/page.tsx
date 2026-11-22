@@ -961,7 +961,7 @@ export default function DashboardPage() {
                       const groupStartX = centerX - scoreGroupWidth / 2;
                       const bars = [
                         { key: 'low', value: item.lowest, color: '#ef4444' },
-                        { key: 'avg', value: item.average, color: '#3b82f6' },
+                        { key: 'avg', value: item.average, color: '#297bbf' },
                         { key: 'high', value: item.highest, color: '#22c55e' },
                       ];
                       return (
@@ -977,7 +977,7 @@ export default function DashboardPage() {
                             width={scoreGroupWidth + 12}
                             height={scorePlotHeight + 26}
                             rx="6"
-                            fill="#3b82f6"
+                            fill="#297bbf"
                             fillOpacity="0"
                             className="group-hover:fill-opacity-10 transition-all cursor-pointer"
                           />
@@ -1030,7 +1030,7 @@ export default function DashboardPage() {
                                 y={scoreChartHeight - 3}
                                 textAnchor="middle"
                                 fontSize="10"
-                                fill="#2563eb"
+                                fill="#297bbf"
                                 fontWeight="bold"
                                 className="group-hover:fill-blue-700 transition-colors"
                               >

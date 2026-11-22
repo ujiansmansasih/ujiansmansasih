@@ -1644,9 +1644,9 @@ function ScratchpadModal({ onClose }: { onClose: () => void }) {
               title="Hitam"
             />
             <button
-              onClick={() => { setIsEraser(false); setColor('#2563eb'); }}
-              className={`w-6 h-6 rounded-full border-2 ${!isEraser && color === '#2563eb' ? 'ring-2 ring-blue-500 scale-110' : ''}`}
-              style={{ background: '#2563eb' }}
+              onClick={() => { setIsEraser(false); setColor('#297bbf'); }}
+              className={`w-6 h-6 rounded-full border-2 ${!isEraser && color === '#297bbf' ? 'ring-2 ring-blue-500 scale-110' : ''}`}
+              style={{ background: '#297bbf' }}
               title="Biru"
             />
             <button

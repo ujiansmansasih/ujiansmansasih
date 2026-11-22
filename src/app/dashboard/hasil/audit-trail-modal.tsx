@@ -85,7 +85,7 @@ export default function AuditTrailModal({ examId, studentId, session, onClose }:
             .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; }
             .timeline-box { margin-top: 15px; }
             .event-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; border-left: 2px solid #cbd5e1; padding-left: 12px; position: relative; }
-            .event-row::before { content: ''; position: absolute; left: -5px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: #2563eb; }
+            .event-row::before { content: ''; position: absolute; left: -5px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: #297bbf; }
             .event-time { font-weight: bold; color: #475569; font-size: 10px; min-width: 130px; }
             .event-desc { flex: 1; }
             .event-desc strong { display: block; font-size: 11px; margin-bottom: 2px; }

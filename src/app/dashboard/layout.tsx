@@ -334,7 +334,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           className={`lg:hidden flex items-center gap-2 px-2 py-1.5 rounded-xl bg-white/10 border border-white/10 ${collapsed ? 'justify-center px-0' : ''}`}
           title={session ? `${session.username} (${session.role})` : ''}
         >
-          <div className="w-7 h-7 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-full flex items-center justify-center shadow-sm ring-1 ring-white/30 flex-shrink-0">
+          <div className="w-7 h-7 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center shadow-sm ring-1 ring-white/30 flex-shrink-0">
             <span className="text-white font-bold text-[11px] tracking-tight">{userInitials}</span>
           </div>
           <div className="user-info-text min-w-0 flex-1">
@@ -431,7 +431,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 onClick={() => setDensity('compact')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
                   density === 'compact'
-                    ? 'bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/80'
                 }`}
               >
@@ -443,7 +443,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 title="Mode Super Compact (rapat maksimal)"
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
                   density === 'super'
-                    ? 'bg-gradient-to-r from-indigo-500 to-indigo-600 text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-blue-500 to-blue-700 text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/80'
                 }`}
               >
@@ -463,7 +463,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {session.username}
               </span>
               <div
-                className="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-full flex items-center justify-center shadow-sm ring-1 ring-blue-500/20 flex-shrink-0"
+                className="w-8 h-8 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center shadow-sm ring-1 ring-blue-500/20 flex-shrink-0"
                 title={`${session.username} (${session.role})`}
               >
                 <span className="text-white font-bold text-xs tracking-tight">{userInitials}</span>
