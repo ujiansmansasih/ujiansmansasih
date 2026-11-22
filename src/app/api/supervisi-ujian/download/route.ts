@@ -522,7 +522,7 @@ export async function POST(request: NextRequest) {
     for (let i = 0; i < buffer.length; i++) view[i] = buffer[i];
 
     const safeTeacher = sanitizeFilenamePart(teacherName || teacherUserId, teacherUserId);
-    const filename = `supervisi_ujian_${safeTeacher}.docx`;
+    const filename = `supervisi_soal_${safeTeacher}.docx`;
 
     return new NextResponse(ab, {
       status: 200,

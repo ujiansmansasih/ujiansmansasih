@@ -206,7 +206,7 @@ export default function SupervisiUjianPage() {
       }
       const data = (await res.json()) as SupervisiLoadResponse;
       if (!res.ok || !data.success) {
-        setErrorMessage(data.message || 'Gagal memuat data supervisi ujian.');
+        setErrorMessage(data.message || 'Gagal memuat data supervisi soal.');
         setTeachers([]);
         setRecordsByTeacher({});
         setSelectedTeacherId('');
@@ -227,7 +227,7 @@ export default function SupervisiUjianPage() {
         });
       }
     } catch {
-      setErrorMessage('Terjadi kesalahan saat memuat data supervisi ujian.');
+      setErrorMessage('Terjadi kesalahan saat memuat data supervisi soal.');
       setTeachers([]);
       setRecordsByTeacher({});
       setSelectedTeacherId('');
@@ -342,7 +342,7 @@ export default function SupervisiUjianPage() {
       const url = URL.createObjectURL(blob);
       const contentDisposition = res.headers.get('content-disposition') || '';
       const match = contentDisposition.match(/filename=\"([^\"]+)\"/i);
-      const filename = match?.[1] || 'supervisi_ujian.docx';
+      const filename = match?.[1] || 'supervisi_soal.docx';
       const a = document.createElement('a');
       a.href = url;
       a.download = filename;
@@ -368,7 +368,7 @@ export default function SupervisiUjianPage() {
   if (session.role !== 'Guru' && session.role !== 'Kepala Sekolah') {
     return (
       <div className="dash-card p-6 text-center text-slate-500">
-        Menu Supervisi Ujian hanya tersedia untuk role Kepala Sekolah dan Guru.
+        Menu Supervisi Soal hanya tersedia untuk role Kepala Sekolah dan Guru.
       </div>
     );
   }

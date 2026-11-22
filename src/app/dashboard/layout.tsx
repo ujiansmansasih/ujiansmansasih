@@ -52,12 +52,11 @@ const menuAdmin = [
 
 const menuGuru = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
-  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal' },
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
+  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
-  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Ujian' },
 ];
 const menuKepalaSekolah = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
@@ -67,7 +66,7 @@ const menuKepalaSekolah = [
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Ujian' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
-  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Ujian' },
+  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal' },
 ];
 const SUPER_COMPACT_ROUTES = new Set([
   '/dashboard',
