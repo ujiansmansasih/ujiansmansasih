@@ -1736,7 +1736,7 @@ export default function BankSoalPage() {
   }, [questions, normalizedFilterSubject]);
 
   const selectedSubjectTotalPoint = useMemo(
-    () => selectedSubjectQuestions.reduce((sum, q) => sum + (q.point || 0), 0),
+    () => selectedSubjectQuestions.reduce((sum, q) => sum + (q.type === 'Esai' ? 0 : (q.point || 0)), 0),
     [selectedSubjectQuestions]
   );
   const isBulkEdit = bulkEditIds.length > 0;
@@ -3085,23 +3085,25 @@ export default function BankSoalPage() {
       {/* Modal Kloning Butir Soal ke Kelas Lain */}
       {cloneQModal && (
         <ModalBox onClose={() => { setCloneQModal(null); setCloneBatchList([]); }} maxWidth="max-w-lg">
-          <div className="p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-800 font-heading flex items-center gap-2">
-                <i className="fas fa-copy text-purple-600" />
-                {cloneBatchList.length > 1
-                  ? `Kloning ${cloneBatchList.length} Butir Soal ke Kelas Lain`
-                  : 'Kloning Butir Soal ke Kelas Lain'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => { setCloneQModal(null); setCloneBatchList([]); }}
-                className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
-              >
-                <i className="fas fa-times text-xs" />
-              </button>
-            </div>
+          {/* Header Modal Tetap */}
+          <div className="flex-shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+            <h3 className="text-base font-bold text-slate-800 font-heading flex items-center gap-2">
+              <i className="fas fa-copy text-purple-600" />
+              {cloneBatchList.length > 1
+                ? `Kloning ${cloneBatchList.length} Butir Soal ke Kelas Lain`
+                : 'Kloning Butir Soal ke Kelas Lain'}
+            </h3>
+            <button
+              type="button"
+              onClick={() => { setCloneQModal(null); setCloneBatchList([]); }}
+              className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
+            >
+              <i className="fas fa-times text-xs" />
+            </button>
+          </div>
 
+          {/* Body Modal Scrollable */}
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
             {/* Pilihan Mode Kloning Cepat (1 Soal vs Terpilih vs Seluruh Soal Se-Mapel/Kelas) */}
             {(() => {
               const sameMapelClassList = questions.filter(
@@ -3309,37 +3311,37 @@ export default function BankSoalPage() {
                 </p>
               )}
             </div>
+          </div>
 
-            {/* Tombol Aksi */}
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => { setCloneQModal(null); setCloneBatchList([]); }}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleExecuteCloneQ}
-                disabled={cloningQ || cloneQTargetClasses.length === 0}
-                className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {cloningQ ? (
-                  <>
-                    <i className="fas fa-circle-notch fa-spin" />
-                    <span>Mengkloning...</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="fas fa-copy" />
-                    <span>
-                      Kloning {cloneBatchList.length > 1 ? `${cloneBatchList.length} Soal ` : ''}ke {cloneQTargetClasses.length} Kelas
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>
+          {/* Tombol Aksi Sticky Footer (selalu terlihat meski kelas banyak) */}
+          <div className="flex-shrink-0 px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex gap-3">
+            <button
+              type="button"
+              onClick={() => { setCloneQModal(null); setCloneBatchList([]); }}
+              className="flex-1 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleExecuteCloneQ}
+              disabled={cloningQ || cloneQTargetClasses.length === 0}
+              className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {cloningQ ? (
+                <>
+                  <i className="fas fa-circle-notch fa-spin" />
+                  <span>Mengkloning...</span>
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-copy" />
+                  <span>
+                    Kloning {cloneBatchList.length > 1 ? `${cloneBatchList.length} Soal ` : ''}ke {cloneQTargetClasses.length} Kelas
+                  </span>
+                </>
+              )}
+            </button>
           </div>
         </ModalBox>
       )}
@@ -3347,21 +3349,23 @@ export default function BankSoalPage() {
       {/* Modal Sinkronisasi Paket Soal & Poin Antar Kelas */}
       {syncPkgModalSubject && (
         <ModalBox onClose={() => setSyncPkgModalSubject(null)} maxWidth="max-w-lg">
-          <div className="p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-800 font-heading flex items-center gap-2">
-                <i className="fas fa-sync-alt text-purple-600" />
-                Sinkronkan Paket Soal Antar Kelas
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSyncPkgModalSubject(null)}
-                className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
-              >
-                <i className="fas fa-times text-xs" />
-              </button>
-            </div>
+          {/* Header Modal Tetap */}
+          <div className="flex-shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+            <h3 className="text-base font-bold text-slate-800 font-heading flex items-center gap-2">
+              <i className="fas fa-sync-alt text-purple-600" />
+              Sinkronkan Paket Soal Antar Kelas
+            </h3>
+            <button
+              type="button"
+              onClick={() => setSyncPkgModalSubject(null)}
+              className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
+            >
+              <i className="fas fa-times text-xs" />
+            </button>
+          </div>
 
+          {/* Body Modal Scrollable */}
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
             <div className="p-3 bg-purple-50/80 border border-purple-200/80 rounded-xl space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-purple-950">
@@ -3486,35 +3490,35 @@ export default function BankSoalPage() {
                 </p>
               )}
             </div>
+          </div>
 
-            {/* Tombol Aksi */}
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setSyncPkgModalSubject(null)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleExecuteSyncPackage}
-                disabled={syncingPackage || syncPkgTargetClasses.length === 0}
-                className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {syncingPackage ? (
-                  <>
-                    <i className="fas fa-circle-notch fa-spin" />
-                    <span>Menyinkronkan Paket...</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="fas fa-sync-alt" />
-                    <span>Sinkronkan ke {syncPkgTargetClasses.length} Kelas</span>
-                  </>
-                )}
-              </button>
-            </div>
+          {/* Tombol Aksi Sticky Footer */}
+          <div className="flex-shrink-0 px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex gap-3">
+            <button
+              type="button"
+              onClick={() => setSyncPkgModalSubject(null)}
+              className="flex-1 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleExecuteSyncPackage}
+              disabled={syncingPackage || syncPkgTargetClasses.length === 0}
+              className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {syncingPackage ? (
+                <>
+                  <i className="fas fa-circle-notch fa-spin" />
+                  <span>Menyinkronkan Paket...</span>
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-sync-alt" />
+                  <span>Sinkronkan ke {syncPkgTargetClasses.length} Kelas</span>
+                </>
+              )}
+            </button>
           </div>
         </ModalBox>
       )}

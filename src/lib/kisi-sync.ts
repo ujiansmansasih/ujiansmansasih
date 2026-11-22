@@ -309,7 +309,7 @@ export async function syncBankQuestionsToKisiKisi(options?: {
       const bentukSoal = normalizeQuestionTypeLabel(row.type);
       const opsiJawaban = formatBankOptionsForKisi(row.options, bentukSoal);
       const kunciJawaban = formatBankCorrectAnswerForKisi(row.correct_answer, bentukSoal);
-      const bobot = Math.max(0, Number(row.point ?? 1) || 1);
+      const bobot = bentukSoal === 'Esai' ? 0 : Math.max(0, Number(row.point ?? 1) || 1);
       const soalText = String(row.content || '').trim();
       const tagLevel = extractCognitiveLevelFromTags(row.tags, 'C1');
 

@@ -674,8 +674,8 @@ export default function KisiKisiPage() {
       </div>
 
       {!isKepalaSekolah && showForm && (
-        <div className="dash-card p-3 sm:p-3.5 space-y-2.5 flex-shrink-0 max-h-[58vh] overflow-y-auto">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+        <div className="dash-card p-0 flex-shrink-0 max-h-[68vh] flex flex-col">
+          <div className="flex-shrink-0 flex items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5 bg-white">
             <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading flex items-center gap-2">
               <i className="fas fa-pen-to-square text-blue-500" />
               {editingId ? 'Edit Kartu dan Kisi-Kisi Soal' : 'Tambah Kartu dan Kisi-Kisi Soal'}
@@ -686,13 +686,13 @@ export default function KisiKisiPage() {
                 resetForm();
                 setShowForm(false);
               }}
-              className="w-7 h-7 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center text-xs"
+              className="w-7 h-7 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center text-xs cursor-pointer"
               title="Tutup form"
             >
               <i className="fas fa-times" />
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Mata Pelajaran</label>
               <select
@@ -922,23 +922,25 @@ export default function KisiKisiPage() {
               />
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex-shrink-0 px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/90 flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={saveKisiKisi}
               disabled={saving}
-              className="btn-primary h-8 px-3 text-xs disabled:opacity-50 flex items-center justify-center gap-1.5"
+              className="btn-primary h-8 px-3.5 text-xs disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {saving ? <i className="fas fa-circle-notch fa-spin" /> : <i className="fas fa-save" />}
               {editingId ? 'Simpan Perubahan' : 'Simpan Kisi-kisi'}
             </button>
             <button
+              type="button"
               onClick={() => {
                 resetForm();
                 setShowForm(false);
               }}
-              className="h-8 px-3 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+              className="h-8 px-3.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
             >
-              {editingId ? 'Batal Edit' : 'Tutup'}
+              {editingId ? 'Batal Edit' : 'Batal'}
             </button>
           </div>
         </div>

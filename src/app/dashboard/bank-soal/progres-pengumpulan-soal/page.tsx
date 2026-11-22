@@ -207,11 +207,12 @@ export default function ProgresPengumpulanSoalPage() {
       const parsedQuestions: ProgressQuestion[] = (Array.isArray(questionPayload) ? questionPayload : [])
         .map((row: unknown) => {
           const raw = row && typeof row === 'object' ? row as Record<string, unknown> : {};
+          const qType = String(raw.type || '').trim().toLowerCase();
           return {
             bankId: String(raw.bank_id || raw.id || '').trim(),
             subject: String(raw.subject || '').trim(),
             kelas: String(raw.kelas || '').trim(),
-            point: parsePoint(raw.point),
+            point: qType === 'esai' || qType === 'essay' ? 0 : parsePoint(raw.point),
           };
         })
         .filter((row) => row.subject);

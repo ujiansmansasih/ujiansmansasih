@@ -134,17 +134,20 @@ export async function POST(request: Request) {
       existingActiveKeys.add(dedupKey);
       touchedSubjects.add(subjectClean);
 
+      const resolvedType = String(row.type || 'PG').trim() || 'PG';
+      const isEssay = resolvedType.toLowerCase() === 'esai' || resolvedType.toLowerCase() === 'essay';
+
       rowsToInsert.push({
         bank_id: `BNK_${nowTs}_ARC_${idx}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
         subject: subjectClean,
         kelas: kelasClean,
-        type: String(row.type || 'PG').trim() || 'PG',
+        type: resolvedType,
         content: contentClean,
         image_url: String(row.image_url || ''),
         options: row.options ?? [],
         correct_answer: String(row.correct_answer ?? ''),
         is_required: row.is_required !== false,
-        point: Number(row.point ?? 1) || 1,
+        point: isEssay ? 0 : Number(row.point ?? 1) || 1,
         tags: Array.isArray(row.tags) ? row.tags : [],
         created_by: user.user_id,
         jenis_ujian: activeJenisUjian,
