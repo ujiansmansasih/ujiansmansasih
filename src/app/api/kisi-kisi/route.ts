@@ -4,6 +4,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope, filterRowsByGuruScope } from '@/lib/guru-scope';
 import { matchesClassFilter, toJenjangClassLabel } from '@/lib/class-utils';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
 
 type KisiKisiRow = {
   kisi_id: string;
@@ -315,6 +316,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
   }
 
+  const activeJenisUjian = await getActiveJenisUjian();
+  await syncBankQuestionsToKisiKisi({
+    subject: subject || undefined,
+    jenisUjian: activeJenisUjian,
+    fallbackUserId: user.user_id,
+  });
+
   let query = supabaseAdmin.from('kisi_kisi').select('*').order('updated_at', { ascending: false }) as any;
   if (subject) query = query.ilike('subject', `%${subject}%`);
 
@@ -324,7 +332,6 @@ export async function GET(request: NextRequest) {
   }
 
   let rows = (data || []) as (KisiKisiRow & { jenis_ujian?: string })[];
-  const activeJenisUjian = await getActiveJenisUjian();
   const rowsForPeriod = rows.filter((row) => {
     if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return row.jenis_ujian === activeJenisUjian;

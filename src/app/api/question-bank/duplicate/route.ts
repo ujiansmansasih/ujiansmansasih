@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -165,6 +166,12 @@ export async function POST(request: NextRequest) {
     const summaryText = Object.entries(targetClassSummary)
       .map(([k, s]) => `Kelas ${k}: ${s.totalSoal} soal (${s.totalPoint} poin)`)
       .join(' | ');
+
+    await syncBankQuestionsToKisiKisi({
+      subject: finalSubject,
+      jenisUjian: activeJenisUjian,
+      fallbackUserId: user.user_id,
+    });
 
     return NextResponse.json({
       success: true,

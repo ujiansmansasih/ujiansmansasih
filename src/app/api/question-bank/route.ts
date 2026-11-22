@@ -11,6 +11,7 @@ import {
   removeWorkflowMetaTags,
 } from '@/lib/question-workflow';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
 
 // Helper verifikasi session
 async function verifySession(userID: string, token: string) {
@@ -183,6 +184,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Gagal menyimpan: ' + error.message });
     }
 
+    await syncBankQuestionsToKisiKisi({
+      subject,
+      jenisUjian: activeJenisUjian,
+      fallbackUserId: user.user_id,
+    });
+
     return NextResponse.json({ success: true, bankId });
   } catch (err) {
     console.error('POST bank error:', err);
@@ -300,6 +307,11 @@ export async function PUT(request: NextRequest) {
         }
       }
 
+      await syncBankQuestionsToKisiKisi({
+        subject: subject || undefined,
+        fallbackUserId: user.user_id,
+      });
+
       return NextResponse.json({ success: true, updated: targetBankIds.length, bulk: true });
     }
 
@@ -364,6 +376,11 @@ export async function PUT(request: NextRequest) {
       if (insertErr) {
         return NextResponse.json({ success: false, message: 'Gagal membuat soal baru: ' + insertErr.message });
       }
+
+      await syncBankQuestionsToKisiKisi({
+        subject,
+        fallbackUserId: user.user_id,
+      });
 
       return NextResponse.json({
         success: true,
@@ -461,6 +478,11 @@ export async function PUT(request: NextRequest) {
           ? `Soal berhasil diperbarui untuk ${cleanTargetClasses.join(', ')}. Soal versi lama otomatis digantikan (${replacedCount} digantikan, ${insertedCount} baru).`
           : 'Soal berhasil diperbarui.';
 
+        await syncBankQuestionsToKisiKisi({
+          subject,
+          fallbackUserId: user.user_id,
+        });
+
         return NextResponse.json({ success: true, message: msg });
       }
     }
@@ -474,6 +496,11 @@ export async function PUT(request: NextRequest) {
       console.error('Update error:', error);
       return NextResponse.json({ success: false, message: 'Gagal update: ' + error.message });
     }
+
+    await syncBankQuestionsToKisiKisi({
+      subject,
+      fallbackUserId: user.user_id,
+    });
 
     return NextResponse.json({ success: true });
   } catch (err) {

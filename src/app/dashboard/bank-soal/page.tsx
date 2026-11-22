@@ -465,6 +465,53 @@ export default function BankSoalPage() {
     setLoading(false);
   }, [bankTab]);
 
+  const [pullingArchive, setPullingArchive] = useState(false);
+
+  const pullFromArchive = useCallback(async (opts: {
+    bankIds?: string[];
+    subject?: string;
+    label?: string;
+  }) => {
+    if (!session || pullingArchive) return;
+    const ids = (opts.bankIds || []).filter(Boolean);
+    const targetLabel = opts.label || (ids.length > 0 ? `${ids.length} soal terpilih` : opts.subject ? `seluruh soal arsip ${opts.subject}` : 'soal arsip');
+    const periodLabel = activeJenisUjian || 'periode saat ini';
+
+    if (!window.confirm(
+      `Tarik / impor ${targetLabel} dari Arsip (Periode Lain) ke periode aktif saat ini (${periodLabel})?\n\nSoal yang ditarik juga akan otomatis masuk ke menu Administrasi Soal (Kartu & Kisi-Kisi Soal).`
+    )) {
+      return;
+    }
+
+    setPullingArchive(true);
+    try {
+      const res = await fetch('/api/question-bank/import-archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          bankIds: ids,
+          subject: opts.subject || appliedFilterSubject || '',
+          kelas: appliedFilterKelas || '',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        alert(data.message || 'Gagal menarik soal dari arsip.');
+        return;
+      }
+      alert(data.message || 'Berhasil menarik soal dari arsip ke periode aktif.');
+      setSelectedIds(new Set());
+      setBankTab('ACTIVE');
+      await loadQuestions(session, appliedFilterSubject, appliedFilterKelas, appliedFilterType, 'ACTIVE');
+    } catch {
+      alert('Terjadi kesalahan jaringan saat menarik soal arsip.');
+    } finally {
+      setPullingArchive(false);
+    }
+  }, [session, pullingArchive, activeJenisUjian, appliedFilterSubject, appliedFilterKelas, appliedFilterType, loadQuestions]);
+
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) return;
@@ -1796,6 +1843,18 @@ export default function BankSoalPage() {
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
+              {bankTab === 'ARCHIVE' && selectedIds.size > 0 && (
+                <button
+                  onClick={() => void pullFromArchive({
+                    bankIds: Array.from(selectedIds),
+                    label: `${selectedIds.size} soal arsip terpilih`,
+                  })}
+                  disabled={pullingArchive}
+                  className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 disabled:opacity-50 transition-all cursor-pointer">
+                  <i className={`fas ${pullingArchive ? 'fa-spinner fa-spin' : 'fa-file-import'} text-[11px]`} />
+                  Tarik ke Periode Aktif ({selectedIds.size})
+                </button>
+              )}
               {selectedIds.size > 1 && (
                 <button
                   onClick={openBulkEdit}
@@ -1832,11 +1891,44 @@ export default function BankSoalPage() {
           </div>
 
           {bankTab === 'ARCHIVE' && (
-            <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
-              <i className="fas fa-info-circle text-amber-600 flex-shrink-0" />
-              <span>
-                <strong>Mode Arsip (Periode Non-Aktif):</strong> Hanya untuk tinjauan/ekspor, tidak tampil pada ujian aktif ({activeJenisUjian || 'saat ini'}).
-              </span>
+            <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <i className="fas fa-info-circle text-amber-600 flex-shrink-0" />
+                <span>
+                  <strong>Mode Arsip (Periode Non-Aktif):</strong> Soal di tab ini berasal dari periode ujian sebelumnya. Tarik/impor ke periode aktif ({activeJenisUjian || 'saat ini'}) untuk menggunakannya kembali sekaligus menyinkronkan ke Administrasi Soal (Kartu &amp; Kisi-Kisi).
+                </span>
+              </div>
+              {questions.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  {selectedIds.size > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => void pullFromArchive({
+                        bankIds: Array.from(selectedIds),
+                        label: `${selectedIds.size} soal arsip terpilih`,
+                      })}
+                      disabled={pullingArchive}
+                      className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                    >
+                      <i className={`fas ${pullingArchive ? 'fa-spinner fa-spin' : 'fa-download'} text-[10px]`} />
+                      Tarik {selectedIds.size} Soal Terpilih ke Periode Saat Ini
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void pullFromArchive({
+                        bankIds: questions.map((item) => item.bank_id),
+                        label: `seluruh ${questions.length} soal arsip yang tampil`,
+                      })}
+                      disabled={pullingArchive}
+                      className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                    >
+                      <i className={`fas ${pullingArchive ? 'fa-spinner fa-spin' : 'fa-download'} text-[10px]`} />
+                      Tarik Semua Soal Arsip Ini ({questions.length}) ke Periode Saat Ini
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -2160,6 +2252,24 @@ export default function BankSoalPage() {
                     </div>
                     {/* Tombol Aksi Mapel + chevron */}
                     <div className="flex items-center gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                      {bankTab === 'ARCHIVE' && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void pullFromArchive({
+                              bankIds: soalList.map((item) => item.bank_id),
+                              subject: mapel,
+                              label: `${soalList.length} soal arsip mapel ${mapel}`,
+                            });
+                          }}
+                          disabled={pullingArchive}
+                          title={`Tarik seluruh soal arsip ${mapel} (${soalList.length} soal) ke periode aktif saat ini`}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-all cursor-pointer shadow-2xs"
+                        >
+                          <i className={`fas ${pullingArchive ? 'fa-spinner fa-spin' : 'fa-file-import'} text-[10px]`} />
+                          <span>Tarik ke Periode Saat Ini ({soalList.length})</span>
+                        </button>
+                      )}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -2388,7 +2498,21 @@ export default function BankSoalPage() {
                                           </>
                                         )}
                                       </div>
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        {bankTab === 'ARCHIVE' && (
+                                          <button
+                                            onClick={() => void pullFromArchive({
+                                              bankIds: [q.bank_id],
+                                              subject: q.subject,
+                                              label: `1 butir soal arsip ${q.subject} (${q.kelas})`,
+                                            })}
+                                            disabled={pullingArchive}
+                                            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                                            title="Tarik butir soal arsip ini ke periode aktif saat ini"
+                                          >
+                                            <i className={`fas ${pullingArchive ? 'fa-spinner fa-spin' : 'fa-file-import'} text-xs`} /> Tarik ke Periode Saat Ini
+                                          </button>
+                                        )}
                                         <button
                                           onClick={() => openCloneQModal(q)}
                                           className="px-3.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
@@ -2417,6 +2541,21 @@ export default function BankSoalPage() {
 
                               {/* Action buttons (Right side) */}
                               <div className="flex items-center gap-1 flex-shrink-0">
+                                {bankTab === 'ARCHIVE' && (
+                                  <button
+                                    onClick={() => void pullFromArchive({
+                                      bankIds: [q.bank_id],
+                                      subject: q.subject,
+                                      label: `1 butir soal arsip ${q.subject} (${q.kelas})`,
+                                    })}
+                                    disabled={pullingArchive}
+                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                                    title="Tarik butir soal arsip ini ke periode aktif saat ini"
+                                  >
+                                    <i className={`fas ${pullingArchive ? 'fa-spinner fa-spin' : 'fa-file-import'} text-[10px]`} />
+                                    <span className="hidden md:inline">Tarik</span>
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => toggleExpandQuestion(q.bank_id)}
                                   className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all ${

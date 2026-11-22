@@ -4,6 +4,7 @@ import mammoth from 'mammoth';
 import { verifySessionUser } from '@/lib/auth-session';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getActiveJenisUjian } from '@/lib/jenis-ujian';
+import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
 
 type TipeSoal = 'PG' | 'PG_KOMPLEKS' | 'BS' | 'JODOH' | 'Esai';
 
@@ -987,7 +988,13 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const successMessage = `Impor selesai. ${imported} soal berhasil disimpan.`;
+    await syncBankQuestionsToKisiKisi({
+      subject,
+      jenisUjian: activeJenisUjian,
+      fallbackUserId: userID,
+    });
+
+    const successMessage = `Impor selesai. ${imported} soal berhasil disimpan dan disinkronkan ke Administrasi Soal.`;
     await writeImportBatchLog({
       userID,
       subject,
