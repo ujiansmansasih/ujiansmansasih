@@ -245,7 +245,7 @@ export async function POST(request: NextRequest) {
       };
     }
 
-    // Sinkronkan otomatis ke Administrasi Soal (Kartu & Kisi-Kisi)
+    // Sinkronkan otomatis ke Administrasi Soal (Kisi-Kisi Soal)
     if (touchedSubjects.size === 1) {
       await syncBankQuestionsToKisiKisi({
         subject: primarySubject,

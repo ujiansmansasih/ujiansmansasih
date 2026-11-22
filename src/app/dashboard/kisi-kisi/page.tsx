@@ -567,6 +567,148 @@ export default function KisiKisiPage() {
     }
   }
 
+  function escapeHtmlForPrint(raw: unknown): string {
+    return String(raw ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function printKisiKisiA4() {
+    if (items.length === 0) {
+      alert('Tidak ada data kisi-kisi untuk dicetak.');
+      return;
+    }
+
+    const printWindow = window.open('', '_blank', 'width=1200,height=800');
+    if (!printWindow) {
+      alert('Popup diblokir browser. Izinkan popup untuk mencetak atau menyimpan sebagai PDF.');
+      return;
+    }
+
+    const subjectLabel = filterSubject || items[0]?.subject || 'Semua Mapel';
+    const kelasLabel = filterKelas || items[0]?.kelas || 'Semua Kelas';
+    const guruLabel = items[0]?.created_by_name || session?.username || '-';
+    const tanggalLabel = new Date().toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+
+    const rowsHtml = items
+      .map((item, idx) => `
+        <tr>
+          <td class="text-center">${idx + 1}</td>
+          <td>${escapeHtmlForPrint(item.tujuan_pembelajaran || '-')}</td>
+          <td>${escapeHtmlForPrint(item.materi_pokok || '-')}</td>
+          <td>${escapeHtmlForPrint(item.indikator_soal || '-')}</td>
+          <td class="pre-wrap">${escapeHtmlForPrint(item.soal || '-')}</td>
+          <td class="pre-wrap">${escapeHtmlForPrint(item.opsi_jawaban || '-')}</td>
+          <td class="pre-wrap font-bold">${escapeHtmlForPrint(item.kunci_jawaban || '-')}</td>
+        </tr>
+      `)
+      .join('');
+
+    printWindow.document.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Kisi-Kisi Soal - ${escapeHtmlForPrint(subjectLabel)} (${escapeHtmlForPrint(kelasLabel)})</title>
+  <style>
+    @page { size: A4 landscape; margin: 10mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; font-family: Arial, sans-serif; font-size: 10pt; color: #1e293b; background: #fff; }
+    .kop { text-align: center; margin-bottom: 12px; }
+    .kop h1 { font-size: 14pt; font-weight: 800; letter-spacing: 0.4px; }
+    .kop h2 { font-size: 11pt; font-weight: 700; margin-top: 2px; }
+    .meta { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10pt; }
+    .meta td { padding: 2px 4px; border: none; vertical-align: top; }
+    .meta td.label { width: 140px; font-weight: 600; }
+    .meta td.colon { width: 14px; }
+    .data-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5pt; }
+    .data-table th, .data-table td {
+      border: 1px solid #334155;
+      padding: 6px;
+      vertical-align: top;
+      text-align: left;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+    .data-table th { background: #f1f5f9; font-weight: 700; }
+    .data-table thead { display: table-header-group; }
+    .data-table tr { page-break-inside: avoid; break-inside: avoid; }
+    .text-center { text-align: center !important; }
+    .pre-wrap { white-space: pre-wrap; }
+    .font-bold { font-weight: 700; }
+    .sig-table { width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 10pt; page-break-inside: avoid; break-inside: avoid; }
+    .sig-table td { width: 50%; border: none; vertical-align: top; padding: 0 12px; }
+    .sig-space { height: 56px; }
+  </style>
+</head>
+<body>
+  <div class="kop">
+    <h1>KISI-KISI SOAL</h1>
+    <h2>SMA NEGERI 1 SUMBERASIH</h2>
+  </div>
+  <table class="meta">
+    <tr><td class="label">Nama Lengkap</td><td class="colon">:</td><td>${escapeHtmlForPrint(guruLabel)}</td></tr>
+    <tr><td class="label">Mata Pelajaran</td><td class="colon">:</td><td>${escapeHtmlForPrint(subjectLabel)}</td></tr>
+    <tr><td class="label">Kelas</td><td class="colon">:</td><td>${escapeHtmlForPrint(kelasLabel)}</td></tr>
+  </table>
+  <table class="data-table">
+    <colgroup>
+      <col style="width: 4%;" />
+      <col style="width: 16%;" />
+      <col style="width: 13%;" />
+      <col style="width: 15%;" />
+      <col style="width: 24%;" />
+      <col style="width: 20%;" />
+      <col style="width: 8%;" />
+    </colgroup>
+    <thead>
+      <tr>
+        <th class="text-center">No</th>
+        <th>Tujuan</th>
+        <th>Materi</th>
+        <th>Indikator</th>
+        <th>Soal</th>
+        <th>Opsi Jawaban</th>
+        <th>Kunci</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+  <table class="sig-table">
+    <tr>
+      <td>
+        <p>Mengetahui,</p>
+        <p>Kepala SMA Negeri 1 Sumberasih</p>
+        <div class="sig-space"></div>
+        <p><strong>_________________________</strong></p>
+      </td>
+      <td>
+        <p>Sumberasih, ${escapeHtmlForPrint(tanggalLabel)}</p>
+        <p>Guru Mata Pelajaran,</p>
+        <div class="sig-space"></div>
+        <p><strong>${escapeHtmlForPrint(guruLabel)}</strong></p>
+      </td>
+    </tr>
+  </table>
+  <script>
+    window.onload = function() {
+      window.addEventListener('afterprint', function() { window.close(); });
+      setTimeout(function() { window.print(); }, 250);
+    };
+  </script>
+</body>
+</html>`);
+    printWindow.document.close();
+  }
+
   async function normalizeKelasJenjangNow() {
     if (!session || session.role !== 'Admin') return;
     if (!confirm('Normalisasi kelas kisi-kisi ke jenjang (X/XI/XII) sekarang?')) return;
@@ -625,13 +767,13 @@ export default function KisiKisiPage() {
     <div className="h-full flex flex-col min-h-0 space-y-2.5 fade-in pb-1">
       <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">Kartu dan Kisi-Kisi Soal</h1>
+          <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">Kisi-Kisi Soal</h1>
           <p className="text-slate-500 text-xs mt-0.5">
             {isKepalaSekolah
-              ? 'Hasil input Kartu dan Kisi-Kisi Soal Guru untuk supervisi Kepala Sekolah.'
+              ? 'Hasil input Kisi-Kisi Soal Guru untuk supervisi Kepala Sekolah.'
               : isGuru
                 ? 'Tarik soal otomatis dari Bank Soal sesuai mapel dan kelas assignment.'
-                : 'Kelola Kartu dan Kisi-Kisi Soal berdasarkan mapel dan kelas.'}
+                : 'Kelola Kisi-Kisi Soal berdasarkan mapel dan kelas.'}
           </p>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -678,7 +820,7 @@ export default function KisiKisiPage() {
           <div className="flex-shrink-0 flex items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5 bg-white">
             <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading flex items-center gap-2">
               <i className="fas fa-pen-to-square text-blue-500" />
-              {editingId ? 'Edit Kartu dan Kisi-Kisi Soal' : 'Tambah Kartu dan Kisi-Kisi Soal'}
+              {editingId ? 'Edit Kisi-Kisi Soal' : 'Tambah Kisi-Kisi Soal'}
             </h2>
             <button
               type="button"
@@ -982,6 +1124,14 @@ export default function KisiKisiPage() {
               className="h-8 px-3 rounded-lg border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               {downloading ? <><i className="fas fa-circle-notch fa-spin" /> Menyiapkan...</> : <><i className="fas fa-download" /> Download Dokumen</>}
+            </button>
+            <button
+              onClick={printKisiKisiA4}
+              className="h-8 px-3 rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold inline-flex items-center gap-1.5"
+              title="Cetak atau Simpan PDF ukuran A4 penuh"
+            >
+              <i className="fas fa-print" />
+              Cetak A4
             </button>
           </div>
         </div>

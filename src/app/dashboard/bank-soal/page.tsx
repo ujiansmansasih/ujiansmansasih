@@ -479,7 +479,7 @@ export default function BankSoalPage() {
     const periodLabel = activeJenisUjian || 'periode saat ini';
 
     if (!window.confirm(
-      `Tarik / impor ${targetLabel} dari Arsip (Periode Lain) ke periode aktif saat ini (${periodLabel})?\n\nSoal yang ditarik juga akan otomatis masuk ke menu Administrasi Soal (Kartu & Kisi-Kisi Soal).`
+      `Tarik / impor ${targetLabel} dari Arsip (Periode Lain) ke periode aktif saat ini (${periodLabel})?\n\nSoal yang ditarik juga akan otomatis masuk ke menu Administrasi Soal (Kisi-Kisi Soal).`
     )) {
       return;
     }
@@ -1934,7 +1934,7 @@ export default function BankSoalPage() {
               <div className="flex items-center gap-2">
                 <i className="fas fa-info-circle text-amber-600 flex-shrink-0" />
                 <span>
-                  <strong>Mode Arsip (Periode Non-Aktif):</strong> Soal di tab ini berasal dari periode ujian sebelumnya. Tarik/impor ke periode aktif ({activeJenisUjian || 'saat ini'}) untuk menggunakannya kembali sekaligus menyinkronkan ke Administrasi Soal (Kartu &amp; Kisi-Kisi).
+                  <strong>Mode Arsip (Periode Non-Aktif):</strong> Soal di tab ini berasal dari periode ujian sebelumnya. Tarik/impor ke periode aktif ({activeJenisUjian || 'saat ini'}) untuk menggunakannya kembali sekaligus menyinkronkan ke Administrasi Soal (Kisi-Kisi Soal).
                 </span>
               </div>
               {questions.length > 0 && (

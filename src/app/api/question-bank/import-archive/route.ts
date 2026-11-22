@@ -194,7 +194,7 @@ export async function POST(request: Request) {
         skippedDuplicateCount,
         kisiInserted,
         activeJenisUjian,
-        message: `Seluruh soal arsip yang dipilih (${skippedDuplicateCount} soal) sudah ada di periode aktif (${activeJenisUjian}) dan telah disinkronkan ke Administrasi Soal (Kartu & Kisi-Kisi).`,
+        message: `Seluruh soal arsip yang dipilih (${skippedDuplicateCount} soal) sudah ada di periode aktif (${activeJenisUjian}) dan telah disinkronkan ke Administrasi Soal (Kisi-Kisi Soal).`,
       });
     }
 
@@ -207,7 +207,7 @@ export async function POST(request: Request) {
       skippedDuplicateCount,
       kisiInserted,
       activeJenisUjian,
-      message: `Berhasil menarik ${importedCount} soal arsip ke periode aktif (${activeJenisUjian})${dupInfo} serta otomatis tersinkron ke Administrasi Soal (Kartu & Kisi-Kisi Soal).`,
+      message: `Berhasil menarik ${importedCount} soal arsip ke periode aktif (${activeJenisUjian})${dupInfo} serta otomatis tersinkron ke Administrasi Soal (Kisi-Kisi Soal).`,
     });
   } catch (err) {
     console.error('[question-bank/import-archive] error:', err);

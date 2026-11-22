@@ -144,15 +144,16 @@ export async function POST(request: NextRequest) {
 
     const {
       Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
-      ImageRun, AlignmentType, BorderStyle, WidthType,
+      ImageRun, AlignmentType, BorderStyle, WidthType, PageOrientation, TableLayoutType,
     } = await import('docx');
 
-    const PAGE_W = 11906; // A4 base size (portrait), orientation set to landscape below
-    const PAGE_H = 16838;
-    const MARGIN_TOP = 850; // 1.5 cm
-    const MARGIN_SIDE = 850; // 1.5 cm
-    const MARGIN_BOTTOM = 567; // 1 cm
-    const CONTENT_W = PAGE_W - MARGIN_SIDE * 2;
+    const A4_PORTRAIT_W = 11906; // 210 mm
+    const A4_PORTRAIT_H = 16838; // 297 mm
+    const LANDSCAPE_PAGE_W = A4_PORTRAIT_H; // 297 mm = 16838 dxa
+    const MARGIN_TOP = 720; // ~1.27 cm
+    const MARGIN_SIDE = 720; // ~1.27 cm
+    const MARGIN_BOTTOM = 720; // ~1.27 cm
+    const CONTENT_W = LANDSCAPE_PAGE_W - MARGIN_SIDE * 2; // 15398 dxa full A4 landscape
 
     const thin = { style: BorderStyle.SINGLE, size: 1, color: '444444' };
     const borderAll = { top: thin, bottom: thin, left: thin, right: thin };
@@ -193,7 +194,7 @@ export async function POST(request: NextRequest) {
       new Paragraph({
         alignment: AlignmentType.CENTER,
         spacing: { after: 80 },
-        children: [new TextRun({ text: 'KISI-KISI & KARTU SOAL', bold: true, size: 28, font: 'Arial' })],
+        children: [new TextRun({ text: 'KISI-KISI SOAL', bold: true, size: 28, font: 'Arial' })],
       }),
       new Paragraph({
         alignment: AlignmentType.CENTER,
@@ -212,6 +213,7 @@ export async function POST(request: NextRequest) {
     children.push(
       new Table({
         width: { size: CONTENT_W, type: WidthType.DXA },
+        layout: TableLayoutType.FIXED,
         columnWidths: [2200, 220, CONTENT_W - 2420],
         rows: profileRows.map(([label, value]) => new TableRow({
           children: [
@@ -237,21 +239,24 @@ export async function POST(request: NextRequest) {
     );
 
     const headerCells = ['No', 'Tujuan', 'Materi', 'Indikator', 'Soal', 'Opsi Jawaban', 'Kunci'];
-    const colWidths = [520, 1700, 1500, 1500, 2000, 1800, 618];
+    // Total = 15398 dxa = 100% CONTENT_W (A4 Landscape full-width)
+    const colWidths = [600, 2400, 2000, 2300, 3600, 3100, 1398];
 
     children.push(
       new Table({
         width: { size: CONTENT_W, type: WidthType.DXA },
+        layout: TableLayoutType.FIXED,
         columnWidths: colWidths,
         rows: [
           new TableRow({
+            tableHeader: true,
             children: headerCells.map((label, idx) => new TableCell({
               borders: borderAll,
               width: { size: colWidths[idx], type: WidthType.DXA },
               margins: { top: 80, bottom: 80, left: 80, right: 80 },
               children: [
                 new Paragraph({
-                  alignment: AlignmentType.LEFT,
+                  alignment: idx === 0 ? AlignmentType.CENTER : AlignmentType.LEFT,
                   children: [new TextRun({ text: label, bold: true, font: 'Arial', size: 21 })],
                 }),
               ],
@@ -282,9 +287,10 @@ export async function POST(request: NextRequest) {
               : [new Paragraph({ children: [new TextRun({ text: '-', font: 'Arial', size: 20 })] })];
 
             return new TableRow({
+              cantSplit: true,
               children: values.map((value, idx) => {
                 const defaultParagraph = new Paragraph({
-                  alignment: AlignmentType.LEFT,
+                  alignment: idx === 0 ? AlignmentType.CENTER : AlignmentType.LEFT,
                   children: [new TextRun({ text: value, font: 'Arial', size: 20 })],
                 });
                 return new TableCell({
@@ -304,6 +310,7 @@ export async function POST(request: NextRequest) {
       new Paragraph({ spacing: { before: 360, after: 80 }, children: [new TextRun('')] }),
       new Table({
         width: { size: CONTENT_W, type: WidthType.DXA },
+        layout: TableLayoutType.FIXED,
         columnWidths: [Math.floor(CONTENT_W * 0.5), CONTENT_W - Math.floor(CONTENT_W * 0.5)],
         rows: [
           new TableRow({
@@ -366,7 +373,7 @@ export async function POST(request: NextRequest) {
         {
           properties: {
             page: {
-              size: { width: PAGE_W, height: PAGE_H, orientation: 'landscape' },
+              size: { width: A4_PORTRAIT_W, height: A4_PORTRAIT_H, orientation: PageOrientation.LANDSCAPE },
               margin: { top: MARGIN_TOP, right: MARGIN_SIDE, bottom: MARGIN_BOTTOM, left: MARGIN_SIDE },
             },
           },
