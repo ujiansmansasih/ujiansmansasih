@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
 import { isJenjangClass } from '@/lib/class-utils';
+import ExamScheduleCountdown from '@/app/exam-schedule-countdown';
 
 interface ExamSummary {
   exam_id: string;
@@ -386,6 +387,28 @@ export default function DashboardPage() {
     [examList, masterSubjects]
   );
 
+  const upcomingSchedule = useMemo(() => {
+    const nowMs = Date.now();
+    let earliestMs = Number.POSITIVE_INFINITY;
+    let nextStartIso: string | null = null;
+    let nextSubject: string | null = null;
+
+    for (const exam of examList) {
+      const st = String(exam.status || '').trim().toLowerCase();
+      if (st === 'non-aktif' || st === 'completed') continue;
+      const start = parseDateSafe(exam.start_date);
+      if (!start) continue;
+      const ms = start.getTime();
+      if (ms > nowMs && ms < earliestMs) {
+        earliestMs = ms;
+        nextStartIso = start.toISOString();
+        nextSubject = exam.subject || null;
+      }
+    }
+
+    return { nextStartIso, nextSubject };
+  }, [examList]);
+
   const executedCount = subjectExecution.executedSubjects.length;
   const pendingCount = subjectExecution.pendingSubjects.length;
   const totalSubjectProgress = executedCount + pendingCount;
@@ -517,17 +540,27 @@ export default function DashboardPage() {
             })}
           </p>
         </div>
-        <div className="flex items-center justify-center gap-1.5 bg-white/20 rounded-lg px-2.5 py-1 flex-shrink-0">
-          {loading ? (
-            <span className="h-3.5 w-20 rounded bg-white/30 animate-pulse" />
-          ) : (
-            <>
-              <span className={`w-2 h-2 rounded-full ${stats.activeExams > 0 ? 'bg-green-300 animate-pulse' : 'bg-white/70'}`} />
-              <span className="text-[11px] font-semibold text-white whitespace-nowrap">
-                {`${stats.activeExams} Ujian Aktif`}
-              </span>
-            </>
+        <div className="flex items-center justify-end gap-1.5 flex-wrap flex-shrink-0">
+          {!loading && (
+            <ExamScheduleCountdown
+              nextStartIso={upcomingSchedule.nextStartIso}
+              nextSubject={upcomingSchedule.nextSubject}
+              activeCount={stats.activeExams}
+              variant="dashboard-banner"
+            />
           )}
+          <div className="flex items-center justify-center gap-1.5 bg-white/20 rounded-lg px-2.5 py-1 flex-shrink-0">
+            {loading ? (
+              <span className="h-3.5 w-20 rounded bg-white/30 animate-pulse" />
+            ) : (
+              <>
+                <span className={`w-2 h-2 rounded-full ${stats.activeExams > 0 ? 'bg-green-300 animate-pulse' : 'bg-white/70'}`} />
+                <span className="text-[11px] font-semibold text-white whitespace-nowrap">
+                  {`${stats.activeExams} Ujian Aktif`}
+                </span>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

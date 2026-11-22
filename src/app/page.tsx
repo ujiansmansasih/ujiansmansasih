@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { supabaseAdmin } from '@/lib/supabase';
+import { DEFAULT_JENIS_UJIAN } from '@/lib/app-config-utils';
 import GetStartedClock from './get-started-clock';
+import ExamScheduleCountdown from './exam-schedule-countdown';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,37 +12,94 @@ interface PageConfig {
   theme: string;
   bgDesktop: string;
   bgMobile: string;
+  nextStartIso: string | null;
+  nextSubject: string | null;
+  activeExamCount: number;
 }
 
 const DEFAULT_CONFIG: PageConfig = {
-  activeJenisUjian: 'Sumatif Akhir Tahun',
+  activeJenisUjian: DEFAULT_JENIS_UJIAN,
   appName: 'SMA NEGERI 1 SUMBERASIH',
   theme: 'default',
   bgDesktop: '',
   bgMobile: '',
+  nextStartIso: null,
+  nextSubject: null,
+  activeExamCount: 0,
 };
 
 async function getPageConfig(): Promise<PageConfig> {
   try {
-    const fetchPromise = supabaseAdmin.from('config').select('key, value');
-    const timeoutPromise = new Promise<{ data: null }>((resolve) =>
-      setTimeout(() => resolve({ data: null }), 1800)
+    const fetchPromise = Promise.all([
+      supabaseAdmin.from('config').select('key, value'),
+      supabaseAdmin
+        .from('exams')
+        .select('subject, start_date, end_date, status, jenis_ujian'),
+    ]);
+    const timeoutPromise = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), 1800)
     );
 
     const res = await Promise.race([fetchPromise, timeoutPromise]);
-    if (!res.data) return DEFAULT_CONFIG;
+    if (!res) return DEFAULT_CONFIG;
+
+    const [cfgRes, examsRes] = res;
+    if (!cfgRes.data) return DEFAULT_CONFIG;
 
     const cfg: Record<string, string> = {};
-    (res.data as Array<{ key: string; value: string }>).forEach((row) => {
+    (cfgRes.data as Array<{ key: string; value: string }>).forEach((row) => {
       cfg[row.key] = row.value;
     });
 
+    const activeJenisUjian = cfg.active_jenis_ujian || DEFAULT_CONFIG.activeJenisUjian;
+    const nowMs = Date.now();
+    let activeExamCount = 0;
+    let earliestStartMs = Number.POSITIVE_INFINITY;
+    let nextStartIso: string | null = null;
+    let nextSubject: string | null = null;
+
+    const examRows = Array.isArray(examsRes?.data)
+      ? (examsRes.data as Array<{
+          subject?: string;
+          start_date?: string;
+          end_date?: string;
+          status?: string;
+          jenis_ujian?: string;
+        }>)
+      : [];
+
+    for (const exam of examRows) {
+      const jenis = String(exam.jenis_ujian || '').trim();
+      const matchesPeriod = jenis
+        ? jenis === activeJenisUjian
+        : activeJenisUjian === DEFAULT_JENIS_UJIAN;
+      if (!matchesPeriod) continue;
+
+      const statusLower = String(exam.status || '').trim().toLowerCase();
+      if (statusLower === 'non-aktif' || statusLower === 'completed') continue;
+
+      const startMs = Date.parse(String(exam.start_date || ''));
+      const endMs = Date.parse(String(exam.end_date || ''));
+      if (!Number.isFinite(startMs)) continue;
+
+      if (statusLower === 'aktif' && startMs <= nowMs && (!Number.isFinite(endMs) || endMs >= nowMs)) {
+        activeExamCount += 1;
+      } else if (startMs > nowMs && startMs < earliestStartMs) {
+        earliestStartMs = startMs;
+        nextStartIso = new Date(startMs).toISOString();
+        nextSubject = String(exam.subject || '').trim() || null;
+      }
+    }
+
     return {
-      activeJenisUjian: cfg.active_jenis_ujian || DEFAULT_CONFIG.activeJenisUjian,
+      activeJenisUjian,
       appName: cfg.app_name || DEFAULT_CONFIG.appName,
       theme: cfg.get_started_theme === 'custom' ? 'custom' : 'default',
       bgDesktop: cfg.get_started_bg_desktop || '',
       bgMobile: cfg.get_started_bg_mobile || '',
+      nextStartIso,
+      nextSubject,
+      activeExamCount,
     };
   } catch {
     return DEFAULT_CONFIG;
@@ -48,7 +107,16 @@ async function getPageConfig(): Promise<PageConfig> {
 }
 
 export default async function GetStartedPage() {
-  const { activeJenisUjian, appName, theme, bgDesktop, bgMobile } = await getPageConfig();
+  const {
+    activeJenisUjian,
+    appName,
+    theme,
+    bgDesktop,
+    bgMobile,
+    nextStartIso,
+    nextSubject,
+    activeExamCount,
+  } = await getPageConfig();
 
   // =========================================================================
   // TEMA PILIHAN (CUSTOM VISUAL THEME - FULL SCREEN IMAGE TANPA KARTU VISUAL)
@@ -222,6 +290,14 @@ export default async function GetStartedPage() {
               <i className="fas fa-layer-group text-[10px] sm:text-xs flex-shrink-0" />
               <span className="truncate">{activeJenisUjian}</span>
             </span>
+
+            {/* Countdown Pelaksanaan Ujian / Status Berlangsung */}
+            <ExamScheduleCountdown
+              nextStartIso={nextStartIso}
+              nextSubject={nextSubject}
+              activeCount={activeExamCount}
+              variant="hero-dark"
+            />
           </div>
 
           {/* 4 & 5. Judul SIMUTU & Sistem Manajemen Ujian Terpadu */}

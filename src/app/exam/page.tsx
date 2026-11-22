@@ -397,17 +397,20 @@ export default function ExamPage() {
           // Abaikan jika storage penuh.
         }
 
-        // Sinkronkan sisa waktu dengan server agar reload/resume tetap akurat.
+        // Sinkronkan sisa waktu dengan server agar reload/resume/perpanjangan durasi tetap akurat.
+        // Prioritaskan serverRemaining dari server; gunakan sessionStorage hanya sebagai fallback bila serverRemaining tidak valid.
         const serverRemaining = Number(d.remainingSeconds);
         const fromStorage = Number(sessionStorage.getItem(keys.timerKey));
         let resolvedTime = duration;
         if (Number.isFinite(serverRemaining) && serverRemaining >= 0) {
           resolvedTime = Math.floor(serverRemaining);
-        }
-        if (Number.isFinite(fromStorage) && fromStorage > 0) {
-          resolvedTime = Math.min(resolvedTime, Math.floor(fromStorage));
+        } else if (Number.isFinite(fromStorage) && fromStorage > 0) {
+          resolvedTime = Math.min(duration, Math.floor(fromStorage));
         }
         deadlineMsRef.current = Date.now() + resolvedTime * 1000;
+        if (resolvedTime > 300) {
+          fiveMinAlertHandledRef.current = false;
+        }
         if (!isCancelled) setTimeLeft(resolvedTime);
         sessionStorage.setItem(keys.timerKey, String(resolvedTime));
 
@@ -478,7 +481,6 @@ export default function ExamPage() {
         playWarningSound('alert');
       }
       if (next <= 0) {
-        if (timerRef.current) clearInterval(timerRef.current);
         void handleAutoSubmit();
       }
     };
@@ -950,14 +952,16 @@ export default function ExamPage() {
   }
 
   async function handleAutoSubmit() {
-    if (deadlineHandledRef.current || submittingRef.current) return;
+    if (deadlineHandledRef.current || submittingRef.current || kickedOutRef.current) return;
     deadlineHandledRef.current = true;
     const ok = await doSubmit(
       'Completed',
       '[Waktu] Waktu ujian habis! Semua jawaban yang sudah Anda isi telah dikumpulkan otomatis.'
     );
     if (!ok) {
-      deadlineHandledRef.current = false;
+      setTimeout(() => {
+        deadlineHandledRef.current = false;
+      }, 5000);
     }
   }
 
@@ -975,7 +979,6 @@ export default function ExamPage() {
     setSubmitting(true);
 
     const keys = getExamStorageKeys(s.examData.id, s.userID);
-    if (timerRef.current) clearInterval(timerRef.current);
     if (syncRef.current) clearTimeout(syncRef.current);
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
 
@@ -993,6 +996,7 @@ export default function ExamPage() {
       });
       const data = await res.json();
       if (data.success) {
+        if (timerRef.current) clearInterval(timerRef.current);
         clearExamRecoveryCache(s);
         const updSession = { ...s, viewResultsOnly: true, showExamResult: true };
         sessionStorage.setItem('ujianSession', JSON.stringify(updSession));
@@ -1016,6 +1020,7 @@ export default function ExamPage() {
         return false;
       }
       if (code === 'EXAM_ACCESS_BLOCKED') {
+        if (timerRef.current) clearInterval(timerRef.current);
         forceLogoutToLogin(String(data.message || 'Akses ujian ditutup karena pelanggaran.'), 'blocked_curang');
         return false;
       }
@@ -1090,6 +1095,7 @@ export default function ExamPage() {
 
   const q = questions[currentIdx];
   const timerDanger = timeLeft < 300;
+  const timerWarning = !timerDanger && timeLeft <= 900;
 
   if (loading) {
     return (
@@ -1153,9 +1159,26 @@ export default function ExamPage() {
               {syncStatus === 'offline' && <><i className="fas fa-wifi text-amber-300" /> Offline - tersimpan lokal</>}
               {violations > 0 && <><i className="fas fa-exclamation-triangle text-amber-300" /> Pelanggaran {violations}/{MAX_VIOLATIONS}</>}
             </div>
-            <div className={`timer-capsule text-xs sm:text-sm ${timerDanger ? 'animate-pulse border-red-400' : ''}`}>
-              <i className={`fas fa-clock ${timerDanger ? 'text-red-400' : ''}`} />
-              <span className={`font-bold ${timerDanger ? 'text-red-300' : ''}`}>{formatTime(timeLeft)}</span>
+            <div
+              className={`timer-capsule text-xs sm:text-sm ${
+                timerDanger
+                  ? 'animate-pulse border-red-400 bg-red-500/20'
+                  : timerWarning
+                    ? 'border-amber-300/80 bg-amber-500/20'
+                    : ''
+              }`}
+              title={
+                timerDanger
+                  ? 'Sisa waktu kurang dari 5 menit!'
+                  : timerWarning
+                    ? 'Sisa waktu 15 menit atau kurang'
+                    : 'Sisa waktu pengerjaan ujian'
+              }
+            >
+              <i className={`fas fa-clock ${timerDanger ? 'text-red-400' : timerWarning ? 'text-amber-300' : ''}`} />
+              <span className={`font-bold ${timerDanger ? 'text-red-300' : timerWarning ? 'text-amber-200' : ''}`}>
+                {formatTime(timeLeft)}
+              </span>
             </div>
             <button
               onClick={handleSubmit}
