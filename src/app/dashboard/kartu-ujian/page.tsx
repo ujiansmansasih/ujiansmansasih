@@ -4,6 +4,7 @@
 import { useEffect, useState, useRef } from "react";
 import { SessionUser } from "@/types";
 import { compressImageClientSide } from "@/lib/client-image-compressor";
+import { resolveActiveJenisUjian, resolveExamShortName } from "@/lib/app-config-utils";
 
 interface Student {
   user_id: string;
@@ -146,7 +147,7 @@ export default function KartuUjianPage() {
     nip_kepsek: "",
     nama_sekolah: "SMA NEGERI 1 SUMBERASIH",
     app_logo: "/logosekolah.png",
-    nama_ujian: "PSAJ",
+    nama_ujian: "UJIAN",
     tahun_ajaran:
       new Date().getFullYear() + "/" + (new Date().getFullYear() + 1),
   });
@@ -165,8 +166,9 @@ export default function KartuUjianPage() {
           `/api/users?userID=${s.userID}&token=${s.token}`,
         );
         const users = await usersRes.json();
-        const cfgRes = await fetch("/api/config");
+        const cfgRes = await fetch("/api/config", { cache: "no-store" });
         const cfg = await cfgRes.json();
+        const activeJenisUjian = resolveActiveJenisUjian(cfg);
 
         const siswa = (Array.isArray(users) ? users : [])
           .filter((u: Student) => u.role === "Siswa" && u.is_active)
@@ -194,8 +196,13 @@ export default function KartuUjianPage() {
             app_logo: cfg.config.app_logo || c.app_logo,
             nama_kepsek: cfg.config.nama_kepsek || c.nama_kepsek,
             nip_kepsek: cfg.config.nip_kepsek || c.nip_kepsek,
-            nama_ujian: cfg.config.nama_ujian || c.nama_ujian,
+            nama_ujian: resolveExamShortName(cfg.config.nama_ujian, activeJenisUjian),
             tahun_ajaran: cfg.config.tahun_ajaran || c.tahun_ajaran,
+          }));
+        } else {
+          setConfig((c) => ({
+            ...c,
+            nama_ujian: resolveExamShortName('', activeJenisUjian),
           }));
         }
       } finally {

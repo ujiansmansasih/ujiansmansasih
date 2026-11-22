@@ -4,6 +4,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import {
+  APP_CONFIG_CACHE_KEY,
+  DEFAULT_JENIS_UJIAN,
+  pickNonEmptyString,
+  resolveExamDisplayName,
+} from '@/lib/app-config-utils';
 
 interface AppConfig {
   app_name: string;
@@ -15,6 +21,7 @@ interface AppConfig {
 
 type LegacyLoginConfigCache = Partial<AppConfig> & {
   app_subtitle?: string;
+  active_jenis_ujian?: string;
 };
 
 interface LoginCredentials {
@@ -52,7 +59,7 @@ type CheckRoleResponse = {
   pinPhaseInfo?: StudentPinPhaseInfo;
 };
 
-const CONFIG_FETCH_TIMEOUT_MS = 2500;
+const CONFIG_FETCH_TIMEOUT_MS = 5000;
 
 const DEFAULT_LOGIN_CONFIG: AppConfig = {
   app_name: 'SMA NEGERI 1 SUMBERASIH',
@@ -194,16 +201,21 @@ export default function LoginPage() {
     async function bootstrapLogin() {
       // 1) Pakai cache config terbaru agar reload tidak menampilkan teks/gambar lama.
       try {
-        const cached = localStorage.getItem('public_app_config_cache');
+        const cached = localStorage.getItem(APP_CONFIG_CACHE_KEY);
         if (cached) {
           const parsed = JSON.parse(cached) as LegacyLoginConfigCache;
+          const cachedActiveJenis = pickNonEmptyString(parsed.active_jenis_ujian, DEFAULT_JENIS_UJIAN);
           if (!cancelled) {
             setConfig({
-              app_name: toSafeString(parsed.app_name, DEFAULT_LOGIN_CONFIG.app_name),
-              exam_name: toSafeString(parsed.exam_name, toSafeString(parsed.app_subtitle, DEFAULT_LOGIN_CONFIG.exam_name)),
-              app_logo: toSafeString(parsed.app_logo, DEFAULT_LOGIN_CONFIG.app_logo),
+              app_name: pickNonEmptyString(parsed.app_name, DEFAULT_LOGIN_CONFIG.app_name),
+              exam_name: resolveExamDisplayName(
+                pickNonEmptyString(parsed.exam_name, parsed.app_subtitle),
+                cachedActiveJenis,
+                DEFAULT_LOGIN_CONFIG.exam_name
+              ),
+              app_logo: pickNonEmptyString(parsed.app_logo, DEFAULT_LOGIN_CONFIG.app_logo),
               app_background: toSafeString(parsed.app_background, ''),
-              footer_name: toSafeString(parsed.footer_name, DEFAULT_LOGIN_CONFIG.footer_name),
+              footer_name: pickNonEmptyString(parsed.footer_name, DEFAULT_LOGIN_CONFIG.footer_name),
             });
           }
         }
@@ -218,16 +230,22 @@ export default function LoginPage() {
         const res = await fetch('/api/config', { cache: 'no-store', signal: controller.signal });
         const d = await res.json();
         if (d.config) {
+          const activeJenisUjian = pickNonEmptyString(d.config.active_jenis_ujian, DEFAULT_JENIS_UJIAN);
+          const resolvedExamName = resolveExamDisplayName(
+            pickNonEmptyString(d.config.exam_name, d.config.app_subtitle),
+            activeJenisUjian,
+            activeJenisUjian
+          );
           const latestConfig: AppConfig = {
-            app_name: toSafeString(d.config.app_name, DEFAULT_LOGIN_CONFIG.app_name),
-            exam_name: toSafeString(d.config.exam_name, toSafeString(d.config.app_subtitle, DEFAULT_LOGIN_CONFIG.exam_name)),
-            app_logo: toSafeString(d.config.app_logo, DEFAULT_LOGIN_CONFIG.app_logo),
+            app_name: pickNonEmptyString(d.config.app_name, DEFAULT_LOGIN_CONFIG.app_name),
+            exam_name: resolvedExamName,
+            app_logo: pickNonEmptyString(d.config.app_logo, DEFAULT_LOGIN_CONFIG.app_logo),
             app_background: toSafeString(d.config.app_background, ''),
-            footer_name: toSafeString(d.config.footer_name, DEFAULT_LOGIN_CONFIG.footer_name),
+            footer_name: pickNonEmptyString(d.config.footer_name, DEFAULT_LOGIN_CONFIG.footer_name),
           };
           if (!cancelled) setConfig(latestConfig);
           try {
-            localStorage.setItem('public_app_config_cache', JSON.stringify(latestConfig));
+            localStorage.setItem(APP_CONFIG_CACHE_KEY, JSON.stringify(latestConfig));
           } catch {
             // Abaikan cache write error.
           }

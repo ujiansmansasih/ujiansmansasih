@@ -5,10 +5,15 @@ import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { SessionUser } from '@/types';
+import {
+  BRAND_CONFIG_CACHE_KEY,
+  CONFIG_UPDATED_EVENT,
+  DEFAULT_JENIS_UJIAN,
+  pickNonEmptyString,
+} from '@/lib/app-config-utils';
 
 type DensityMode = 'normal' | 'compact' | 'super';
 const DENSITY_STORAGE_KEY = 'psaj_dashboard_density_mode';
-const BRAND_CONFIG_CACHE_KEY = 'public_brand_config_cache';
 
 interface SidebarBrandConfig {
   appTitle: string;
@@ -19,7 +24,7 @@ interface SidebarBrandConfig {
 const DEFAULT_SIDEBAR_BRAND_CONFIG: SidebarBrandConfig = {
   appTitle: 'Ujian Online',
   appIcon: '/logosekolah.png',
-  activeJenisUjian: 'Sumatif Akhir Tahun',
+  activeJenisUjian: '',
 };
 
 function getUserInitials(name: string | undefined): string {
@@ -158,9 +163,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         const parsed = JSON.parse(cached) as Partial<SidebarBrandConfig>;
         if (active) {
           setBrandConfig({
-            appTitle: String(parsed.appTitle || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle),
-            appIcon: String(parsed.appIcon || DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon),
-            activeJenisUjian: String(parsed.activeJenisUjian || DEFAULT_SIDEBAR_BRAND_CONFIG.activeJenisUjian),
+            appTitle: pickNonEmptyString(parsed.appTitle, DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle),
+            appIcon: pickNonEmptyString(parsed.appIcon, DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon),
+            activeJenisUjian: pickNonEmptyString(parsed.activeJenisUjian),
           });
         }
       }
@@ -172,19 +177,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       try {
         const res = await fetch('/api/config', { cache: 'no-store' });
         const data = await res.json();
-        const appTitleRaw = String(
-          data?.config?.app_sidebar_name || data?.config?.app_subtitle || data?.config?.app_name || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle
-        ).trim();
-        const appIconRaw = String(
-          data?.config?.app_icon || data?.config?.app_logo || DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon
-        ).trim();
-        const activeJenisUjianRaw = String(
-          data?.config?.active_jenis_ujian || DEFAULT_SIDEBAR_BRAND_CONFIG.activeJenisUjian
-        ).trim();
+        const appTitleRaw = pickNonEmptyString(
+          data?.config?.app_sidebar_name,
+          data?.config?.app_subtitle,
+          data?.config?.app_name,
+          DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle
+        );
+        const appIconRaw = pickNonEmptyString(
+          data?.config?.app_icon,
+          data?.config?.app_logo,
+          DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon
+        );
+        const activeJenisUjianRaw = pickNonEmptyString(
+          data?.config?.active_jenis_ujian,
+          DEFAULT_JENIS_UJIAN
+        );
         const nextConfig: SidebarBrandConfig = {
-          appTitle: appTitleRaw || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle,
-          appIcon: appIconRaw || DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon,
-          activeJenisUjian: activeJenisUjianRaw || DEFAULT_SIDEBAR_BRAND_CONFIG.activeJenisUjian,
+          appTitle: appTitleRaw,
+          appIcon: appIconRaw,
+          activeJenisUjian: activeJenisUjianRaw,
         };
         if (!active) return;
         setBrandConfig(nextConfig);
@@ -199,8 +210,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
 
     void loadBrandConfig();
+    const handleConfigUpdated = () => {
+      void loadBrandConfig();
+    };
+    window.addEventListener(CONFIG_UPDATED_EVENT, handleConfigUpdated);
     return () => {
       active = false;
+      window.removeEventListener(CONFIG_UPDATED_EVENT, handleConfigUpdated);
     };
   }, []);
 
@@ -388,13 +404,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 ml-auto min-w-0">
-            <span
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shadow-sm truncate max-w-[240px]"
-              title={`Jenis Ujian Aktif: ${brandConfig.activeJenisUjian || 'Sumatif Akhir Tahun'}`}
-            >
-              <i className="fas fa-layer-group text-blue-500 text-[11px]" />
-              <span className="truncate">{brandConfig.activeJenisUjian || 'Sumatif Akhir Tahun'}</span>
-            </span>
+            {brandConfig.activeJenisUjian && (
+              <span
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shadow-sm truncate max-w-[240px]"
+                title={`Jenis Ujian Aktif: ${brandConfig.activeJenisUjian}`}
+              >
+                <i className="fas fa-layer-group text-blue-500 text-[11px]" />
+                <span className="truncate">{brandConfig.activeJenisUjian}</span>
+              </span>
+            )}
 
             <div className="hidden md:flex items-center rounded-xl border border-slate-200 bg-white/90 p-1 shadow-sm">
               <button

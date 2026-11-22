@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isJenjangClass, matchesClassFilter, parseClassCsv } from '@/lib/class-utils';
 import { parseGuruScopes } from '@/lib/guru-scope';
+import { resolveActiveJenisUjian } from '@/lib/app-config-utils';
 import { SessionUser } from '@/types';
 
 type ProgressQuestion = {
@@ -162,7 +163,7 @@ export default function ProgresPengumpulanSoalPage() {
   const [listKelas, setListKelas] = useState<string[]>([]);
   const [filterSubject, setFilterSubject] = useState('');
   const [filterKelas, setFilterKelas] = useState('');
-  const [activeJenisUjian, setActiveJenisUjian] = useState<string>('Penilaian Tengah Semester Ganjil');
+  const [activeJenisUjian, setActiveJenisUjian] = useState<string>('');
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const loadData = useCallback(async (activeSession: SessionUser) => {
@@ -171,14 +172,14 @@ export default function ProgresPengumpulanSoalPage() {
 
     try {
       const [cfgRes, questionRes] = await Promise.all([
-        fetch('/api/config'),
+        fetch('/api/config', { cache: 'no-store' }),
         fetch(`/api/question-bank?${new URLSearchParams({ userID: activeSession.userID, token: activeSession.token, jenis_ujian: 'ACTIVE' })}`),
       ]);
 
       const cfgPayload: Record<string, unknown> = cfgRes.ok ? await cfgRes.json() as Record<string, unknown> : {};
       const questionPayload = questionRes.ok ? await questionRes.json() : [];
 
-      const currentActiveJenis = String(cfgPayload.active_jenis_ujian || cfgPayload.exam_name || 'Penilaian Tengah Semester Ganjil');
+      const currentActiveJenis = resolveActiveJenisUjian(cfgPayload);
       setActiveJenisUjian(currentActiveJenis);
 
       let nextMapel = normalizeStringList(cfgPayload.listMapel);
@@ -354,9 +355,11 @@ export default function ProgresPengumpulanSoalPage() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading">Progres Pengumpulan Soal</h1>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 border border-blue-200">
-                {activeJenisUjian}
-              </span>
+              {activeJenisUjian && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 border border-blue-200">
+                  {activeJenisUjian}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Pantau progres poin bank soal aktif per mapel dan kelas (target {TARGET_POINT_PER_CLASS} poin/kelas).

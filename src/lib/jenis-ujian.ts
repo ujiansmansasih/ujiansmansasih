@@ -1,16 +1,14 @@
 // src/lib/jenis-ujian.ts
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
+import {
+  DEFAULT_JENIS_UJIAN,
+  JENIS_UJIAN_OPTIONS,
+  getJenisUjianShortLabel,
+  type JenisUjian,
+} from '@/lib/app-config-utils';
 
-export const JENIS_UJIAN_OPTIONS = [
-  'Penilaian Tengah Semester Ganjil',
-  'Sumatif Akhir Semester',
-  'Penilaian Tengah Semester Genap',
-  'Sumatif Akhir Tahun',
-] as const;
-
-export type JenisUjian = (typeof JENIS_UJIAN_OPTIONS)[number];
-
-export const DEFAULT_JENIS_UJIAN: JenisUjian = 'Sumatif Akhir Tahun';
+export { JENIS_UJIAN_OPTIONS, DEFAULT_JENIS_UJIAN, getJenisUjianShortLabel };
+export type { JenisUjian };
 
 /**
  * Mengambil jenis ujian aktif dari cache config.

@@ -5,6 +5,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs/promises';
 import path from 'path';
+import { getCachedConfigMap } from '@/lib/exam-config-cache';
+import { getActiveJenisUjian, getJenisUjianShortLabel } from '@/lib/jenis-ujian';
 
 export async function POST(req: NextRequest) {
   try {
@@ -271,13 +273,19 @@ export async function POST(req: NextRequest) {
 
     const children: any[] = [];
 
-    const namaKegiatan = (kegiatan || 'PSAJ').toUpperCase();
+    const [cfgMap, activeJenisUjian] = await Promise.all([
+      getCachedConfigMap(),
+      getActiveJenisUjian(),
+    ]);
+    const defaultKegiatan = getJenisUjianShortLabel(activeJenisUjian);
+    const namaKegiatan = (kegiatan && String(kegiatan).trim() ? String(kegiatan).trim() : defaultKegiatan).toUpperCase();
+    const namaSekolah = String(cfgMap.app_name || 'SMA NEGERI 1 SUMBERASIH').trim().toUpperCase();
     const namaGuru = stripHtml(userName || 'Nama Guru');
     const nipGuru = stripHtml(userNip || '-') || '-';
     const namaMapel = stripHtml(subject || '-') || '-';
     const namaKelas = stripHtml(kelas || '-') || '-';
-    const kepalaSekolahNama = stripHtml(process.env.PRINCIPAL_NAME || 'Muhlas Fauzi, S.Pd., M.Pd');
-    const kepalaSekolahNip = stripHtml(process.env.PRINCIPAL_NIP || '197702142010011013') || '-';
+    const kepalaSekolahNama = stripHtml(cfgMap.nama_kepsek || process.env.PRINCIPAL_NAME || 'Muhlas Fauzi, S.Pd., M.Pd');
+    const kepalaSekolahNip = stripHtml(cfgMap.nip_kepsek || process.env.PRINCIPAL_NIP || '197702142010011013') || '-';
 
     // FIX #6: Logo sekolah paling atas
     const logoPath = path.join(process.cwd(), 'public', 'logosekolah.png');
@@ -302,13 +310,13 @@ export async function POST(req: NextRequest) {
     // Header dokumen disamakan dengan kisi-kisi
     children.push(new Paragraph({
       alignment: AlignmentType.CENTER, spacing: { before: 0, after: 60 },
-      children: [new TextRun({ text: 'SOAL UJIAN PSAJ', bold: true, size: 28, font: 'Arial' })],
+      children: [new TextRun({ text: `SOAL UJIAN ${namaKegiatan}`, bold: true, size: 28, font: 'Arial' })],
     }));
 
     children.push(new Paragraph({
       alignment: AlignmentType.CENTER, spacing: { before: 0, after: 220 },
       children: [
-        new TextRun({ text: 'SMA NEGERI 1 SUMBERASIH', bold: true, size: 24, font: 'Arial' }),
+        new TextRun({ text: namaSekolah, bold: true, size: 24, font: 'Arial' }),
       ],
     }));
 
@@ -469,7 +477,7 @@ export async function POST(req: NextRequest) {
     const safeMapel = (subject || 'mapel').toLowerCase().replace(/\s+/g, '_');
     const safeKelas = kelas ? `_kelas_${kelas.toLowerCase().replace(/\s+/g, '_')}` : '';
     const safeKegiatan = namaKegiatan.toLowerCase().replace(/\s+/g, '_');
-    const filename  = `soal_psaj_${safeKegiatan}_${safeMapel}${safeKelas}.docx`;
+    const filename  = `soal_${safeKegiatan}_${safeMapel}${safeKelas}.docx`;
 
     return new NextResponse(ab, {
       status: 200,

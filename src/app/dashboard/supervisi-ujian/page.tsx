@@ -3,6 +3,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import {
+  extractConfigMap,
+  getJenisUjianShortLabel,
+  pickNonEmptyString,
+  resolveActiveJenisUjian,
+} from '@/lib/app-config-utils';
+import {
   buildDefaultSupervisiItems,
   normalizeSupervisiItems,
   SUPERVISI_COMPONENTS,
@@ -107,6 +113,8 @@ export default function SupervisiUjianPage() {
   const [supervisiDate, setSupervisiDate] = useState('');
   const [feedbackText, setFeedbackText] = useState('');
   const [followUpText, setFollowUpText] = useState('');
+  const [examShortLabel, setExamShortLabel] = useState('');
+  const [schoolName, setSchoolName] = useState('SMA NEGERI 1 SUMBERASIH');
 
   const isKepalaSekolah = session?.role === 'Kepala Sekolah';
   const canEdit = isKepalaSekolah;
@@ -185,7 +193,17 @@ export default function SupervisiUjianPage() {
         userID: currentSession.userID,
         token: currentSession.token,
       });
-      const res = await fetch(`/api/supervisi-ujian?${params.toString()}`);
+      const [res, cfgRes] = await Promise.all([
+        fetch(`/api/supervisi-ujian?${params.toString()}`),
+        fetch('/api/config', { cache: 'no-store' }),
+      ]);
+      if (cfgRes.ok) {
+        const cfgPayload = await cfgRes.json();
+        const cfgMap = extractConfigMap(cfgPayload);
+        const activeJenis = resolveActiveJenisUjian(cfgMap);
+        setExamShortLabel(getJenisUjianShortLabel(activeJenis));
+        setSchoolName(pickNonEmptyString(cfgMap.app_name, 'SMA NEGERI 1 SUMBERASIH'));
+      }
       const data = (await res.json()) as SupervisiLoadResponse;
       if (!res.ok || !data.success) {
         setErrorMessage(data.message || 'Gagal memuat data supervisi ujian.');
@@ -361,7 +379,9 @@ export default function SupervisiUjianPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <p className="text-[10px] tracking-[0.18em] font-bold text-slate-400 uppercase">Supervisi Administrasi &amp; Kualitas Soal</p>
-            <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">UJIAN PSAJ SMA NEGERI 1 SUMBERASIH</h1>
+            <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">
+              {`UJIAN ${examShortLabel || 'SEKOLAH'} ${schoolName.toUpperCase()}`}
+            </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               {isKepalaSekolah
                 ? 'Ceklis instrumen supervisi dan beri skor skala 1-4 per indikator.'

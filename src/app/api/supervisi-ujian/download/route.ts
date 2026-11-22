@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionUser } from '@/lib/auth-session';
 import { supabaseAdmin } from '@/lib/supabase';
+import { getCachedConfigMap } from '@/lib/exam-config-cache';
+import { getActiveJenisUjian, getJenisUjianShortLabel } from '@/lib/jenis-ujian';
 import {
   normalizeSupervisiItems,
   SUPERVISI_COMPONENTS,
@@ -268,14 +270,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const [cfgMap, activeJenisUjian] = await Promise.all([
+      getCachedConfigMap(),
+      getActiveJenisUjian(),
+    ]);
+    const shortKegiatan = getJenisUjianShortLabel(activeJenisUjian);
+    const schoolName = String(cfgMap.app_name || 'SMA NEGERI 1 SUMBERASIH').trim().toUpperCase();
+
     children.push(
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        children: [new TextRun({ text: 'SUPERVISI ADMINISTRASI & KUALITAS SOAL PSAJ', bold: true, size: 24, font: 'Arial' })],
+        children: [new TextRun({ text: `SUPERVISI ADMINISTRASI & KUALITAS SOAL ${shortKegiatan}`, bold: true, size: 24, font: 'Arial' })],
       }),
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        children: [new TextRun({ text: 'SMA NEGERI 1 SUMBERASIH', bold: true, size: 24, font: 'Arial' })],
+        children: [new TextRun({ text: schoolName, bold: true, size: 24, font: 'Arial' })],
       }),
       new Paragraph({ children: [new TextRun({ text: '', font: 'Arial', size: 24 })] }),
       new Paragraph({

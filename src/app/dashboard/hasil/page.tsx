@@ -3,6 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, Exam } from '@/types';
 import { getPredikat } from '@/lib/scoring';
 import { formatDateTimeWib } from '@/lib/timezone';
+import {
+  extractConfigMap,
+  getJenisUjianShortLabel,
+  pickNonEmptyString,
+  resolveActiveJenisUjian,
+} from '@/lib/app-config-utils';
 import ItemAnalysisView from './item-analysis-view';
 import AuditTrailModal from './audit-trail-modal';
 
@@ -62,6 +68,7 @@ export default function HasilUjianPage() {
   const [printingBatch, setPrintingBatch] = useState(false);
   const [mainTab, setMainTab] = useState<'rekap' | 'analisis'>('rekap');
   const [auditStudentId, setAuditStudentId] = useState<string | null>(null);
+  const [printBrandFooter, setPrintBrandFooter] = useState('SIMUTU SMANSASIH');
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -71,8 +78,18 @@ export default function HasilUjianPage() {
 
     async function loadExams() {
       try {
-        const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
+        const [res, cfgRes] = await Promise.all([
+          fetch(`/api/exams?userID=${s.userID}&token=${s.token}`),
+          fetch('/api/config', { cache: 'no-store' }),
+        ]);
         const data = await res.json();
+        if (cfgRes.ok) {
+          const cfgPayload = await cfgRes.json();
+          const cfgMap = extractConfigMap(cfgPayload);
+          const shortJenis = getJenisUjianShortLabel(resolveActiveJenisUjian(cfgMap));
+          const footer = pickNonEmptyString(cfgMap.footer_name, cfgMap.app_name, 'SMANSASIH');
+          setPrintBrandFooter(`${shortJenis} - ${footer}`);
+        }
         const sorted = (Array.isArray(data) ? data : []).sort((a: Exam, b: Exam) => {
           const subCmp = String(a.subject || '').localeCompare(String(b.subject || ''), 'id', { sensitivity: 'base' });
           if (subCmp !== 0) return subCmp;
@@ -684,7 +701,7 @@ ${htmlContent}
               <tbody>${detailRows}</tbody>
             </table>
             <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:flex-end;">
-              <div style="font-size:8px;color:#94a3b8;">Dicetak: ${formatDateTimeWib(new Date())} - PSAJ SMANSASIH</div>
+              <div style="font-size:8px;color:#94a3b8;">Dicetak: ${formatDateTimeWib(new Date())} - ${printBrandFooter}</div>
               <div style="text-align:center;">
                 <div style="font-size:9px;color:#64748b;margin-bottom:28px;">Tanda Tangan Guru</div>
                 <div style="border-top:1px solid #334155;width:120px;font-size:8px;color:#64748b;padding-top:2px;">(________________)</div>
@@ -1431,7 +1448,7 @@ ${htmlParts.join('')}
 
                       <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                         <div style={{ fontSize: '8px', color: '#94a3b8' }}>
-                          Dicetak: {formatDateTimeWib(new Date())} - PSAJ SMANSASIH
+                          Dicetak: {formatDateTimeWib(new Date())} - {printBrandFooter}
                         </div>
                         <div style={{ textAlign: 'center' }}>
                           <div style={{ fontSize: '9px', color: '#64748b', marginBottom: '28px' }}>Tanda Tangan Guru</div>

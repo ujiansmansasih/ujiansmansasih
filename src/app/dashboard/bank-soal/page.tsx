@@ -5,6 +5,10 @@ import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
 import { buildClassOptionsWithJenjang, isJenjangClass, extractJenjangKelas } from '@/lib/class-utils';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
+import {
+  getJenisUjianShortLabel,
+  resolveActiveJenisUjian,
+} from '@/lib/app-config-utils';
 
 interface BankQuestion {
   id: string;
@@ -430,7 +434,7 @@ export default function BankSoalPage() {
 
   // Mode Soal Aktif vs Arsip Soal
   const [bankTab, setBankTab] = useState<'ACTIVE' | 'ARCHIVE'>('ACTIVE');
-  const [activeJenisUjian, setActiveJenisUjian] = useState<string>('Penilaian Tengah Semester Ganjil');
+  const [activeJenisUjian, setActiveJenisUjian] = useState<string>('');
 
   // FITUR BARU: Download Word per mata pelajaran
   const [downloadingWord, setDownloadingWord] = useState<string | null>(null); // mapel yg sedang didownload
@@ -470,11 +474,10 @@ export default function BankSoalPage() {
     async function loadInitialData() {
       let nextMapel: string[] = [];
       let nextKelas: string[] = [];
-      let nextActiveJenisUjian = 'Penilaian Tengah Semester Ganjil';
       try {
-        const cfgRes = await fetch('/api/config');
+        const cfgRes = await fetch('/api/config', { cache: 'no-store' });
         const cfg = await cfgRes.json();
-        nextActiveJenisUjian = cfg.active_jenis_ujian || cfg.exam_name || 'Penilaian Tengah Semester Ganjil';
+        const nextActiveJenisUjian = resolveActiveJenisUjian(cfg);
         setActiveJenisUjian(nextActiveJenisUjian);
         nextMapel = normalizeStringList(cfg.listMapel);
         nextKelas = normalizeStringList(cfg.listKelas);
@@ -1580,6 +1583,7 @@ export default function BankSoalPage() {
       // Ambil nama user dari session
       const userName = session.username || session.userID || 'Guru';
       const userNip = session.nip || '';
+      const shortKegiatan = getJenisUjianShortLabel(activeJenisUjian);
       const res = await fetch('/api/question-bank/download-word', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1591,7 +1595,7 @@ export default function BankSoalPage() {
           questions: soalList,
           userName,
           userNip,
-          kegiatan: 'PSAJ',
+          kegiatan: shortKegiatan,
         }),
       });
 
@@ -1610,7 +1614,7 @@ export default function BankSoalPage() {
       const blob = await res.blob();
       const safeMapel = mapel.toLowerCase().replace(/\s+/g, '_');
       const safeKelas = (filterKelas || soalList[0]?.kelas || '').toLowerCase().replace(/\s+/g, '_');
-      const filename = `soal_akm_psaj_${safeMapel}${safeKelas ? '_kelas_' + safeKelas : ''}.docx`;
+      const filename = `soal_akm_${shortKegiatan.toLowerCase()}_${safeMapel}${safeKelas ? '_kelas_' + safeKelas : ''}.docx`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1775,7 +1779,7 @@ export default function BankSoalPage() {
                   }`}
                 >
                   <i className="fas fa-check-circle text-[10px]" />
-                  <span>Aktif ({activeJenisUjian})</span>
+                  <span>{activeJenisUjian ? `Aktif (${activeJenisUjian})` : 'Aktif'}</span>
                 </button>
                 <button
                   onClick={() => handleTabChange('ARCHIVE')}
@@ -1786,7 +1790,7 @@ export default function BankSoalPage() {
                   }`}
                 >
                   <i className="fas fa-box-archive text-[10px]" />
-                  <span>Arsip (SAT)</span>
+                  <span>Arsip (Periode Lain)</span>
                 </button>
               </div>
             </div>
@@ -1831,7 +1835,7 @@ export default function BankSoalPage() {
             <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
               <i className="fas fa-info-circle text-amber-600 flex-shrink-0" />
               <span>
-                <strong>Mode Arsip (Sumatif Akhir Tahun — Non Aktif):</strong> Hanya untuk tinjauan/ekspor, tidak tampil pada ujian aktif ({activeJenisUjian}).
+                <strong>Mode Arsip (Periode Non-Aktif):</strong> Hanya untuk tinjauan/ekspor, tidak tampil pada ujian aktif ({activeJenisUjian || 'saat ini'}).
               </span>
             </div>
           )}

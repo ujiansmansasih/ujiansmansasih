@@ -3,6 +3,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, UserRole } from '@/types';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
+import {
+  DEFAULT_JENIS_UJIAN,
+  getJenisUjianShortLabel,
+  pickNonEmptyString,
+  resolveExamDisplayName,
+  resolveExamShortName,
+  syncClientConfigCaches,
+} from '@/lib/app-config-utils';
 
 type AssetType =
   | 'logo'
@@ -23,6 +31,7 @@ type ConfigKey =
 interface ConfigForm {
   app_name: string;
   exam_name: string;
+  nama_ujian: string;
   app_sidebar_name: string;
   app_logo: string;
   app_icon: string;
@@ -42,6 +51,7 @@ interface ConfigForm {
 const DEFAULT_CONFIG: ConfigForm = {
   app_name: '',
   exam_name: '',
+  nama_ujian: '',
   app_sidebar_name: '',
   app_logo: '/logosekolah.png',
   app_icon: '/logosekolah.png',
@@ -49,7 +59,7 @@ const DEFAULT_CONFIG: ConfigForm = {
   app_favicon: '/favicon.ico',
   footer_name: 'UJIAN ONLINE SMANSASIH',
   show_exam_result: 'true',
-  active_jenis_ujian: 'Sumatif Akhir Tahun',
+  active_jenis_ujian: DEFAULT_JENIS_UJIAN,
   get_started_theme: 'default',
   get_started_bg_desktop: '',
   get_started_bg_mobile: '',
@@ -170,28 +180,33 @@ export default function ConfigPage() {
 
     async function loadConfig() {
       try {
-        const res = await fetch('/api/config');
+        const res = await fetch('/api/config', { cache: 'no-store' });
         const d = await res.json();
         if (d.config) {
-          setConfig(c => ({
-            ...c,
-            app_name: toSafeString(d.config.app_name, c.app_name),
-            exam_name: toSafeString(d.config.exam_name, toSafeString(d.config.app_subtitle, c.exam_name)),
-            app_sidebar_name: toSafeString(d.config.app_sidebar_name, toSafeString(d.config.app_subtitle, c.app_sidebar_name)),
-            app_logo: toSafeString(d.config.app_logo, c.app_logo),
-            app_icon: toSafeString(d.config.app_icon, toSafeString(d.config.app_logo, c.app_icon)),
-            app_background: toSafeString(d.config.app_background, c.app_background),
-            app_favicon: toSafeString(d.config.app_favicon, c.app_favicon),
-            footer_name: toSafeString(d.config.footer_name, c.footer_name),
-            show_exam_result: toSafeString(d.config.show_exam_result, c.show_exam_result) === 'false' ? 'false' : 'true',
-            active_jenis_ujian: toSafeString(d.config.active_jenis_ujian, 'Sumatif Akhir Tahun'),
-            get_started_theme: toSafeString(d.config.get_started_theme, 'default') === 'custom' ? 'custom' : 'default',
-            get_started_bg_desktop: toSafeString(d.config.get_started_bg_desktop, ''),
-            get_started_bg_mobile: toSafeString(d.config.get_started_bg_mobile, ''),
-            exam_watermark_enabled: toSafeString(d.config.exam_watermark_enabled, 'true') === 'false' ? 'false' : 'true',
-            exam_ip_restriction_enabled: toSafeString(d.config.exam_ip_restriction_enabled, 'false') === 'true' ? 'true' : 'false',
-            exam_allowed_ips: toSafeString(d.config.exam_allowed_ips, ''),
-          }));
+          setConfig(c => {
+            const nextActiveJenis = pickNonEmptyString(d.config.active_jenis_ujian, DEFAULT_JENIS_UJIAN);
+            const rawExamName = pickNonEmptyString(d.config.exam_name, d.config.app_subtitle, c.exam_name);
+            return {
+              ...c,
+              app_name: toSafeString(d.config.app_name, c.app_name),
+              exam_name: resolveExamDisplayName(rawExamName, nextActiveJenis, nextActiveJenis),
+              nama_ujian: resolveExamShortName(d.config.nama_ujian, nextActiveJenis),
+              app_sidebar_name: toSafeString(d.config.app_sidebar_name, toSafeString(d.config.app_subtitle, c.app_sidebar_name)),
+              app_logo: toSafeString(d.config.app_logo, c.app_logo),
+              app_icon: toSafeString(d.config.app_icon, toSafeString(d.config.app_logo, c.app_icon)),
+              app_background: toSafeString(d.config.app_background, c.app_background),
+              app_favicon: toSafeString(d.config.app_favicon, c.app_favicon),
+              footer_name: toSafeString(d.config.footer_name, c.footer_name),
+              show_exam_result: toSafeString(d.config.show_exam_result, c.show_exam_result) === 'false' ? 'false' : 'true',
+              active_jenis_ujian: nextActiveJenis,
+              get_started_theme: toSafeString(d.config.get_started_theme, 'default') === 'custom' ? 'custom' : 'default',
+              get_started_bg_desktop: toSafeString(d.config.get_started_bg_desktop, ''),
+              get_started_bg_mobile: toSafeString(d.config.get_started_bg_mobile, ''),
+              exam_watermark_enabled: toSafeString(d.config.exam_watermark_enabled, 'true') === 'false' ? 'false' : 'true',
+              exam_ip_restriction_enabled: toSafeString(d.config.exam_ip_restriction_enabled, 'false') === 'true' ? 'true' : 'false',
+              exam_allowed_ips: toSafeString(d.config.exam_allowed_ips, ''),
+            };
+          });
         }
         setListKelas(normalizeStringList(d.listKelas));
         setListMapel(normalizeStringList(d.listMapel));
@@ -239,6 +254,13 @@ export default function ConfigPage() {
       alert('Sesi admin tidak valid. Silakan login ulang.');
       return;
     }
+    const activeJenis = pickNonEmptyString(config.active_jenis_ujian, DEFAULT_JENIS_UJIAN);
+    const normalizedUpdates: ConfigForm = {
+      ...config,
+      active_jenis_ujian: activeJenis,
+      exam_name: resolveExamDisplayName(config.exam_name, activeJenis, activeJenis),
+      nama_ujian: resolveExamShortName(config.nama_ujian, activeJenis),
+    };
     setSaving(true);
     const res = await fetch('/api/config', {
       method: 'PUT',
@@ -248,25 +270,15 @@ export default function ConfigPage() {
         userID: session.userID,
         token: session.token,
         session_token: session.token,
-        updates: config,
+        updates: normalizedUpdates,
         listKelas: sortedKelas,
         listMapel: sortedMapel,
       }),
     });
     const data = await res.json();
     if (data.success) {
-      try {
-        localStorage.setItem(
-          'simutu_getstarted_theme_cache',
-          JSON.stringify({
-            theme: config.get_started_theme || 'default',
-            bgDesktop: config.get_started_bg_desktop || '',
-            bgMobile: config.get_started_bg_mobile || '',
-            appName: config.app_name || 'SMA NEGERI 1 SUMBERASIH',
-            activeJenisUjian: config.active_jenis_ujian || 'Sumatif Akhir Tahun',
-          })
-        );
-      } catch {}
+      setConfig(normalizedUpdates);
+      syncClientConfigCaches(normalizedUpdates as unknown as Record<string, string>);
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } else {
@@ -385,7 +397,7 @@ export default function ConfigPage() {
             </p>
           </div>
           <span className="self-start sm:self-auto px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-700 border border-blue-200">
-            Aktif: {config.active_jenis_ujian || 'Sumatif Akhir Tahun'}
+            Aktif: {config.active_jenis_ujian || DEFAULT_JENIS_UJIAN}
           </span>
         </div>
 
@@ -396,12 +408,17 @@ export default function ConfigPage() {
             { id: 'Penilaian Tengah Semester Genap', label: 'Penilaian Tengah Semester Genap', desc: 'PTS Genap / PTS 2', icon: 'fa-calendar-check' },
             { id: 'Sumatif Akhir Tahun', label: 'Sumatif Akhir Tahun', desc: 'SAT / PAT / UKK Genap', icon: 'fa-graduation-cap' },
           ].map(item => {
-            const isSelected = (config.active_jenis_ujian || 'Sumatif Akhir Tahun') === item.id;
+            const isSelected = (config.active_jenis_ujian || DEFAULT_JENIS_UJIAN) === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setConfig(c => ({ ...c, active_jenis_ujian: item.id, exam_name: item.id }))}
+                onClick={() => setConfig(c => ({
+                  ...c,
+                  active_jenis_ujian: item.id,
+                  exam_name: item.id,
+                  nama_ujian: getJenisUjianShortLabel(item.id),
+                }))}
                 className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
                   isSelected
                     ? 'border-blue-600 bg-white shadow-sm shadow-blue-500/10 ring-1 ring-blue-500/20'

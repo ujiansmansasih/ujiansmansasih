@@ -5,6 +5,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { formatDateTimeWib } from '@/lib/timezone';
+import { getCachedConfigMap } from '@/lib/exam-config-cache';
+import { getActiveJenisUjian, getJenisUjianShortLabel } from '@/lib/jenis-ujian';
 
 type ResponseRow = {
   response_id: string;
@@ -119,9 +121,17 @@ export async function GET(request: NextRequest) {
     const tidakLulus = totalPeserta - lulus;
     const persenLulus = totalPeserta ? `${Math.round((lulus / totalPeserta) * 100)}%` : '0%';
 
+    const [cfgMap, activeJenisUjian] = await Promise.all([
+      getCachedConfigMap(),
+      getActiveJenisUjian(),
+    ]);
+    const shortKegiatan = getJenisUjianShortLabel(activeJenisUjian);
+    const schoolName = String(cfgMap.app_name || 'SMA NEGERI 1 SUMBERASIH').trim().toUpperCase();
+    const creatorName = String(cfgMap.footer_name || cfgMap.app_name || 'SIMUTU SMANSASIH').trim();
+
     const ExcelJS = await import('exceljs');
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'PSAJ SMANSASIH';
+    wb.creator = creatorName;
     wb.created = new Date();
 
     const ws = wb.addWorksheet('Rekap Nilai');
@@ -143,12 +153,12 @@ export async function GET(request: NextRequest) {
     };
 
     ws.mergeCells('A1:I1');
-    ws.getCell('A1').value = `REKAP NILAI UJIAN - ${String(exam.subject || '').toUpperCase()} ${String(exam.kelas || '').toUpperCase()}`;
+    ws.getCell('A1').value = `REKAP NILAI ${shortKegiatan} - ${String(exam.subject || '').toUpperCase()} ${String(exam.kelas || '').toUpperCase()}`;
     ws.getCell('A1').font = { bold: true, size: 12, name: 'Arial' };
     ws.getCell('A1').alignment = { horizontal: 'left', vertical: 'middle' };
 
     ws.mergeCells('A2:I2');
-    ws.getCell('A2').value = 'SMA NEGERI 1 SUMBERASIH';
+    ws.getCell('A2').value = schoolName;
     ws.getCell('A2').font = { bold: true, size: 12, name: 'Arial' };
     ws.getCell('A2').alignment = { horizontal: 'left', vertical: 'middle' };
 
