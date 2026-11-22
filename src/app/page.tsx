@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { supabaseAdmin } from '@/lib/supabase';
 import { DEFAULT_JENIS_UJIAN } from '@/lib/app-config-utils';
+import { getCachedConfigMap } from '@/lib/exam-config-cache';
+import { getCachedLandingExams } from '@/lib/exam-schedule-cache';
 import GetStartedClock from './get-started-clock';
 import ExamScheduleCountdown from './exam-schedule-countdown';
 
@@ -31,10 +32,8 @@ const DEFAULT_CONFIG: PageConfig = {
 async function getPageConfig(): Promise<PageConfig> {
   try {
     const fetchPromise = Promise.all([
-      supabaseAdmin.from('config').select('key, value'),
-      supabaseAdmin
-        .from('exams')
-        .select('subject, start_date, end_date, status, jenis_ujian'),
+      getCachedConfigMap(),
+      getCachedLandingExams(),
     ]);
     const timeoutPromise = new Promise<null>((resolve) =>
       setTimeout(() => resolve(null), 1800)
@@ -43,13 +42,8 @@ async function getPageConfig(): Promise<PageConfig> {
     const res = await Promise.race([fetchPromise, timeoutPromise]);
     if (!res) return DEFAULT_CONFIG;
 
-    const [cfgRes, examsRes] = res;
-    if (!cfgRes.data) return DEFAULT_CONFIG;
-
-    const cfg: Record<string, string> = {};
-    (cfgRes.data as Array<{ key: string; value: string }>).forEach((row) => {
-      cfg[row.key] = row.value;
-    });
+    const [cfg, examRows] = res;
+    if (!cfg || Object.keys(cfg).length === 0) return DEFAULT_CONFIG;
 
     const activeJenisUjian = cfg.active_jenis_ujian || DEFAULT_CONFIG.activeJenisUjian;
     const nowMs = Date.now();
@@ -57,16 +51,6 @@ async function getPageConfig(): Promise<PageConfig> {
     let earliestStartMs = Number.POSITIVE_INFINITY;
     let nextStartIso: string | null = null;
     let nextSubject: string | null = null;
-
-    const examRows = Array.isArray(examsRes?.data)
-      ? (examsRes.data as Array<{
-          subject?: string;
-          start_date?: string;
-          end_date?: string;
-          status?: string;
-          jenis_ujian?: string;
-        }>)
-      : [];
 
     for (const exam of examRows) {
       const jenis = String(exam.jenis_ujian || '').trim();

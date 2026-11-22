@@ -6,6 +6,12 @@ import { DYNAMIC_PIN_LENGTH, matchesDynamicExamPin, normalizePinToken } from '@/
 import { getWibDateKey } from '@/lib/timezone';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
+import { findUserByIdForAuth } from '@/lib/auth-session';
+import {
+  getCachedExamQuestionCount,
+  getCachedExamWindow,
+  syncExamStatusFromLogin,
+} from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 
 // Validasi PIN dinamis 6 karakter untuk siswa.
@@ -18,20 +24,16 @@ async function validateExamPIN(pin: string, userKelas: string) {
   const now = new Date();
   const nowWibDate = getWibDateKey(now);
 
-  const [activeJenisUjian, examsResult] = await Promise.all([
+  const [activeJenisUjian, allExams] = await Promise.all([
     getActiveJenisUjian(),
-    supabaseAdmin
-      .from('exams')
-      .select('exam_id, pin, subject, duration, kelas, start_date, end_date, status, jenis_ujian')
-      .order('start_date', { ascending: false }),
+    getCachedExamWindow(),
   ]);
 
-  const { data: allExams, error } = examsResult;
-  if (error || !allExams || allExams.length === 0) {
+  if (!allExams || allExams.length === 0) {
     return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
   }
 
-  const exams = allExams.filter((e: { jenis_ujian?: string }) => {
+  const exams = allExams.filter((e: { jenis_ujian?: string | null }) => {
     if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return e.jenis_ujian === activeJenisUjian;
   });
@@ -78,13 +80,13 @@ async function validateExamPIN(pin: string, userKelas: string) {
     if (now > endDate) {
       expiredMatchFound = true;
       if (status === 'aktif') {
-        await supabaseAdmin.from('exams').update({ status: 'Non-Aktif' }).eq('exam_id', exam.exam_id);
+        await syncExamStatusFromLogin(exam.exam_id, 'Non-Aktif');
       }
       continue;
     }
 
     if (status !== 'aktif') {
-      await supabaseAdmin.from('exams').update({ status: 'Aktif' }).eq('exam_id', exam.exam_id);
+      await syncExamStatusFromLogin(exam.exam_id, 'Aktif');
     }
 
     return {
@@ -119,14 +121,11 @@ async function attachQuestionCount(examData: LoginExamData | null | undefined): 
   const examId = String(examData?.id || '').trim();
   if (!examId || !examData) return null;
 
-  const { count, error } = await supabaseAdmin
-    .from('questions')
-    .select('question_id', { count: 'exact', head: true })
-    .eq('exam_id', examId);
+  const totalQuestions = await getCachedExamQuestionCount(examId);
 
   return {
     ...examData,
-    totalQuestions: error ? 0 : (count || 0),
+    totalQuestions,
   };
 }
 
@@ -180,26 +179,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'User ID dan Password wajib diisi.' });
     }
 
-    // Cari user di database (retry hanya saat error koneksi)
-    let users = null;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      const { data, error } = await supabaseAdmin
-        .from('users')
-        .select('user_id, nama, password, role, kelas, nip, nis, session_token, is_active')
-        .ilike('user_id', normalizedUserId)
-        .limit(1);
-      if (!error) {
-        users = data || [];
-        break;
-      }
-      if (attempt < 3) await delay(400 * attempt);
+    // Cari user di database dengan lookup terindeks (fallback escaped ILIKE hanya untuk mixed-case)
+    let user = null;
+    try {
+      user = await findUserByIdForAuth(
+        normalizedUserId,
+        'user_id, nama, password, role, kelas, nip, nis, session_token, is_active'
+      );
+    } catch (lookupErr) {
+      console.error('[login] Gagal query user setelah 3x:', lookupErr);
+      return NextResponse.json(
+        { success: false, message: 'Koneksi database sedang sibuk. Silakan coba lagi.' },
+        { status: 503 }
+      );
     }
 
-    if (!users || users.length === 0) {
+    if (!user) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
-
-    const user = users[0];
 
     if (user.password !== normalizedPassword) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });

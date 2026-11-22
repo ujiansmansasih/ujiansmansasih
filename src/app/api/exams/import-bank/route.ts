@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
 
 export async function POST(request: NextRequest) {
   try {
@@ -117,6 +118,10 @@ export async function POST(request: NextRequest) {
           throw insertError;
         }
       }
+    }
+
+    for (const targetId of targetExamIds) {
+      invalidateQuestionCountCache(targetId);
     }
 
     const classesList = (targetExams || []).map((e) => e.kelas).filter(Boolean).join(', ');

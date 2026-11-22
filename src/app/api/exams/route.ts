@@ -7,6 +7,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { getDynamicPinInfo, normalizePinSeed } from '@/lib/exam-pin';
 import { filterRowsByGuruScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { invalidateExamScheduleCache, invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
 
 type ExamScheduleRow = {
   exam_id: string;
@@ -131,9 +132,14 @@ export async function GET(request: NextRequest) {
 
   const now = new Date();
 
-  // Auto-update status ujian berdasarkan waktu
-  const { data: allExams } = await supabaseAdmin.from('exams').select('*');
-  for (const exam of allExams || []) {
+  // Ambil daftar ujian sekali saja, lalu sinkronkan status yang berubah secara paralel
+  const [activeJenisUjian, { data: allFetchedExams }] = await Promise.all([
+    getActiveJenisUjian(),
+    supabaseAdmin.from('exams').select('*').order('created_at', { ascending: false }),
+  ]);
+
+  const statusUpdates: PromiseLike<unknown>[] = [];
+  for (const exam of allFetchedExams || []) {
     const start = new Date(exam.start_date);
     const end = new Date(exam.end_date);
     let newStatus = exam.status;
@@ -143,15 +149,17 @@ export async function GET(request: NextRequest) {
     else if (now < start) newStatus = 'Non-Aktif';
 
     if (newStatus !== exam.status) {
-      await supabaseAdmin.from('exams').update({ status: newStatus }).eq('exam_id', exam.exam_id);
+      exam.status = newStatus;
+      statusUpdates.push(
+        supabaseAdmin.from('exams').update({ status: newStatus }).eq('exam_id', exam.exam_id)
+      );
     }
   }
 
-  const activeJenisUjian = await getActiveJenisUjian();
-
-  // Filter berdasarkan role dan jenis_ujian aktif
-  let query = supabaseAdmin.from('exams').select('*').order('created_at', { ascending: false });
-  const { data: allFetchedExams } = await query;
+  if (statusUpdates.length > 0) {
+    await Promise.all(statusUpdates);
+    invalidateExamScheduleCache();
+  }
 
   const examsForPeriod = (allFetchedExams || []).filter((e: { jenis_ujian?: string }) => {
     if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
@@ -239,6 +247,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (error) throw error;
+    invalidateExamScheduleCache();
     return NextResponse.json({ success: true, examId });
   } catch (err) {
     console.error('Create exam error:', err);
@@ -300,6 +309,7 @@ export async function PUT(request: NextRequest) {
     const { error } = await supabaseAdmin.from('exams').update(updatePayload).eq('exam_id', examId);
 
     if (error) throw error;
+    invalidateExamScheduleCache();
     return NextResponse.json({ success: true });
   } catch (err) {
     return NextResponse.json({ success: false, message: 'Gagal update ujian: ' + String(err) });
@@ -327,6 +337,8 @@ export async function DELETE(request: NextRequest) {
       await supabaseAdmin.from('logs').delete().in('exam_id', examIds);
       const { error, count } = await supabaseAdmin.from('exams').delete({ count: 'exact' }).in('exam_id', examIds);
       if (error) throw error;
+      invalidateExamScheduleCache();
+      invalidateQuestionCountCache();
       return NextResponse.json({ success: true, count: count || examIds.length, message: `${examIds.length} jadwal mapel ujian berhasil dihapus.` });
     }
 
@@ -340,6 +352,8 @@ export async function DELETE(request: NextRequest) {
         await supabaseAdmin.from('logs').delete().in('exam_id', ids);
         const { error, count } = await supabaseAdmin.from('exams').delete({ count: 'exact' }).in('exam_id', ids);
         if (error) throw error;
+        invalidateExamScheduleCache();
+        invalidateQuestionCountCache();
         return NextResponse.json({ success: true, count: count || ids.length, message: `Seluruh jadwal mapel "${subject}" (${ids.length} jadwal) berhasil dihapus.` });
       }
       return NextResponse.json({ success: false, message: `Tidak ada jadwal ujian ditemukan untuk mapel "${subject}".` }, { status: 404 });
@@ -362,6 +376,8 @@ export async function DELETE(request: NextRequest) {
       await supabaseAdmin.from('logs').delete().eq('exam_id', examId);
       const { error } = await supabaseAdmin.from('exams').delete().eq('exam_id', examId);
       if (error) throw error;
+      invalidateExamScheduleCache();
+      invalidateQuestionCountCache(examId);
 
       return NextResponse.json({ success: true, message: `Mapel ujian "${exam.subject}" (Kelas ${exam.kelas}) berhasil dihapus.` });
     }

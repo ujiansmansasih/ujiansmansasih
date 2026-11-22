@@ -2,10 +2,11 @@
 // Cek role user tanpa login penuh - untuk menentukan apakah perlu PIN atau tidak
 
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { findUserByIdForAuth } from '@/lib/auth-session';
 import { getDynamicPinInfo } from '@/lib/exam-pin';
 import { getWibDateKey } from '@/lib/timezone';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { getCachedExamWindow } from '@/lib/exam-schedule-cache';
 
 function parseKelasList(raw: unknown): string[] {
   return String(raw || '')
@@ -44,25 +45,17 @@ async function getStudentPinPhaseInfo(kelas: string): Promise<StudentPinPhaseInf
 
   const now = new Date();
   const nowWibDate = getWibDateKey(now);
-  const windowStartIso = new Date(now.getTime() - 24 * 3600_000).toISOString();
-  const windowEndIso = new Date(now.getTime() + 24 * 3600_000).toISOString();
 
-  const [activeJenisUjian, examsResult] = await Promise.all([
+  const [activeJenisUjian, allExams] = await Promise.all([
     getActiveJenisUjian(),
-    supabaseAdmin
-      .from('exams')
-      .select('exam_id, subject, kelas, start_date, end_date, status, pin, jenis_ujian')
-      .gte('start_date', windowStartIso)
-      .lte('start_date', windowEndIso)
-      .order('start_date', { ascending: true }),
+    getCachedExamWindow(),
   ]);
 
-  const { data: allExams, error } = examsResult;
-  if (error || !allExams || allExams.length === 0) {
+  if (!allExams || allExams.length === 0) {
     return { mode: 'none' };
   }
 
-  const exams = allExams.filter((e: { jenis_ujian?: string }) => {
+  const exams = allExams.filter((e: { jenis_ujian?: string | null }) => {
     if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return e.jenis_ujian === activeJenisUjian;
   });
@@ -129,32 +122,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Retry hingga 3x hanya jika terjadi error koneksi/database
-    let users = null;
-    let lastError = null;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      const { data, error } = await supabaseAdmin
-        .from('users')
-        .select('user_id, role, kelas, is_active, password')
-        .ilike('user_id', normalizedUserId)
-        .limit(1);
-      if (!error) {
-        users = data || [];
-        break;
-      }
-      lastError = error;
-      if (attempt < 3) await new Promise(r => setTimeout(r, 400 * attempt));
-    }
-
-    if (users === null) {
-      console.error('[check-role] Gagal query setelah 3x:', lastError);
+    let user = null;
+    try {
+      user = await findUserByIdForAuth(normalizedUserId, 'user_id, role, kelas, is_active, password');
+    } catch (lookupErr) {
+      console.error('[check-role] Gagal query setelah 3x:', lookupErr);
       return NextResponse.json({ success: false, message: 'Koneksi database sedang sibuk. Coba lagi.' });
     }
 
-    if (users.length === 0) {
+    if (!user) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
-
-    const user = users[0];
 
     if (user.password !== normalizedPassword) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });

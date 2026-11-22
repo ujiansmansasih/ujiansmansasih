@@ -1,7 +1,17 @@
 // src/lib/item-analysis.ts
 // Enterprise Psychometric & Item Analysis Engine (Analisis Butir Soal)
 
-import { Question } from '@/types';
+import type { Question } from '@/types';
+import {
+  evaluateQuestionScore,
+  normalizeQuestionType,
+  parseQuestionOptions,
+  resolveCorrectOptionIndices,
+  resolveMultiCorrectOptionIndices,
+  resolveStudentOptionIndices,
+  stripOptionDisplayText,
+  type QuestionEvaluation,
+} from './scoring';
 
 export interface DistractorStat {
   optionKey: string;
@@ -13,7 +23,7 @@ export interface DistractorStat {
   pctUpper: number;
   lowerSelected: number;
   pctLower: number;
-  isEffective: boolean; // Dipilih >= 5% dan lebih banyak dipilih kelompok bawah
+  isEffective: boolean; // Dipilih >= 5% dan lebih banyak/sama dipilih kelompok bawah
   statusMessage: string;
 }
 
@@ -26,7 +36,7 @@ export interface ItemAnalysisResult {
   totalParticipants: number;
   correctCount: number;
   incorrectCount: number;
-  
+
   // Tingkat Kesukaran (P-value / Difficulty Index)
   difficultyIndex: number; // 0.0 - 1.0
   difficultyLabel: 'Mudah' | 'Sedang' | 'Sukar';
@@ -56,7 +66,7 @@ export interface ExamPsychometricsSummary {
   stdDev: number;
   cronbachAlpha: number;
   reliabilityLabel: 'Sangat Tinggi' | 'Tinggi' | 'Sedang' | 'Rendah';
-  
+
   // Breakdown Kesukaran
   difficultySummary: {
     mudah: number;
@@ -85,75 +95,15 @@ export interface StudentExamResponse {
   answers: Record<string, unknown>;
 }
 
-function parseOptions(raw: unknown): Array<{ key?: string; text?: string; label?: string } | string> {
-  if (!raw) return [];
-  if (Array.isArray(raw)) return raw;
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    } catch {
-      return [];
-    }
-  }
-  return [];
+function roundTo(value: number, decimals: number): number {
+  const factor = Math.pow(10, decimals);
+  return Math.round(value * factor) / factor;
 }
 
-function normalizeOptionText(opt: unknown, index: number): { key: string; text: string } {
-  const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
-  const defaultKey = letters[index] || String(index + 1);
-
-  if (typeof opt === 'string') {
-    return { key: defaultKey, text: opt };
-  }
-  if (opt && typeof opt === 'object') {
-    const o = opt as Record<string, unknown>;
-    const key = String(o.key || o.label || defaultKey).trim();
-    const text = String(o.text || o.content || o.value || key).trim();
-    return { key, text };
-  }
-  return { key: defaultKey, text: String(opt ?? '') };
-}
-
-function isAnswerCorrect(q: Question, studentAns: unknown): boolean {
-  if (studentAns === undefined || studentAns === null || studentAns === '') return false;
-
-  const qType = String(q.type || '').toUpperCase();
-
-  if (qType === 'PG' || qType === 'BS' || qType === 'BENAR_SALAH') {
-    return String(studentAns).trim().toLowerCase() === String(q.correct_answer || '').trim().toLowerCase();
-  }
-
-  if (qType === 'PG_KOMPLEKS') {
-    let studentArr: string[] = [];
-    if (Array.isArray(studentAns)) {
-      studentArr = studentAns.map(v => String(v).trim().toLowerCase()).sort();
-    } else if (typeof studentAns === 'string') {
-      try {
-        const p = JSON.parse(studentAns);
-        if (Array.isArray(p)) studentArr = p.map(v => String(v).trim().toLowerCase()).sort();
-      } catch {
-        studentArr = studentAns.split(',').map(v => v.trim().toLowerCase()).sort();
-      }
-    }
-
-    let keyArr: string[] = [];
-    try {
-      const p = JSON.parse(q.correct_answer || '[]');
-      if (Array.isArray(p)) keyArr = p.map(v => String(v).trim().toLowerCase()).sort();
-    } catch {
-      keyArr = String(q.correct_answer || '').split(',').map(v => v.trim().toLowerCase()).sort();
-    }
-
-    if (studentArr.length !== keyArr.length) return false;
-    return studentArr.every((val, idx) => val === keyArr[idx]);
-  }
-
-  if (qType === 'JODOH' || qType === 'MENJODOHKAN' || qType === 'ISIAN') {
-    return String(studentAns).trim().toLowerCase() === String(q.correct_answer || '').trim().toLowerCase();
-  }
-
-  return false;
+function computePopulationVariance(values: number[]): number {
+  if (values.length === 0) return 0;
+  const mean = values.reduce((acc, v) => acc + v, 0) / values.length;
+  return values.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / values.length;
 }
 
 export function computeItemAnalysis(
@@ -180,28 +130,34 @@ export function computeItemAnalysis(
     };
   }
 
-  // 1. Hitung statistik skor
-  const sortedResponses = [...responses].sort((a, b) => b.score - a.score);
-  const scores = sortedResponses.map(r => r.score);
+  // 1. Hitung statistik skor peserta
+  const sortedResponses = [...responses].sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return String(a.userId || '').localeCompare(String(b.userId || ''));
+  });
+  const scores = sortedResponses.map((r) => r.score);
   const sumScore = scores.reduce((acc, v) => acc + v, 0);
-  const meanScore = Math.round((sumScore / totalParticipants) * 100) / 100;
-  
+  const meanScore = roundTo(sumScore / totalParticipants, 2);
+
   const mid = Math.floor(scores.length / 2);
-  const medianScore = scores.length % 2 !== 0 ? scores[mid] : Math.round(((scores[mid - 1] + scores[mid]) / 2) * 100) / 100;
+  const medianScore =
+    scores.length % 2 !== 0
+      ? scores[mid]
+      : roundTo((scores[mid - 1] + scores[mid]) / 2, 2);
   const maxScore = scores[0];
   const minScore = scores[scores.length - 1];
 
-  const varianceScore = scores.reduce((acc, v) => acc + Math.pow(v - meanScore, 2), 0) / totalParticipants;
-  const stdDev = Math.round(Math.sqrt(varianceScore) * 100) / 100;
+  const varianceScore = computePopulationVariance(scores);
+  const stdDev = roundTo(Math.sqrt(varianceScore), 2);
 
   // 2. Kelompok Atas (Upper 27%) dan Kelompok Bawah (Lower 27%)
   const groupSize = Math.max(1, Math.round(totalParticipants * 0.27));
   const upperGroup = sortedResponses.slice(0, groupSize);
   const lowerGroup = sortedResponses.slice(Math.max(0, totalParticipants - groupSize));
 
-  // 3. Analisis Butir Soal per nomor
+  // 3. Evaluasi seluruh soal untuk semua peserta memakai engine scoring yang sama
   const items: ItemAnalysisResult[] = [];
-  const itemVariances: number[] = [];
+  const itemScoreVectorsForAlpha: number[][] = [];
 
   let countMudah = 0;
   let countSedang = 0;
@@ -214,22 +170,32 @@ export function computeItemAnalysis(
 
   questions.forEach((q, idx) => {
     const qid = q.question_id;
+    const qType = normalizeQuestionType(q.type);
 
-    // Periksa kebenaran seluruh peserta
-    let correctCount = 0;
-    const isStudentCorrectList: boolean[] = [];
+    const evalByResponse = new Map<StudentExamResponse, QuestionEvaluation>();
+    let sumRatio = 0;
+    let hasEvaluatedResponse = false;
 
-    responses.forEach(r => {
-      const ans = r.answers?.[qid];
-      const correct = isAnswerCorrect(q, ans);
-      if (correct) correctCount += 1;
-      isStudentCorrectList.push(correct);
-    });
+    for (const r of sortedResponses) {
+      const evaluation = evaluateQuestionScore(q, r.answers?.[qid], r.answers);
+      evalByResponse.set(r, evaluation);
+      sumRatio += evaluation.ratio;
+      if (evaluation.isEvaluated) hasEvaluatedResponse = true;
+    }
 
-    const incorrectCount = totalParticipants - correctCount;
+    // Jika butir soal ikut dinilai (semua non-Esai, atau Esai yang sudah memiliki kunci/nilai manual),
+    // masukkan vektor skor poin item (dalam skala yang seragam dengan total skor mentah tes) ke Cronbach's Alpha.
+    if (qType !== 'ESAI' || hasEvaluatedResponse) {
+      itemScoreVectorsForAlpha.push(
+        sortedResponses.map((r) => evalByResponse.get(r)?.earnedPoints ?? 0)
+      );
+    }
 
-    // Tingkat Kesukaran P = B / N
-    const P = Math.round((correctCount / totalParticipants) * 1000) / 1000;
+    const correctCount = roundTo(sumRatio, 1);
+    const incorrectCount = Math.max(0, roundTo(totalParticipants - correctCount, 1));
+
+    // Tingkat Kesukaran P = rata-rata rasio kebenaran seluruh peserta
+    const P = roundTo(sumRatio / totalParticipants, 3);
     let difficultyLabel: 'Mudah' | 'Sedang' | 'Sukar' = 'Sedang';
     let difficultyColor = 'text-emerald-600 bg-emerald-50 border-emerald-200';
 
@@ -247,18 +213,18 @@ export function computeItemAnalysis(
       countSukar += 1;
     }
 
-    // Daya Pembeda D = (Bu - Bl) / n
-    let upperCorrect = 0;
-    upperGroup.forEach(r => {
-      if (isAnswerCorrect(q, r.answers?.[qid])) upperCorrect += 1;
-    });
+    // Daya Pembeda D = rata-rata rasio Kelompok Atas - rata-rata rasio Kelompok Bawah
+    let upperSumRatio = 0;
+    for (const r of upperGroup) {
+      upperSumRatio += evalByResponse.get(r)?.ratio ?? 0;
+    }
 
-    let lowerCorrect = 0;
-    lowerGroup.forEach(r => {
-      if (isAnswerCorrect(q, r.answers?.[qid])) lowerCorrect += 1;
-    });
+    let lowerSumRatio = 0;
+    for (const r of lowerGroup) {
+      lowerSumRatio += evalByResponse.get(r)?.ratio ?? 0;
+    }
 
-    const D = Math.round(((upperCorrect - lowerCorrect) / groupSize) * 1000) / 1000;
+    const D = roundTo((upperSumRatio - lowerSumRatio) / groupSize, 3);
 
     let discriminationLabel: 'Sangat Baik' | 'Baik' | 'Cukup' | 'Jelek / Ditolak' = 'Baik';
     let discriminationColor = 'text-emerald-600';
@@ -304,42 +270,55 @@ export function computeItemAnalysis(
       recommendationColor = 'text-rose-700 bg-rose-100/70 border-rose-300';
     }
 
-    // Variansi item untuk Cronbach Alpha: p * q
-    const p_item = correctCount / totalParticipants;
-    const q_item = 1 - p_item;
-    itemVariances.push(p_item * q_item);
-
-    // 4. Analisis Pengecoh (Distractor Analysis untuk Pilihan Ganda)
-    const rawOptions = parseOptions(q.options);
+    // 4. Analisis Pengecoh (PG dan PG_KOMPLEKS)
+    const normalizedOptions = parseQuestionOptions(q.options);
     const distractors: DistractorStat[] = [];
 
-    if (q.type === 'PG' && rawOptions.length > 0) {
-      rawOptions.forEach((rawOpt, optIdx) => {
-        const { key, text } = normalizeOptionText(rawOpt, optIdx);
-        const isKeyCorrect = key.toLowerCase() === String(q.correct_answer || '').trim().toLowerCase();
+    if ((qType === 'PG' || qType === 'PG_KOMPLEKS') && normalizedOptions.length > 0) {
+      const isMulti = qType === 'PG_KOMPLEKS';
+      const correctIndices = new Set(
+        isMulti
+          ? resolveMultiCorrectOptionIndices(normalizedOptions, q.correct_answer)
+          : resolveCorrectOptionIndices(normalizedOptions, q.correct_answer)
+      );
 
-        let selectedTotal = 0;
-        let selectedUpper = 0;
-        let selectedLower = 0;
+      const totalCounts = new Array<number>(normalizedOptions.length).fill(0);
+      const upperCounts = new Array<number>(normalizedOptions.length).fill(0);
+      const lowerCounts = new Array<number>(normalizedOptions.length).fill(0);
 
-        responses.forEach(r => {
-          const ans = String(r.answers?.[qid] || '').trim().toUpperCase();
-          if (ans === key.toUpperCase()) selectedTotal += 1;
-        });
+      for (const r of sortedResponses) {
+        const selected = evalByResponse.get(r)?.selectedOptionIndices
+          ?? resolveStudentOptionIndices(normalizedOptions, r.answers?.[qid], isMulti);
+        for (const optIdx of selected) {
+          if (optIdx >= 0 && optIdx < totalCounts.length) totalCounts[optIdx] += 1;
+        }
+      }
 
-        upperGroup.forEach(r => {
-          const ans = String(r.answers?.[qid] || '').trim().toUpperCase();
-          if (ans === key.toUpperCase()) selectedUpper += 1;
-        });
+      for (const r of upperGroup) {
+        const selected = evalByResponse.get(r)?.selectedOptionIndices
+          ?? resolveStudentOptionIndices(normalizedOptions, r.answers?.[qid], isMulti);
+        for (const optIdx of selected) {
+          if (optIdx >= 0 && optIdx < upperCounts.length) upperCounts[optIdx] += 1;
+        }
+      }
 
-        lowerGroup.forEach(r => {
-          const ans = String(r.answers?.[qid] || '').trim().toUpperCase();
-          if (ans === key.toUpperCase()) selectedLower += 1;
-        });
+      for (const r of lowerGroup) {
+        const selected = evalByResponse.get(r)?.selectedOptionIndices
+          ?? resolveStudentOptionIndices(normalizedOptions, r.answers?.[qid], isMulti);
+        for (const optIdx of selected) {
+          if (optIdx >= 0 && optIdx < lowerCounts.length) lowerCounts[optIdx] += 1;
+        }
+      }
 
-        const pctTotal = Math.round((selectedTotal / totalParticipants) * 1000) / 10;
-        const pctUpper = Math.round((selectedUpper / groupSize) * 1000) / 10;
-        const pctLower = Math.round((selectedLower / groupSize) * 1000) / 10;
+      normalizedOptions.forEach((opt, optIdx) => {
+        const isKeyCorrect = correctIndices.has(optIdx);
+        const selectedTotal = totalCounts[optIdx];
+        const selectedUpper = upperCounts[optIdx];
+        const selectedLower = lowerCounts[optIdx];
+
+        const pctTotal = roundTo((selectedTotal / totalParticipants) * 100, 1);
+        const pctUpper = roundTo((selectedUpper / groupSize) * 100, 1);
+        const pctLower = roundTo((selectedLower / groupSize) * 100, 1);
 
         let isEffective = false;
         let statusMessage = '';
@@ -347,26 +326,23 @@ export function computeItemAnalysis(
         if (isKeyCorrect) {
           isEffective = true;
           statusMessage = 'Kunci Jawaban';
+        } else if (pctTotal >= 5.0 && selectedLower >= selectedUpper) {
+          isEffective = true;
+          statusMessage = 'Berfungsi Baik';
+        } else if (pctTotal === 0) {
+          isEffective = false;
+          statusMessage = 'Tidak Berfungsi (0% Pemilih)';
+        } else if (selectedUpper > selectedLower) {
+          isEffective = false;
+          statusMessage = 'Menyesatkan (Lebih banyak dipilih siswa pandai)';
         } else {
-          // Pengecoh baik jika dipilih minimal 5% peserta dan lebih banyak dipilih kelompok bawah
-          if (pctTotal >= 5.0 && selectedLower >= selectedUpper) {
-            isEffective = true;
-            statusMessage = 'Berfungsi Baik';
-          } else if (pctTotal === 0) {
-            isEffective = false;
-            statusMessage = 'Tidak Berfungsi (0% Pemilih)';
-          } else if (selectedUpper > selectedLower) {
-            isEffective = false;
-            statusMessage = 'Menyesatkan (Lebih banyak dipilih siswa pandai)';
-          } else {
-            isEffective = false;
-            statusMessage = 'Kurang Efektif (< 5% Pemilih)';
-          }
+          isEffective = false;
+          statusMessage = 'Kurang Efektif (< 5% Pemilih)';
         }
 
         distractors.push({
-          optionKey: key,
-          optionText: text,
+          optionKey: opt.key,
+          optionText: stripOptionDisplayText(opt.rawText) || opt.key,
           isCorrect: isKeyCorrect,
           totalSelected: selectedTotal,
           pctTotal,
@@ -381,7 +357,11 @@ export function computeItemAnalysis(
     }
 
     // Potong cuplikan soal agar ringkas di tabel
-    const plainContent = (q.content || '').replace(/<[^>]*>?/gm, '').replace(/\s+/g, ' ').trim();
+    const plainContent = (q.content || '')
+      .replace(/<[^>]*>?/gm, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     const contentSnippet = plainContent.length > 85 ? plainContent.substring(0, 85) + '...' : plainContent;
 
     items.push({
@@ -406,12 +386,23 @@ export function computeItemAnalysis(
     });
   });
 
-  // 5. Hitung Reliabilitas Cronbach's Alpha / KR-20
-  const sumItemVariance = itemVariances.reduce((acc, v) => acc + v, 0);
+  // 5. Hitung Reliabilitas Cronbach's Alpha menggunakan skala poin item yang konsisten
   let cronbachAlpha = 0;
-  if (totalQuestions > 1 && varianceScore > 0) {
-    const alphaRaw = (totalQuestions / (totalQuestions - 1)) * (1 - (sumItemVariance / varianceScore));
-    cronbachAlpha = Math.max(0, Math.min(1, Math.round(alphaRaw * 1000) / 1000));
+  const k = itemScoreVectorsForAlpha.length;
+  if (k > 1 && totalParticipants > 1) {
+    const sumItemVariance = itemScoreVectorsForAlpha.reduce(
+      (acc, vec) => acc + computePopulationVariance(vec),
+      0
+    );
+    const totalRawScores = sortedResponses.map((_, studentIdx) =>
+      itemScoreVectorsForAlpha.reduce((acc, vec) => acc + vec[studentIdx], 0)
+    );
+    const totalRawVariance = computePopulationVariance(totalRawScores);
+
+    if (totalRawVariance > 0) {
+      const alphaRaw = (k / (k - 1)) * (1 - sumItemVariance / totalRawVariance);
+      cronbachAlpha = Math.max(0, Math.min(1, roundTo(alphaRaw, 3)));
+    }
   }
 
   let reliabilityLabel: 'Sangat Tinggi' | 'Tinggi' | 'Sedang' | 'Rendah' = 'Sedang';

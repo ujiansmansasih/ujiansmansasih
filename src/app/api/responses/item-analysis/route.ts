@@ -54,31 +54,47 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Soal ujian belum tersedia.' }, { status: 404 });
     }
 
-    // Ambil response siswa
-    let query = supabaseAdmin
+    // Ambil response siswa yang sudah mengumpulkan / selesai / curang (abaikan sesi In Progress)
+    const { data: rawResponses, error: respErr } = await supabaseAdmin
       .from('responses')
       .select('response_id, user_id, score, answers_json, status')
       .eq('exam_id', examID);
 
-    const { data: responses, error: respErr } = await query;
     if (respErr) {
       return NextResponse.json({ error: 'Gagal memuat respon siswa.' }, { status: 500 });
     }
 
-    // Ambil data users untuk nama & kelas
-    const userIds = Array.from(new Set((responses || []).map(r => r.user_id)));
-    const { data: usersData } = await supabaseAdmin
-      .from('users')
-      .select('user_id, nama, kelas')
-      .in('user_id', userIds.length > 0 ? userIds : ['dummy']);
+    const responses = (rawResponses || []).filter(
+      (r) => String(r.status || '').trim().toLowerCase() !== 'in progress'
+    );
 
+    // Ambil data users untuk nama & kelas secara bertahap (maks 200 per batch)
+    const userIds = Array.from(new Set(responses.map(r => String(r.user_id || '').trim()).filter(Boolean)));
     const userMap = new Map<string, { nama: string; kelas: string }>();
-    (usersData || []).forEach(u => {
-      userMap.set(u.user_id, { nama: u.nama, kelas: u.kelas });
-    });
+
+    if (userIds.length > 0) {
+      const CHUNK_SIZE = 200;
+      const chunks: string[][] = [];
+      for (let i = 0; i < userIds.length; i += CHUNK_SIZE) {
+        chunks.push(userIds.slice(i, i + CHUNK_SIZE));
+      }
+      const userResults = await Promise.all(
+        chunks.map((chunk) =>
+          supabaseAdmin
+            .from('users')
+            .select('user_id, nama, kelas')
+            .in('user_id', chunk)
+        )
+      );
+      for (const res of userResults) {
+        for (const u of res.data || []) {
+          userMap.set(u.user_id, { nama: u.nama, kelas: u.kelas });
+        }
+      }
+    }
 
     // Format respon siswa
-    let studentResponses: StudentExamResponse[] = (responses || [])
+    let studentResponses: StudentExamResponse[] = responses
       .map(r => {
         const u = userMap.get(r.user_id) || { nama: r.user_id, kelas: '-' };
         let answersObj: Record<string, unknown> = {};

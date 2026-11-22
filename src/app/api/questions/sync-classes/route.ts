@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { invalidateExamScheduleCache, invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -136,6 +137,9 @@ export async function POST(request: NextRequest) {
     if (replacedCount > 0) summaryParts.push(`${replacedCount} soal versi lama digantikan`);
     if (insertedCount > 0) summaryParts.push(`${insertedCount} soal baru ditambahkan`);
     if (addedToSourceCount > 0) summaryParts.push(`${addedToSourceCount} kelas digabungkan`);
+
+    invalidateExamScheduleCache();
+    invalidateQuestionCountCache();
 
     return NextResponse.json({
       success: true,

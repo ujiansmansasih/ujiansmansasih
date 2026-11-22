@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
 
 async function verifyStaff(userID: string, token: string) {
   return verifySessionUser(userID, token, {
@@ -86,6 +87,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (error) throw error;
+    invalidateQuestionCountCache(examId);
     return NextResponse.json({ success: true, questionId });
   } catch (err) {
     return NextResponse.json({ success: false, message: 'Gagal menambah soal: ' + String(err) });
@@ -153,6 +155,7 @@ export async function DELETE(request: NextRequest) {
         .delete({ count: 'exact' })
         .eq('exam_id', examId);
       if (error) throw error;
+      invalidateQuestionCountCache(examId);
       return NextResponse.json({ success: true, count: count || 0, message: 'Semua soal dalam ujian berhasil dihapus.' });
     }
 
@@ -163,6 +166,7 @@ export async function DELETE(request: NextRequest) {
         .delete({ count: 'exact' })
         .in('question_id', questionIds);
       if (error) throw error;
+      invalidateQuestionCountCache(examId || undefined);
       return NextResponse.json({ success: true, count: count || questionIds.length, message: `${questionIds.length} soal berhasil dihapus.` });
     }
 
@@ -173,6 +177,7 @@ export async function DELETE(request: NextRequest) {
         .delete()
         .eq('question_id', questionId);
       if (error) throw error;
+      invalidateQuestionCountCache(examId || undefined);
       return NextResponse.json({ success: true, message: 'Soal berhasil dihapus.' });
     }
 

@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { invalidateExamScheduleCache, invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
 
 function parseRequiredPoint(raw: unknown): number | null {
   const parsed = parseFloat(String(raw ?? '').replace(',', '.'));
@@ -222,6 +223,9 @@ export async function POST(request: NextRequest) {
     } catch (e) {
       console.warn('Gagal migrasi riwayat sesi siswa:', e);
     }
+
+    invalidateExamScheduleCache();
+    invalidateQuestionCountCache(newExamId);
 
     return NextResponse.json({
       success: true,

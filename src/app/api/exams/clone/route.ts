@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { normalizePinSeed } from '@/lib/exam-pin';
 import { getActiveJenisUjian } from '@/lib/jenis-ujian';
+import { invalidateExamScheduleCache } from '@/lib/exam-schedule-cache';
 
 export async function POST(request: NextRequest) {
   try {
@@ -71,6 +72,7 @@ export async function POST(request: NextRequest) {
     if (insertExamError) {
       throw insertExamError;
     }
+    invalidateExamScheduleCache();
 
     // 4. Ambil dan gandakan butir soal dari ujian sumber
     const { data: sourceQuestions, error: qError } = await supabaseAdmin

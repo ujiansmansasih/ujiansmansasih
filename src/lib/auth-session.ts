@@ -28,7 +28,87 @@ type VerifySessionOptions = {
   denyRoles?: string[];
 };
 
+export type AuthLookupUser = {
+  user_id: string;
+  nama?: string;
+  password: string;
+  role: string;
+  kelas: string | null;
+  nip?: string | null;
+  nis?: string | null;
+  session_token?: string | null;
+  is_active: boolean | null;
+};
+
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
+function pickExactOrCaseInsensitiveUser(
+  rows: AuthLookupUser[],
+  normalizedUserId: string
+): AuthLookupUser | null {
+  if (rows.length === 0) return null;
+  const exact = rows.find((row) => String(row.user_id || '') === normalizedUserId);
+  if (exact) return exact;
+  const lowerTarget = normalizedUserId.toLowerCase();
+  return rows.find((row) => String(row.user_id || '').toLowerCase() === lowerTarget) || null;
+}
+
+/**
+ * Mencari user berdasarkan `user_id` secara aman dan hemat resource:
+ * 1) Menggunakan B-tree index (`user_id IN (...)`) untuk kasus exact/UPPER/lower tanpa wildcard LIKE.
+ * 2) Hanya fallback ke escaped `ILIKE` + verifikasi eksak di JS apabila ID bertipe mixed-case.
+ */
+export async function findUserByIdForAuth(
+  userId: string,
+  selectColumns: string,
+  options: { attempts?: number; baseDelayMs?: number } = {}
+): Promise<AuthLookupUser | null> {
+  const uid = String(userId || '').trim();
+  if (!uid) return null;
+
+  const maxAttempts = Math.max(1, options.attempts ?? 3);
+  const baseDelayMs = Math.max(150, options.baseDelayMs ?? 400);
+  const caseCandidates = Array.from(new Set([uid, uid.toUpperCase(), uid.toLowerCase()]));
+
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const { data, error } = await supabaseAdmin
+      .from('users')
+      .select(selectColumns)
+      .in('user_id', caseCandidates)
+      .limit(3);
+
+    if (!error) {
+      const matched = pickExactOrCaseInsensitiveUser((data || []) as unknown as AuthLookupUser[], uid);
+      if (matched) return matched;
+
+      const { data: fallbackData, error: fallbackError } = await supabaseAdmin
+        .from('users')
+        .select(selectColumns)
+        .ilike('user_id', escapeLikePattern(uid))
+        .limit(5);
+
+      if (!fallbackError) {
+        return pickExactOrCaseInsensitiveUser((fallbackData || []) as unknown as AuthLookupUser[], uid);
+      }
+
+      lastError = fallbackError;
+    } else {
+      lastError = error;
+    }
+
+    if (attempt < maxAttempts) {
+      await delay(baseDelayMs * attempt);
+    }
+  }
+
+  throw new Error(`Gagal mencari user auth: ${String(lastError)}`);
+}
 
 function isRoleAndStatusAllowed(user: SessionUser, options: VerifySessionOptions): VerifySessionFailureReason | null {
   if (options.requireActive && !user.is_active) return 'inactive';
