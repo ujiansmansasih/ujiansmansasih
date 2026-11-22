@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
+import { extractJenjangKelas, parseClassCsv } from '@/lib/class-utils';
 import {
   extractConfigMap,
   getJenisUjianShortLabel,
@@ -32,6 +33,7 @@ type SupervisiRecord = {
   items: SupervisiItemsMap;
   total_score: number;
   max_score: number;
+  supervisi_kelas?: string;
   supervisi_place: string;
   supervisi_date: string | null;
   feedback_text: string;
@@ -109,6 +111,8 @@ export default function SupervisiUjianPage() {
   const [saving, setSaving] = useState(false);
   const [downloadingDoc, setDownloadingDoc] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [supervisiKelas, setSupervisiKelas] = useState('');
+  const [configClasses, setConfigClasses] = useState<string[]>([]);
   const [supervisiPlace, setSupervisiPlace] = useState('');
   const [supervisiDate, setSupervisiDate] = useState('');
   const [feedbackText, setFeedbackText] = useState('');
@@ -122,6 +126,40 @@ export default function SupervisiUjianPage() {
     () => teachers.find((teacher) => teacher.user_id === selectedTeacherId) || null,
     [teachers, selectedTeacherId]
   );
+  const kelasIdentityOptions = useMemo(() => {
+    const teacherRaw = selectedTeacher?.kelas && selectedTeacher.kelas !== '-' ? selectedTeacher.kelas : '';
+    const teacherTokens = parseClassCsv(teacherRaw);
+    const baseJenjang = ['X', 'XI', 'XII'];
+    const teacherJenjang = teacherTokens
+      .map((item) => extractJenjangKelas(item))
+      .filter((item): item is 'X' | 'XI' | 'XII' => Boolean(item));
+    const configJenjang = configClasses
+      .map((item) => extractJenjangKelas(item))
+      .filter((item): item is 'X' | 'XI' | 'XII' => Boolean(item));
+
+    const combined = Array.from(
+      new Set([
+        ...baseJenjang,
+        ...teacherJenjang,
+        ...configJenjang,
+        ...teacherTokens,
+      ])
+    ).filter(Boolean);
+
+    const priority = (val: string) => {
+      if (val === 'X') return 0;
+      if (val === 'XI') return 1;
+      if (val === 'XII') return 2;
+      return 3;
+    };
+
+    return combined.sort((a, b) => {
+      const pa = priority(a);
+      const pb = priority(b);
+      if (pa !== pb) return pa - pb;
+      return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+    });
+  }, [selectedTeacher, configClasses]);
   const selectedRecord = selectedTeacherId ? recordsByTeacher[selectedTeacherId] || null : null;
   const componentScores = useMemo(() => {
     return SUPERVISI_COMPONENTS.map((component) => {
@@ -171,6 +209,7 @@ export default function SupervisiUjianPage() {
   useEffect(() => {
     if (!selectedTeacherId) {
       setFormItems(buildDefaultSupervisiItems());
+      setSupervisiKelas('');
       setSupervisiPlace('');
       setSupervisiDate('');
       setFeedbackText('');
@@ -179,11 +218,25 @@ export default function SupervisiUjianPage() {
     }
     const existing = recordsByTeacher[selectedTeacherId];
     setFormItems(existing ? normalizeSupervisiItems(existing.items) : buildDefaultSupervisiItems());
+    const teacherObj = teachers.find((teacher) => teacher.user_id === selectedTeacherId);
+    const teacherTokens = parseClassCsv(teacherObj?.kelas && teacherObj.kelas !== '-' ? teacherObj.kelas : '');
+    const teacherJenjangList = Array.from(
+      new Set(
+        teacherTokens
+          .map((item) => extractJenjangKelas(item))
+          .filter((item): item is 'X' | 'XI' | 'XII' => Boolean(item))
+      )
+    );
+    const defaultKelas =
+      existing?.supervisi_kelas ||
+      (teacherJenjangList.length === 1 ? teacherJenjangList[0] : '') ||
+      (teacherObj?.kelas && teacherObj.kelas !== '-' ? teacherObj.kelas : '');
+    setSupervisiKelas(defaultKelas);
     setSupervisiPlace(existing?.supervisi_place || '');
     setSupervisiDate(existing?.supervisi_date || '');
     setFeedbackText(existing?.feedback_text || '');
     setFollowUpText(existing?.follow_up_text || '');
-  }, [selectedTeacherId, recordsByTeacher]);
+  }, [selectedTeacherId, recordsByTeacher, teachers]);
 
   async function loadData(currentSession: SessionUser) {
     setLoading(true);
@@ -203,6 +256,10 @@ export default function SupervisiUjianPage() {
         const activeJenis = resolveActiveJenisUjian(cfgMap);
         setExamShortLabel(getJenisUjianShortLabel(activeJenis));
         setSchoolName(pickNonEmptyString(cfgMap.app_name, 'SMA NEGERI 1 SUMBERASIH'));
+        const listKelasRaw = Array.isArray(cfgPayload?.listKelas)
+          ? cfgPayload.listKelas
+          : parseClassCsv(cfgMap.list_kelas || '');
+        setConfigClasses(listKelasRaw.map((item: unknown) => String(item || '').trim()).filter(Boolean));
       }
       const data = (await res.json()) as SupervisiLoadResponse;
       if (!res.ok || !data.success) {
@@ -284,6 +341,7 @@ export default function SupervisiUjianPage() {
           token: session.token,
           teacherUserId: selectedTeacherId,
           items: formItems,
+          supervisiKelas,
           supervisiPlace,
           supervisiDate,
           feedbackText,
@@ -324,6 +382,7 @@ export default function SupervisiUjianPage() {
           userID: session.userID,
           token: session.token,
           teacherUserId: selectedTeacherId,
+          selectedKelas: supervisiKelas,
         }),
       });
       if (!res.ok) {
@@ -494,9 +553,29 @@ export default function SupervisiUjianPage() {
                 <span className="text-slate-500 font-semibold flex-shrink-0">Mapel:</span>
                 <span className="text-slate-800 truncate">{selectedTeacher?.mapel || '-'}</span>
               </div>
-              <div className="flex items-baseline gap-1.5 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-slate-500 font-semibold flex-shrink-0">Kelas:</span>
-                <span className="text-slate-800 truncate">{selectedTeacher?.kelas || '-'}</span>
+                {canEdit ? (
+                  <select
+                    aria-label="Pilih Kelas Identitas Supervisi"
+                    value={supervisiKelas}
+                    onChange={(e) => setSupervisiKelas(e.target.value)}
+                    className="input-modern h-7 text-xs py-0.5 px-2 max-w-[180px] font-medium"
+                  >
+                    <option value="">
+                      {selectedTeacher?.kelas && selectedTeacher.kelas !== '-'
+                        ? `Semua (${selectedTeacher.kelas})`
+                        : 'Pilih Kelas'}
+                    </option>
+                    {kelasIdentityOptions.map((kelasOpt) => (
+                      <option key={kelasOpt} value={kelasOpt}>
+                        Kelas {kelasOpt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="text-slate-800 truncate">{selectedRecord?.supervisi_kelas || selectedTeacher?.kelas || '-'}</span>
+                )}
               </div>
               <div className="flex items-baseline gap-1.5 min-w-0">
                 <span className="text-slate-500 font-semibold flex-shrink-0">Penilai:</span>

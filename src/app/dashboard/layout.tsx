@@ -61,13 +61,13 @@ const menuGuru = [
 ];
 const menuKepalaSekolah = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
-  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal' },
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
+  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal' },
+  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal' },
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Ujian' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
-  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal' },
 ];
 const SUPER_COMPACT_ROUTES = new Set([
   '/dashboard',
@@ -328,10 +328,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         ))}
       </nav>
 
-      {/* Sidebar Footer: User Avatar & Logout */}
+      {/* Sidebar Footer: Mobile User Avatar & Logout (desktop sudah ada di pojok kanan atas) */}
       <div className="px-2 py-2 border-t border-white/15 space-y-1.5">
         <div
-          className={`flex items-center gap-2 px-2 py-1.5 rounded-xl bg-white/10 border border-white/10 ${collapsed ? 'justify-center px-0' : ''}`}
+          className={`lg:hidden flex items-center gap-2 px-2 py-1.5 rounded-xl bg-white/10 border border-white/10 ${collapsed ? 'justify-center px-0' : ''}`}
           title={session ? `${session.username} (${session.role})` : ''}
         >
           <div className="w-7 h-7 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-full flex items-center justify-center shadow-sm ring-1 ring-white/30 flex-shrink-0">

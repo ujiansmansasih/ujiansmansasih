@@ -115,6 +115,13 @@ function normalizeDateOnly(raw: unknown): string | null {
   return value;
 }
 
+function extractSupervisiMetaKelas(itemsJson: unknown): string {
+  if (!itemsJson || typeof itemsJson !== 'object' || Array.isArray(itemsJson)) return '';
+  const meta = (itemsJson as { _meta?: unknown })._meta;
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return '';
+  return normalizeText((meta as { kelas?: unknown }).kelas);
+}
+
 function mapRecord(row: SupervisiRow) {
   const items = normalizeSupervisiItems(row.items_json);
   const summary = computeSupervisiSummary(items);
@@ -126,6 +133,7 @@ function mapRecord(row: SupervisiRow) {
     items,
     total_score: Number(row.total_score || summary.totalScore),
     max_score: Number(row.max_score || summary.maxScore),
+    supervisi_kelas: extractSupervisiMetaKelas(row.items_json),
     supervisi_place: normalizeText(row.supervisi_place),
     supervisi_date: normalizeDateOnly(row.supervisi_date),
     feedback_text: normalizeText(row.feedback_text),
@@ -214,6 +222,7 @@ export async function POST(request: NextRequest) {
     const token = normalizeText(body.token);
     const teacherUserId = normalizeText(body.teacherUserId);
     const rawItems = body.items;
+    const supervisiKelas = normalizeText(body.supervisiKelas);
     const supervisiPlace = normalizeText(body.supervisiPlace);
     const supervisiDate = normalizeDateOnly(body.supervisiDate);
     const feedbackText = normalizeText(body.feedbackText);
@@ -255,12 +264,17 @@ export async function POST(request: NextRequest) {
     const summary = computeSupervisiSummary(items);
     const now = new Date().toISOString();
 
+    const itemsJsonToStore: Record<string, unknown> = {
+      ...(items as Record<string, unknown>),
+      ...(supervisiKelas ? { _meta: { kelas: supervisiKelas } } : {}),
+    };
+
     const payload = {
       teacher_user_id: teacherUserId,
       teacher_name: teacherName,
       assessor_user_id: sessionUser.user_id,
       assessor_name: assessorName,
-      items_json: items as SupervisiItemsMap,
+      items_json: itemsJsonToStore as SupervisiItemsMap,
       total_score: summary.totalScore,
       max_score: summary.maxScore,
       supervisi_place: supervisiPlace,
