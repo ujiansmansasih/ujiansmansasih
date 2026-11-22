@@ -53,6 +53,7 @@ const menuAdmin = [
 const menuGuru = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
+  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal' },
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
   { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
