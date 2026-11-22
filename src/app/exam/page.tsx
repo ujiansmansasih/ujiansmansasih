@@ -351,12 +351,22 @@ export default function ExamPage() {
           `/api/exams/questions?examID=${s.examData!.id}&userID=${s.userID}&token=${s.token}`,
           { cache: 'no-store' }
         );
+
+        // Jika server sibuk / rate limited saat pembukaan soal serentak, retry otomatis dengan backoff
+        if ((res.status === 429 || res.status >= 500) && retryCount < 3) {
+          const retryDelayMs = 900 * Math.pow(2, retryCount) + Math.floor(Math.random() * 600);
+          retryTimeout = setTimeout(() => {
+            if (!isCancelled) void fetchQuestions(retryCount + 1);
+          }, retryDelayMs);
+          return;
+        }
+
         const d = await res.json();
 
         // Jika sesi belum tersimpan di DB, retry hingga 2x.
         if (d.error && String(d.error).includes('Sesi') && retryCount < 2) {
           retryTimeout = setTimeout(() => {
-            void fetchQuestions(retryCount + 1);
+            if (!isCancelled) void fetchQuestions(retryCount + 1);
           }, 1500);
           return;
         }
@@ -449,6 +459,13 @@ export default function ExamPage() {
           setLoading(false);
         }
       } catch {
+        if (retryCount < 3 && !isCancelled) {
+          const retryDelayMs = 1000 * Math.pow(2, retryCount) + Math.floor(Math.random() * 500);
+          retryTimeout = setTimeout(() => {
+            if (!isCancelled) void fetchQuestions(retryCount + 1);
+          }, retryDelayMs);
+          return;
+        }
         if (!isCancelled) {
           setLoadError('Koneksi bermasalah. Menjalankan mode pemulihan lokal, data akan tersinkron saat online.');
           setLoading(false);
@@ -954,6 +971,11 @@ export default function ExamPage() {
   async function handleAutoSubmit() {
     if (deadlineHandledRef.current || submittingRef.current || kickedOutRef.current) return;
     deadlineHandledRef.current = true;
+    // Sebar auto-submit serentak 0-2.5 detik agar ratusan perangkat tidak memukul endpoint bersamaan
+    const jitterMs = Math.floor(Math.random() * 2500);
+    if (jitterMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, jitterMs));
+    }
     const ok = await doSubmit(
       'Completed',
       '[Waktu] Waktu ujian habis! Semua jawaban yang sudah Anda isi telah dikumpulkan otomatis.'
@@ -982,68 +1004,84 @@ export default function ExamPage() {
     if (syncRef.current) clearTimeout(syncRef.current);
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
 
-    try {
-      const res = await fetch('/api/responses/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userID: s.userID,
-          examID: s.examData.id,
-          token: s.token,
-          answers: answersRef.current,
-          customStatus: status,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        if (timerRef.current) clearInterval(timerRef.current);
-        clearExamRecoveryCache(s);
-        const updSession = { ...s, viewResultsOnly: true, showExamResult: true };
-        sessionStorage.setItem('ujianSession', JSON.stringify(updSession));
-        sessionStorage.setItem('lastScore', String(data.score));
-        if (postSubmitMessage) alert(postSubmitMessage);
-        router.replace('/exam/result');
-        return true;
-      }
-
-      const code = String(data?.code || '');
-      if (code === 'SESSION_INVALID') {
-        const didLogout = handleSessionLogoutSignal(
-          { reason: 'invalid_session', message: data.message },
-          'Sesi ujian tidak valid. Silakan login ulang.'
-        );
-        if (!didLogout) {
-          alert('Verifikasi sesi belum stabil. Jawaban tetap disimpan lokal, silakan coba kumpulkan lagi beberapa saat.');
-          submittingRef.current = false;
-          setSubmitting(false);
-        }
-        return false;
-      }
-      if (code === 'EXAM_ACCESS_BLOCKED') {
-        if (timerRef.current) clearInterval(timerRef.current);
-        forceLogoutToLogin(String(data.message || 'Akses ujian ditutup karena pelanggaran.'), 'blocked_curang');
-        return false;
-      }
-      alert('Gagal mengumpulkan: ' + String(data.message || 'Terjadi kesalahan.'));
-      submittingRef.current = false;
-      setSubmitting(false);
-      return false;
-    } catch {
-      hasUnsyncedChangesRef.current = true;
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        localStorage.setItem(keys.pendingSyncKey, JSON.stringify({
-          answers: answersRef.current,
-          savedAt: new Date().toISOString(),
-        }));
+        const res = await fetch('/api/responses/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userID: s.userID,
+            examID: s.examData.id,
+            token: s.token,
+            answers: answersRef.current,
+            customStatus: status,
+          }),
+        });
+
+        if ((res.status === 429 || res.status >= 500) && attempt < maxAttempts) {
+          const backoffMs = 1000 * attempt + Math.floor(Math.random() * 600);
+          await new Promise((resolve) => setTimeout(resolve, backoffMs));
+          continue;
+        }
+
+        const data = await res.json();
+        if (data.success) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          clearExamRecoveryCache(s);
+          const updSession = { ...s, viewResultsOnly: true, showExamResult: true };
+          sessionStorage.setItem('ujianSession', JSON.stringify(updSession));
+          sessionStorage.setItem('lastScore', String(data.score));
+          if (postSubmitMessage) alert(postSubmitMessage);
+          router.replace('/exam/result');
+          return true;
+        }
+
+        const code = String(data?.code || '');
+        if (code === 'SESSION_INVALID') {
+          const didLogout = handleSessionLogoutSignal(
+            { reason: 'invalid_session', message: data.message },
+            'Sesi ujian tidak valid. Silakan login ulang.'
+          );
+          if (!didLogout) {
+            alert('Verifikasi sesi belum stabil. Jawaban tetap disimpan lokal, silakan coba kumpulkan lagi beberapa saat.');
+            submittingRef.current = false;
+            setSubmitting(false);
+          }
+          return false;
+        }
+        if (code === 'EXAM_ACCESS_BLOCKED') {
+          if (timerRef.current) clearInterval(timerRef.current);
+          forceLogoutToLogin(String(data.message || 'Akses ujian ditutup karena pelanggaran.'), 'blocked_curang');
+          return false;
+        }
+        alert('Gagal mengumpulkan: ' + String(data.message || 'Terjadi kesalahan.'));
+        submittingRef.current = false;
+        setSubmitting(false);
+        return false;
       } catch {
-        // Abaikan jika storage penuh.
+        if (attempt < maxAttempts) {
+          const backoffMs = 1000 * attempt + Math.floor(Math.random() * 600);
+          await new Promise((resolve) => setTimeout(resolve, backoffMs));
+          continue;
+        }
       }
-      setSyncStatus('offline');
-      alert('Koneksi bermasalah saat mengumpulkan. Jawaban tetap tersimpan lokal; silakan coba kumpulkan lagi saat online.');
-      submittingRef.current = false;
-      setSubmitting(false);
-      return false;
     }
+
+    hasUnsyncedChangesRef.current = true;
+    try {
+      localStorage.setItem(keys.pendingSyncKey, JSON.stringify({
+        answers: answersRef.current,
+        savedAt: new Date().toISOString(),
+      }));
+    } catch {
+      // Abaikan jika storage penuh.
+    }
+    setSyncStatus('offline');
+    alert('Koneksi bermasalah saat mengumpulkan. Jawaban tetap tersimpan lokal; silakan coba kumpulkan lagi saat online.');
+    submittingRef.current = false;
+    setSubmitting(false);
+    return false;
   }
 
   function toggleFlag(qid: string) {
@@ -1053,6 +1091,14 @@ export default function ExamPage() {
       return nf;
     });
   }
+
+  useEffect(() => {
+    const nextImg = questions[currentIdx + 1]?.image_url;
+    if (nextImg && typeof window !== 'undefined') {
+      const preloader = new window.Image();
+      preloader.src = nextImg;
+    }
+  }, [currentIdx, questions]);
 
   useEffect(() => {
     if (!session?.examData) return;

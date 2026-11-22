@@ -3,6 +3,7 @@
 
 import { supabaseAdmin } from '@/lib/supabase';
 import { calculateScore } from '@/lib/scoring';
+import { getCachedScoringQuestions } from '@/lib/exam-schedule-cache';
 import { Question } from '@/types';
 
 export interface HardDeadlineInfo {
@@ -74,15 +75,11 @@ export async function finalizeResponseWithScoring(params: {
 
   let questions = preloadedQuestions;
   if (!questions) {
-    const { data, error: qErr } = await supabaseAdmin
-      .from('questions')
-      .select('*')
-      .eq('exam_id', examID);
-
-    if (qErr || !data) {
+    const data = await getCachedScoringQuestions(examID);
+    if (!data) {
       throw new Error('Gagal memuat soal untuk penilaian deadline.');
     }
-    questions = data as Question[];
+    questions = data as unknown as Question[];
   }
 
   const { score } = calculateScore(questions, answers);

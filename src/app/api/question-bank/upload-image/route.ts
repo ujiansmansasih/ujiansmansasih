@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
       .from(BUCKET)
       .upload(path, optimized.buffer, {
         contentType: optimized.contentType,
+        cacheControl: '31536000',
         upsert: false,
       });
 

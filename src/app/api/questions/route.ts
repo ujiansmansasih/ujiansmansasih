@@ -132,6 +132,7 @@ export async function PUT(request: NextRequest) {
     }).eq('question_id', questionId);
 
     if (error) throw error;
+    invalidateQuestionCountCache();
     return NextResponse.json({ success: true });
   } catch (err) {
     return NextResponse.json({ success: false, message: 'Gagal update soal: ' + String(err) });

@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
+import { getCachedExamRuntimeConfig } from '@/lib/exam-schedule-cache';
 import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
@@ -31,18 +32,14 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const [session, examRes, existingRes] = await Promise.all([
+    const [session, exam, existingRes] = await Promise.all([
       verifySessionUser(String(userID), String(token), {
         attempts: 4,
         baseDelayMs: 180,
         requireActive: true,
         requiredRole: 'Siswa',
       }),
-      supabaseAdmin
-        .from('exams')
-        .select('duration, end_date')
-        .eq('exam_id', examID)
-        .maybeSingle(),
+      getCachedExamRuntimeConfig(String(examID)),
       supabaseAdmin
         .from('responses')
         .select('response_id, status, start_time, answers_json')
@@ -60,7 +57,6 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const exam = examRes.data;
     if (!exam) {
       return NextResponse.json({ status: 'error', message: 'Ujian tidak ditemukan.' });
     }

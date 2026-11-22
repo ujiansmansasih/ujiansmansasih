@@ -1,12 +1,13 @@
 // src/app/api/exams/questions/route.ts
 // GET soal ujian untuk siswa (tanpa kunci jawaban)
 
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
 import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
+import { getCachedExamRuntimeConfig, getCachedStudentExamQuestions } from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 
 type AuditDistribution = {
@@ -127,25 +128,18 @@ export async function GET(request: NextRequest) {
 
   const auditLogId = `LOG-AUDIT-DIST-${examID}-${userID}`;
 
-  // Jalankan semua query baca independen secara paralel (1 roundtrip)
-  const [cfgMap, user, examRes, existingRes, questionsRes, existingAuditRes] = await Promise.all([
+  // Jalankan seluruh bacaan (cache + query per-siswa) secara paralel
+  const [cfgMap, user, exam, existingRes, rawQuestions, existingAuditRes] = await Promise.all([
     getCachedConfigMap(),
     verifySessionUser(userID, token),
-    supabaseAdmin
-      .from('exams')
-      .select('shuffle_config, duration, end_date, status')
-      .eq('exam_id', examID)
-      .maybeSingle(),
+    getCachedExamRuntimeConfig(examID),
     supabaseAdmin
       .from('responses')
       .select('response_id, answers_json, status, start_time')
       .eq('user_id', userID)
       .eq('exam_id', examID)
       .maybeSingle(),
-    supabaseAdmin
-      .from('questions')
-      .select('question_id, exam_id, type, content, image_url, options, is_required, point')
-      .eq('exam_id', examID),
+    getCachedStudentExamQuestions(examID),
     supabaseAdmin
       .from('logs')
       .select('details')
@@ -166,7 +160,6 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const exam = examRes.data;
   if (!exam) {
     return NextResponse.json({ error: 'Ujian tidak ditemukan.' }, { status: 404 });
   }
@@ -234,8 +227,7 @@ export async function GET(request: NextRequest) {
 
   const savedAnswers = parseAnswersJson(existing.answers_json);
 
-  const rawQuestions = questionsRes.data;
-  if (questionsRes.error || !rawQuestions) {
+  if (!rawQuestions) {
     return NextResponse.json({ error: 'Gagal memuat soal.' }, { status: 500 });
   }
 
@@ -324,13 +316,20 @@ export async function GET(request: NextRequest) {
         created_at: new Date().toISOString(),
       };
 
-      await supabaseAdmin.from('logs').upsert({
-        log_id: auditLogId,
-        user_id: userID,
-        exam_id: examID,
-        violation_count: 0,
-        details: JSON.stringify(snapshot),
-      }, { onConflict: 'log_id' });
+      // Tulis audit snapshot setelah response terkirim agar pembukaan soal di detik ke-0 instan
+      after(async () => {
+        try {
+          await supabaseAdmin.from('logs').upsert({
+            log_id: auditLogId,
+            user_id: userID,
+            exam_id: examID,
+            violation_count: 0,
+            details: JSON.stringify(snapshot),
+          }, { onConflict: 'log_id' });
+        } catch (bgErr) {
+          console.warn('[exam/questions] deferred audit upsert gagal:', bgErr);
+        }
+      });
 
       finalQuestions = generatedQuestions;
     }
