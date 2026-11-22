@@ -146,18 +146,18 @@ export default async function GetStartedPage() {
         </div>
 
         {/* Navigation Header Full-Width */}
-        <header className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 flex items-center justify-between border-b border-white/15 backdrop-blur-md bg-slate-950/60 relative z-10 flex-shrink-0">
+        <header className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 flex items-center justify-between border-b border-white/20 bg-[#297bbf] text-white shadow-md shadow-[#16466f]/25 relative z-10 flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <img
               src="/icon-simutu.webp"
               alt="Logo SIMUTU"
-              className="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_12px_rgba(37,99,235,0.5)] flex-shrink-0"
+              className="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.25)] flex-shrink-0"
             />
             <div className="min-w-0">
               <span className="font-extrabold text-base sm:text-xl tracking-tight text-white font-heading block leading-tight">
                 SIMUTU
               </span>
-              <p className="text-[10px] sm:text-[11px] text-slate-300 truncate hidden xs:block">{appName}</p>
+              <p className="text-[10px] sm:text-[11px] text-white/90 truncate hidden xs:block">{appName}</p>
             </div>
           </div>
 
@@ -167,7 +167,7 @@ export default async function GetStartedPage() {
 
             <Link
               href="/login"
-              className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-4 sm:px-6 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-gradient-to-r from-blue-500 via-blue-600 to-blue-700 text-white text-xs sm:text-sm font-bold shadow-xl shadow-blue-500/40 hover:shadow-blue-500/60 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/30 touch-manipulation"
+              className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-4 sm:px-6 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-white text-[#297bbf] hover:bg-blue-50 text-xs sm:text-sm font-bold shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/40 touch-manipulation"
             >
               <span>Masuk</span>
               <i className="fas fa-arrow-right text-[10px] sm:text-xs transition-transform group-hover:translate-x-1" />
@@ -190,14 +190,14 @@ export default async function GetStartedPage() {
         </div>
 
         {/* Footer */}
-        <footer className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 border-t border-white/15 bg-slate-950/70 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-[11px] text-slate-300 relative z-10 flex-shrink-0">
+        <footer className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 border-t border-white/20 bg-[#297bbf] text-white flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-[11px] relative z-10 flex-shrink-0">
           <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
             <img src="/icon-simutu.webp" alt="SIMUTU" className="w-4 h-4 object-contain" />
-            <span className="font-semibold text-slate-200">SIMUTU</span>
-            <span className="hidden xs:inline">—</span>
-            <span className="hidden xs:inline">Sistem Manajemen Ujian Terpadu</span>
+            <span className="font-bold text-white">SIMUTU</span>
+            <span className="hidden xs:inline text-white/80">—</span>
+            <span className="hidden xs:inline text-white/95">Sistem Manajemen Ujian Terpadu</span>
           </div>
-          <p className="text-slate-400 text-[10px] sm:text-xs">
+          <p className="text-white/95 text-[10px] sm:text-xs font-medium">
             © {new Date().getFullYear()} {appName} • All rights reserved.
           </p>
         </footer>
@@ -229,18 +229,18 @@ export default async function GetStartedPage() {
       {/* ========================================================================= */}
       <div className="min-h-[100dvh] flex flex-col justify-between relative z-10">
         {/* Navigation Header (Edge-to-Edge Full Width on Laptop/Desktop) */}
-        <header className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 flex items-center justify-between border-b border-white/10 backdrop-blur-md bg-slate-950/75 flex-shrink-0">
+        <header className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 flex items-center justify-between border-b border-white/20 bg-[#297bbf] text-white shadow-md shadow-[#16466f]/25 flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <img
               src="/icon-simutu.webp"
               alt="Logo SIMUTU"
-              className="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_12px_rgba(37,99,235,0.4)] flex-shrink-0 transition-transform hover:scale-105"
+              className="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.25)] flex-shrink-0 transition-transform hover:scale-105"
             />
             <div className="min-w-0">
               <span className="font-extrabold text-base sm:text-xl tracking-tight text-white font-heading block leading-tight">
                 SIMUTU
               </span>
-              <p className="text-[10px] sm:text-[11px] text-slate-400 truncate hidden xs:block">Sistem Manajemen Ujian Terpadu</p>
+              <p className="text-[10px] sm:text-[11px] text-white/90 truncate hidden xs:block">Sistem Manajemen Ujian Terpadu</p>
             </div>
           </div>
 
@@ -251,7 +251,7 @@ export default async function GetStartedPage() {
             {/* Tombol Masuk di Header untuk Tampilan Laptop / Desktop */}
             <Link
               href="/login"
-              className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-gradient-to-r from-blue-500 via-blue-600 to-blue-700 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-500/30 hover:shadow-blue-500/50 hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation"
+              className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-white text-[#297bbf] hover:bg-blue-50 text-xs sm:text-sm font-bold shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/40 touch-manipulation"
             >
               <span>Masuk</span>
               <i className="fas fa-arrow-right text-[10px] sm:text-xs transition-transform group-hover:translate-x-1" />
@@ -477,14 +477,14 @@ export default async function GetStartedPage() {
         </main>
 
         {/* Footer (Edge-to-Edge Full Width) */}
-        <footer className="w-full px-4 sm:px-8 lg:px-12 py-4 sm:py-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 text-center sm:text-left text-[11px] sm:text-xs text-slate-400 flex-shrink-0">
+        <footer className="w-full px-4 sm:px-8 lg:px-12 py-4 sm:py-6 border-t border-white/20 bg-[#297bbf] text-white flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 text-center sm:text-left text-[11px] sm:text-xs flex-shrink-0">
           <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
             <img src="/icon-simutu.webp" alt="SIMUTU" className="w-4 h-4 sm:w-5 sm:h-5 object-contain" />
-            <span className="font-semibold text-slate-300">SIMUTU</span>
-            <span className="hidden xs:inline">—</span>
-            <span className="hidden xs:inline">Sistem Manajemen Ujian Terpadu</span>
+            <span className="font-bold text-white">SIMUTU</span>
+            <span className="hidden xs:inline text-white/80">—</span>
+            <span className="hidden xs:inline text-white/95">Sistem Manajemen Ujian Terpadu</span>
           </div>
-          <p className="text-slate-500 text-[10px] sm:text-xs">
+          <p className="text-white/95 text-[10px] sm:text-xs font-medium">
             © {new Date().getFullYear()} {appName} • All rights reserved.
           </p>
         </footer>

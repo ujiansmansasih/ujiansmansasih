@@ -36,10 +36,10 @@ export default function GetStartedClock() {
 
   return (
     <div className="flex flex-col items-end text-right" suppressHydrationWarning>
-      <span className="text-[10px] sm:text-xs font-semibold text-slate-200 sm:text-slate-300 leading-tight">
+      <span className="text-[10px] sm:text-xs font-semibold text-white/90 leading-tight">
         {dateStr || '...'}
       </span>
-      <span className="text-[11px] sm:text-xs font-mono font-bold text-cyan-400 leading-tight">
+      <span className="text-[11px] sm:text-xs font-mono font-bold text-white leading-tight">
         {timeStr || '...'}
       </span>
     </div>
