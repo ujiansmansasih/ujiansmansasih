@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { invalidateConfigCache } from '@/lib/exam-config-cache';
 
 const CONFIG_QUERY_TIMEOUT_MS = 2500;
 
@@ -150,11 +151,14 @@ export async function PUT(request: NextRequest) {
       }, { status: 403 });
     }
     if (updates && typeof updates === 'object' && !Array.isArray(updates)) {
-      for (const [key, value] of Object.entries(updates as Record<string, unknown>)) {
-        await supabaseAdmin
-          .from('config')
-          .upsert({ key, value: String(value) }, { onConflict: 'key' });
+      const rows = Object.entries(updates as Record<string, unknown>).map(([key, value]) => ({
+        key,
+        value: String(value),
+      }));
+      if (rows.length > 0) {
+        await supabaseAdmin.from('config').upsert(rows, { onConflict: 'key' });
       }
+      invalidateConfigCache();
     }
 
     // Update master data - SELALU update baris yang ada, jangan insert baru

@@ -22,6 +22,16 @@ const DEFAULT_SIDEBAR_BRAND_CONFIG: SidebarBrandConfig = {
   activeJenisUjian: 'Sumatif Akhir Tahun',
 };
 
+function getUserInitials(name: string | undefined): string {
+  const clean = String(name || '').trim();
+  if (!clean) return 'U';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0].charAt(0)}${parts[1].charAt(0)}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
+
 const menuAdmin = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
   { href: '/dashboard/users', icon: 'fa-users', label: 'Manajemen User' },
@@ -187,7 +197,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       await fetch('/api/auth/logout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userID: session.userID }),
+        body: JSON.stringify({ userID: session.userID, token: session.token }),
       });
     } finally {
       sessionStorage.clear();
@@ -231,29 +241,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       : effectiveDensity === 'compact'
         ? 'fa-compress'
         : 'fa-expand';
-  const densityBadge = superFallbackNotice
-    ? {
-        label: 'Super dibatasi',
-        icon: 'fa-circle-exclamation',
-        className: 'text-amber-700 bg-amber-50 border-amber-200',
-      }
-    : effectiveDensity === 'super'
-      ? {
-          label: 'Super aktif',
-          icon: 'fa-layer-group',
-          className: 'text-indigo-700 bg-indigo-50 border-indigo-200',
-        }
-      : effectiveDensity === 'compact'
-        ? {
-            label: 'Compact',
-            icon: 'fa-compress',
-            className: 'text-blue-700 bg-blue-50 border-blue-200',
-          }
-        : {
-            label: 'Normal',
-            icon: 'fa-expand',
-            className: 'text-slate-600 bg-slate-100 border-slate-200',
-          };
+  const userInitials = getUserInitials(session?.username);
 
   function cycleDensityMode() {
     setDensity(prev => {
@@ -266,7 +254,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const SidebarContent = () => (
     <>
       {/* Header */}
-      <div className="flex items-center justify-between px-3.5 py-3.5 border-b border-white/15 backdrop-blur-[1px]">
+      <div className={`flex items-center ${collapsed ? 'justify-center px-2' : 'justify-between px-3.5'} py-3.5 border-b border-white/15 backdrop-blur-[1px]`}>
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-white/10 shadow-md shadow-blue-900/20 ring-1 ring-white/35 overflow-hidden flex items-center justify-center flex-shrink-0">
             <img
@@ -293,12 +281,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           )}
         </div>
-        <button
-          onClick={() => setCollapsed(v => !v)}
-          className="hidden lg:inline-flex w-7 h-7 items-center justify-center rounded-lg text-indigo-200 hover:text-white hover:bg-white/10 transition-all border border-white/0 hover:border-white/20"
-        >
-          <i className={`fas fa-${collapsed ? 'angle-right' : 'angle-left'}`} />
-        </button>
       </div>
 
       {/* Navigation */}
@@ -317,9 +299,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         ))}
       </nav>
 
-      {/* Logout */}
-      <div className="px-2.5 py-2.5 border-t border-white/15">
-        <button onClick={handleLogout} className={`sidebar-item w-full text-left text-red-300 hover:text-red-200 hover:bg-red-500/10 ${collapsed ? 'justify-center' : ''}`}>
+      {/* Sidebar Footer: User Avatar & Logout */}
+      <div className="px-2.5 py-2.5 border-t border-white/15 space-y-2">
+        <div
+          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-white/10 border border-white/10 ${collapsed ? 'justify-center px-0' : ''}`}
+          title={session ? `${session.username} (${session.role})` : ''}
+        >
+          <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-full flex items-center justify-center shadow-sm ring-1 ring-white/30 flex-shrink-0">
+            <span className="text-white font-bold text-xs tracking-tight">{userInitials}</span>
+          </div>
+          <div className="user-info-text min-w-0 flex-1">
+            <p className="text-xs font-semibold text-white truncate leading-tight">
+              {session?.username}
+            </p>
+            <p className="text-[10px] text-indigo-200/85 truncate leading-tight mt-0.5">
+              {session?.role}
+            </p>
+          </div>
+        </div>
+        <button onClick={handleLogout} className={`sidebar-item w-full text-left text-red-300 hover:text-red-200 hover:bg-red-500/10 mb-0 ${collapsed ? 'justify-center' : ''}`}>
           <i className="fas fa-sign-out-alt" />
           <span className="sidebar-text">Keluar</span>
         </button>
@@ -355,10 +353,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 w-full overflow-hidden bg-transparent">
         {/* Top bar */}
-        <header className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-4 lg:px-6 py-3 sm:py-4 flex items-center justify-between flex-shrink-0 shadow-[0_8px_22px_-18px_rgba(15,23,42,0.45)] w-full min-w-0 sticky top-0 z-30">
-          <button onClick={() => setMobileOpen(true)} className="lg:hidden text-slate-500 hover:text-slate-700 p-2 rounded-xl border border-slate-200 bg-white shadow-sm -ml-1">
-            <i className="fas fa-bars text-xl" />
-          </button>
+        <header className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-4 lg:px-6 py-2.5 sm:py-3 flex items-center justify-between flex-shrink-0 shadow-[0_8px_22px_-18px_rgba(15,23,42,0.45)] w-full min-w-0 sticky top-0 z-30">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden text-slate-600 hover:text-slate-900 w-9 h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white shadow-sm"
+              aria-label="Buka menu navigasi"
+            >
+              <i className="fas fa-bars text-base" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCollapsed(v => !v)}
+              className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 shadow-sm transition-all"
+              aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+              title={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+            >
+              <i className={`fas ${collapsed ? 'fa-indent' : 'fa-outdent'} text-sm`} />
+            </button>
+          </div>
+
           <div className="flex items-center gap-2 sm:gap-3 ml-auto min-w-0">
             <span
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shadow-sm truncate max-w-[240px]"
@@ -368,18 +383,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <span className="truncate">{brandConfig.activeJenisUjian || 'Sumatif Akhir Tahun'}</span>
             </span>
 
-            <div className="hidden md:flex items-center rounded-2xl border border-slate-200 bg-white/90 p-1 shadow-sm">
+            <div className="hidden md:flex items-center rounded-xl border border-slate-200 bg-white/90 p-1 shadow-sm">
               <button
+                type="button"
                 onClick={() => setDensity('normal')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
                   density === 'normal'
-                    ? 'bg-slate-100 text-slate-700 shadow-sm'
+                    ? 'bg-slate-100 text-slate-800 shadow-sm'
                     : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/80'
                 }`}
               >
                 Normal
               </button>
               <button
+                type="button"
                 onClick={() => setDensity('compact')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
                   density === 'compact'
@@ -390,7 +407,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 Compact
               </button>
               <button
+                type="button"
                 onClick={() => setDensity('super')}
+                title={superFallbackNotice
+                  ? 'Super Compact dioptimalkan untuk halaman tabel: Manajemen User, Rekap Nilai, dan Hasil Ujian'
+                  : 'Mode Super Compact'}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
                   density === 'super'
                     ? 'bg-gradient-to-r from-indigo-500 to-indigo-600 text-white shadow-sm'
@@ -400,17 +421,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 Super
               </button>
             </div>
-            <span
-              className={`hidden lg:inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold ${densityBadge.className}`}
-              title={superFallbackNotice
-                ? 'Super Compact dibatasi untuk halaman tabel panjang: Manajemen User, Rekap Nilai, dan Hasil Ujian'
-                : `Mode saat ini: ${densityBadge.label}`
-              }
-            >
-              <i className={`fas ${densityBadge.icon}`} />
-              {densityBadge.label}
-            </span>
             <button
+              type="button"
               onClick={cycleDensityMode}
               className={`md:hidden w-9 h-9 rounded-xl border bg-white shadow-sm flex items-center justify-center transition-all ${mobileModeStyle}`}
               title={superFallbackNotice
@@ -420,14 +432,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             >
               <i className={`fas ${mobileModeIcon}`} />
             </button>
-            <span className="text-xs text-slate-500 font-medium hidden md:block truncate max-w-[180px]">
-              {session.username}
-            </span>
-            <span className="text-sm text-slate-500 hidden sm:block">
-              {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-            </span>
-            <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-full flex items-center justify-center shadow-sm">
-              <span className="text-white font-bold text-xs">{session.username.charAt(0)}</span>
+            <div className="flex items-center gap-2 pl-1 border-l border-slate-200/80 min-w-0">
+              <span className="text-xs text-slate-600 font-medium hidden md:block truncate max-w-[180px]">
+                {session.username}
+              </span>
+              <div
+                className="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-full flex items-center justify-center shadow-sm ring-1 ring-blue-500/20 flex-shrink-0"
+                title={`${session.username} (${session.role})`}
+              >
+                <span className="text-white font-bold text-xs tracking-tight">{userInitials}</span>
+              </div>
             </div>
           </div>
         </header>

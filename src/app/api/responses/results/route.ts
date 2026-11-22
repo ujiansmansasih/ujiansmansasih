@@ -7,12 +7,38 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 import { formatDateTimeWib } from '@/lib/timezone';
 
-// Helper: verifikasi session Admin/Guru
 async function verifySession(userID: string, token: string) {
   return verifySessionUser(userID, token, {
     requireActive: true,
     denyRoles: ['Siswa'],
   });
+}
+
+async function fetchUsersByIds(userIds: string[]) {
+  const userMap: Record<string, { nama: string; kelas: string }> = {};
+  const CHUNK_SIZE = 200;
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < userIds.length; i += CHUNK_SIZE) {
+    chunks.push(userIds.slice(i, i + CHUNK_SIZE));
+  }
+
+  const results = await Promise.all(
+    chunks.map((chunk) =>
+      supabaseAdmin
+        .from('users')
+        .select('user_id, nama, kelas')
+        .in('user_id', chunk)
+    )
+  );
+
+  for (const res of results) {
+    for (const u of res.data || []) {
+      userMap[u.user_id] = { nama: u.nama, kelas: u.kelas };
+    }
+  }
+
+  return userMap;
 }
 
 export async function GET(request: NextRequest) {
@@ -25,16 +51,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
   }
 
-  const user = await verifySession(userID, token);
+  const [user, examRes, responsesRes] = await Promise.all([
+    verifySession(userID, token),
+    supabaseAdmin
+      .from('exams')
+      .select('subject, kelas')
+      .eq('exam_id', examID)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('responses')
+      .select('*')
+      .eq('exam_id', examID),
+  ]);
+
   if (!user) {
     return NextResponse.json({ error: 'Akses ditolak. Sesi tidak valid atau bukan Admin/Guru.' }, { status: 403 });
   }
 
-  const { data: exam } = await supabaseAdmin
-    .from('exams')
-    .select('subject, kelas')
-    .eq('exam_id', examID)
-    .maybeSingle();
+  const exam = examRes.data;
   if (!exam) {
     return NextResponse.json({ error: 'Ujian tidak ditemukan.' }, { status: 404 });
   }
@@ -43,25 +77,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Akses ditolak. Ujian di luar mapel/kelas tugas Anda.' }, { status: 403 });
   }
 
-  // Ambil semua respons + data user (join manual)
-  const { data: responses, error } = await supabaseAdmin
-    .from('responses')
-    .select('*')
-    .eq('exam_id', examID);
+  if (responsesRes.error) {
+    return NextResponse.json({ error: 'Gagal memuat data.' }, { status: 500 });
+  }
 
-  if (error) return NextResponse.json({ error: 'Gagal memuat data.' }, { status: 500 });
+  const responses = responsesRes.data || [];
+  const studentIds = Array.from(
+    new Set(responses.map(r => String(r.user_id || '').trim()).filter(Boolean))
+  );
 
-  // Ambil mapping user
-  const { data: users } = await supabaseAdmin
-    .from('users')
-    .select('user_id, nama, kelas');
+  const userMap = studentIds.length > 0 ? await fetchUsersByIds(studentIds) : {};
 
-  const userMap: Record<string, { nama: string; kelas: string }> = {};
-  (users || []).forEach(u => {
-    userMap[u.user_id] = { nama: u.nama, kelas: u.kelas };
-  });
-
-  const results = (responses || []).map(r => {
+  const results = responses.map(r => {
     const info = userMap[r.user_id] || { nama: 'Unknown', kelas: '-' };
     return {
       responseId: r.response_id,

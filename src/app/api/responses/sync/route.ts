@@ -31,12 +31,26 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const session = await verifySessionUser(String(userID), String(token), {
-      attempts: 4,
-      baseDelayMs: 180,
-      requireActive: true,
-      requiredRole: 'Siswa',
-    });
+    const [session, examRes, existingRes] = await Promise.all([
+      verifySessionUser(String(userID), String(token), {
+        attempts: 4,
+        baseDelayMs: 180,
+        requireActive: true,
+        requiredRole: 'Siswa',
+      }),
+      supabaseAdmin
+        .from('exams')
+        .select('duration, end_date')
+        .eq('exam_id', examID)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('responses')
+        .select('response_id, status, start_time, answers_json')
+        .eq('user_id', userID)
+        .eq('exam_id', examID)
+        .maybeSingle(),
+    ]);
+
     if (!session) {
       return NextResponse.json({
         status: 'session_invalid',
@@ -46,44 +60,41 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const { data: exam } = await supabaseAdmin
-      .from('exams')
-      .select('duration, end_date')
-      .eq('exam_id', examID)
-      .maybeSingle();
-
+    const exam = examRes.data;
     if (!exam) {
       return NextResponse.json({ status: 'error', message: 'Ujian tidak ditemukan.' });
     }
 
-    // Cek apakah response sudah ada
-    let { data: existing } = await supabaseAdmin
-      .from('responses')
-      .select('response_id, status, start_time, answers_json')
-      .eq('user_id', userID)
-      .eq('exam_id', examID)
-      .maybeSingle();
+    let existing = existingRes.data;
 
     if (!existing) {
       // Legacy fallback: jika belum ada, buat sesi response dari server.
       const newID = `RSP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-      await supabaseAdmin.from('responses').insert({
-        response_id: newID,
-        user_id: userID,
-        exam_id: examID,
-        answers_json: parseAnswersJson(answers),
-        score: 0,
-        start_time: new Date().toISOString(),
-        status: 'In Progress',
-      });
-
-      const { data: reloaded } = await supabaseAdmin
+      const { data: inserted } = await supabaseAdmin
         .from('responses')
+        .insert({
+          response_id: newID,
+          user_id: userID,
+          exam_id: examID,
+          answers_json: parseAnswersJson(answers),
+          score: 0,
+          start_time: new Date().toISOString(),
+          status: 'In Progress',
+        })
         .select('response_id, status, start_time, answers_json')
-        .eq('user_id', userID)
-        .eq('exam_id', examID)
         .maybeSingle();
-      existing = reloaded || null;
+
+      if (inserted) {
+        existing = inserted;
+      } else {
+        const { data: reloaded } = await supabaseAdmin
+          .from('responses')
+          .select('response_id, status, start_time, answers_json')
+          .eq('user_id', userID)
+          .eq('exam_id', examID)
+          .maybeSingle();
+        existing = reloaded || null;
+      }
     }
 
     if (!existing) {
@@ -100,7 +111,6 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Jangan update jika sudah selesai
     if (currentStatus === 'completed') {
       return NextResponse.json({ status: 'error', message: 'Ujian sudah selesai.' });
     }
@@ -130,14 +140,18 @@ export async function POST(request: NextRequest) {
     }
 
     // Update jawaban normal selama belum melewati deadline
-    await supabaseAdmin
+    const { error: updateErr } = await supabaseAdmin
       .from('responses')
       .update({ answers_json: parseAnswersJson(answers) })
       .eq('response_id', existing.response_id);
 
+    if (updateErr) {
+      throw updateErr;
+    }
+
     return NextResponse.json({ status: 'success', message: 'Jawaban tersimpan.' });
   } catch (err) {
     console.error('Sync error:', err);
-    return NextResponse.json({ status: 'error', message: 'Gagal menyimpan jawaban.' });
+    return NextResponse.json({ status: 'error', message: 'Gagal menyimpan jawaban.' }, { status: 503 });
   }
 }

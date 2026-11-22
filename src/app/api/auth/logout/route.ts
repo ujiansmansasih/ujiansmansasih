@@ -4,11 +4,24 @@ import { supabaseAdmin } from '@/lib/supabase';
 
 export async function POST(request: NextRequest) {
   try {
-    const { userID } = await request.json();
-    await supabaseAdmin
+    const body = await request.json();
+    const userID = String(body?.userID || '').trim();
+    const token = String(body?.token || '').trim();
+
+    if (!userID || !token) {
+      return NextResponse.json({ success: false, message: 'Parameter sesi tidak lengkap.' }, { status: 400 });
+    }
+
+    const { error } = await supabaseAdmin
       .from('users')
       .update({ session_token: '' })
-      .eq('user_id', userID);
+      .eq('user_id', userID)
+      .eq('session_token', token);
+
+    if (error) {
+      return NextResponse.json({ success: false }, { status: 500 });
+    }
+
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ success: false });

@@ -54,24 +54,26 @@ export async function GET(request: NextRequest) {
     const token = searchParams.get('token') || '';
     const examIdsFilter = parseList(searchParams.get('examIds'));
 
-    const user = await verifySessionUser(userID, token, {
-      requireActive: true,
-      allowRoles: ['Admin', 'Kepala Sekolah'],
-    });
+    const [user, activeJenisUjian, examRes] = await Promise.all([
+      verifySessionUser(userID, token, {
+        requireActive: true,
+        allowRoles: ['Admin', 'Kepala Sekolah'],
+      }),
+      getActiveJenisUjian(),
+      supabaseAdmin
+        .from('exams')
+        .select('exam_id, subject, kelas, status, start_date, end_date, duration, jenis_ujian')
+        .in('status', ['Aktif', 'aktif'])
+        .order('start_date', { ascending: true }),
+    ]);
+
     if (!user) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' }, { status: 403 });
     }
 
-    const { data: examData, error: examError } = await supabaseAdmin
-      .from('exams')
-      .select('exam_id, subject, kelas, status, start_date, end_date, duration, jenis_ujian')
-      .in('status', ['Aktif', 'aktif'])
-      .order('start_date', { ascending: true });
+    if (examRes.error) throw examRes.error;
 
-    if (examError) throw examError;
-
-    const activeJenisUjian = await getActiveJenisUjian();
-    let exams = ((examData || []) as (ExamRow & { jenis_ujian?: string })[]).filter((exam) => {
+    let exams = ((examRes.data || []) as (ExamRow & { jenis_ujian?: string })[]).filter((exam) => {
       if (!exam.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
       return exam.jenis_ujian === activeJenisUjian;
     });
@@ -97,21 +99,23 @@ export async function GET(request: NextRequest) {
 
     const examIds = exams.map((exam) => String(exam.exam_id));
 
-    const { data: studentsData, error: studentErr } = await supabaseAdmin
-      .from('users')
-      .select('user_id, kelas')
-      .eq('role', 'Siswa')
-      .eq('is_active', true);
-    if (studentErr) throw studentErr;
+    const [studentsRes, responsesRes] = await Promise.all([
+      supabaseAdmin
+        .from('users')
+        .select('user_id, kelas')
+        .eq('role', 'Siswa')
+        .eq('is_active', true),
+      supabaseAdmin
+        .from('responses')
+        .select('exam_id, user_id, status')
+        .in('exam_id', examIds),
+    ]);
 
-    const { data: responsesData, error: responseErr } = await supabaseAdmin
-      .from('responses')
-      .select('exam_id, user_id, status')
-      .in('exam_id', examIds);
-    if (responseErr) throw responseErr;
+    if (studentsRes.error) throw studentsRes.error;
+    if (responsesRes.error) throw responsesRes.error;
 
-    const students = (studentsData || []) as StudentRow[];
-    const responses = (responsesData || []) as ResponseRow[];
+    const students = (studentsRes.data || []) as StudentRow[];
+    const responses = (responsesRes.data || []) as ResponseRow[];
 
     const responseMap = new Map<string, 'In Progress' | 'Completed' | 'Curang'>();
     for (const row of responses) {

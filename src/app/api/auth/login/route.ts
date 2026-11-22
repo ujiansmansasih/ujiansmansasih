@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { DYNAMIC_PIN_LENGTH, matchesDynamicExamPin, normalizePinToken } from '@/lib/exam-pin';
 import { getWibDateKey } from '@/lib/timezone';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 
 // Validasi PIN dinamis 6 karakter untuk siswa.
@@ -17,33 +18,36 @@ async function validateExamPIN(pin: string, userKelas: string) {
   const now = new Date();
   const nowWibDate = getWibDateKey(now);
 
-  const { data: allExams, error } = await supabaseAdmin
-    .from('exams')
-    .select('exam_id, pin, subject, duration, kelas, start_date, end_date, status, jenis_ujian')
-    .order('start_date', { ascending: false });
+  const [activeJenisUjian, examsResult] = await Promise.all([
+    getActiveJenisUjian(),
+    supabaseAdmin
+      .from('exams')
+      .select('exam_id, pin, subject, duration, kelas, start_date, end_date, status, jenis_ujian')
+      .order('start_date', { ascending: false }),
+  ]);
 
+  const { data: allExams, error } = examsResult;
   if (error || !allExams || allExams.length === 0) {
     return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
   }
 
-  const activeJenisUjian = await getActiveJenisUjian();
-  const examsForPeriod = (allExams || []).filter((e: { jenis_ujian?: string }) => {
+  const exams = allExams.filter((e: { jenis_ujian?: string }) => {
     if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return e.jenis_ujian === activeJenisUjian;
   });
 
-  const exams = examsForPeriod;
-
   let upcomingMatchFound = false;
   let expiredMatchFound = false;
   let notTodayWibMatchFound = false;
+
+  const trimmedKelas = String(userKelas || '').trim();
 
   for (const exam of exams) {
     const allowedKelas = String(exam.kelas || '')
       .split(',')
       .map((c: string) => c.trim())
       .filter(Boolean);
-    if (!allowedKelas.includes(String(userKelas || '').trim())) continue;
+    if (!allowedKelas.includes(trimmedKelas)) continue;
 
     const pinMatched = matchesDynamicExamPin(normalizedPin, exam.pin, exam.exam_id, now, 1, exam.start_date);
     if (!pinMatched) continue;
@@ -126,14 +130,13 @@ async function attachQuestionCount(examData: LoginExamData | null | undefined): 
   };
 }
 
-// Simpan token sesi dengan retry + verifikasi baca balik
+// Simpan token sesi dengan retry + verifikasi atomic select balik
 async function persistSessionToken(userID: string, token: string): Promise<boolean> {
   const uid = String(userID || '').trim();
   const tkn = String(token || '').trim();
   if (!uid || !tkn) return false;
 
   for (let writeAttempt = 1; writeAttempt <= 3; writeAttempt++) {
-    // Gunakan update dengan select atomic balik untuk meminimalkan beban koneksi database
     const { data, error: writeError } = await supabaseAdmin
       .from('users')
       .update({ session_token: tkn })
@@ -146,7 +149,6 @@ async function persistSessionToken(userID: string, token: string): Promise<boole
     }
 
     if (!writeError) {
-      // Fallback 1 kali cek cepat jika select balik kosong
       const { data: checkData } = await supabaseAdmin
         .from('users')
         .select('session_token')
@@ -158,7 +160,6 @@ async function persistSessionToken(userID: string, token: string): Promise<boole
       }
     }
 
-    // Exponential backoff ringan: 150ms, 300ms
     if (writeAttempt < 3) {
       await delay(150 * Math.pow(2, writeAttempt - 1));
     }
@@ -169,18 +170,29 @@ async function persistSessionToken(userID: string, token: string): Promise<boole
 
 export async function POST(request: NextRequest) {
   try {
-    const { userId, password, pin, isAdminLogin } = await request.json();
+    const body = await request.json();
+    const normalizedUserId = String(body?.userId || '').trim();
+    const normalizedPassword = String(body?.password || '').trim();
+    const pin = body?.pin;
+    const isAdminLogin = Boolean(body?.isAdminLogin);
 
-    // Cari user di database
+    if (!normalizedUserId || !normalizedPassword) {
+      return NextResponse.json({ success: false, message: 'User ID dan Password wajib diisi.' });
+    }
+
+    // Cari user di database (retry hanya saat error koneksi)
     let users = null;
     for (let attempt = 1; attempt <= 3; attempt++) {
       const { data, error } = await supabaseAdmin
         .from('users')
-        .select('*')
-        .ilike('user_id', userId.trim())
+        .select('user_id, nama, password, role, kelas, nip, nis, session_token, is_active')
+        .ilike('user_id', normalizedUserId)
         .limit(1);
-      if (!error && data && data.length > 0) { users = data; break; }
-      if (attempt < 3) await new Promise(r => setTimeout(r, 500 * attempt));
+      if (!error) {
+        users = data || [];
+        break;
+      }
+      if (attempt < 3) await delay(400 * attempt);
     }
 
     if (!users || users.length === 0) {
@@ -189,20 +201,15 @@ export async function POST(request: NextRequest) {
 
     const user = users[0];
 
-    // Validasi password
-    if (user.password !== password.trim()) {
+    if (user.password !== normalizedPassword) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
 
-    // Validasi status aktif
     if (!user.is_active) {
       return NextResponse.json({ success: false, message: 'Akun Anda dinonaktifkan. Hubungi Admin.' });
     }
 
     const role = user.role;
-
-    // Validasi tipe login - otomatis berdasarkan role
-    // isAdminLogin = false untuk siswa (dengan PIN), true untuk admin/guru/kepala sekolah (tanpa PIN)
     const isStaffRole = role === 'Admin' || role === 'Guru' || role === 'Kepala Sekolah';
     if (isAdminLogin && !isStaffRole) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
@@ -210,20 +217,12 @@ export async function POST(request: NextRequest) {
 
     let examData = null;
 
-    // Proses khusus siswa
     if (role === 'Siswa') {
       if (!pin) {
         return NextResponse.json({ success: false, message: 'Siswa wajib mengisi PIN Sesi Ujian.' });
       }
 
-      // Validasi pembatasan IP jaringan sekolah jika fitur diaktifkan
-      const { data: configRows } = await supabaseAdmin
-        .from('config')
-        .select('key, value')
-        .in('key', ['exam_ip_restriction_enabled', 'exam_allowed_ips']);
-
-      const cfgMap: Record<string, string> = {};
-      (configRows || []).forEach(r => { cfgMap[r.key] = r.value; });
+      const cfgMap = await getCachedConfigMap();
 
       if (cfgMap.exam_ip_restriction_enabled === 'true' && cfgMap.exam_allowed_ips?.trim()) {
         const clientIp = getClientIp(request);
@@ -235,19 +234,23 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      const check = await validateExamPIN(pin, user.kelas);
-      if (!check.valid) {
+      const check = await validateExamPIN(String(pin), String(user.kelas || ''));
+      if (!check.valid || !check.data) {
         return NextResponse.json({ success: false, message: check.message });
       }
-      examData = await attachQuestionCount(check.data || null);
 
-      // Cek apakah siswa sudah mengerjakan
-      const { data: existing } = await supabaseAdmin
-        .from('responses')
-        .select('response_id, status')
-        .eq('user_id', user.user_id)
-        .eq('exam_id', examData!.id)
-        .limit(1);
+      const [countedExamData, existingRes] = await Promise.all([
+        attachQuestionCount(check.data),
+        supabaseAdmin
+          .from('responses')
+          .select('response_id, status')
+          .eq('user_id', user.user_id)
+          .eq('exam_id', check.data.id)
+          .limit(1),
+      ]);
+
+      examData = countedExamData;
+      const existing = existingRes.data;
 
       if (existing && existing.length > 0) {
         const resp = existing[0];
@@ -268,16 +271,13 @@ export async function POST(request: NextRequest) {
           }
         }
         if (st === 'completed' || st === 'selesai') {
-          // Buat token baru
           const token = uuidv4();
           const tokenSaved = await persistSessionToken(user.user_id, token);
           if (!tokenSaved) {
             return NextResponse.json({ success: false, message: 'Gagal menyimpan sesi login. Silakan coba lagi.' });
           }
 
-          // Ambil config show_exam_result
-          const { data: cfg } = await supabaseAdmin.from('config').select('value').eq('key', 'show_exam_result').single();
-          const showExamResult = cfg ? cfg.value !== 'false' : true;
+          const showExamResult = cfgMap.show_exam_result !== 'false';
 
           return NextResponse.json({
             success: true,
@@ -297,7 +297,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Generate token sesi
     const token = uuidv4();
     const tokenSaved = await persistSessionToken(user.user_id, token);
     if (!tokenSaved) {
@@ -315,7 +314,6 @@ export async function POST(request: NextRequest) {
       kelas: user.kelas || '',
       examData,
     });
-
   } catch (err) {
     console.error('Login error:', err);
     return NextResponse.json({ success: false, message: 'Terjadi kesalahan server.' }, { status: 500 });

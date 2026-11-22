@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { optimizeUploadedImage, type OptimizeProfile } from '@/lib/image-optimizer';
+import { invalidateConfigCache } from '@/lib/exam-config-cache';
 
 const BUCKET = 'exam-images';
 
@@ -143,6 +144,7 @@ export async function POST(req: NextRequest) {
     await supabaseAdmin
       .from('config')
       .upsert({ key: configKey, value: urlData.publicUrl }, { onConflict: 'key' });
+    invalidateConfigCache();
 
     const oldPath = extractStoragePathFromPublicUrl(oldCfg?.value);
     if (oldPath && oldPath.startsWith('app-assets/') && oldPath !== path) {

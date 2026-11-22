@@ -3,7 +3,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { verifySessionUser } from '@/lib/auth-session';
+import { verifySessionUserDetailed } from '@/lib/auth-session';
 import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 
 type ResponseStatus = 'In Progress' | 'Completed' | 'Curang' | string;
@@ -39,32 +39,26 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Set retry to 3 attempts with smooth exponential backoff to prevent thundering herd
-    const session = await verifySessionUser(userID, token, {
-      attempts: 3,
-      baseDelayMs: 150,
-      requireActive: true,
-      requiredRole: 'Siswa',
-    });
+    const [sessionResult, responseRes] = await Promise.all([
+      verifySessionUserDetailed(userID, token, {
+        attempts: 3,
+        baseDelayMs: 150,
+        requireActive: true,
+        requiredRole: 'Siswa',
+      }),
+      supabaseAdmin
+        .from('responses')
+        .select('status')
+        .eq('user_id', userID)
+        .eq('exam_id', examID)
+        .maybeSingle(),
+    ]);
 
-    const { data: response, error: responseError } = await supabaseAdmin
-      .from('responses')
-      .select('status')
-      .eq('user_id', userID)
-      .eq('exam_id', examID)
-      .maybeSingle();
-    if (responseError) throw responseError;
-    const status = toLowerStatus(response?.status as ResponseStatus | undefined);
+    if (responseRes.error) throw responseRes.error;
+    const status = toLowerStatus(responseRes.data?.status as ResponseStatus | undefined);
 
-    const { data: userRow, error: userError } = await supabaseAdmin
-      .from('users')
-      .select('session_token')
-      .eq('user_id', userID)
-      .maybeSingle();
-    if (userError) throw userError;
-    const latestToken = String(userRow?.session_token || '').trim();
-
-    if (!session) {
+    if (!sessionResult.valid) {
+      const latestToken = String(sessionResult.user?.session_token || '').trim();
       if (status === 'curang') {
         return NextResponse.json({
           success: false,
@@ -101,8 +95,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, action: 'keepalive' });
   } catch (err) {
     console.error('Session state verification error:', err);
-    // Return 503 for transient server errors instead of 400
-    // This signals client to retry instead of logging out
     return NextResponse.json({
       success: false,
       action: 'keepalive',

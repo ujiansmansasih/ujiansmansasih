@@ -2,6 +2,7 @@
 // src/app/dashboard/page.tsx
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
 import { isJenjangClass } from '@/lib/class-utils';
@@ -18,9 +19,12 @@ interface ExamSummary {
 interface Stats {
   totalExams: number;
   activeExams: number;
+  completedExams: number;
   totalUsers: number;
+  activeUsers: number;
   totalSubjects: number;
   totalClasses: number;
+  scheduledClasses: number;
   totalParticipants: number;
 }
 
@@ -41,6 +45,7 @@ interface SubjectScoreStat {
 
 const DONUT_RADIUS = 54;
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
+const MAX_BADGE_PREVIEW = 9;
 
 function normalizeSubjectName(raw: unknown): string {
   return String(raw || '').trim();
@@ -152,9 +157,12 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<Stats>({
     totalExams: 0,
     activeExams: 0,
+    completedExams: 0,
     totalUsers: 0,
+    activeUsers: 0,
     totalSubjects: 0,
     totalClasses: 0,
+    scheduledClasses: 0,
     totalParticipants: 0,
   });
   const [examList, setExamList] = useState<ExamSummary[]>([]);
@@ -162,6 +170,8 @@ export default function DashboardPage() {
   const [subjectScoreStats, setSubjectScoreStats] = useState<SubjectScoreStat[]>([]);
   const [selectedMapelGraph, setSelectedMapelGraph] = useState<SubjectScoreStat | null>(null);
   const [guruScoreClassFilter, setGuruScoreClassFilter] = useState<string>('');
+  const [showAllExecuted, setShowAllExecuted] = useState(false);
+  const [showAllPending, setShowAllPending] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -223,15 +233,20 @@ export default function DashboardPage() {
         }
 
         let totalUsers = 0;
+        let activeUsers = 0;
         if (s.role === 'Admin' || s.role === 'Kepala Sekolah') {
           try {
             const usersRes = await fetch(`/api/users?userID=${encodeURIComponent(s.userID)}&token=${encodeURIComponent(s.token)}`);
             if (usersRes.ok) {
               const usersData = await usersRes.json();
-              totalUsers = Array.isArray(usersData) ? usersData.length : 0;
+              if (Array.isArray(usersData)) {
+                totalUsers = usersData.length;
+                activeUsers = usersData.filter((u: { is_active?: boolean }) => u?.is_active !== false).length;
+              }
             }
           } catch {
             totalUsers = 0;
+            activeUsers = 0;
           }
         }
 
@@ -247,7 +262,15 @@ export default function DashboardPage() {
             .filter(Boolean)
         );
 
+        const nowMs = Date.now();
         const activeExams = examRows.filter((item) => item.status === 'Aktif').length;
+        const completedExams = examRows.filter((item) => {
+          const st = item.status.toLowerCase();
+          if (st === 'completed') return true;
+          const end = parseDateSafe(item.end_date);
+          return Boolean(end && end.getTime() < nowMs && st !== 'aktif');
+        }).length;
+
         const fallbackGuruSubjects = Array.from(
           new Set(
             examRows
@@ -255,6 +278,7 @@ export default function DashboardPage() {
               .filter(Boolean)
           )
         ).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+
         const visibleSubjects = isGuru
           ? (guruAssignedSubjects.length > 0 ? guruAssignedSubjects : fallbackGuruSubjects)
           : (listMapel.length > 0 ? listMapel : fallbackGuruSubjects);
@@ -263,6 +287,7 @@ export default function DashboardPage() {
           : listMapel.length > 0
             ? listMapel.length
             : uniqueSubjects.size;
+
         const guruScopes = isGuru ? parseGuruScopes(s.kelas || '') : [];
         const guruAssignedClasses = Array.from(
           new Set(guruScopes.flatMap((scope) => scope.kelas).filter(Boolean))
@@ -288,6 +313,7 @@ export default function DashboardPage() {
             // fallback totalClasses already initialized
           }
         }
+
         let nextSubjectScoreStats: SubjectScoreStat[] = [];
         if (scoreStatsRes.status === 'fulfilled' && scoreStatsRes.value && scoreStatsRes.value.ok) {
           try {
@@ -297,12 +323,18 @@ export default function DashboardPage() {
                 const row = item as Record<string, unknown>;
                 const subject = normalizeSubjectName(row.subject);
                 if (!subject) return null;
+                const rawSubject = normalizeSubjectName(row.rawSubject);
+                const kelas = normalizeSubjectName(row.kelas);
+                const countNum = Number(row.count);
                 return {
                   subject,
+                  ...(rawSubject ? { rawSubject } : {}),
+                  ...(kelas ? { kelas } : {}),
                   lowest: clampScore(row.lowest),
                   highest: clampScore(row.highest),
                   average: clampScore(row.average),
-                };
+                  ...(Number.isFinite(countNum) && countNum > 0 ? { count: Math.floor(countNum) } : {}),
+                } satisfies SubjectScoreStat;
               })
               .filter((item): item is SubjectScoreStat => item !== null)
               .sort((a, b) => a.subject.localeCompare(b.subject, 'id', { sensitivity: 'base' }));
@@ -317,9 +349,12 @@ export default function DashboardPage() {
         setStats({
           totalExams: examRows.length,
           activeExams,
+          completedExams,
           totalUsers,
+          activeUsers,
           totalSubjects,
           totalClasses,
+          scheduledClasses: uniqueClasses.size,
           totalParticipants,
         });
       } finally {
@@ -372,9 +407,10 @@ export default function DashboardPage() {
     return subjectScoreStats.filter((s) => s.kelas === guruScoreClassFilter);
   }, [subjectScoreStats, guruScoreClassFilter]);
 
-  const scoreChartWidth = Math.max(680, 88 + displayedScoreStats.length * 108);
-  const scoreChartHeight = 210;
-  const scoreChartPad = { top: 8, right: 14, bottom: 30, left: 34 };
+  const hasScoreData = !loading && displayedScoreStats.length > 0;
+  const scoreChartWidth = Math.max(580, 88 + displayedScoreStats.length * 104);
+  const scoreChartHeight = 216;
+  const scoreChartPad = { top: 10, right: 14, bottom: 30, left: 34 };
   const scorePlotHeight = scoreChartHeight - scoreChartPad.top - scoreChartPad.bottom;
   const scorePlotWidth = scoreChartWidth - scoreChartPad.left - scoreChartPad.right;
   const scoreGroupStep = displayedScoreStats.length > 0 ? scorePlotWidth / displayedScoreStats.length : 0;
@@ -389,66 +425,88 @@ export default function DashboardPage() {
   const summaryCards = isAdminLike
     ? [
       {
-        label: 'User',
+        label: 'Total User',
         value: stats.totalUsers,
+        subLabel: stats.totalUsers > 0 ? `${stats.activeUsers} akun aktif` : 'Belum ada akun terdaftar',
         icon: 'fa-users',
-        iconClass: 'text-blue-600 bg-blue-50',
+        iconClass: 'text-blue-600 bg-blue-50 ring-1 ring-blue-100',
       },
       {
         label: 'Mata Pelajaran',
         value: stats.totalSubjects,
+        subLabel: totalSubjectProgress > 0 ? `${executedCount} sudah • ${pendingCount} belum` : 'Belum ada data mapel',
         icon: 'fa-book-open',
-        iconClass: 'text-emerald-600 bg-emerald-50',
+        iconClass: 'text-emerald-600 bg-emerald-50 ring-1 ring-emerald-100',
       },
       {
-        label: 'Kelas',
+        label: 'Kelas Terdaftar',
         value: stats.totalClasses,
+        subLabel: stats.scheduledClasses > 0 ? `${stats.scheduledClasses} kelas terjadwal` : 'Master rombel sekolah',
         icon: 'fa-school',
-        iconClass: 'text-amber-600 bg-amber-50',
+        iconClass: 'text-amber-600 bg-amber-50 ring-1 ring-amber-100',
       },
       {
-        label: 'Ujian',
+        label: 'Total Ujian',
         value: stats.totalExams,
+        subLabel: stats.totalExams > 0 ? `${stats.activeExams} aktif • ${stats.completedExams} selesai` : 'Belum ada jadwal ujian',
         icon: 'fa-file-alt',
-        iconClass: 'text-purple-600 bg-purple-50',
+        iconClass: 'text-purple-600 bg-purple-50 ring-1 ring-purple-100',
       },
     ]
     : [
       {
         label: 'Mata Pelajaran',
         value: stats.totalSubjects,
+        subLabel: totalSubjectProgress > 0 ? `${executedCount} sudah • ${pendingCount} belum` : 'Mapel penugasan',
         icon: 'fa-book-open',
-        iconClass: 'text-emerald-600 bg-emerald-50',
+        iconClass: 'text-emerald-600 bg-emerald-50 ring-1 ring-emerald-100',
       },
       {
-        label: 'Kelas',
+        label: 'Kelas Diampu',
         value: stats.totalClasses,
+        subLabel: stats.scheduledClasses > 0 ? `${stats.scheduledClasses} kelas terjadwal` : 'Kelas penugasan aktif',
         icon: 'fa-school',
-        iconClass: 'text-amber-600 bg-amber-50',
+        iconClass: 'text-amber-600 bg-amber-50 ring-1 ring-amber-100',
       },
       {
-        label: 'Siswa Mengikuti',
+        label: 'Peserta Ujian',
         value: stats.totalParticipants,
+        subLabel: 'Total siswa terdaftar',
         icon: 'fa-user-graduate',
-        iconClass: 'text-cyan-600 bg-cyan-50',
+        iconClass: 'text-cyan-600 bg-cyan-50 ring-1 ring-cyan-100',
       },
       {
-        label: 'Ujian',
+        label: 'Total Ujian',
         value: stats.totalExams,
+        subLabel: stats.totalExams > 0 ? `${stats.activeExams} aktif • ${stats.completedExams} selesai` : 'Belum ada jadwal ujian',
         icon: 'fa-file-alt',
-        iconClass: 'text-purple-600 bg-purple-50',
+        iconClass: 'text-purple-600 bg-purple-50 ring-1 ring-purple-100',
       },
     ];
 
+  const visibleExecutedSubjects = showAllExecuted
+    ? subjectExecution.executedSubjects
+    : subjectExecution.executedSubjects.slice(0, MAX_BADGE_PREVIEW);
+  const visiblePendingSubjects = showAllPending
+    ? subjectExecution.pendingSubjects
+    : subjectExecution.pendingSubjects.slice(0, MAX_BADGE_PREVIEW);
+
+  const emptyStateCta =
+    session?.role === 'Admin'
+      ? { href: '/dashboard/exams', label: 'Kelola Manajemen Ujian', icon: 'fa-calendar-plus' }
+      : session?.role === 'Kepala Sekolah'
+        ? { href: '/dashboard/monitor', label: 'Buka Monitor Ujian', icon: 'fa-satellite-dish' }
+        : { href: '/dashboard/results', label: 'Lihat Rekap Nilai', icon: 'fa-chart-bar' };
+
   return (
-    <div className="space-y-2.5 sm:space-y-3 fade-in pb-2">
-      {/* Greeting Banner Sleek */}
-      <div className="bg-gradient-to-r from-brand to-brand-light rounded-xl px-3.5 sm:px-4 py-2.5 text-white flex items-center justify-between gap-2 shadow-xs">
+    <div className="space-y-3 fade-in pb-2">
+      {/* Hero Greeting Banner */}
+      <div className="bg-gradient-to-r from-brand to-brand-light rounded-xl px-4 py-3 text-white flex items-center justify-between gap-3 shadow-xs">
         <div className="min-w-0">
           <h1 className="text-sm sm:text-base font-bold font-heading leading-tight truncate">
             {greeting}, {session?.username || 'Pengguna'}!
           </h1>
-          <p className="text-blue-100 text-[11px] mt-0.5 leading-none truncate">
+          <p className="text-blue-100 text-[11px] sm:text-xs mt-0.5 leading-tight truncate">
             {isAdminLike ? 'Manajemen Sekolah' : 'Ringkasan Ujian'} •{' '}
             {now.toLocaleDateString('id-ID', {
               weekday: 'long',
@@ -458,57 +516,116 @@ export default function DashboardPage() {
             })}
           </p>
         </div>
-        <div className="flex items-center gap-1.5 bg-white/20 rounded-lg px-2.5 py-1 flex-shrink-0">
-          <span className={`w-2 h-2 rounded-full ${stats.activeExams > 0 ? 'bg-green-300 animate-pulse' : 'bg-white/70'}`} />
-          <span className="text-xs font-semibold text-white whitespace-nowrap">
-            {loading ? '...' : `${stats.activeExams} Ujian Aktif`}
-          </span>
+        <div className="flex items-center justify-center gap-1.5 bg-white/20 rounded-lg px-2.5 py-1.5 min-w-[116px] flex-shrink-0">
+          {loading ? (
+            <span className="h-3.5 w-20 rounded bg-white/30 animate-pulse" />
+          ) : (
+            <>
+              <span className={`w-2 h-2 rounded-full ${stats.activeExams > 0 ? 'bg-green-300 animate-pulse' : 'bg-white/70'}`} />
+              <span className="text-xs font-semibold text-white whitespace-nowrap">
+                {`${stats.activeExams} Ujian Aktif`}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Summary Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-        {summaryCards.map((card) => (
-          <div key={card.label} className="dash-card px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
-            <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${card.iconClass}`}>
-              <i className={`fas ${card.icon} text-sm`} />
-            </div>
-            <div className="flex items-baseline gap-1.5 min-w-0">
-              <div className="text-xl sm:text-2xl font-bold text-slate-900 font-heading leading-none">
-                {loading ? <span className="text-slate-300 text-base">...</span> : card.value}
+      {/* 4 KPI Summary Cards (Left-aligned split layout, equal height) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 items-stretch">
+        {loading
+          ? Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={`kpi-skeleton-${idx}`}
+                className="dash-card h-full min-h-[108px] p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 shadow-2xs animate-pulse"
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="h-3 w-20 rounded bg-slate-200" />
+                    <div className="h-7 w-12 rounded bg-slate-200" />
+                  </div>
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 shrink-0" />
+                </div>
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="h-3 w-24 rounded bg-slate-100" />
+                </div>
               </div>
-              <div className="text-xs text-slate-500 leading-none truncate">
-                {card.label}
+            ))
+          : summaryCards.map((card) => (
+              <div
+                key={card.label}
+                className="dash-card h-full min-h-[108px] p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 shadow-2xs"
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 flex-1 text-left">
+                    <div className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">
+                      {card.label}
+                    </div>
+                    <div className="text-2xl font-bold tracking-tight text-slate-900 font-heading leading-tight mt-1">
+                      {card.value}
+                    </div>
+                  </div>
+                  <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconClass}`}>
+                    <i className={`fas ${card.icon} text-sm`} />
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-slate-100 text-[11px] font-medium text-slate-500 truncate">
+                  {card.subLabel}
+                </div>
               </div>
-            </div>
-          </div>
-        ))}
+            ))}
       </div>
 
-      {/* Main Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3">
-        {/* Left Card: Pelaksanaan Ujian per Mapel */}
-        <div className="dash-card lg:col-span-4 flex flex-col">
-          <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <i className="fas fa-chart-pie text-fuchsia-500 text-xs" />
-              <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading">Pelaksanaan Ujian</h2>
+      {/* Main Content Grid (12 Columns: 5 + 7) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        {/* Left Card: Pelaksanaan Ujian (5 Columns) */}
+        <div className="dash-card lg:col-span-5 h-full flex flex-col justify-between">
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <i className="fas fa-chart-pie text-fuchsia-500 text-xs flex-shrink-0" />
+              <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading truncate">
+                Pelaksanaan Ujian
+              </h2>
             </div>
-            <span className="text-[11px] text-slate-400 font-medium">{totalSubjectProgress} Mapel</span>
+            {loading ? (
+              <span className="h-3.5 w-14 rounded bg-slate-200 animate-pulse" />
+            ) : (
+              <span className="text-[11px] text-slate-500 font-semibold bg-slate-100 px-2 py-0.5 rounded-full whitespace-nowrap">
+                {totalSubjectProgress} Mapel
+              </span>
+            )}
           </div>
 
-          <div className="p-3 sm:p-3.5 space-y-3">
+          <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3.5 min-h-[340px]">
             {loading ? (
-              <div className="text-center py-8 text-slate-300 text-xs">Memuat statistik...</div>
+              <div className="flex-1 flex flex-col justify-between gap-4 min-h-[308px] animate-pulse">
+                <div className="flex items-center justify-around gap-4 py-1">
+                  <div className="w-28 h-28 rounded-full border-[14px] border-slate-200 flex-shrink-0" />
+                  <div className="flex-1 max-w-[190px] space-y-2">
+                    <div className="h-[52px] rounded-lg bg-slate-100" />
+                    <div className="h-[52px] rounded-lg bg-slate-100" />
+                  </div>
+                </div>
+                <div className="space-y-2.5">
+                  <div className="h-10 rounded-lg bg-slate-100" />
+                  <div className="h-24 rounded-lg bg-slate-100" />
+                </div>
+              </div>
             ) : totalSubjectProgress === 0 ? (
-              <div className="text-center py-8 text-slate-400 text-xs">
-                <i className="fas fa-inbox mb-2 block text-xl opacity-30" />
-                Belum ada data mata pelajaran ujian.
+              <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-6 min-h-[308px]">
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200/80 text-slate-400 flex items-center justify-center mb-3">
+                  <i className="fas fa-book-open text-lg" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-700 font-heading">
+                  Belum Ada Data Mapel
+                </h3>
+                <p className="text-xs text-slate-500 max-w-xs mt-1 leading-relaxed">
+                  Tambahkan mata pelajaran atau jadwal ujian untuk memantau progres pelaksanaan.
+                </p>
               </div>
             ) : (
               <>
-                {/* Donut Chart & Percentages */}
-                <div className="flex items-center justify-around gap-2">
+                {/* Donut Chart & Progress Breakdown */}
+                <div className="flex items-center justify-around gap-3">
                   <div className="relative w-28 h-28 flex-shrink-0">
                     <svg viewBox="0 0 140 140" className="w-full h-full">
                       <g transform="rotate(-90 70 70)">
@@ -550,7 +667,7 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5 flex-1 max-w-[180px]">
+                  <div className="space-y-2 flex-1 max-w-[190px]">
                     <div className="rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-1.5">
                       <div className="flex items-center justify-between gap-1 text-xs">
                         <span className="font-semibold text-emerald-700">Sudah</span>
@@ -572,17 +689,37 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* Compact Pills List */}
-                <div className="space-y-2">
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-2 text-xs">
-                    <p className="font-semibold text-emerald-800 text-[11px] mb-1 flex items-center gap-1">
-                      <i className="fas fa-check-circle text-emerald-600 text-[10px]" /> Sudah Dilaksanakan:
-                    </p>
-                    {subjectExecution.executedSubjects.length === 0 ? (
-                      <p className="text-[11px] text-emerald-700/70">-</p>
-                    ) : (
-                      <div className="flex flex-wrap gap-1 max-h-[60px] overflow-y-auto pr-1">
-                        {subjectExecution.executedSubjects.map((item) => {
+                {/* Subject Status Lists */}
+                <div className="space-y-2.5">
+                  {/* Sudah Dilaksanakan */}
+                  {subjectExecution.executedSubjects.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-emerald-200 bg-emerald-50/40 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-emerald-800 flex items-center gap-1.5">
+                        <i className="fas fa-check-circle text-emerald-600 text-[11px]" />
+                        Sudah Dilaksanakan
+                      </span>
+                      <span className="text-[11px] text-emerald-700/80">
+                        Belum ada ujian dimulai (0)
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-2.5 pt-2 pb-3 text-xs">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <p className="font-semibold text-emerald-800 text-[11px] flex items-center gap-1">
+                          <i className="fas fa-check-circle text-emerald-600 text-[10px]" /> Sudah Dilaksanakan ({executedCount})
+                        </p>
+                        {executedCount > MAX_BADGE_PREVIEW && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllExecuted((prev) => !prev)}
+                            className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer"
+                          >
+                            {showAllExecuted ? 'Ringkas' : `+ Lihat semua (${executedCount - MAX_BADGE_PREVIEW})`}
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {visibleExecutedSubjects.map((item) => {
                           const foundStat = subjectScoreStats.find((s) => s.subject === item);
                           return (
                             <span
@@ -590,7 +727,7 @@ export default function DashboardPage() {
                               onClick={() => {
                                 if (foundStat) setSelectedMapelGraph(foundStat);
                               }}
-                              className={`text-[10px] bg-white/90 border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-full ${
+                              className={`text-[10px] leading-tight bg-white/95 border border-emerald-200 text-emerald-700 px-2 py-1 rounded-full ${
                                 foundStat ? 'cursor-pointer hover:bg-emerald-100 font-semibold text-emerald-800' : ''
                               }`}
                               title={foundStat ? `Klik untuk memperbesar grafik ${item}` : item}
@@ -600,36 +737,59 @@ export default function DashboardPage() {
                           );
                         })}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-2 text-xs">
-                    <p className="font-semibold text-amber-800 text-[11px] mb-1 flex items-center gap-1">
-                      <i className="fas fa-clock text-amber-600 text-[10px]" /> Belum Dilaksanakan:
-                    </p>
-                    {subjectExecution.pendingSubjects.length === 0 ? (
-                      <p className="text-[11px] text-amber-700/70">-</p>
-                    ) : (
-                      <div className="flex flex-wrap gap-1 max-h-[60px] overflow-y-auto pr-1">
-                        {subjectExecution.pendingSubjects.map((item) => (
-                          <span key={`pending-${item}`} className="text-[10px] bg-white/90 border border-amber-200 text-amber-700 px-2 py-0.5 rounded-full">
+                  {/* Belum Dilaksanakan */}
+                  {subjectExecution.pendingSubjects.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-amber-200 bg-amber-50/40 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-amber-800 flex items-center gap-1.5">
+                        <i className="fas fa-clock text-amber-600 text-[11px]" />
+                        Belum Dilaksanakan
+                      </span>
+                      <span className="text-[11px] text-amber-700/80">
+                        Semua mapel sudah dilaksanakan
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/50 px-2.5 pt-2 pb-3 text-xs">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <p className="font-semibold text-amber-800 text-[11px] flex items-center gap-1">
+                          <i className="fas fa-clock text-amber-600 text-[10px]" /> Belum Dilaksanakan ({pendingCount})
+                        </p>
+                        {pendingCount > MAX_BADGE_PREVIEW && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllPending((prev) => !prev)}
+                            className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline cursor-pointer"
+                          >
+                            {showAllPending ? 'Ringkas' : `+ Lihat semua (${pendingCount - MAX_BADGE_PREVIEW})`}
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {visiblePendingSubjects.map((item) => (
+                          <span
+                            key={`pending-${item}`}
+                            className="text-[10px] leading-tight bg-white/95 border border-amber-200 text-amber-700 px-2 py-1 rounded-full"
+                          >
                             {item}
                           </span>
                         ))}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </>
             )}
           </div>
         </div>
 
-        {/* Right Card: Statistik Nilai per Mapel */}
-        <div className="dash-card lg:col-span-8 flex flex-col">
-          <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <i className="fas fa-chart-bar text-blue-500 text-xs" />
+        {/* Right Card: Statistik Nilai per Mapel (7 Columns) */}
+        <div className="dash-card lg:col-span-7 h-full flex flex-col justify-between">
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2 flex-wrap min-w-0">
+              <i className="fas fa-chart-bar text-blue-500 text-xs flex-shrink-0" />
               <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading">
                 {session?.role === 'Guru' ? 'Statistik Nilai per Mapel & Kelas' : 'Statistik Nilai per Mapel'}
               </h2>
@@ -650,172 +810,231 @@ export default function DashboardPage() {
                   </select>
                 </div>
               )}
-              <span className="text-[11px] text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
-                <i className="fas fa-mouse-pointer text-[10px]" /> Klik batang grafik untuk perbesar
-              </span>
+              {hasScoreData && (
+                <span className="text-[11px] text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
+                  <i className="fas fa-mouse-pointer text-[10px]" /> Klik batang grafik untuk perbesar
+                </span>
+              )}
             </div>
-            <div className="flex items-center gap-2.5 text-[11px]">
-              <span className="inline-flex items-center gap-1 text-red-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                Terendah
-              </span>
-              <span className="inline-flex items-center gap-1 text-blue-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                Rata-rata
-              </span>
-              <span className="inline-flex items-center gap-1 text-emerald-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                Tertinggi
-              </span>
-            </div>
-          </div>
-
-          <div className="p-3 sm:p-3.5 space-y-2">
-            {loading ? (
-              <div className="text-center py-12 text-slate-300 text-xs">Memuat grafik...</div>
-            ) : displayedScoreStats.length === 0 ? (
-              <div className="text-center py-12 text-slate-400 text-xs">
-                <i className="fas fa-chart-column mb-2 block text-xl opacity-30" />
-                Belum ada data nilai mapel yang sudah selesai diujikan.
-              </div>
-            ) : (
-              <div className="w-full overflow-x-auto">
-                <svg viewBox={`0 0 ${scoreChartWidth} ${scoreChartHeight}`} className="w-full min-w-[560px] h-[225px]">
-                  {scoreTicks.map((tick) => {
-                    const y = scoreChartPad.top + ((100 - tick) / 100) * scorePlotHeight;
-                    return (
-                      <g key={`grid-${tick}`}>
-                        <line
-                          x1={scoreChartPad.left}
-                          y1={y}
-                          x2={scoreChartWidth - scoreChartPad.right}
-                          y2={y}
-                          stroke="#e2e8f0"
-                          strokeWidth="1"
-                          strokeDasharray="4 4"
-                        />
-                        <text
-                          x={scoreChartPad.left - 8}
-                          y={y + 4}
-                          textAnchor="end"
-                          fontSize="10"
-                          fill="#94a3b8"
-                        >
-                          {tick}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {displayedScoreStats.map((item, idx) => {
-                    const centerX = scoreChartPad.left + scoreGroupStep * idx + scoreGroupStep / 2;
-                    const groupStartX = centerX - scoreGroupWidth / 2;
-                    const bars = [
-                      { key: 'low', value: item.lowest, color: '#ef4444' },
-                      { key: 'avg', value: item.average, color: '#3b82f6' },
-                      { key: 'high', value: item.highest, color: '#22c55e' },
-                    ];
-                    return (
-                      <g
-                        key={`score-${item.subject}`}
-                        className="cursor-pointer group"
-                        onClick={() => setSelectedMapelGraph(item)}
-                      >
-                        <title>Klik untuk memperbesar grafik: {item.subject}</title>
-                        {/* Hover highlight background */}
-                        <rect
-                          x={groupStartX - 6}
-                          y={scoreChartPad.top}
-                          width={scoreGroupWidth + 12}
-                          height={scorePlotHeight + 26}
-                          rx="6"
-                          fill="#3b82f6"
-                          fillOpacity="0"
-                          className="group-hover:fill-opacity-10 transition-all cursor-pointer"
-                        />
-
-                        {bars.map((bar, barIdx) => {
-                          const value = clampScore(bar.value);
-                          const barHeight = (value / 100) * scorePlotHeight;
-                          const x = groupStartX + barIdx * (scoreBarWidth + scoreBarGap);
-                          const y = scoreChartPad.top + scorePlotHeight - barHeight;
-                          return (
-                            <g key={`${item.subject}-${bar.key}`}>
-                              <rect
-                                x={x}
-                                y={y}
-                                width={scoreBarWidth}
-                                height={barHeight}
-                                rx="3"
-                                fill={bar.color}
-                                opacity="0.92"
-                                className="group-hover:opacity-100 transition-opacity"
-                              />
-                              <text
-                                x={x + scoreBarWidth / 2}
-                                y={Math.max(scoreChartPad.top + 10, y - 3)}
-                                textAnchor="middle"
-                                fontSize="9"
-                                fill="#475569"
-                                className="font-medium group-hover:font-bold"
-                              >
-                                {formatScore(value)}
-                              </text>
-                            </g>
-                          );
-                        })}
-
-                        {item.kelas ? (
-                          <>
-                            <text
-                              x={centerX}
-                              y={scoreChartHeight - 15}
-                              textAnchor="middle"
-                              fontSize="9"
-                              fill="#64748b"
-                              className="group-hover:fill-blue-600 font-medium transition-colors"
-                            >
-                              {shortenLabel(item.rawSubject || item.subject, 10)}
-                            </text>
-                            <text
-                              x={centerX}
-                              y={scoreChartHeight - 3}
-                              textAnchor="middle"
-                              fontSize="10"
-                              fill="#2563eb"
-                              fontWeight="bold"
-                              className="group-hover:fill-blue-700 transition-colors"
-                            >
-                              {item.kelas}
-                            </text>
-                          </>
-                        ) : (
-                          <text
-                            x={centerX}
-                            y={scoreChartHeight - 6}
-                            textAnchor="middle"
-                            fontSize="10"
-                            fill="#64748b"
-                            className="group-hover:fill-blue-600 group-hover:font-semibold transition-colors"
-                          >
-                            {shortenLabel(item.subject, 12)}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </svg>
+            {hasScoreData && (
+              <div className="flex items-center gap-2.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 text-red-600">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
+                  Terendah
+                </span>
+                <span className="inline-flex items-center gap-1 text-blue-600">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                  Rata-rata
+                </span>
+                <span className="inline-flex items-center gap-1 text-emerald-600">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  Tertinggi
+                </span>
               </div>
             )}
-            <p className="text-[10px] text-slate-400 mt-1 flex items-center justify-between">
-              <span>* Nilai terendah, rata-rata, dan tertinggi per mapel/kelas yang selesai diujikan.</span>
-              <span
-                className="text-blue-600 font-medium cursor-pointer hover:underline"
-                onClick={() => displayedScoreStats.length > 0 && setSelectedMapelGraph(displayedScoreStats[0])}
-              >
-                Perbesar grafik &rarr;
-              </span>
-            </p>
+          </div>
+
+          <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 min-h-[340px]">
+            {loading ? (
+              <div className="flex-1 flex flex-col justify-between gap-3 min-h-[308px] animate-pulse">
+                <div className="flex-1 min-h-[248px] rounded-xl border border-slate-100 bg-slate-50/70 px-6 pt-8 pb-4 flex items-end justify-around gap-4">
+                  {[
+                    ['h-20', 'h-32', 'h-44'],
+                    ['h-24', 'h-36', 'h-40'],
+                    ['h-16', 'h-28', 'h-36'],
+                    ['h-28', 'h-36', 'h-44'],
+                    ['h-20', 'h-32', 'h-40'],
+                  ].map((heights, groupIdx) => (
+                    <div key={`bar-skel-${groupIdx}`} className="flex items-end gap-1.5">
+                      <div className={`w-3.5 rounded-t bg-slate-200 ${heights[0]}`} />
+                      <div className={`w-3.5 rounded-t bg-slate-300 ${heights[1]}`} />
+                      <div className={`w-3.5 rounded-t bg-slate-200 ${heights[2]}`} />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <div className="h-3 w-56 rounded bg-slate-100" />
+                  <div className="h-3 w-24 rounded bg-slate-100" />
+                </div>
+              </div>
+            ) : displayedScoreStats.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-6 min-h-[308px]">
+                <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 text-blue-500 flex items-center justify-center mb-3.5 shadow-2xs">
+                  <i className="fas fa-chart-column text-xl" />
+                </div>
+                <h3 className="text-sm sm:text-base font-bold text-slate-800 font-heading">
+                  {guruScoreClassFilter
+                    ? `Belum Ada Nilai untuk Kelas ${guruScoreClassFilter}`
+                    : 'Belum Ada Statistik Nilai'}
+                </h3>
+                <p className="text-xs text-slate-500 max-w-sm mt-1.5 leading-relaxed">
+                  {guruScoreClassFilter
+                    ? 'Belum ada ujian yang diselesaikan peserta pada kelas ini. Coba pilih kelas lain atau tampilkan semua kelas.'
+                    : 'Grafik perbandingan nilai terendah, rata-rata, dan tertinggi per mata pelajaran akan tampil otomatis setelah ujian selesai dikerjakan.'}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {guruScoreClassFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setGuruScoreClassFilter('')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all cursor-pointer"
+                    >
+                      <i className="fas fa-filter-circle-xmark text-[11px]" />
+                      Tampilkan Semua Kelas
+                    </button>
+                  )}
+                  <Link
+                    href={emptyStateCta.href}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all"
+                  >
+                    <i className={`fas ${emptyStateCta.icon} text-[11px]`} />
+                    <span>{emptyStateCta.label}</span>
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="w-full overflow-x-auto flex-1 flex items-center">
+                  <svg viewBox={`0 0 ${scoreChartWidth} ${scoreChartHeight}`} className="w-full min-w-[500px] h-[248px]">
+                    {scoreTicks.map((tick) => {
+                      const y = scoreChartPad.top + ((100 - tick) / 100) * scorePlotHeight;
+                      return (
+                        <g key={`grid-${tick}`}>
+                          <line
+                            x1={scoreChartPad.left}
+                            y1={y}
+                            x2={scoreChartWidth - scoreChartPad.right}
+                            y2={y}
+                            stroke="#e2e8f0"
+                            strokeWidth="1"
+                            strokeDasharray="4 4"
+                          />
+                          <text
+                            x={scoreChartPad.left - 8}
+                            y={y + 4}
+                            textAnchor="end"
+                            fontSize="10"
+                            fill="#94a3b8"
+                          >
+                            {tick}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {displayedScoreStats.map((item, idx) => {
+                      const centerX = scoreChartPad.left + scoreGroupStep * idx + scoreGroupStep / 2;
+                      const groupStartX = centerX - scoreGroupWidth / 2;
+                      const bars = [
+                        { key: 'low', value: item.lowest, color: '#ef4444' },
+                        { key: 'avg', value: item.average, color: '#3b82f6' },
+                        { key: 'high', value: item.highest, color: '#22c55e' },
+                      ];
+                      return (
+                        <g
+                          key={`score-${item.subject}`}
+                          className="cursor-pointer group"
+                          onClick={() => setSelectedMapelGraph(item)}
+                        >
+                          <title>Klik untuk memperbesar grafik: {item.subject}</title>
+                          <rect
+                            x={groupStartX - 6}
+                            y={scoreChartPad.top}
+                            width={scoreGroupWidth + 12}
+                            height={scorePlotHeight + 26}
+                            rx="6"
+                            fill="#3b82f6"
+                            fillOpacity="0"
+                            className="group-hover:fill-opacity-10 transition-all cursor-pointer"
+                          />
+
+                          {bars.map((bar, barIdx) => {
+                            const value = clampScore(bar.value);
+                            const barHeight = (value / 100) * scorePlotHeight;
+                            const x = groupStartX + barIdx * (scoreBarWidth + scoreBarGap);
+                            const y = scoreChartPad.top + scorePlotHeight - barHeight;
+                            return (
+                              <g key={`${item.subject}-${bar.key}`}>
+                                <rect
+                                  x={x}
+                                  y={y}
+                                  width={scoreBarWidth}
+                                  height={barHeight}
+                                  rx="3"
+                                  fill={bar.color}
+                                  opacity="0.92"
+                                  className="group-hover:opacity-100 transition-opacity"
+                                />
+                                <text
+                                  x={x + scoreBarWidth / 2}
+                                  y={Math.max(scoreChartPad.top + 10, y - 3)}
+                                  textAnchor="middle"
+                                  fontSize="9"
+                                  fill="#475569"
+                                  className="font-medium group-hover:font-bold"
+                                >
+                                  {formatScore(value)}
+                                </text>
+                              </g>
+                            );
+                          })}
+
+                          {item.kelas ? (
+                            <>
+                              <text
+                                x={centerX}
+                                y={scoreChartHeight - 15}
+                                textAnchor="middle"
+                                fontSize="9"
+                                fill="#64748b"
+                                className="group-hover:fill-blue-600 font-medium transition-colors"
+                              >
+                                {shortenLabel(item.rawSubject || item.subject, 10)}
+                              </text>
+                              <text
+                                x={centerX}
+                                y={scoreChartHeight - 3}
+                                textAnchor="middle"
+                                fontSize="10"
+                                fill="#2563eb"
+                                fontWeight="bold"
+                                className="group-hover:fill-blue-700 transition-colors"
+                              >
+                                {item.kelas}
+                              </text>
+                            </>
+                          ) : (
+                            <text
+                              x={centerX}
+                              y={scoreChartHeight - 6}
+                              textAnchor="middle"
+                              fontSize="10"
+                              fill="#64748b"
+                              className="group-hover:fill-blue-600 group-hover:font-semibold transition-colors"
+                            >
+                              {shortenLabel(item.subject, 12)}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    * Nilai terendah, rata-rata, dan tertinggi per mapel/kelas yang selesai diujikan.
+                  </span>
+                  <button
+                    type="button"
+                    className="text-blue-600 font-semibold cursor-pointer hover:underline whitespace-nowrap"
+                    onClick={() => setSelectedMapelGraph(displayedScoreStats[0])}
+                  >
+                    Perbesar grafik &rarr;
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -858,6 +1077,7 @@ export default function DashboardPage() {
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedMapelGraph(null)}
                 className="w-8 h-8 rounded-lg hover:bg-slate-200/70 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-all cursor-pointer flex-shrink-0"
               >
@@ -959,6 +1179,7 @@ export default function DashboardPage() {
             <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs flex-shrink-0">
               <div className="flex items-center gap-1.5">
                 <button
+                  type="button"
                   onClick={() => {
                     if (selectedMapelIndex > 0) {
                       setSelectedMapelGraph(displayedScoreStats[selectedMapelIndex - 1]);
@@ -970,6 +1191,7 @@ export default function DashboardPage() {
                   <i className="fas fa-chevron-left mr-1" /> Sebelumnya
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     if (selectedMapelIndex < displayedScoreStats.length - 1) {
                       setSelectedMapelGraph(displayedScoreStats[selectedMapelIndex + 1]);
@@ -982,6 +1204,7 @@ export default function DashboardPage() {
                 </button>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedMapelGraph(null)}
                 className="px-3.5 py-1.5 rounded-lg bg-slate-800 text-white font-semibold hover:bg-slate-900 transition-all cursor-pointer"
               >

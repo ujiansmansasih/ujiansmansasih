@@ -30,7 +30,7 @@ export default function ResultPage() {
       await fetch('/api/auth/logout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userID: session.userID }),
+        body: JSON.stringify({ userID: session.userID, token: session.token }),
       });
     } finally {
       sessionStorage.clear();

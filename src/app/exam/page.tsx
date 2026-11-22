@@ -89,6 +89,16 @@ function serializeAnswersForSync(value: Answers): string {
   }
 }
 
+function isQuestionUnanswered(q: Question, ans: unknown): boolean {
+  if (ans === undefined || ans === '') return true;
+  // PG_KOMPLEKS wajib minimal 2 jawaban
+  if (q.type === 'PG_KOMPLEKS') {
+    return !Array.isArray(ans) || ans.length < 2;
+  }
+  if (Array.isArray(ans)) return ans.length === 0;
+  return false;
+}
+
 function playWarningSound(type: 'warning' | 'alert' = 'warning') {
   if (typeof window === 'undefined') return;
   try {
@@ -160,6 +170,8 @@ export default function ExamPage() {
   const answersRef = useRef<Answers>({});
   const sessionRef = useRef<SessionUser | null>(null);
   const deadlineHandledRef = useRef(false);
+  const deadlineMsRef = useRef<number | null>(null);
+  const submittingRef = useRef(false);
   const fiveMinAlertHandledRef = useRef(false);
   const violationThrottleRef = useRef<Record<string, number>>({});
   const forceSubmitByViolationRef = useRef(false);
@@ -283,7 +295,9 @@ export default function ExamPage() {
     const keys = getExamStorageKeys(s.examData.id, s.userID);
     const duration = s.examData.duration * 60;
     const savedTime = Number(sessionStorage.getItem(keys.timerKey));
-    setTimeLeft(Number.isFinite(savedTime) && savedTime > 0 ? savedTime : duration);
+    const initialTime = Number.isFinite(savedTime) && savedTime > 0 ? savedTime : duration;
+    deadlineMsRef.current = Date.now() + initialTime * 1000;
+    setTimeLeft(initialTime);
 
     const restoredViolation = Number(localStorage.getItem(keys.violationCountKey) || 0);
     if (Number.isFinite(restoredViolation) && restoredViolation > 0) {
@@ -393,6 +407,7 @@ export default function ExamPage() {
         if (Number.isFinite(fromStorage) && fromStorage > 0) {
           resolvedTime = Math.min(resolvedTime, Math.floor(fromStorage));
         }
+        deadlineMsRef.current = Date.now() + resolvedTime * 1000;
         if (!isCancelled) setTimeLeft(resolvedTime);
         sessionStorage.setItem(keys.timerKey, String(resolvedTime));
 
@@ -446,23 +461,30 @@ export default function ExamPage() {
   }, [forceLogoutToLogin, router, reloadSeq]);
 
   useEffect(() => {
-    if (!session || timeLeft <= 0 || loading) return;
-    timerRef.current = setInterval(() => {
-      setTimeLeft(t => {
-        const next = t - 1;
-        if (session.examData) {
-          const keys = getExamStorageKeys(session.examData.id, session.userID);
-          sessionStorage.setItem(keys.timerKey, String(next));
-        }
-        if (next === 300 && !fiveMinAlertHandledRef.current) {
-          fiveMinAlertHandledRef.current = true;
-          setShowFiveMinAlert(true);
-          playWarningSound('alert');
-        }
-        if (next <= 0) { clearInterval(timerRef.current!); handleAutoSubmit(); }
-        return next;
-      });
-    }, 1000);
+    if (!session || loading) return;
+
+    const tickTimer = () => {
+      const deadline = deadlineMsRef.current;
+      if (!deadline) return;
+      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setTimeLeft(next);
+      if (session.examData) {
+        const keys = getExamStorageKeys(session.examData.id, session.userID);
+        sessionStorage.setItem(keys.timerKey, String(next));
+      }
+      if (next > 0 && next <= 300 && !fiveMinAlertHandledRef.current) {
+        fiveMinAlertHandledRef.current = true;
+        setShowFiveMinAlert(true);
+        playWarningSound('alert');
+      }
+      if (next <= 0) {
+        if (timerRef.current) clearInterval(timerRef.current);
+        void handleAutoSubmit();
+      }
+    };
+
+    tickTimer();
+    timerRef.current = setInterval(tickTimer, 1000);
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [session, loading]);
 
@@ -758,6 +780,14 @@ export default function ExamPage() {
         localStorage.getItem(keys.pendingSyncKey),
         null
       );
+      if (forceSubmitByViolationRef.current && !submittingRef.current && !kickedOutRef.current) {
+        void logAndForceSubmit();
+        return;
+      }
+      if (deadlineMsRef.current !== null && Date.now() >= deadlineMsRef.current && !submittingRef.current && !kickedOutRef.current) {
+        void handleAutoSubmit();
+        return;
+      }
       if (pending?.answers && Object.keys(pending.answers).length > 0) {
         const recoveryAnswers = hasUnsyncedChangesRef.current ? answersRef.current : pending.answers;
         void syncToServer(recoveryAnswers, true, { force: true });
@@ -903,12 +933,7 @@ export default function ExamPage() {
   function handleSubmit() {
     const unansweredList = questions
       .map((q, idx) => ({ q, idx }))
-      .filter(({ q }) =>
-        answersRef.current[q.question_id] === undefined ||
-        answersRef.current[q.question_id] === '' ||
-        (Array.isArray(answersRef.current[q.question_id]) &&
-          (answersRef.current[q.question_id] as unknown[]).length === 0)
-      );
+      .filter(({ q }) => isQuestionUnanswered(q, answersRef.current[q.question_id]));
 
     if (unansweredList.length > 0) {
       setConfirmModal({
@@ -921,55 +946,62 @@ export default function ExamPage() {
     }
 
     // Semua sudah dijawab - langsung kumpulkan
-    doSubmit('Completed');
+    void doSubmit('Completed');
   }
 
   async function handleAutoSubmit() {
-    await syncToServer(answersRef.current, false, { force: true });
-    alert('[Waktu] Waktu ujian habis! Semua jawaban yang sudah Anda isi telah dikumpulkan otomatis.');
-    await doSubmit('Completed');
+    if (deadlineHandledRef.current || submittingRef.current) return;
+    deadlineHandledRef.current = true;
+    const ok = await doSubmit(
+      'Completed',
+      '[Waktu] Waktu ujian habis! Semua jawaban yang sudah Anda isi telah dikumpulkan otomatis.'
+    );
+    if (!ok) {
+      deadlineHandledRef.current = false;
+    }
   }
 
   async function logAndForceSubmit() {
-    await syncToServer(answersRef.current, false, { force: true });
-    alert(`[Error] Batas pelanggaran (${MAX_VIOLATIONS}x) tercapai. Ujian Anda dikumpulkan dan dilaporkan.`);
-    await doSubmit('Curang');
+    await doSubmit(
+      'Curang',
+      `[Error] Batas pelanggaran (${MAX_VIOLATIONS}x) tercapai. Ujian Anda dikumpulkan dan dilaporkan.`
+    );
   }
 
-  async function doSubmit(status: string) {
-    if (submitting || !session?.examData) return;
+  async function doSubmit(status: 'Completed' | 'Curang', postSubmitMessage?: string): Promise<boolean> {
+    const s = sessionRef.current;
+    if (submittingRef.current || kickedOutRef.current || !s?.examData) return false;
+    submittingRef.current = true;
     setSubmitting(true);
-    const keys = getExamStorageKeys(session.examData.id, session.userID);
+
+    const keys = getExamStorageKeys(s.examData.id, s.userID);
     if (timerRef.current) clearInterval(timerRef.current);
     if (syncRef.current) clearTimeout(syncRef.current);
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-    await syncToServer(answersRef.current, false, { force: true });
-    const res = await fetch('/api/responses/submit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userID: session.userID,
-        examID: session.examData.id,
-        token: session.token,
-        answers: answersRef.current,
-        customStatus: status,
-      }),
-    });
-    const data = await res.json();
-    if (data.success) {
-      sessionStorage.removeItem(keys.timerKey);
-      try {
-        localStorage.removeItem(keys.offlineAnswersKey);
-        localStorage.removeItem(keys.offlineQuestionsKey);
-        localStorage.removeItem(keys.offlineUiKey);
-        localStorage.removeItem(keys.pendingSyncKey);
-        localStorage.removeItem(keys.violationCountKey);
-      } catch { /* abaikan */ }
-      const updSession = { ...session, viewResultsOnly: true, showExamResult: true };
-      sessionStorage.setItem('ujianSession', JSON.stringify(updSession));
-      sessionStorage.setItem('lastScore', String(data.score));
-      router.replace('/exam/result');
-    } else {
+
+    try {
+      const res = await fetch('/api/responses/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: s.userID,
+          examID: s.examData.id,
+          token: s.token,
+          answers: answersRef.current,
+          customStatus: status,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        clearExamRecoveryCache(s);
+        const updSession = { ...s, viewResultsOnly: true, showExamResult: true };
+        sessionStorage.setItem('ujianSession', JSON.stringify(updSession));
+        sessionStorage.setItem('lastScore', String(data.score));
+        if (postSubmitMessage) alert(postSubmitMessage);
+        router.replace('/exam/result');
+        return true;
+      }
+
       const code = String(data?.code || '');
       if (code === 'SESSION_INVALID') {
         const didLogout = handleSessionLogoutSignal(
@@ -978,16 +1010,34 @@ export default function ExamPage() {
         );
         if (!didLogout) {
           alert('Verifikasi sesi belum stabil. Jawaban tetap disimpan lokal, silakan coba kumpulkan lagi beberapa saat.');
+          submittingRef.current = false;
           setSubmitting(false);
         }
-        return;
+        return false;
       }
       if (code === 'EXAM_ACCESS_BLOCKED') {
         forceLogoutToLogin(String(data.message || 'Akses ujian ditutup karena pelanggaran.'), 'blocked_curang');
-        return;
+        return false;
       }
-      alert('Gagal mengumpulkan: ' + data.message);
+      alert('Gagal mengumpulkan: ' + String(data.message || 'Terjadi kesalahan.'));
+      submittingRef.current = false;
       setSubmitting(false);
+      return false;
+    } catch {
+      hasUnsyncedChangesRef.current = true;
+      try {
+        localStorage.setItem(keys.pendingSyncKey, JSON.stringify({
+          answers: answersRef.current,
+          savedAt: new Date().toISOString(),
+        }));
+      } catch {
+        // Abaikan jika storage penuh.
+      }
+      setSyncStatus('offline');
+      alert('Koneksi bermasalah saat mengumpulkan. Jawaban tetap tersimpan lokal; silakan coba kumpulkan lagi saat online.');
+      submittingRef.current = false;
+      setSubmitting(false);
+      return false;
     }
   }
 
@@ -1033,16 +1083,7 @@ export default function ExamPage() {
   // Soal yang belum dijawab (semua soal wajib)
   const unansweredNums = questions
     .map((q, idx) => ({ q, idx }))
-    .filter(({ q }) => {
-      const ans = answersRef.current[q.question_id];
-      if (ans === undefined || ans === '') return true;
-      // PG_KOMPLEKS wajib minimal 2 jawaban
-      if (q.type === 'PG_KOMPLEKS') {
-        return !Array.isArray(ans) || (ans as unknown[]).length < 2;
-      }
-      if (Array.isArray(ans)) return (ans as unknown[]).length === 0;
-      return false;
-    })
+    .filter(({ q }) => isQuestionUnanswered(q, answersRef.current[q.question_id]))
     .map(({ idx }) => idx + 1);
 
   const allAnswered = unansweredNums.length === 0;
@@ -1433,7 +1474,7 @@ export default function ExamPage() {
                 Batal
               </button>
               <button
-                onClick={() => { setConfirmModal(m => ({ ...m, show: false })); doSubmit('Completed'); }}
+                onClick={() => { setConfirmModal(m => ({ ...m, show: false })); void doSubmit('Completed'); }}
                 className="flex-1 py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition-all">
                 Ya, Akhiri
               </button>

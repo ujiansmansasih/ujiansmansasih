@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
 import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
+import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 
 type AuditDistribution = {
@@ -124,20 +125,37 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // Validasi sesi
-  const user = await verifySessionUser(userID, token);
+  const auditLogId = `LOG-AUDIT-DIST-${examID}-${userID}`;
+
+  // Jalankan semua query baca independen secara paralel (1 roundtrip)
+  const [cfgMap, user, examRes, existingRes, questionsRes, existingAuditRes] = await Promise.all([
+    getCachedConfigMap(),
+    verifySessionUser(userID, token),
+    supabaseAdmin
+      .from('exams')
+      .select('shuffle_config, duration, end_date, status')
+      .eq('exam_id', examID)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('responses')
+      .select('response_id, answers_json, status, start_time')
+      .eq('user_id', userID)
+      .eq('exam_id', examID)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('questions')
+      .select('question_id, exam_id, type, content, image_url, options, is_required, point')
+      .eq('exam_id', examID),
+    supabaseAdmin
+      .from('logs')
+      .select('details')
+      .eq('log_id', auditLogId)
+      .maybeSingle(),
+  ]);
+
   if (!user) {
     return NextResponse.json({ error: 'Sesi habis. Login di perangkat lain terdeteksi.' });
   }
-
-  // Cek konfigurasi enterprise: pembatasan IP jaringan sekolah
-  const { data: configRows } = await supabaseAdmin
-    .from('config')
-    .select('key, value')
-    .in('key', ['exam_ip_restriction_enabled', 'exam_allowed_ips', 'exam_watermark_enabled']);
-
-  const cfgMap: Record<string, string> = {};
-  (configRows || []).forEach(r => { cfgMap[r.key] = r.value; });
 
   if (cfgMap.exam_ip_restriction_enabled === 'true' && cfgMap.exam_allowed_ips?.trim()) {
     const clientIp = getClientIp(request);
@@ -148,46 +166,43 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // Ambil metadata ujian untuk validasi hard deadline + shuffle config
-  const { data: exam } = await supabaseAdmin
-    .from('exams')
-    .select('shuffle_config, duration, end_date, status')
-    .eq('exam_id', examID)
-    .maybeSingle();
-
+  const exam = examRes.data;
   if (!exam) {
     return NextResponse.json({ error: 'Ujian tidak ditemukan.' }, { status: 404 });
   }
 
   // Ambil response siswa (start_time dari server jadi sumber kebenaran waktu ujian)
-  let { data: existing } = await supabaseAdmin
-    .from('responses')
-    .select('response_id, answers_json, status, start_time')
-    .eq('user_id', userID)
-    .eq('exam_id', examID)
-    .maybeSingle();
+  let existing = existingRes.data;
 
   // Inisialisasi response saat pertama kali soal dibuka agar timer server terkunci.
   if (!existing) {
     const startIso = new Date().toISOString();
     const responseID = `RSP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    await supabaseAdmin.from('responses').insert({
-      response_id: responseID,
-      user_id: userID,
-      exam_id: examID,
-      answers_json: {},
-      score: 0,
-      start_time: startIso,
-      status: 'In Progress',
-    });
-
-    const { data: reloaded } = await supabaseAdmin
+    const { data: inserted } = await supabaseAdmin
       .from('responses')
+      .insert({
+        response_id: responseID,
+        user_id: userID,
+        exam_id: examID,
+        answers_json: {},
+        score: 0,
+        start_time: startIso,
+        status: 'In Progress',
+      })
       .select('response_id, answers_json, status, start_time')
-      .eq('user_id', userID)
-      .eq('exam_id', examID)
       .maybeSingle();
-    existing = reloaded || null;
+
+    if (inserted) {
+      existing = inserted;
+    } else {
+      const { data: reloaded } = await supabaseAdmin
+        .from('responses')
+        .select('response_id, answers_json, status, start_time')
+        .eq('user_id', userID)
+        .eq('exam_id', examID)
+        .maybeSingle();
+      existing = reloaded || null;
+    }
   }
 
   if (!existing) {
@@ -219,13 +234,8 @@ export async function GET(request: NextRequest) {
 
   const savedAnswers = parseAnswersJson(existing.answers_json);
 
-  // Ambil soal (TANPA correct_answer)
-  const { data: rawQuestions, error } = await supabaseAdmin
-    .from('questions')
-    .select('question_id, exam_id, type, content, image_url, options, is_required, point')
-    .eq('exam_id', examID);
-
-  if (error || !rawQuestions) {
+  const rawQuestions = questionsRes.data;
+  if (questionsRes.error || !rawQuestions) {
     return NextResponse.json({ error: 'Gagal memuat soal.' }, { status: 500 });
   }
 
@@ -241,7 +251,6 @@ export async function GET(request: NextRequest) {
     if (groups[t]) groups[t].push(q);
   }
 
-  // Gabung semua soal dulu
   const allQuestions = [
     ...groups.PG,
     ...groups.PG_KOMPLEKS,
@@ -250,10 +259,8 @@ export async function GET(request: NextRequest) {
     ...groups.Esai,
   ];
 
-  // Cek apakah ada minimal 1 tipe yang diaktifkan shuffle
   const anyShuffleOn = Object.values(shuffleCfg as Record<string, boolean>).some(v => v);
 
-  // Kandidat distribusi soal untuk siswa (acak penuh jika aktif)
   let generatedQuestions = allQuestions;
   const generatedOptionOrderByQuestion: Record<string, number[]> = {};
   let questionSeed = makeSeed(`${examID}:${userID}:questions`);
@@ -279,17 +286,10 @@ export async function GET(request: NextRequest) {
   }
 
   // Lock distribusi: simpan snapshot pertama ke logs, lalu gunakan snapshot itu untuk request berikutnya.
-  const auditLogId = `LOG-AUDIT-DIST-${examID}-${userID}`;
   let finalQuestions = generatedQuestions;
 
   try {
-    const { data: existingAudit } = await supabaseAdmin
-      .from('logs')
-      .select('details')
-      .eq('log_id', auditLogId)
-      .maybeSingle();
-
-    const locked = parseAuditDistribution(existingAudit?.details);
+    const locked = parseAuditDistribution(existingAuditRes.data?.details);
     if (locked) {
       const mapById = new Map<string, typeof generatedQuestions[number]>(
         generatedQuestions.map((q) => [q.question_id, q])
@@ -335,7 +335,6 @@ export async function GET(request: NextRequest) {
       finalQuestions = generatedQuestions;
     }
   } catch (auditErr) {
-    // Jika audit gagal tersimpan, ujian tetap harus berjalan.
     console.warn('[exam/questions] audit distribusi gagal:', auditErr);
     finalQuestions = generatedQuestions;
   }

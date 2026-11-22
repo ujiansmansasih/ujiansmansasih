@@ -1,5 +1,4 @@
 // src/app/api/auth/check-role/route.ts
-// src/app/api/auth/check-role/route.ts
 // Cek role user tanpa login penuh - untuk menentukan apakah perlu PIN atau tidak
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -45,23 +44,28 @@ async function getStudentPinPhaseInfo(kelas: string): Promise<StudentPinPhaseInf
 
   const now = new Date();
   const nowWibDate = getWibDateKey(now);
+  const windowStartIso = new Date(now.getTime() - 24 * 3600_000).toISOString();
+  const windowEndIso = new Date(now.getTime() + 24 * 3600_000).toISOString();
 
-  const { data: allExams, error } = await supabaseAdmin
-    .from('exams')
-    .select('exam_id, subject, kelas, start_date, end_date, status, pin, jenis_ujian')
-    .order('start_date', { ascending: true });
+  const [activeJenisUjian, examsResult] = await Promise.all([
+    getActiveJenisUjian(),
+    supabaseAdmin
+      .from('exams')
+      .select('exam_id, subject, kelas, start_date, end_date, status, pin, jenis_ujian')
+      .gte('start_date', windowStartIso)
+      .lte('start_date', windowEndIso)
+      .order('start_date', { ascending: true }),
+  ]);
 
+  const { data: allExams, error } = examsResult;
   if (error || !allExams || allExams.length === 0) {
     return { mode: 'none' };
   }
 
-  const activeJenisUjian = await getActiveJenisUjian();
-  const examsForPeriod = (allExams || []).filter((e: { jenis_ujian?: string }) => {
+  const exams = allExams.filter((e: { jenis_ujian?: string }) => {
     if (!e.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return e.jenis_ujian === activeJenisUjian;
   });
-
-  const exams = examsForPeriod;
 
   const byClassToday = exams.filter((exam) => {
     const allowedClass = parseKelasList(exam.kelas).includes(className);
@@ -116,30 +120,43 @@ async function getStudentPinPhaseInfo(kelas: string): Promise<StudentPinPhaseInf
 
 export async function POST(request: NextRequest) {
   try {
-    const { userId, password } = await request.json();
+    const body = await request.json();
+    const normalizedUserId = String(body?.userId || '').trim();
+    const normalizedPassword = String(body?.password || '').trim();
 
-    // Retry hingga 3x jika koneksi gagal
+    if (!normalizedUserId || !normalizedPassword) {
+      return NextResponse.json({ success: false, message: 'User ID dan Password wajib diisi.' });
+    }
+
+    // Retry hingga 3x hanya jika terjadi error koneksi/database
     let users = null;
     let lastError = null;
     for (let attempt = 1; attempt <= 3; attempt++) {
       const { data, error } = await supabaseAdmin
         .from('users')
         .select('user_id, role, kelas, is_active, password')
-        .ilike('user_id', userId.trim())
+        .ilike('user_id', normalizedUserId)
         .limit(1);
-      if (!error && data) { users = data; break; }
+      if (!error) {
+        users = data || [];
+        break;
+      }
       lastError = error;
-      if (attempt < 3) await new Promise(r => setTimeout(r, 500 * attempt));
+      if (attempt < 3) await new Promise(r => setTimeout(r, 400 * attempt));
     }
 
-    if (!users || users.length === 0) {
+    if (users === null) {
       console.error('[check-role] Gagal query setelah 3x:', lastError);
+      return NextResponse.json({ success: false, message: 'Koneksi database sedang sibuk. Coba lagi.' });
+    }
+
+    if (users.length === 0) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
 
     const user = users[0];
 
-    if (user.password !== password.trim()) {
+    if (user.password !== normalizedPassword) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
 
@@ -159,7 +176,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, role: user.role });
 
-  } catch (err) {
+  } catch {
     return NextResponse.json({ success: false, message: 'Terjadi kesalahan server.' });
   }
 }

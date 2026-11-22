@@ -8,6 +8,17 @@ export type SessionUser = {
   is_active: boolean | null;
 };
 
+export type VerifySessionFailureReason =
+  | 'missing_credentials'
+  | 'not_found'
+  | 'token_mismatch'
+  | 'inactive'
+  | 'role_denied';
+
+export type VerifySessionResult =
+  | { valid: true; user: SessionUser }
+  | { valid: false; reason: VerifySessionFailureReason; user: SessionUser | null };
+
 type VerifySessionOptions = {
   attempts?: number;
   baseDelayMs?: number;
@@ -19,91 +30,75 @@ type VerifySessionOptions = {
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-export async function verifySessionUser(
+function isRoleAndStatusAllowed(user: SessionUser, options: VerifySessionOptions): VerifySessionFailureReason | null {
+  if (options.requireActive && !user.is_active) return 'inactive';
+  if (options.requiredRole && user.role !== options.requiredRole) return 'role_denied';
+  if (options.allowRoles && !options.allowRoles.includes(user.role)) return 'role_denied';
+  if (options.denyRoles && options.denyRoles.includes(user.role)) return 'role_denied';
+  return null;
+}
+
+/**
+ * Memverifikasi sesi user dalam 1 query per percobaan.
+ * Retry hanya dilakukan saat terjadi error koneksi/database, bukan saat token berbeda.
+ */
+export async function verifySessionUserDetailed(
   userID: string,
   token: string,
   options: VerifySessionOptions = {}
-): Promise<SessionUser | null> {
+): Promise<VerifySessionResult> {
   const uid = String(userID || '').trim();
   const tkn = String(token || '').trim();
 
-  if (!uid || !tkn) return null;
+  if (!uid || !tkn) {
+    return { valid: false, reason: 'missing_credentials', user: null };
+  }
 
   const maxAttempts = Math.max(1, options.attempts ?? 3);
   const baseDelayMs = Math.max(150, options.baseDelayMs ?? 150);
-  const requireActive = options.requireActive ?? false;
-
-  const isAllowed = (user: SessionUser): boolean => {
-    if (requireActive && !user.is_active) return false;
-    if (options.requiredRole && user.role !== options.requiredRole) return false;
-    if (options.allowRoles && !options.allowRoles.includes(user.role)) return false;
-    if (options.denyRoles && options.denyRoles.includes(user.role)) return false;
-    return true;
-  };
 
   let lastReadError: unknown = null;
-  let hasSuccessfulRead = false;
-  let seenMismatchedTokenCount = 0;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    // 1. Coba cocokkan langsung user_id + session_token (Fast Path: 1 Query)
-    const { data: exactData, error: exactError } = await supabaseAdmin
-      .from('users')
-      .select('user_id, role, kelas, session_token, is_active')
-      .eq('user_id', uid)
-      .eq('session_token', tkn)
-      .limit(1);
-
-    if (exactError) {
-      lastReadError = exactError;
-    } else {
-      hasSuccessfulRead = true;
-      const exactUser = (exactData?.[0] || null) as SessionUser | null;
-      if (exactUser && isAllowed(exactUser)) {
-        return exactUser;
-      }
-    }
-
-    // 2. Fallback: cek berdasarkan user_id jika ada perbedaan token / replika
     const { data, error } = await supabaseAdmin
       .from('users')
       .select('user_id, role, kelas, session_token, is_active')
       .eq('user_id', uid)
-      .limit(1);
+      .maybeSingle();
 
-    if (error) {
-      lastReadError = error;
-    } else {
-      hasSuccessfulRead = true;
-      const user = (data?.[0] || null) as SessionUser | null;
-
-      if (user) {
-        if (String(user.session_token || '') === tkn) {
-          if (isAllowed(user)) return user;
-          return null;
-        } else {
-          // Token di DB berbeda dengan token request
-          seenMismatchedTokenCount++;
-          // Berikan 1 kali toleransi retry untuk lag replikasi DB, jika tetap beda langsung return null
-          if (seenMismatchedTokenCount >= 2) {
-            return null;
-          }
-        }
-      } else {
-        // User tidak ditemukan sama sekali di DB
-        return null;
+    if (!error) {
+      const user = (data || null) as SessionUser | null;
+      if (!user) {
+        return { valid: false, reason: 'not_found', user: null };
       }
+
+      if (String(user.session_token || '').trim() !== tkn) {
+        return { valid: false, reason: 'token_mismatch', user };
+      }
+
+      const denyReason = isRoleAndStatusAllowed(user, options);
+      if (denyReason) {
+        return { valid: false, reason: denyReason, user };
+      }
+
+      return { valid: true, user };
     }
 
+    lastReadError = error;
     if (attempt < maxAttempts) {
       const exponentialDelay = baseDelayMs * Math.pow(1.5, attempt - 1);
       await delay(exponentialDelay);
     }
   }
 
-  if (!hasSuccessfulRead && lastReadError) {
-    throw new Error(`Gagal memverifikasi sesi: ${String(lastReadError)}`);
-  }
+  throw new Error(`Gagal memverifikasi sesi: ${String(lastReadError)}`);
+}
 
-  return null;
+export async function verifySessionUser(
+  userID: string,
+  token: string,
+  options: VerifySessionOptions = {}
+): Promise<SessionUser | null> {
+  const result = await verifySessionUserDetailed(userID, token, options);
+  return result.valid ? result.user : null;
 }

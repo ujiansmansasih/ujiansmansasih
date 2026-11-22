@@ -17,12 +17,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Parameter tidak lengkap.' });
     }
 
-    const session = await verifySessionUser(String(userID), String(token), {
-      attempts: 4,
-      baseDelayMs: 180,
-      requireActive: true,
-      requiredRole: 'Siswa',
-    });
+    const [session, examRes, existingRes, questionsRes] = await Promise.all([
+      verifySessionUser(String(userID), String(token), {
+        attempts: 4,
+        baseDelayMs: 180,
+        requireActive: true,
+        requiredRole: 'Siswa',
+      }),
+      supabaseAdmin
+        .from('exams')
+        .select('duration, end_date')
+        .eq('exam_id', examID)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('responses')
+        .select('response_id, status, start_time, answers_json, score')
+        .eq('user_id', userID)
+        .eq('exam_id', examID)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('questions')
+        .select('*')
+        .eq('exam_id', examID),
+    ]);
+
     if (!session) {
       return NextResponse.json({
         success: false,
@@ -31,23 +49,12 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const { data: exam } = await supabaseAdmin
-      .from('exams')
-      .select('duration, end_date')
-      .eq('exam_id', examID)
-      .maybeSingle();
-
+    const exam = examRes.data;
     if (!exam) {
       return NextResponse.json({ success: false, message: 'Ujian tidak ditemukan.' });
     }
 
-    const { data: existing } = await supabaseAdmin
-      .from('responses')
-      .select('response_id, status, start_time, answers_json, score')
-      .eq('user_id', userID)
-      .eq('exam_id', examID)
-      .maybeSingle();
-
+    const existing = existingRes.data;
     if (!existing) {
       return NextResponse.json({
         success: false,
@@ -67,17 +74,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, score: Number(existing.score || 0) });
     }
 
-    // Ambil semua soal beserta kunci jawaban
-    const { data: questions, error: qErr } = await supabaseAdmin
-      .from('questions')
-      .select('*')
-      .eq('exam_id', examID);
-
-    if (qErr || !questions) {
+    const questions = questionsRes.data as Question[] | null;
+    if (questionsRes.error || !questions) {
       return NextResponse.json({ success: false, message: 'Gagal memuat soal untuk penilaian.' });
     }
 
-    const finalStatus = customStatus || 'Completed';
+    const finalStatus = customStatus === 'Curang' ? 'Curang' : 'Completed';
 
     // Hard deadline server: min(start_time + durasi, end_date ujian)
     const deadlineInfo = computeHardDeadline(existing.start_time, exam.duration, exam.end_date);
@@ -88,6 +90,7 @@ export async function POST(request: NextRequest) {
         examID,
         answers: lockedAnswers,
         status: finalStatus,
+        questions,
       });
       return NextResponse.json({
         success: true,
@@ -99,17 +102,22 @@ export async function POST(request: NextRequest) {
 
     // Hitung nilai dari jawaban submit selama masih dalam batas waktu server
     const safeAnswers = parseAnswersJson(answers);
-    const { score } = calculateScore(questions as Question[], safeAnswers);
+    const { score } = calculateScore(questions, safeAnswers);
+    const submitTime = new Date().toISOString();
 
-    await supabaseAdmin
+    const { error: updateErr } = await supabaseAdmin
       .from('responses')
       .update({
         answers_json: safeAnswers,
         score,
-        submit_time: new Date().toISOString(),
+        submit_time: submitTime,
         status: finalStatus,
       })
       .eq('response_id', existing.response_id);
+
+    if (updateErr) {
+      throw updateErr;
+    }
 
     try {
       const answeredCount = Object.keys(safeAnswers).filter(k => safeAnswers[k] !== undefined && safeAnswers[k] !== '').length;
@@ -126,7 +134,7 @@ export async function POST(request: NextRequest) {
             score,
             answeredCount,
             totalQuestions: questions.length,
-            submitTime: new Date().toISOString(),
+            submitTime,
             status: finalStatus,
           },
         }),
@@ -138,6 +146,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, score });
   } catch (err) {
     console.error('Submit error:', err);
-    return NextResponse.json({ success: false, message: 'Gagal menyimpan: ' + String(err) });
+    return NextResponse.json({ success: false, message: 'Gagal menyimpan: ' + String(err) }, { status: 500 });
   }
 }

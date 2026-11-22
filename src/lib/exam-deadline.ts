@@ -68,19 +68,24 @@ export async function finalizeResponseWithScoring(params: {
   examID: string;
   answers: Record<string, unknown>;
   status?: string;
+  questions?: Question[];
 }) {
-  const { responseId, examID, answers, status = 'Completed' } = params;
+  const { responseId, examID, answers, status = 'Completed', questions: preloadedQuestions } = params;
 
-  const { data: questions, error: qErr } = await supabaseAdmin
-    .from('questions')
-    .select('*')
-    .eq('exam_id', examID);
+  let questions = preloadedQuestions;
+  if (!questions) {
+    const { data, error: qErr } = await supabaseAdmin
+      .from('questions')
+      .select('*')
+      .eq('exam_id', examID);
 
-  if (qErr || !questions) {
-    throw new Error('Gagal memuat soal untuk penilaian deadline.');
+    if (qErr || !data) {
+      throw new Error('Gagal memuat soal untuk penilaian deadline.');
+    }
+    questions = data as Question[];
   }
 
-  const { score } = calculateScore(questions as Question[], answers);
+  const { score } = calculateScore(questions, answers);
 
   const { error: upErr } = await supabaseAdmin
     .from('responses')
