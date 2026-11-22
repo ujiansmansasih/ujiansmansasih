@@ -356,26 +356,53 @@ export default function SupervisiUjianPage() {
   }
 
   return (
-    <div className="h-full flex flex-col min-h-0 space-y-3 sm:space-y-4 fade-in pb-1">
-      <div className="dash-card p-4 sm:p-5 flex-shrink-0">
-        <p className="text-xs tracking-[0.2em] font-bold text-slate-500 mb-1">SUPERVISI ADMINISTRASI &amp; KUALITAS SOAL</p>
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">UJIAN PSAJ SMA NEGERI 1 SUMBERASIH</h1>
-        <p className="text-sm text-slate-500 mt-1.5">
-          {isKepalaSekolah
-            ? 'Kepala Sekolah melakukan ceklis instrumen supervisi dan memberi skor skala 1-4 untuk setiap indikator.'
-            : 'Guru melihat hasil supervisi administrasi dan kualitas soal yang telah diisi oleh Kepala Sekolah.'}
-        </p>
-      </div>
+    <div className="h-full flex flex-col min-h-0 space-y-2.5 fade-in pb-1">
+      <div className="dash-card p-2.5 sm:p-3.5 space-y-2.5 flex-shrink-0">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <p className="text-[10px] tracking-[0.18em] font-bold text-slate-400 uppercase">Supervisi Administrasi &amp; Kualitas Soal</p>
+            <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">UJIAN PSAJ SMA NEGERI 1 SUMBERASIH</h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isKepalaSekolah
+                ? 'Ceklis instrumen supervisi dan beri skor skala 1-4 per indikator.'
+                : 'Hasil supervisi administrasi dan kualitas soal dari Kepala Sekolah.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+            <button
+              onClick={() => session && loadData(session)}
+              disabled={loading}
+              className="h-8 px-3 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 text-xs font-semibold disabled:opacity-50"
+            >
+              {loading ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Memuat...</> : <><i className="fas fa-rotate-right mr-1" /> Muat Ulang</>}
+            </button>
+            <button
+              onClick={downloadDokumen}
+              disabled={!selectedTeacherId || downloadingDoc}
+              className="h-8 px-3 rounded-lg border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold disabled:opacity-50"
+            >
+              {downloadingDoc ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menyiapkan...</> : <><i className="fas fa-download mr-1" /> Download</>}
+            </button>
+            {canEdit && (
+              <button
+                onClick={saveSupervisi}
+                disabled={saving || !selectedTeacherId}
+                className="btn-primary h-8 px-3 text-xs disabled:opacity-50"
+              >
+                {saving ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menyimpan...</> : <><i className="fas fa-save mr-1" /> Simpan</>}
+              </button>
+            )}
+          </div>
+        </div>
 
-      <div className="dash-card p-4 sm:p-5 space-y-3 flex-shrink-0">
         {isKepalaSekolah ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-100">
             <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Pilih Guru Yang Dinilai</label>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Pilih Guru Yang Dinilai</label>
               <select
                 value={selectedTeacherId}
                 onChange={(e) => setSelectedTeacherId(e.target.value)}
-                className="input-modern"
+                className="input-modern h-8 text-xs py-1"
               >
                 <option value="">Pilih Guru</option>
                 {teachers.map((teacher) => (
@@ -386,130 +413,96 @@ export default function SupervisiUjianPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Tempat Supervisi</label>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Tempat Supervisi</label>
               <input
                 type="text"
                 value={supervisiPlace}
                 onChange={(e) => setSupervisiPlace(e.target.value)}
-                className="input-modern"
+                className="input-modern h-8 text-xs py-1"
                 placeholder="Contoh: Sumberasih"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Tanggal Supervisi</label>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Tanggal Supervisi</label>
               <input
                 type="date"
                 value={supervisiDate}
                 onChange={(e) => setSupervisiDate(e.target.value)}
-                className="input-modern"
+                className="input-modern h-8 text-xs py-1"
               />
             </div>
           </div>
         ) : (
-          <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-sm text-blue-800">
+          <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-1.5 text-xs text-blue-800">
             Guru: <strong>{selectedTeacher?.nama || session.username}</strong>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => session && loadData(session)}
-            disabled={loading}
-            className="px-4 py-2 rounded-xl border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-50"
-          >
-            {loading ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Memuat...</> : <><i className="fas fa-rotate-right mr-1" /> Muat Ulang</>}
-          </button>
-          <button
-            onClick={downloadDokumen}
-            disabled={!selectedTeacherId || downloadingDoc}
-            className="px-4 py-2 rounded-xl border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50"
-          >
-            {downloadingDoc ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menyiapkan...</> : <><i className="fas fa-download mr-1" /> Download Dokumen</>}
-          </button>
-          {canEdit && (
-            <button
-              onClick={saveSupervisi}
-              disabled={saving || !selectedTeacherId}
-              className="btn-primary px-4 py-2 disabled:opacity-50"
-            >
-              {saving ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menyimpan...</> : <><i className="fas fa-save mr-1" /> Simpan Supervisi</>}
-            </button>
-          )}
-        </div>
-
         {errorMessage && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
             {errorMessage}
           </div>
         )}
       </div>
 
       {loading ? (
-        <div className="dash-card p-8 text-center text-slate-400">
+        <div className="dash-card p-6 text-center text-slate-400">
           <i className="fas fa-circle-notch fa-spin text-2xl" />
         </div>
       ) : !selectedTeacherId ? (
-        <div className="dash-card p-8 text-center text-slate-400">
+        <div className="dash-card p-6 text-center text-slate-400 text-sm">
           <i className="fas fa-clipboard-list text-2xl mb-2 block" />
           {isKepalaSekolah ? 'Pilih guru terlebih dahulu untuk mulai supervisi.' : 'Data supervisi belum tersedia.'}
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
-          <div className="dash-card p-4 sm:p-5 space-y-3">
-            <h2 className="text-sm font-bold text-slate-700 font-heading">Data Identitas</h2>
-            <div className="overflow-x-auto">
-              <table className="table-modern min-w-[760px]">
-                <tbody>
-                  <tr>
-                    <td className="font-semibold w-[220px]">Nama Lengkap</td>
-                    <td className="w-[30px]">:</td>
-                    <td>{selectedTeacher?.nama || '-'}</td>
-                  </tr>
-                  <tr>
-                    <td className="font-semibold">NIP</td>
-                    <td>:</td>
-                    <td>{selectedTeacher?.nip || '-'}</td>
-                  </tr>
-                  <tr>
-                    <td className="font-semibold">Mata Pelajaran</td>
-                    <td>:</td>
-                    <td>{selectedTeacher?.mapel || '-'}</td>
-                  </tr>
-                  <tr>
-                    <td className="font-semibold">Kelas</td>
-                    <td>:</td>
-                    <td>{selectedTeacher?.kelas || '-'}</td>
-                  </tr>
-                  <tr>
-                    <td className="font-semibold">Penilai</td>
-                    <td>:</td>
-                    <td>{assessorDisplayName || 'Belum diisi'}</td>
-                  </tr>
-                  <tr>
-                    <td className="font-semibold">Tempat dan Tanggal Supervisi</td>
-                    <td>:</td>
-                    <td>{formatSupervisiMoment(activeSupervisiPlace, activeSupervisiDate)}</td>
-                  </tr>
-                </tbody>
-              </table>
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
+          <div className="dash-card p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+              <h2 className="text-xs font-bold text-slate-700 font-heading uppercase tracking-wider">Data Identitas</h2>
+              <p className="text-[11px] text-slate-500">Terakhir diperbarui: {formatDateTime(selectedRecord?.updated_at || '')}</p>
             </div>
-            <p className="text-xs text-slate-500">Terakhir diperbarui: {formatDateTime(selectedRecord?.updated_at || '')}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5 text-xs">
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="text-slate-500 font-semibold flex-shrink-0">Nama:</span>
+                <span className="text-slate-800 truncate">{selectedTeacher?.nama || '-'}</span>
+              </div>
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="text-slate-500 font-semibold flex-shrink-0">NIP:</span>
+                <span className="text-slate-800 truncate">{selectedTeacher?.nip || '-'}</span>
+              </div>
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="text-slate-500 font-semibold flex-shrink-0">Mapel:</span>
+                <span className="text-slate-800 truncate">{selectedTeacher?.mapel || '-'}</span>
+              </div>
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="text-slate-500 font-semibold flex-shrink-0">Kelas:</span>
+                <span className="text-slate-800 truncate">{selectedTeacher?.kelas || '-'}</span>
+              </div>
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="text-slate-500 font-semibold flex-shrink-0">Penilai:</span>
+                <span className="text-slate-800 truncate">{assessorDisplayName || 'Belum diisi'}</span>
+              </div>
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="text-slate-500 font-semibold flex-shrink-0">Waktu/Tempat:</span>
+                <span className="text-slate-800 truncate">{formatSupervisiMoment(activeSupervisiPlace, activeSupervisiDate)}</span>
+              </div>
+            </div>
           </div>
 
           {SUPERVISI_COMPONENTS.map((component) => (
-            <div key={component.code} className="dash-card p-4 sm:p-5 space-y-3">
-              <h2 className="text-sm font-bold text-slate-700 font-heading">
+            <div key={component.code} className="dash-card p-3 space-y-2">
+              <h2 className="text-xs font-bold text-slate-700 font-heading">
                 Komponen {component.code}: {component.title}
               </h2>
               <div className="overflow-x-auto">
-                <table className="table-modern min-w-[1040px]">
+                <table className="table-modern min-w-[760px]">
                   <thead>
                     <tr>
-                      <th style={{ width: 60 }}>No</th>
-                      <th style={{ width: 190 }}>Instrumen Supervisi</th>
+                      <th style={{ width: 44 }}>No</th>
+                      <th style={{ width: 170 }}>Instrumen Supervisi</th>
                       <th>Indikator Supervisi</th>
-                      <th style={{ width: 120 }}>Ceklis</th>
-                      <th style={{ width: 160 }}>Skor (1-4)</th>
+                      <th style={{ width: 76 }}>Ceklis</th>
+                      <th style={{ width: 110 }}>Skor (1-4)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -518,11 +511,11 @@ export default function SupervisiUjianPage() {
                       return (
                         <tr key={item.key}>
                           <td>{idx + 1}</td>
-                          <td className="text-sm text-slate-700 font-semibold">{item.instrument}</td>
-                          <td className="text-sm text-slate-700">{item.indicator}</td>
+                          <td className="text-xs text-slate-700 font-semibold">{item.instrument}</td>
+                          <td className="text-xs text-slate-700">{item.indicator}</td>
                           <td>
                             {canEdit ? (
-                              <label className="inline-flex items-center justify-center w-full">
+                              <label className="inline-flex items-center justify-center w-full cursor-pointer">
                                 <input
                                   type="checkbox"
                                   checked={current.checked}
@@ -533,12 +526,12 @@ export default function SupervisiUjianPage() {
                             ) : (
                               <div className="flex justify-center">
                                 {current.checked ? (
-                                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-700">
-                                    <i className="fas fa-check text-xs" />
+                                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-100 text-emerald-700">
+                                    <i className="fas fa-check text-[10px]" />
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-100 text-slate-400">
-                                    <i className="fas fa-minus text-xs" />
+                                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-100 text-slate-400">
+                                    <i className="fas fa-minus text-[10px]" />
                                   </span>
                                 )}
                               </div>
@@ -549,7 +542,7 @@ export default function SupervisiUjianPage() {
                               <select
                                 value={current.checked ? String(current.score || 1) : '0'}
                                 onChange={(e) => handleScoreChange(item.key as SupervisiItemKey, e.target.value)}
-                                className="input-modern text-sm"
+                                className="input-modern h-8 text-xs py-1"
                                 disabled={!current.checked}
                               >
                                 <option value="0">-</option>
@@ -559,7 +552,7 @@ export default function SupervisiUjianPage() {
                                 <option value="4">4</option>
                               </select>
                             ) : (
-                              <span className="inline-flex items-center justify-center w-full py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-semibold">
+                              <span className="inline-flex items-center justify-center w-full py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 font-semibold">
                                 {current.checked ? current.score : '-'}
                               </span>
                             )}
@@ -573,62 +566,60 @@ export default function SupervisiUjianPage() {
             </div>
           ))}
 
-          <div className="dash-card p-4 sm:p-5 space-y-3">
-            <h2 className="text-sm font-bold text-slate-700 font-heading">
-              Komponen IV: Jumlah Skor
-            </h2>
+          <div className="dash-card p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold text-slate-700 font-heading">Komponen IV: Jumlah Skor</h2>
+              <span className="text-[11px] text-slate-500">Total = Komponen I + II + III</span>
+            </div>
             <div className="overflow-x-auto">
-              <table className="table-modern min-w-[700px]">
+              <table className="table-modern min-w-[460px]">
                 <thead>
                   <tr>
-                    <th style={{ width: 110 }}>Komponen</th>
+                    <th style={{ width: 90 }}>Komponen</th>
                     <th>Rincian</th>
-                    <th style={{ width: 170 }}>Skor</th>
+                    <th style={{ width: 140 }}>Skor</th>
                   </tr>
                 </thead>
                 <tbody>
                   {componentScores.map((component) => (
                     <tr key={`sum-${component.code}`}>
-                      <td className="font-semibold">{component.code}</td>
-                      <td>{component.indicatorCount} indikator</td>
-                      <td>{component.total} / {component.max}</td>
+                      <td className="font-semibold text-xs">{component.code}</td>
+                      <td className="text-xs">{component.indicatorCount} indikator</td>
+                      <td className="text-xs">{component.total} / {component.max}</td>
                     </tr>
                   ))}
                   <tr>
-                    <td colSpan={2} className="font-bold text-slate-800">Total Seluruh Skor Komponen</td>
-                    <td className="font-bold text-slate-800">{finalScoreTotal} / {finalScoreMax}</td>
+                    <td colSpan={2} className="font-bold text-xs text-slate-800">Total Seluruh Skor Komponen</td>
+                    <td className="font-bold text-xs text-slate-800">{finalScoreTotal} / {finalScoreMax}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-slate-500">
-              Total skor = jumlah skor komponen I + II + III.
-            </p>
           </div>
 
-          <div className="dash-card p-4 sm:p-5 space-y-3">
-            <h2 className="text-sm font-bold text-slate-700 font-heading">Komponen V: Refleksi Supervisi</h2>
-            <div className="space-y-3">
+          <div className="dash-card p-3 space-y-2">
+            <h2 className="text-xs font-bold text-slate-700 font-heading">Komponen V: Refleksi Supervisi</h2>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                   Umpan Balik dari Kepala Sekolah kepada Guru
                 </label>
                 <textarea
                   value={feedbackText}
                   onChange={(e) => setFeedbackText(e.target.value)}
-                  className="input-modern min-h-[120px] placeholder:text-slate-400 placeholder:italic"
+                  className="input-modern min-h-[80px] text-xs placeholder:text-slate-400 placeholder:italic"
                   readOnly={!canEdit}
                   placeholder="Silahkan masukkan umpan baliknya"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                   Rencana Tindak Lanjut oleh Guru
                 </label>
                 <textarea
                   value={followUpText}
                   onChange={(e) => setFollowUpText(e.target.value)}
-                  className="input-modern min-h-[120px] placeholder:text-slate-400 placeholder:italic"
+                  className="input-modern min-h-[80px] text-xs placeholder:text-slate-400 placeholder:italic"
                   readOnly={!canEdit}
                   placeholder="Silahkan masukkan tindak lanjutnya"
                 />

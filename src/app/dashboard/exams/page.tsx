@@ -1031,130 +1031,102 @@ export default function ExamsPage() {
   const activeExamsCount = exams.filter((e) => e.status === 'Aktif').length;
 
   return (
-    <div className="h-full flex flex-col min-h-0 space-y-3 sm:space-y-4 fade-in pb-1">
-      {/* Header & Stats Banner */}
-      <div className="flex-shrink-0 space-y-2.5 sm:space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 font-heading">
-              Manajemen Ujian
-            </h1>
-            <p className="text-slate-500 text-sm mt-0.5">
-              Buat jadwal ujian, distribusikan kelas, kelola PIN dinamis, dan atur paket butir soal
-            </p>
-          </div>
-          <div className="flex items-center flex-wrap gap-2 sm:gap-3">
-            {selectedExamIds.size > 0 && (
-              <button
-                onClick={handleDeleteSelectedExams}
-                disabled={deletingExamsBulk}
-                className="flex items-center gap-2 px-3.5 py-2.5 bg-red-600 hover:bg-red-700 text-white shadow-md shadow-red-600/20 active:scale-95 transition-all text-sm font-semibold rounded-xl cursor-pointer disabled:opacity-50"
-              >
-                {deletingExamsBulk ? (
-                  <i className="fas fa-circle-notch fa-spin text-xs" />
-                ) : (
-                  <i className="fas fa-trash-alt text-xs" />
-                )}
-                <span>Hapus Terpilih ({selectedExamIds.size})</span>
-              </button>
+    <div className="h-full flex flex-col min-h-0 space-y-2 fade-in">
+      {/* Header & Compact Stats Pills */}
+      <div className="flex-shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
+          <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
+            <i className="fas fa-file-alt text-blue-600 text-base sm:text-lg" /> Manajemen Ujian
+          </h1>
+          <div className="flex items-center gap-1.5 flex-wrap text-xs">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold">
+              <i className="fas fa-calendar-check text-[10px]" /> {exams.length} Jadwal
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+              <i className="fas fa-play-circle text-[10px]" /> {activeExamsCount} Aktif
+            </span>
+            {activeExamId && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
+                <i className="fas fa-clipboard-list text-[10px]" /> {questions.length} Soal
+              </span>
             )}
-
-            <button
-              onClick={() => {
-                if (uniqueExamSubjects.length > 0) {
-                  setSelectedSubjectToDelete(uniqueExamSubjects[0].subject);
-                }
-                setShowDeleteSubjectModal(true);
-              }}
-              disabled={uniqueExamSubjects.length === 0}
-              className="flex items-center gap-2 px-4 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200/80 active:scale-95 transition-all text-sm font-semibold rounded-xl cursor-pointer disabled:opacity-50"
-              title="Hapus seluruh jadwal ujian berdasarkan nama Mata Pelajaran"
-            >
-              <i className="fas fa-layer-group text-red-600" />
-              <span>Hapus Mapel Ujian</span>
-            </button>
-
-            <button
-              onClick={openNewExam}
-              className="btn-primary flex items-center gap-2 px-5 py-2.5 shadow-md shadow-blue-500/20 active:scale-95 transition-all text-sm font-semibold rounded-xl"
-            >
-              <i className="fas fa-plus" /> <span>Buat Ujian Baru</span>
-            </button>
           </div>
         </div>
+        <div className="flex items-center flex-wrap gap-1.5">
+          {selectedExamIds.size > 0 && (
+            <button
+              onClick={handleDeleteSelectedExams}
+              disabled={deletingExamsBulk}
+              className="h-8 flex items-center gap-1.5 px-2.5 bg-red-600 hover:bg-red-700 text-white shadow-sm active:scale-95 transition-all text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              {deletingExamsBulk ? (
+                <i className="fas fa-circle-notch fa-spin text-xs" />
+              ) : (
+                <i className="fas fa-trash-alt text-xs" />
+              )}
+              <span>Hapus ({selectedExamIds.size})</span>
+            </button>
+          )}
 
-        {/* Quick Summary Badges */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg flex-shrink-0">
-              <i className="fas fa-calendar-check" />
-            </div>
-            <div>
-              <div className="text-xl sm:text-2xl font-black text-slate-800 font-heading leading-none">
-                {exams.length}
-              </div>
-              <p className="text-xs text-slate-500 mt-1 font-medium">Total Jadwal Ujian</p>
-            </div>
-          </div>
+          <button
+            onClick={() => {
+              if (uniqueExamSubjects.length > 0) {
+                setSelectedSubjectToDelete(uniqueExamSubjects[0].subject);
+              }
+              setShowDeleteSubjectModal(true);
+            }}
+            disabled={uniqueExamSubjects.length === 0}
+            className="h-8 flex items-center gap-1.5 px-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 active:scale-95 transition-all text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50"
+            title="Hapus seluruh jadwal ujian berdasarkan nama Mata Pelajaran"
+          >
+            <i className="fas fa-layer-group text-red-600 text-[11px]" />
+            <span>Hapus Mapel</span>
+          </button>
 
-          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg flex-shrink-0">
-              <i className="fas fa-play-circle" />
-            </div>
-            <div>
-              <div className="text-xl sm:text-2xl font-black text-emerald-600 font-heading leading-none">
-                {activeExamsCount}
-              </div>
-              <p className="text-xs text-slate-500 mt-1 font-medium">Ujian Sedang Aktif</p>
-            </div>
-          </div>
-
-          <div className="col-span-2 sm:col-span-1 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg flex-shrink-0">
-              <i className="fas fa-clipboard-list" />
-            </div>
-            <div>
-              <div className="text-xl sm:text-2xl font-black text-purple-600 font-heading leading-none">
-                {activeExamId ? questions.length : '-'}
-              </div>
-              <p className="text-xs text-slate-500 mt-1 font-medium">
-                {activeExamId ? 'Soal di Ujian Terpilih' : 'Pilih Ujian di Bawah'}
-              </p>
-            </div>
-          </div>
+          <button
+            onClick={openNewExam}
+            className="btn-primary h-8 flex items-center gap-1.5 px-3 active:scale-95 transition-all text-xs font-semibold rounded-lg"
+          >
+            <i className="fas fa-plus text-[11px]" /> <span>Buat Ujian</span>
+          </button>
         </div>
       </div>
 
-      {/* Main Grid: Daftar Ujian & Panel Soal */}
-      <div className="flex-1 min-h-0 grid lg:grid-cols-12 gap-4 sm:gap-6">
-        {/* Kolom Kiri: Daftar Ujian (7 Cols) */}
-        <div className="lg:col-span-7 dash-card dash-card-table flex-1 min-h-0 flex flex-col">
+      {/* Main Grid: Daftar Ujian & Panel Soal (Full-width bila belum ada ujian dipilih) */}
+      <div className="flex-1 min-h-0 grid lg:grid-cols-12 gap-2.5 sm:gap-3">
+        {/* Kolom Kiri: Daftar Ujian */}
+        <div className={`${activeExamId ? 'lg:col-span-7' : 'lg:col-span-12'} dash-card dash-card-table flex-1 min-h-0 flex flex-col`}>
           {/* Header Panel Daftar Ujian */}
-          <div className="flex-shrink-0 p-3 sm:p-4 border-b border-slate-100 space-y-3 bg-white/95 z-10">
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base">
+          <div className="flex-shrink-0 p-2 sm:p-2.5 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-2 bg-white/95 z-10">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="font-bold text-slate-800 font-heading flex items-center gap-1.5 text-xs sm:text-sm">
                 <i className="fas fa-file-signature text-blue-600" /> Daftar Jadwal Ujian
-                <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                <span className="bg-blue-100 text-blue-700 text-[11px] font-bold px-2 py-0.5 rounded-full">
                   {filteredExams.length}
                 </span>
               </h2>
+              {!activeExamId && filteredExams.length > 0 && (
+                <span className="hidden md:inline text-[11px] text-slate-400">
+                  Klik tombol <b>Soal</b> pada baris ujian untuk mengelola butir soal
+                </span>
+              )}
             </div>
 
             {/* Filter & Search Bar Toolbar */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <div className="relative flex-1">
-                <i className="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5">
+              <div className="relative flex-1 sm:min-w-[190px]">
+                <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]" />
                 <input
                   type="text"
-                  placeholder="Cari mapel, kelas, atau ID ujian..."
+                  placeholder="Cari mapel, kelas, ID..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 outline-none transition-all"
+                  className="h-8 w-full pl-7 pr-6 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-blue-500 outline-none transition-all"
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
                   >
                     <i className="fas fa-times" />
                   </button>
@@ -1165,7 +1137,7 @@ export default function ExamsPage() {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-                className="text-xs py-1.5 px-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-blue-500 text-slate-700"
+                className="h-8 text-xs px-2 bg-slate-50 border border-slate-200 rounded-lg font-medium outline-none focus:border-blue-500 text-slate-700"
               >
                 <option value="ALL">Semua Status</option>
                 <option value="Aktif">Aktif</option>
@@ -1177,7 +1149,7 @@ export default function ExamsPage() {
               <select
                 value={classFilter}
                 onChange={(e) => setClassFilter(e.target.value)}
-                className="text-xs py-1.5 px-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-blue-500 text-slate-700"
+                className="h-8 text-xs px-2 bg-slate-50 border border-slate-200 rounded-lg font-medium outline-none focus:border-blue-500 text-slate-700"
               >
                 <option value="ALL">Semua Kelas</option>
                 {listKelas.map((k) => (
@@ -1360,33 +1332,32 @@ export default function ExamsPage() {
           </div>
         </div>
 
-        {/* Kolom Kanan: Panel Kelola Butir Soal (5 Cols) */}
+        {/* Kolom Kanan: Panel Kelola Butir Soal (Hanya tampil saat ujian dipilih agar tabel tidak sempit) */}
+        {activeExamId && (
         <div className="lg:col-span-5 dash-card dash-card-table flex-1 min-h-0 flex flex-col">
           {/* Header Panel Soal */}
-          <div className="flex-shrink-0 p-3 sm:p-4 border-b border-slate-100 space-y-2 bg-white/95 z-10">
+          <div className="flex-shrink-0 p-2.5 border-b border-slate-100 space-y-1.5 bg-white/95 z-10">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base min-w-0">
-                <i className="fas fa-tasks text-purple-600 flex-shrink-0" />
+              <h2 className="font-bold text-slate-800 font-heading flex items-center gap-1.5 text-sm min-w-0">
+                <i className="fas fa-tasks text-purple-600 flex-shrink-0 text-xs" />
                 <span className="truncate">{activeExam ? `${activeExam.subject}` : 'Soal Ujian'}</span>
-                {activeExamId && (
-                  <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full flex-shrink-0">
-                    {questions.length} Butir
-                  </span>
-                )}
+                <span className="bg-purple-100 text-purple-700 text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0">
+                  {questions.length} Butir
+                </span>
               </h2>
               {activeExam && (
-                <div className="flex items-center gap-1.5 flex-shrink-0">
+                <div className="flex items-center gap-1 flex-shrink-0">
                   <button
                     onClick={() => deleteExam(activeExam)}
-                    className="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                    className="px-2 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
                     title="Hapus Jadwal Ujian Ini"
                   >
-                    <i className="fas fa-trash-alt text-[11px]" />
-                    <span className="hidden sm:inline">Hapus Ujian</span>
+                    <i className="fas fa-trash-alt text-[10px]" />
+                    <span className="hidden sm:inline">Hapus</span>
                   </button>
                   <button
                     onClick={() => setActiveExamId(null)}
-                    className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                    className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
                     title="Tutup Panel Soal"
                   >
                     <i className="fas fa-times" />
@@ -1397,40 +1368,30 @@ export default function ExamsPage() {
             </div>
 
             {/* Tombol Aksi Soal */}
-            {activeExamId && (
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  onClick={openNewQuestion}
-                  className="flex-1 btn-primary text-xs py-1.5 px-3 flex items-center justify-center gap-1.5 rounded-xl font-semibold shadow-sm"
-                >
-                  <i className="fas fa-plus" />
-                  <span>Tambah Soal</span>
-                </button>
-                <button
-                  onClick={openImportBankModal}
-                  className="flex-1 py-1.5 px-3 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200/80 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95"
-                  title="Impor paket soal langsung dari Bank Soal"
-                >
-                  <i className="fas fa-file-import" />
-                  <span>Tarik Bank Soal</span>
-                </button>
-              </div>
-            )}
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={openNewQuestion}
+                className="flex-1 btn-primary h-7 text-xs px-2.5 flex items-center justify-center gap-1 rounded-lg font-semibold shadow-sm"
+              >
+                <i className="fas fa-plus text-[10px]" />
+                <span>Tambah Soal</span>
+              </button>
+              <button
+                onClick={openImportBankModal}
+                className="flex-1 h-7 px-2.5 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200/80 text-xs font-semibold flex items-center justify-center gap-1 transition-all active:scale-95"
+                title="Impor paket soal langsung dari Bank Soal"
+              >
+                <i className="fas fa-file-import text-[10px]" />
+                <span>Tarik Bank Soal</span>
+              </button>
+            </div>
           </div>
 
           {/* List Butir Soal */}
           <div className="flex-1 min-h-0 overflow-y-auto">
-            {!activeExamId ? (
-              <div className="p-12 text-center text-slate-400 space-y-2">
-                <i className="fas fa-hand-pointer text-4xl text-slate-300 block mb-2" />
-                <p className="text-sm font-semibold text-slate-600">Belum ada ujian yang dipilih</p>
-                <p className="text-xs text-slate-400">
-                  Klik tombol <b>"Soal"</b> pada tabel di samping untuk melihat dan mengelola butir soal.
-                </p>
-              </div>
-            ) : questions.length === 0 ? (
-              <div className="p-12 text-center text-slate-400 space-y-3">
-                <i className="fas fa-clipboard-question text-4xl text-slate-300 block mb-1" />
+            {questions.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 space-y-2.5">
+                <i className="fas fa-clipboard-question text-3xl text-slate-300 block mb-1" />
                 <p className="text-sm font-semibold text-slate-600">Belum ada butir soal di ujian ini</p>
                 <p className="text-xs text-slate-400 max-w-xs mx-auto">
                   Tambahkan soal manual atau tarik instan dari Bank Soal.
@@ -1447,17 +1408,17 @@ export default function ExamsPage() {
             ) : (
               <div className="divide-y divide-slate-100">
                 {questions.map((q, idx) => (
-                  <div key={q.question_id} className="p-3.5 hover:bg-slate-50 transition-all">
-                    <div className="flex items-start justify-between gap-3">
+                  <div key={q.question_id} className="p-2.5 hover:bg-slate-50 transition-all">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1.5">
+                        <div className="flex items-center gap-1.5 mb-1">
                           <span className="text-xs font-bold text-slate-400 font-mono">#{idx + 1}</span>
                           <span className="text-[10px] font-bold px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded border border-slate-200">
                             {q.type}
                           </span>
                           {q.type === 'Esai' ? (
                             <span className="text-[10px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-                              Tanpa Bobot (Esai)
+                              Esai
                             </span>
                           ) : (
                             <span className="text-[11px] font-semibold text-amber-600">
@@ -1466,7 +1427,7 @@ export default function ExamsPage() {
                           )}
                         </div>
                         <p
-                          className="text-xs text-slate-700 line-clamp-2 leading-relaxed"
+                          className="text-xs text-slate-700 line-clamp-2 leading-snug"
                           dangerouslySetInnerHTML={{
                             __html:
                               String(q.content || '')
@@ -1475,7 +1436,7 @@ export default function ExamsPage() {
                           }}
                         />
                       </div>
-                      <div className="flex gap-1 flex-shrink-0">
+                      <div className="flex gap-0.5 flex-shrink-0">
                         <button
                           onClick={() => openCloneExamQModal(q)}
                           className="p-1.5 rounded-lg hover:bg-purple-50 text-purple-600 text-xs transition-colors cursor-pointer"
@@ -1505,6 +1466,7 @@ export default function ExamsPage() {
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* MODAL 1: Buat / Edit Ujian */}
@@ -1730,7 +1692,7 @@ export default function ExamsPage() {
                   Duplikasi / Kloning Ujian
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Salin ujian <b>"{cloneExamSource.subject}"</b> beserta seluruh butir soalnya
+                  Salin ujian <b>&quot;{cloneExamSource.subject}&quot;</b> beserta seluruh butir soalnya
                 </p>
               </div>
             </div>
@@ -1933,7 +1895,7 @@ export default function ExamsPage() {
                 <div className="p-10 text-center text-slate-400 space-y-2">
                   <i className="fas fa-folder-open text-3xl text-slate-300 block mb-1" />
                   <p className="text-xs font-semibold text-slate-600">
-                    Tidak ada butir soal di Bank Soal untuk mapel "{activeExam.subject}"
+                    Tidak ada butir soal di Bank Soal untuk mapel &quot;{activeExam.subject}&quot;
                     {bankClassFilter !== 'ALL' && ` pada Kelas ${bankClassFilter}`}
                   </p>
                   <p className="text-[11px] text-slate-400">

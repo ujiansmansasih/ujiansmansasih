@@ -206,6 +206,7 @@ export default function KisiKisiPage() {
   const [downloading, setDownloading] = useState(false);
   const [normalizingJenjang, setNormalizingJenjang] = useState(false);
   const [editingId, setEditingId] = useState('');
+  const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [filterSubject, setFilterSubject] = useState('');
   const [filterKelas, setFilterKelas] = useState('');
@@ -432,6 +433,7 @@ export default function KisiKisiPage() {
 
   function startEdit(item: KisiKisiItem) {
     setEditingId(item.kisi_id);
+    setShowForm(true);
     setForm({
       subject: item.subject || '',
       kelas: toJenjangClassLabel(item.kelas || ''),
@@ -484,6 +486,7 @@ export default function KisiKisiPage() {
         return;
       }
       resetForm();
+      setShowForm(false);
       await loadItems(session, filterSubject, filterKelas);
     } catch {
       alert('Terjadi kesalahan saat menyimpan kisi-kisi.');
@@ -619,46 +622,79 @@ export default function KisiKisiPage() {
   const isKepalaSekolah = session.role === 'Kepala Sekolah';
 
   return (
-    <div className="h-full flex flex-col min-h-0 space-y-3 sm:space-y-4 fade-in pb-1">
+    <div className="h-full flex flex-col min-h-0 space-y-2.5 fade-in pb-1">
       <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 font-heading">Kartu dan Kisi-Kisi Soal</h1>
-          <p className="text-slate-500 text-sm">
+          <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">Kartu dan Kisi-Kisi Soal</h1>
+          <p className="text-slate-500 text-xs mt-0.5">
             {isKepalaSekolah
-              ? 'Menampilkan hasil input Kartu dan Kisi-Kisi Soal oleh Guru untuk supervisi Kepala Sekolah.'
+              ? 'Hasil input Kartu dan Kisi-Kisi Soal Guru untuk supervisi Kepala Sekolah.'
               : isGuru
-                ? 'Data soal otomatis ditarik dari Bank Soal sesuai mapel dan kelas assignment admin.'
-                : 'Input Kartu dan Kisi-Kisi Soal berdasarkan mapel dan kelas assignment admin.'}
+                ? 'Tarik soal otomatis dari Bank Soal sesuai mapel dan kelas assignment.'
+                : 'Kelola Kartu dan Kisi-Kisi Soal berdasarkan mapel dan kelas.'}
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {!isKepalaSekolah && (
+            <button
+              onClick={() => {
+                if (showForm && !editingId) {
+                  setShowForm(false);
+                } else {
+                  resetForm();
+                  setShowForm(true);
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition-all ${
+                showForm && !editingId
+                  ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  : 'btn-primary'
+              }`}
+            >
+              <i className={`fas ${showForm && !editingId ? 'fa-chevron-up' : 'fa-plus'}`} />
+              {showForm && !editingId ? 'Tutup Form' : 'Tambah Kisi-Kisi'}
+            </button>
+          )}
           {session.role === 'Admin' && (
             <button
               onClick={normalizeKelasJenjangNow}
               disabled={normalizingJenjang}
-              className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 px-3 py-1.5 text-xs font-semibold hover:bg-amber-100 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 h-8 px-2.5 text-xs font-semibold hover:bg-amber-100 disabled:opacity-50"
               title="Normalisasi kelas kisi-kisi menjadi jenjang X/XI/XII"
             >
               {normalizingJenjang ? <i className="fas fa-circle-notch fa-spin" /> : <i className="fas fa-wand-magic-sparkles" />}
               {normalizingJenjang ? 'Normalisasi...' : 'Normalisasi Jenjang'}
             </button>
           )}
-          <span className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 px-3 py-1.5 text-xs font-semibold">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 h-8 px-2.5 text-xs font-semibold">
             <i className="fas fa-layer-group" />
             {items.length} Data
           </span>
         </div>
       </div>
 
-      {!isKepalaSekolah && (
-        <div className="dash-card p-4 sm:p-5 space-y-3">
-          <h2 className="font-bold text-slate-700 text-sm font-heading flex items-center gap-2">
-            <i className="fas fa-pen-to-square text-blue-500" />
-            {editingId ? 'Edit Kartu dan Kisi-Kisi Soal' : 'Tambah Kartu dan Kisi-Kisi Soal'}
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {!isKepalaSekolah && showForm && (
+        <div className="dash-card p-3 sm:p-3.5 space-y-2.5 flex-shrink-0 max-h-[58vh] overflow-y-auto">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+            <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading flex items-center gap-2">
+              <i className="fas fa-pen-to-square text-blue-500" />
+              {editingId ? 'Edit Kartu dan Kisi-Kisi Soal' : 'Tambah Kartu dan Kisi-Kisi Soal'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setShowForm(false);
+              }}
+              className="w-7 h-7 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center text-xs"
+              title="Tutup form"
+            >
+              <i className="fas fa-times" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Mata Pelajaran</label>
               <select
                 value={form.subject}
                 onChange={e => setForm(prev => ({
@@ -676,14 +712,14 @@ export default function KisiKisiPage() {
                     }
                     : {}),
                 }))}
-                className="input-modern"
+                className="input-modern h-8 py-1 text-xs"
               >
                 <option value="">Pilih Mapel</option>
                 {listMapel.map(mapel => <option key={mapel} value={mapel}>{mapel}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Kelas</label>
               <select
                 value={form.kelas}
                 onChange={e => setForm(prev => ({
@@ -701,47 +737,57 @@ export default function KisiKisiPage() {
                     }
                     : {}),
                 }))}
-                className="input-modern"
+                className="input-modern h-8 py-1 text-xs"
               >
                 <option value="">Pilih Kelas</option>
                 {listKelas.map(kelas => <option key={kelas} value={kelas}>{kelas}</option>)}
               </select>
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Tujuan Pembelajaran</label>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Level Kognitif</label>
+              <select
+                value={form.levelKognitif}
+                onChange={e => setForm(prev => ({ ...prev, levelKognitif: e.target.value }))}
+                className="input-modern h-8 py-1 text-xs"
+              >
+                {['C1', 'C2', 'C3', 'C4', 'C5', 'C6'].map(level => <option key={level} value={level}>{level}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Tujuan Pembelajaran</label>
               <textarea
                 value={form.tujuanPembelajaran}
                 onChange={e => setForm(prev => ({ ...prev, tujuanPembelajaran: e.target.value }))}
-                className="input-modern min-h-[74px]"
+                className="input-modern min-h-[54px] py-1.5 text-xs"
                 style={{ userSelect: 'text' } as React.CSSProperties}
               />
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Materi Pokok</label>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Materi Pokok</label>
               <textarea
                 value={form.materiPokok}
                 onChange={e => setForm(prev => ({ ...prev, materiPokok: e.target.value }))}
-                className="input-modern min-h-[74px]"
+                className="input-modern min-h-[54px] py-1.5 text-xs"
                 style={{ userSelect: 'text' } as React.CSSProperties}
               />
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Indikator Soal</label>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Indikator Soal</label>
               <textarea
                 value={form.indikatorSoal}
                 onChange={e => setForm(prev => ({ ...prev, indikatorSoal: e.target.value }))}
-                className="input-modern min-h-[74px]"
+                className="input-modern min-h-[54px] py-1.5 text-xs"
                 style={{ userSelect: 'text' } as React.CSSProperties}
               />
             </div>
             {isGuru ? (
               <>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Nomor Soal (Tarik dari Bank Soal)</label>
+                <div className="sm:col-span-2 lg:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Nomor Soal (Tarik dari Bank Soal)</label>
                   <select
                     value={form.bankId}
                     onChange={e => applyBankQuestionToForm(e.target.value)}
-                    className="input-modern"
+                    className="input-modern h-8 py-1 text-xs"
                     disabled={!form.subject || !form.kelas || loadingBankQuestions}
                   >
                     <option value="">
@@ -757,193 +803,184 @@ export default function KisiKisiPage() {
                       </option>
                     ))}
                   </select>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Guru hanya menambah tujuan, materi, indikator, dan level kognitif. Soal, opsi, kunci, tipe, nomor, dan bobot ditarik otomatis dari Bank Soal.
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Soal, opsi, kunci, tipe, nomor, dan bobot otomatis ditarik dari Bank Soal.
                   </p>
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Soal (Otomatis)</label>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span><span className="font-semibold text-slate-700">Bentuk:</span> {form.bentukSoal || '-'}</span>
+                  <span><span className="font-semibold text-slate-700">Nomor:</span> {form.nomorSoal || '-'}</span>
+                  <span><span className="font-semibold text-slate-700">Bobot:</span> {form.bobot || '0'}</span>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Soal (Otomatis)</label>
                   <textarea
                     value={form.soal}
                     readOnly
-                    className="input-modern min-h-[92px] bg-slate-50"
+                    className="input-modern min-h-[54px] py-1.5 text-xs bg-slate-50"
                     placeholder="Pilih nomor soal dari bank..."
                     style={{ userSelect: 'text' } as React.CSSProperties}
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Opsi Jawaban (Otomatis)</label>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Opsi Jawaban (Otomatis)</label>
                   <textarea
                     value={form.opsiJawaban}
                     readOnly
-                    className="input-modern min-h-[92px] bg-slate-50"
-                    placeholder="Opsi jawaban akan muncul otomatis"
+                    className="input-modern min-h-[54px] py-1.5 text-xs bg-slate-50"
+                    placeholder="Opsi jawaban otomatis"
                     style={{ userSelect: 'text' } as React.CSSProperties}
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Kunci Jawaban (Otomatis)</label>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Kunci Jawaban (Otomatis)</label>
                   <textarea
                     value={form.kunciJawaban}
                     readOnly
-                    className="input-modern min-h-[72px] bg-slate-50"
-                    placeholder="Kunci jawaban akan muncul otomatis"
+                    className="input-modern min-h-[54px] py-1.5 text-xs bg-slate-50"
+                    placeholder="Kunci jawaban otomatis"
                     style={{ userSelect: 'text' } as React.CSSProperties}
                   />
                 </div>
               </>
-            ) : (
-              <>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Soal</label>
-                  <textarea
-                    value={form.soal}
-                    onChange={e => setForm(prev => ({ ...prev, soal: e.target.value }))}
-                    className="input-modern min-h-[92px]"
-                    placeholder="Tuliskan isi soal..."
-                    style={{ userSelect: 'text' } as React.CSSProperties}
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Opsi Jawaban</label>
-                  <textarea
-                    value={form.opsiJawaban}
-                    onChange={e => setForm(prev => ({ ...prev, opsiJawaban: e.target.value }))}
-                    className="input-modern min-h-[92px]"
-                    placeholder={'Contoh:\nA. ...\nB. ...\nC. ...\nD. ...'}
-                    style={{ userSelect: 'text' } as React.CSSProperties}
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Kunci Jawaban</label>
-                  <input
-                    type="text"
-                    value={form.kunciJawaban}
-                    onChange={e => setForm(prev => ({ ...prev, kunciJawaban: e.target.value }))}
-                    className="input-modern"
-                    placeholder="Contoh: B atau penjelasan jawaban"
-                    style={{ userSelect: 'text' } as React.CSSProperties}
-                  />
-                </div>
-              </>
-            )}
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Level Kognitif</label>
-              <select
-                value={form.levelKognitif}
-                onChange={e => setForm(prev => ({ ...prev, levelKognitif: e.target.value }))}
-                className="input-modern"
-              >
-                {['C1', 'C2', 'C3', 'C4', 'C5', 'C6'].map(level => <option key={level} value={level}>{level}</option>)}
-              </select>
-            </div>
-            {isGuru ? (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
-                <p><span className="font-semibold text-slate-700">Bentuk:</span> {form.bentukSoal || '-'}</p>
-                <p><span className="font-semibold text-slate-700">Nomor:</span> {form.nomorSoal || '-'}</p>
-                <p><span className="font-semibold text-slate-700">Bobot:</span> {form.bobot || '0'}</p>
-              </div>
             ) : (
               <>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Bentuk Soal</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Bentuk Soal</label>
                   <select
                     value={form.bentukSoal}
                     onChange={e => setForm(prev => ({ ...prev, bentukSoal: e.target.value }))}
-                    className="input-modern"
+                    className="input-modern h-8 py-1 text-xs"
                   >
                     {['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'].map(type => <option key={type} value={type}>{type}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Nomor Soal</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Nomor Soal</label>
                   <input
                     type="text"
                     value={form.nomorSoal}
                     onChange={e => setForm(prev => ({ ...prev, nomorSoal: e.target.value }))}
-                    className="input-modern"
+                    className="input-modern h-8 py-1 text-xs"
                     placeholder="Contoh: 1-5"
                     style={{ userSelect: 'text' } as React.CSSProperties}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Bobot</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Bobot</label>
                   <input
                     type="number"
                     min="0"
                     step="0.5"
                     value={form.bobot}
                     onChange={e => setForm(prev => ({ ...prev, bobot: e.target.value }))}
-                    className="input-modern"
+                    className="input-modern h-8 py-1 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Soal</label>
+                  <textarea
+                    value={form.soal}
+                    onChange={e => setForm(prev => ({ ...prev, soal: e.target.value }))}
+                    className="input-modern min-h-[54px] py-1.5 text-xs"
+                    placeholder="Tuliskan isi soal..."
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Opsi Jawaban</label>
+                  <textarea
+                    value={form.opsiJawaban}
+                    onChange={e => setForm(prev => ({ ...prev, opsiJawaban: e.target.value }))}
+                    className="input-modern min-h-[54px] py-1.5 text-xs"
+                    placeholder={'Contoh:\nA. ...\nB. ...\nC. ...\nD. ...'}
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Kunci Jawaban</label>
+                  <input
+                    type="text"
+                    value={form.kunciJawaban}
+                    onChange={e => setForm(prev => ({ ...prev, kunciJawaban: e.target.value }))}
+                    className="input-modern h-8 py-1 text-xs"
+                    placeholder="Contoh: B atau penjelasan jawaban"
+                    style={{ userSelect: 'text' } as React.CSSProperties}
                   />
                 </div>
               </>
             )}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Catatan</label>
-              <textarea
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Catatan</label>
+              <input
+                type="text"
                 value={form.catatan}
                 onChange={e => setForm(prev => ({ ...prev, catatan: e.target.value }))}
-                className="input-modern min-h-[64px]"
+                className="input-modern h-8 py-1 text-xs"
+                placeholder="Catatan opsional..."
                 style={{ userSelect: 'text' } as React.CSSProperties}
               />
             </div>
           </div>
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               onClick={saveKisiKisi}
               disabled={saving}
-              className="btn-primary px-4 py-2.5 disabled:opacity-50 flex items-center justify-center gap-2"
+              className="btn-primary h-8 px-3 text-xs disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               {saving ? <i className="fas fa-circle-notch fa-spin" /> : <i className="fas fa-save" />}
               {editingId ? 'Simpan Perubahan' : 'Simpan Kisi-kisi'}
             </button>
-            {editingId && (
-              <button
-                onClick={resetForm}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
-              >
-                Batal Edit
-              </button>
-            )}
+            <button
+              onClick={() => {
+                resetForm();
+                setShowForm(false);
+              }}
+              className="h-8 px-3 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+            >
+              {editingId ? 'Batal Edit' : 'Tutup'}
+            </button>
           </div>
         </div>
       )}
 
       <div className="dash-card dash-card-table flex-1 min-h-0 flex flex-col">
-        <div className="flex-shrink-0 p-3 sm:p-4 border-b border-slate-100 bg-white/95 z-10 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Filter Mapel</label>
-              <select value={filterSubject} onChange={e => setFilterSubject(e.target.value)} className="input-modern">
-                {listMapel.length !== 1 && <option value="">Semua Mapel</option>}
-                {listMapel.map(mapel => <option key={mapel} value={mapel}>{mapel}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Filter Kelas</label>
-              <select value={filterKelas} onChange={e => setFilterKelas(e.target.value)} className="input-modern">
-                {listKelas.length !== 1 && <option value="">Semua Kelas</option>}
-                {listKelas.map(kelas => <option key={kelas} value={kelas}>{kelas}</option>)}
-              </select>
-            </div>
-            <div className="flex items-end">
-              <button
-                onClick={() => session && loadItems(session, filterSubject, filterKelas)}
-                className="w-full px-4 py-2.5 rounded-xl border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100"
-              >
-                Muat Ulang
-              </button>
-            </div>
-            <div className="flex items-end">
-              <button
-                onClick={downloadKisiKisiDoc}
-                disabled={downloading}
-                className="w-full px-4 py-2.5 rounded-xl border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50"
-              >
-                {downloading ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menyiapkan...</> : <><i className="fas fa-download mr-1" /> Download Dokumen</>}
-              </button>
-            </div>
+        <div className="flex-shrink-0 p-2.5 border-b border-slate-100 bg-white/95 z-10 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter Mapel"
+              value={filterSubject}
+              onChange={e => setFilterSubject(e.target.value)}
+              className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 text-slate-700 min-w-[140px]"
+            >
+              {listMapel.length !== 1 && <option value="">Semua Mapel</option>}
+              {listMapel.map(mapel => <option key={mapel} value={mapel}>{mapel}</option>)}
+            </select>
+            <select
+              aria-label="Filter Kelas"
+              value={filterKelas}
+              onChange={e => setFilterKelas(e.target.value)}
+              className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 text-slate-700 min-w-[120px]"
+            >
+              {listKelas.length !== 1 && <option value="">Semua Kelas</option>}
+              {listKelas.map(kelas => <option key={kelas} value={kelas}>{kelas}</option>)}
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => session && loadItems(session, filterSubject, filterKelas)}
+              className="h-8 px-3 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <i className="fas fa-rotate-right" />
+              Muat Ulang
+            </button>
+            <button
+              onClick={downloadKisiKisiDoc}
+              disabled={downloading}
+              className="h-8 px-3 rounded-lg border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {downloading ? <><i className="fas fa-circle-notch fa-spin" /> Menyiapkan...</> : <><i className="fas fa-download" /> Download Dokumen</>}
+            </button>
           </div>
         </div>
 

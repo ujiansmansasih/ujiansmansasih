@@ -236,16 +236,16 @@ export default function ResultsPage() {
       {/* Header Halaman Minimalis */}
       <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading flex items-center gap-2">
-            <i className="fas fa-chart-bar text-purple-600 text-lg sm:text-xl" /> Rekap Nilai
+          <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
+            <i className="fas fa-chart-bar text-purple-600 text-base sm:text-lg" /> Rekap Nilai
           </h1>
           <span className="hidden md:inline text-xs text-slate-400">| Monitor &amp; unduh rekapitulasi hasil ujian</span>
         </div>
         {results.length > 0 && (
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               onClick={exportCSV}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-semibold text-xs transition-all shadow-2xs"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-semibold text-xs transition-all shadow-2xs"
               title="Unduh rekap cepat ke file CSV"
             >
               <i className="fas fa-file-csv text-xs" /> Ekspor CSV ({filtered.length})
@@ -253,7 +253,7 @@ export default function ResultsPage() {
             <button
               onClick={exportExcel}
               disabled={exporting}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-green-600 text-white font-semibold text-xs hover:bg-green-700 transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-green-600 text-white font-semibold text-xs hover:bg-green-700 transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs"
               title="Unduh rekap resmi terformat ke Excel (.xlsx)"
             >
               {exporting ? (
@@ -271,10 +271,10 @@ export default function ResultsPage() {
       </div>
 
       {/* Exam selector & Filters - Segaris Minimalis */}
-      <div className="dash-card px-3.5 py-2 flex items-center justify-between gap-2.5 flex-wrap flex-shrink-0 text-xs">
-        <div className="flex items-center gap-2 flex-wrap flex-1 min-w-[240px]">
+      <div className="dash-card px-3 py-2 flex items-center justify-between gap-2 flex-wrap flex-shrink-0 text-xs">
+        <div className="flex items-center gap-2 flex-wrap flex-1 min-w-[220px]">
           <label className="font-bold text-slate-600 flex-shrink-0 flex items-center gap-1.5">
-            <i className="fas fa-folder-open text-purple-600 text-xs" /> Paket Ujian:
+            <i className="fas fa-folder-open text-purple-600 text-xs" /> Paket:
           </label>
           <select
             value={selectedExam}
@@ -291,35 +291,43 @@ export default function ResultsPage() {
         </div>
 
         {results.length > 0 && (
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <label className="font-semibold text-slate-500">Kelas:</label>
-              <select
-                value={filterClass}
-                onChange={(e) => setFilterClass(e.target.value)}
-                className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[110px]"
-              >
-                <option value="">Semua Kelas ({classOptions.length})</option>
-                {classOptions.map((k) => (
-                  <option key={k} value={k}>
-                    Kelas {k}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <select
+              value={filterClass}
+              onChange={(e) => setFilterClass(e.target.value)}
+              className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[115px]"
+              aria-label="Filter Kelas"
+            >
+              <option value="">Semua Kelas ({classOptions.length})</option>
+              {classOptions.map((k) => (
+                <option key={k} value={k}>
+                  Kelas {k}
+                </option>
+              ))}
+            </select>
 
-            <div className="flex items-center gap-1.5">
-              <label className="font-semibold text-slate-500">Status:</label>
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[110px]"
-              >
-                <option value="">Semua Status</option>
-                <option value="Completed">Selesai</option>
-                <option value="In Progress">Sedang Ujian</option>
-                <option value="Curang">Curang</option>
-              </select>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[110px]"
+              aria-label="Filter Status"
+            >
+              <option value="">Semua Status</option>
+              <option value="Completed">Selesai</option>
+              <option value="In Progress">Sedang Ujian</option>
+              <option value="Curang">Curang</option>
+            </select>
+
+            <div className="relative min-w-[170px]">
+              <input
+                type="text"
+                placeholder="Cari nama / NIS..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-8 w-full text-xs font-medium rounded-lg border border-slate-300 bg-white pl-7 pr-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+              <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]" />
             </div>
           </div>
         )}
@@ -328,53 +336,53 @@ export default function ResultsPage() {
       {/* Reactive Stats Minimalis & Dropdown Daya Serap */}
       {results.length > 0 && (
         <div className="flex-shrink-0 space-y-1.5">
-          <div className="dash-card px-3.5 py-2 flex items-center justify-between gap-2.5 flex-wrap text-xs">
+          <div className="dash-card px-3 py-1.5 flex items-center justify-between gap-2 flex-wrap text-xs">
             {/* Stats Badges Seukuran Teks */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-semibold shadow-2xs" title="Total Siswa Terdata">
-                <i className="fas fa-users text-slate-400 text-[11px]" />
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700 font-semibold" title="Total Siswa Terdata">
+                <i className="fas fa-users text-slate-400 text-[10px]" />
                 <span className="text-slate-500 font-normal">Siswa:</span>
                 <span className="font-bold text-slate-800">{stats.total}</span>
-                <span className="text-[11px] text-slate-400 font-normal">({stats.completedCount} selesai)</span>
+                <span className="text-[10px] text-slate-400 font-normal">({stats.completedCount} selesai)</span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-semibold shadow-2xs" title="Nilai Rata-rata Ujian">
-                <i className="fas fa-chart-line text-blue-500 text-[11px]" />
-                <span className="text-blue-600 font-normal">Rata-rata:</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 font-semibold" title="Nilai Rata-rata Ujian">
+                <i className="fas fa-chart-line text-blue-500 text-[10px]" />
+                <span className="text-blue-600 font-normal">Rata:</span>
                 <span className="font-bold text-blue-800">{stats.avg}</span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold shadow-2xs" title="Nilai Tertinggi">
-                <i className="fas fa-arrow-up text-emerald-500 text-[11px]" />
-                <span className="text-emerald-600 font-normal">Tertinggi:</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold" title="Nilai Tertinggi">
+                <i className="fas fa-arrow-up text-emerald-500 text-[10px]" />
+                <span className="text-emerald-600 font-normal">Max:</span>
                 <span className="font-bold text-emerald-800">{stats.highest}</span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold shadow-2xs" title="Nilai Terendah">
-                <i className="fas fa-arrow-down text-rose-500 text-[11px]" />
-                <span className="text-rose-600 font-normal">Terendah:</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-semibold" title="Nilai Terendah">
+                <i className="fas fa-arrow-down text-rose-500 text-[10px]" />
+                <span className="text-rose-600 font-normal">Min:</span>
                 <span className="font-bold text-rose-800">{stats.lowest}</span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 font-semibold shadow-2xs" title={`Ketuntasan Berdasarkan KKM ≥${kkm}`}>
-                <i className="fas fa-check-circle text-teal-600 text-[11px]" />
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-teal-800 font-semibold" title={`Ketuntasan Berdasarkan KKM ≥${kkm}`}>
+                <i className="fas fa-check-circle text-teal-600 text-[10px]" />
                 <span className="text-teal-700 font-normal">Tuntas (≥{kkm}):</span>
                 <span className="font-bold">{stats.passed}/{stats.total}</span>
-                <span className="text-[11px] text-teal-600 font-bold">({stats.passPercent}%)</span>
+                <span className="text-[10px] text-teal-600 font-bold">({stats.passPercent}%)</span>
               </span>
             </div>
 
             {/* Tombol Toggle Daya Serap / Predikat */}
             <button
               onClick={() => setShowDayaSerap((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold text-xs transition-all ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border font-semibold text-xs transition-all ${
                 showDayaSerap
                   ? 'border-purple-300 bg-purple-100 text-purple-800'
                   : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
               }`}
               title="Buka / tutup rincian distribusi predikat dan pengaturan KKM"
             >
-              <i className="fas fa-layer-group text-purple-600 text-[11px]" />
+              <i className="fas fa-layer-group text-purple-600 text-[10px]" />
               <span>Daya Serap &amp; KKM</span>
               <i className={`fas fa-chevron-${showDayaSerap ? 'up' : 'down'} text-[10px]`} />
             </button>
@@ -382,7 +390,7 @@ export default function ResultsPage() {
 
           {/* Panel Daya Serap Dropdown (Hanya tampil jika diklik) */}
           {showDayaSerap && (
-            <div className="dash-card p-3 border border-purple-200 bg-purple-50/40 space-y-2.5 text-xs">
+            <div className="dash-card p-2.5 border border-purple-200 bg-purple-50/40 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="font-bold text-slate-700 flex items-center gap-1.5">
                   <i className="fas fa-layer-group text-purple-600" />
@@ -420,35 +428,21 @@ export default function ResultsPage() {
         </div>
       )}
 
-      {/* Info hapus data */}
-      {isAdmin && results.length > 0 && (
-        <div className="flex-shrink-0 px-3 py-1.5 rounded-lg bg-amber-50/80 border border-amber-200/80 text-[11px] text-amber-700 flex items-center gap-2">
-          <i className="fas fa-info-circle text-amber-500 flex-shrink-0 text-xs" />
-          <span>Klik ikon sampah <i className="fas fa-trash text-red-500 mx-0.5" /> pada baris siswa untuk menghapus rekap ujian agar siswa bisa mengerjakan ulang dari awal.</span>
-        </div>
-      )}
-
       {/* Table */}
       {results.length > 0 && (
         <div className="dash-card dash-card-table flex-1 flex flex-col min-h-0 overflow-hidden">
-          <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between gap-2 flex-shrink-0 bg-white/95 z-10">
-            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 text-xs sm:text-sm">
+          <div className="px-3 py-1.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-shrink-0 bg-white/95 z-10">
+            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 text-xs">
               <i className="fas fa-table text-purple-500" /> Daftar Nilai Siswa
-              <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">
+              <span className="bg-purple-100 text-purple-700 text-[11px] font-bold px-2 py-0.5 rounded-full">
                 {filtered.length}
               </span>
             </h2>
-            <div className="relative w-full max-w-xs">
-              <input
-                type="text"
-                placeholder="Cari nama / NIS / kelas..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="h-8 w-full text-xs font-medium rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs"
-                style={{ userSelect: 'text' } as React.CSSProperties}
-              />
-              <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
-            </div>
+            {isAdmin && (
+              <span className="hidden sm:inline text-[11px] text-slate-400">
+                <i className="fas fa-trash text-red-400 mr-1" /> Klik hapus pada baris untuk reset ujian ulang
+              </span>
+            )}
           </div>
           {filtered.length === 0 ? (
             <div className="p-6 text-center text-slate-400 text-sm">

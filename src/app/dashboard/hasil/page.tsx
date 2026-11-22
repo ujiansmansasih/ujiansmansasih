@@ -746,29 +746,66 @@ ${htmlParts.join('')}
 
   return (
     <>
-      <div className="h-full flex flex-col min-h-0 space-y-2.5 sm:space-y-3 fade-in">
-        <div className="flex-shrink-0">
-          <h1 className="text-2xl font-bold text-slate-800 font-heading">Hasil Ujian</h1>
-          <p className="text-slate-500 text-sm">Lihat detail jawaban siswa, nilai esai, dan unduh laporan sertifikat hasil ujian</p>
+      <div className="h-full flex flex-col min-h-0 space-y-2 fade-in">
+        {/* Header + Tabs Segaris */}
+        <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
+              <i className="fas fa-clipboard-list text-blue-600 text-base sm:text-lg" /> Hasil Ujian
+            </h1>
+            <span className="hidden xl:inline text-xs text-slate-400">| Detail jawaban, penilaian esai &amp; analisis butir</span>
+          </div>
+
+          {selectedExam && (
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-fit flex-shrink-0 border border-slate-200/80">
+              <button
+                onClick={() => setMainTab('rekap')}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  mainTab === 'rekap'
+                    ? 'bg-white text-blue-700 shadow-xs border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <i className="fas fa-users-rectangle text-xs" />
+                <span>Rekap Siswa</span>
+                <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded-full text-[10px] font-extrabold">
+                  {results.length}
+                </span>
+              </button>
+
+              <button
+                onClick={() => setMainTab('analisis')}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  mainTab === 'analisis'
+                    ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <i className="fas fa-chart-pie text-xs" />
+                <span>Analisis Butir Soal</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="dash-card p-2.5 sm:p-3 space-y-2 flex-shrink-0">
-          <div className="flex flex-col md:flex-row gap-2">
+        {/* Selector & Filter Segaris */}
+        <div className="dash-card px-3 py-2 flex-shrink-0">
+          <div className="flex flex-col md:flex-row gap-1.5 items-stretch md:items-center">
             <select
               value={selectedExam}
               onChange={e => setSelectedExam(e.target.value)}
-              className="input-modern flex-1"
+              className="h-8 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 text-slate-800 focus:outline-none focus:border-indigo-500 flex-1 min-w-[200px]"
             >
               <option value="">-- Pilih Ujian --</option>
               {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>)}
             </select>
             {results.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {classOptions.length > 0 && (
                   <select
                     value={filterClass}
                     onChange={e => setFilterClass(e.target.value)}
-                    className="input-modern text-sm py-2 px-3 min-w-[140px]"
+                    className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2 text-slate-700 min-w-[120px]"
                   >
                     <option value="">Semua Kelas ({classOptions.length})</option>
                     {classOptions.map(cls => (
@@ -779,62 +816,39 @@ ${htmlParts.join('')}
                 <select
                   value={filterStatus}
                   onChange={e => setFilterStatus(e.target.value)}
-                  className="input-modern text-sm py-2 px-3 min-w-[140px]"
+                  className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2 text-slate-700 min-w-[120px]"
                 >
                   <option value="">Semua Status</option>
-                  <option value="Completed">Selesai (Completed)</option>
+                  <option value="Completed">Selesai</option>
                   <option value="In Progress">Sedang Ujian</option>
-                  <option value="Curang">Pelanggaran / Curang</option>
+                  <option value="Curang">Curang</option>
                 </select>
+                {mainTab === 'rekap' && (
+                  <div className="relative min-w-[160px] flex-1 sm:flex-none">
+                    <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]" />
+                    <input
+                      type="text"
+                      placeholder="Cari siswa / NIS..."
+                      value={search}
+                      onChange={e => setSearch(e.target.value)}
+                      className="h-8 w-full sm:w-44 text-xs rounded-lg border border-slate-300 bg-white pl-7 pr-2.5 text-slate-700 focus:outline-none focus:border-indigo-500"
+                      style={{ userSelect: 'text' } as React.CSSProperties}
+                    />
+                  </div>
+                )}
                 {(filterClass || filterStatus || search) && (
                   <button
                     onClick={() => { setFilterClass(''); setFilterStatus(''); setSearch(''); }}
-                    className="text-xs px-2.5 py-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 flex items-center gap-1"
+                    className="h-8 text-xs px-2.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 flex items-center gap-1"
                     title="Reset Filter"
                   >
-                    <i className="fas fa-rotate-left" /> Reset
+                    <i className="fas fa-rotate-left text-[11px]" /> Reset
                   </button>
                 )}
               </div>
             )}
           </div>
         </div>
-
-        {selectedExam && (
-          <div className="flex items-center gap-2 bg-slate-100/90 p-1.5 rounded-2xl w-fit flex-shrink-0 border border-slate-200/80">
-            <button
-              onClick={() => setMainTab('rekap')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-                mainTab === 'rekap'
-                  ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-              }`}
-            >
-              <i className="fas fa-users-rectangle text-sm" />
-              <span>Rekap Nilai Siswa</span>
-              <span className="ml-1 px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-[11px] font-extrabold">
-                {results.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setMainTab('analisis')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-                mainTab === 'analisis'
-                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-              }`}
-            >
-              <i className="fas fa-chart-pie text-sm" />
-              <span>Analisis Butir Soal & Psikometri</span>
-              <span className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                mainTab === 'analisis' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
-              }`}>
-                FASE 2
-              </span>
-            </button>
-          </div>
-        )}
 
         {selectedExam && mainTab === 'analisis' && (
           <ItemAnalysisView
@@ -846,13 +860,12 @@ ${htmlParts.join('')}
 
         {selectedExam && mainTab === 'rekap' && results.length > 0 && (
           <div className="dash-card dash-card-table flex-1 flex flex-col min-h-0">
-            <div className="p-2.5 sm:p-3 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 flex-shrink-0 bg-white/95 z-10">
-              <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-                <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
+            <div className="px-3 py-1.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap flex-shrink-0 bg-white/95 z-10">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="font-bold text-slate-700 font-heading flex items-center gap-1.5 text-xs sm:text-sm">
                   <i className="fas fa-users text-blue-500" /> Daftar Siswa
-                  <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
+                  <span className="bg-blue-100 text-blue-700 text-[11px] font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
                 </h2>
-                {/* Tombol pilih semua */}
                 <button
                   onClick={() => {
                     if (selectedResponses.size === filtered.length) {
@@ -861,15 +874,14 @@ ${htmlParts.join('')}
                       setSelectedResponses(new Set(filtered.map(r => r.responseId)));
                     }
                   }}
-                  className="w-full sm:w-auto text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all">
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all">
                   {selectedResponses.size === filtered.length && filtered.length > 0 ? 'Batal Semua' : 'Pilih Semua'}
                 </button>
-                {/* Tombol cetak yang dipilih */}
                 {selectedResponses.size > 0 && (
                   <button
                     onClick={() => printBatch(Array.from(selectedResponses))}
                     disabled={printingBatch}
-                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-1.5 rounded-lg bg-blue-500 text-white text-xs font-semibold hover:bg-blue-600 disabled:opacity-50 transition-all">
+                    className="flex items-center justify-center gap-1.5 px-3 py-1 rounded-md bg-blue-500 text-white text-[11px] font-semibold hover:bg-blue-600 disabled:opacity-50 transition-all">
                     {printingBatch
                       ? <><i className="fas fa-circle-notch fa-spin" /> Memproses...</>
                       : <><i className="fas fa-print" /> Cetak {selectedResponses.size} Siswa</>
@@ -877,14 +889,6 @@ ${htmlParts.join('')}
                   </button>
                 )}
               </div>
-              <input
-                type="text"
-                placeholder="Cari siswa / NIS / kelas..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="input-modern w-full lg:w-56 text-sm"
-                style={{ userSelect: 'text' } as React.CSSProperties}
-              />
             </div>
             {filtered.length === 0 ? (
               <div className="p-6 text-center text-slate-400 text-sm">

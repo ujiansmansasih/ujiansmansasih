@@ -1756,171 +1756,154 @@ export default function BankSoalPage() {
   ];
 
   return (
-    <div className="h-full flex flex-col min-h-0 space-y-2.5 sm:space-y-3 fade-in">
-      {/* Header (Bisa ditutup/buka agar halaman lega) */}
+    <div className="h-full flex flex-col min-h-0 space-y-2 fade-in">
+      {/* Header & Tabs Segaris (Bisa ditutup/buka agar halaman lega) */}
       {showTopPanels && (
-        <div className="flex-shrink-0 flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800 font-heading">Bank Soal</h1>
-            <p className="text-slate-500 text-sm">Kelola dan gunakan kembali soal untuk berbagai ujian</p>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {selectedIds.size > 1 && (
-              <button
-                onClick={openBulkEdit}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white font-semibold text-sm hover:bg-amber-600 transition-all">
-                <i className="fas fa-layer-group" /> Edit Massal {selectedIds.size} Soal
-              </button>
-            )}
-            {isAdmin && selectedIds.size > 0 && (
-              <button onClick={() => {
-                if (session) void reloadExams(session);
-                setShowImport(true);
-              }} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-500 text-white font-semibold text-sm hover:bg-green-600 transition-all">
-                <i className="fas fa-file-import" /> Import {selectedIds.size} Soal
-              </button>
-            )}
-            <a href="/dashboard/bank-soal/progres-pengumpulan-soal"
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-emerald-200 text-emerald-700 font-semibold text-sm hover:bg-emerald-50 transition-all">
-              <i className="fas fa-chart-line text-emerald-600" /> Progres Pengumpulan Soal
-            </a>
-            <a href="/api/question-bank/template-soal"
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
-              <i className="fas fa-file-word text-blue-600" /> Template Soal
-            </a>
-            <button onClick={() => { resetImportSoalState(false); setShowImportSoal(true); void fetchImportSoalHistory(session, { page: 1, append: false }); }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-sm hover:bg-blue-50 transition-all">
-              <i className="fas fa-file-import text-blue-600" /> Impor Soal
-            </button>
-            <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5">
-              <i className="fas fa-plus" /> Tulis Soal
-            </button>
-          </div>
-        </div>
-      )}
+        <div className="flex-shrink-0 space-y-1.5">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
+                <i className="fas fa-database text-purple-500 text-base sm:text-lg" /> Bank Soal
+              </h1>
+              <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200/80">
+                <button
+                  onClick={() => handleTabChange('ACTIVE')}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all ${
+                    bankTab === 'ACTIVE'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <i className="fas fa-check-circle text-[10px]" />
+                  <span>Aktif ({activeJenisUjian})</span>
+                </button>
+                <button
+                  onClick={() => handleTabChange('ARCHIVE')}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all ${
+                    bankTab === 'ARCHIVE'
+                      ? 'bg-amber-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <i className="fas fa-box-archive text-[10px]" />
+                  <span>Arsip (SAT)</span>
+                </button>
+              </div>
+            </div>
 
-      {/* Tab Switcher: Soal Aktif vs Arsip Soal */}
-      {showTopPanels && (
-        <div className="flex flex-col gap-2 flex-shrink-0">
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-            <button
-              onClick={() => handleTabChange('ACTIVE')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-                bankTab === 'ACTIVE'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              <i className="fas fa-check-circle text-xs" />
-              Soal Aktif ({activeJenisUjian})
-            </button>
-            <button
-              onClick={() => handleTabChange('ARCHIVE')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-                bankTab === 'ARCHIVE'
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              <i className="fas fa-box-archive text-xs" />
-              Arsip Soal (Sumatif Akhir Tahun)
-            </button>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {selectedIds.size > 1 && (
+                <button
+                  onClick={openBulkEdit}
+                  className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg bg-amber-500 text-white font-semibold text-xs hover:bg-amber-600 transition-all">
+                  <i className="fas fa-layer-group text-[11px]" /> Edit Massal ({selectedIds.size})
+                </button>
+              )}
+              {isAdmin && selectedIds.size > 0 && (
+                <button onClick={() => {
+                  if (session) void reloadExams(session);
+                  setShowImport(true);
+                }} className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg bg-green-500 text-white font-semibold text-xs hover:bg-green-600 transition-all">
+                  <i className="fas fa-file-import text-[11px]" /> Import ({selectedIds.size})
+                </button>
+              )}
+              <a href="/dashboard/bank-soal/progres-pengumpulan-soal"
+                className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-700 font-semibold text-xs hover:bg-emerald-100 transition-all"
+                title="Progres Pengumpulan Soal">
+                <i className="fas fa-chart-line text-emerald-600 text-[11px]" /> Progres Soal
+              </a>
+              <a href="/api/question-bank/template-soal"
+                className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg border border-blue-200 bg-white text-blue-700 font-semibold text-xs hover:bg-blue-50 transition-all"
+                title="Download Template Soal Word">
+                <i className="fas fa-file-word text-blue-600 text-[11px]" /> Template
+              </a>
+              <button onClick={() => { resetImportSoalState(false); setShowImportSoal(true); void fetchImportSoalHistory(session, { page: 1, append: false }); }}
+                className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg border border-blue-200 bg-blue-50/70 text-blue-700 font-semibold text-xs hover:bg-blue-100 transition-all">
+                <i className="fas fa-file-import text-blue-600 text-[11px]" /> Impor Word
+              </button>
+              <button onClick={openNew} className="btn-primary h-8 flex items-center gap-1.5 px-3 text-xs">
+                <i className="fas fa-plus text-[11px]" /> Tulis Soal
+              </button>
+            </div>
           </div>
 
           {bankTab === 'ARCHIVE' && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-start gap-2.5">
-              <i className="fas fa-info-circle text-amber-600 text-base mt-0.5 flex-shrink-0" />
-              <div>
-                <div className="font-bold">Mode Arsip Soal (Sumatif Akhir Tahun — Non Aktif)</div>
-                <div className="text-amber-800 text-xs mt-0.5">
-                  Soal-soal pada mode arsip ini berasal dari periode ujian sebelumnya (Sumatif Akhir Tahun) dan telah dinonaktifkan sehingga <strong>tidak masuk dan tidak tampil</strong> pada ujian aktif saat ini ({activeJenisUjian}). Anda tetap dapat meninjau, mengunduh file Word, atau mengeditnya.
-                </div>
-              </div>
+            <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+              <i className="fas fa-info-circle text-amber-600 flex-shrink-0" />
+              <span>
+                <strong>Mode Arsip (Sumatif Akhir Tahun — Non Aktif):</strong> Hanya untuk tinjauan/ekspor, tidak tampil pada ujian aktif ({activeJenisUjian}).
+              </span>
             </div>
           )}
         </div>
       )}
 
-      {/* Filter (Bisa ditutup/buka agar halaman lega) */}
+      {/* Filter Compact Segaris */}
       {showTopPanels && (
-        <div className="dash-card p-3 sm:p-4 flex-shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Mata Pelajaran</label>
-              <select
-                value={filterSubject}
-                onChange={e => {
-                  const val = e.target.value;
-                  setFilterSubject(val);
-                  if (session) void loadQuestions(session, val, filterKelas, filterType);
-                }}
-                className="input-modern text-sm"
-              >
-                {listMapel.length !== 1 && <option value="">Semua Mapel</option>}
-                {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Kelas</label>
-              <select
-                value={filterKelas}
-                onChange={e => {
-                  const val = e.target.value;
-                  setFilterKelas(val);
-                  if (session) void loadQuestions(session, filterSubject, val, filterType);
-                }}
-                className="input-modern text-sm"
-              >
-                <option value="">Semua Kelas</option>
-                {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Tipe Soal</label>
-              <select
-                value={filterType}
-                onChange={e => {
-                  const val = e.target.value;
-                  setFilterType(val);
-                  if (session) void loadQuestions(session, filterSubject, filterKelas, val);
-                }}
-                className="input-modern text-sm"
-              >
-                <option value="">Semua Tipe</option>
-                {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Level Kognitif</label>
-              <select value={filterLevel} onChange={e => setFilterLevel(e.target.value)} className="input-modern text-sm">
-                <option value="">Semua Level</option>
-                <option value="C1">C1 - Mengingat</option>
-                <option value="C2">C2 - Memahami</option>
-                <option value="C3">C3 - Menerapkan</option>
-                <option value="C4">C4 - Menganalisis</option>
-                <option value="C5">C5 - Mengevaluasi</option>
-                <option value="C6">C6 - Mencipta</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Tingkat Kesukaran</label>
-              <select value={filterDifficulty} onChange={e => setFilterDifficulty(e.target.value)} className="input-modern text-sm">
-                <option value="">Semua Kesukaran</option>
-                <option value="mudah">Mudah</option>
-                <option value="sedang">Sedang</option>
-                <option value="sulit">Sulit</option>
-              </select>
-            </div>
-            <div className="flex items-end">
-              <button onClick={applyFilter} className="w-full btn-primary py-2.5 text-sm flex items-center justify-center gap-2">
-                <i className="fas fa-filter" /> Filter
-              </button>
-            </div>
+        <div className="dash-card p-2 sm:p-2.5 flex-shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
+            <select
+              value={filterSubject}
+              onChange={e => {
+                const val = e.target.value;
+                setFilterSubject(val);
+                if (session) void loadQuestions(session, val, filterKelas, filterType);
+              }}
+              className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2 text-slate-700 focus:outline-none focus:border-indigo-500"
+              aria-label="Filter Mata Pelajaran"
+            >
+              {listMapel.length !== 1 && <option value="">Semua Mapel</option>}
+              {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <select
+              value={filterKelas}
+              onChange={e => {
+                const val = e.target.value;
+                setFilterKelas(val);
+                if (session) void loadQuestions(session, filterSubject, val, filterType);
+              }}
+              className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2 text-slate-700 focus:outline-none focus:border-indigo-500"
+              aria-label="Filter Kelas"
+            >
+              <option value="">Semua Kelas</option>
+              {listKelas.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+            <select
+              value={filterType}
+              onChange={e => {
+                const val = e.target.value;
+                setFilterType(val);
+                if (session) void loadQuestions(session, filterSubject, filterKelas, val);
+              }}
+              className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2 text-slate-700 focus:outline-none focus:border-indigo-500"
+              aria-label="Filter Tipe Soal"
+            >
+              <option value="">Semua Tipe</option>
+              {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <select value={filterLevel} onChange={e => setFilterLevel(e.target.value)} className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2 text-slate-700 focus:outline-none focus:border-indigo-500" aria-label="Filter Level Kognitif">
+              <option value="">Semua Level</option>
+              <option value="C1">C1 - Mengingat</option>
+              <option value="C2">C2 - Memahami</option>
+              <option value="C3">C3 - Menerapkan</option>
+              <option value="C4">C4 - Menganalisis</option>
+              <option value="C5">C5 - Mengevaluasi</option>
+              <option value="C6">C6 - Mencipta</option>
+            </select>
+            <select value={filterDifficulty} onChange={e => setFilterDifficulty(e.target.value)} className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2 text-slate-700 focus:outline-none focus:border-indigo-500" aria-label="Filter Kesukaran">
+              <option value="">Semua Kesukaran</option>
+              <option value="mudah">Mudah</option>
+              <option value="sedang">Sedang</option>
+              <option value="sulit">Sulit</option>
+            </select>
+            <button onClick={applyFilter} className="w-full btn-primary h-8 text-xs flex items-center justify-center gap-1.5">
+              <i className="fas fa-filter text-[11px]" /> Terapkan Filter
+            </button>
           </div>
           {hasPendingFilterChanges && (
-            <p className="mt-3 text-xs text-amber-600">
+            <p className="mt-1.5 text-[11px] text-amber-600">
               <i className="fas fa-info-circle mr-1" />
-              Perubahan filter belum diterapkan. Klik tombol <strong>Filter</strong> agar daftar soal dan indikator poin sinkron.
+              Perubahan filter belum diterapkan. Klik <strong>Terapkan Filter</strong> agar sinkron.
             </p>
           )}
         </div>
@@ -1928,41 +1911,41 @@ export default function BankSoalPage() {
 
       {/* Daftar soal dikelompokkan per mata pelajaran */}
       <div className="dash-card dash-card-table flex-1 flex flex-col min-h-0">
-        <div className="flex-shrink-0 p-3 sm:p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3 bg-white/95 z-10">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2">
+        <div className="flex-shrink-0 px-3 py-2 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2 bg-white/95 z-10">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-1.5 text-xs sm:text-sm">
               <i className="fas fa-database text-purple-500" /> Daftar Soal
-              <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{visibleQuestions.length}</span>
+              <span className="bg-purple-100 text-purple-700 text-[11px] font-bold px-2 py-0.5 rounded-full">{visibleQuestions.length}</span>
             </h2>
 
             {/* Tombol Buka/Tutup Panel Atas & Filter (Mode Layar Lega) */}
             <button
               onClick={() => setShowTopPanels(v => !v)}
-              className={`text-xs px-3 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-all shadow-xs ${
+              className={`text-[11px] px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 transition-all ${
                 showTopPanels
                   ? 'border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100'
-                  : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 ring-2 ring-emerald-300/40'
+                  : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 ring-1 ring-emerald-300/40'
               }`}
-              title={showTopPanels ? 'Tutup panel atas & filter agar tampilan halaman daftar dan edit soal lebih lega' : 'Buka kembali panel atas dan filter'}
+              title={showTopPanels ? 'Tutup panel atas & filter agar daftar soal lebih lega' : 'Buka kembali panel atas dan filter'}
             >
-              <i className={`fas ${showTopPanels ? 'fa-compress' : 'fa-expand'} text-xs`} />
-              <span>{showTopPanels ? 'Tutup Filter (Layar Lega)' : 'Buka Filter & Panel'}</span>
+              <i className={`fas ${showTopPanels ? 'fa-compress' : 'fa-expand'} text-[10px]`} />
+              <span>{showTopPanels ? 'Layar Lega' : 'Tampilkan Filter'}</span>
             </button>
 
             {/* Tombol Buka/Tutup Detail Semua Soal */}
             {visibleQuestions.length > 0 && (
               <button
                 onClick={toggleExpandAllQuestions}
-                className="text-xs px-2.5 py-1.5 rounded-lg border border-purple-200 text-purple-700 bg-purple-50/60 hover:bg-purple-100 font-semibold flex items-center gap-1.5 transition-all"
+                className="text-[11px] px-2 py-1 rounded-lg border border-purple-200 text-purple-700 bg-purple-50/60 hover:bg-purple-100 font-semibold flex items-center gap-1 transition-all"
                 title="Buka / tutup detail seluruh butir soal"
               >
-                <i className={`fas ${expandedQuestionIds.size === visibleQuestions.length && visibleQuestions.length > 0 ? 'fa-compress-arrows-alt' : 'fa-list-ul'} text-xs`} />
-                <span>{expandedQuestionIds.size === visibleQuestions.length && visibleQuestions.length > 0 ? 'Ringkas Soal' : 'Buka Semua Soal'}</span>
+                <i className={`fas ${expandedQuestionIds.size === visibleQuestions.length && visibleQuestions.length > 0 ? 'fa-compress-arrows-alt' : 'fa-list-ul'} text-[10px]`} />
+                <span>{expandedQuestionIds.size === visibleQuestions.length && visibleQuestions.length > 0 ? 'Ringkas' : 'Buka Semua'}</span>
               </button>
             )}
 
             {visibleQuestions.length > 0 && (
-              <button onClick={selectAll} className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium">
+              <button onClick={selectAll} className="text-[11px] px-2 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium">
                 {allVisibleQuestionsSelected ? 'Batal Pilih' : 'Pilih Semua'}
               </button>
             )}
@@ -1977,9 +1960,9 @@ export default function BankSoalPage() {
                     setCollapsedMapel(new Set(sortedMapelKeys));
                   }
                 }}
-                className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 flex items-center gap-1 font-medium"
+                className="text-[11px] px-2 py-1 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 flex items-center gap-1 font-medium"
               >
-                <i className={`fas ${collapsedMapel.size === sortedMapelKeys.length ? 'fa-expand-alt' : 'fa-compress-alt'} text-xs`} />
+                <i className={`fas ${collapsedMapel.size === sortedMapelKeys.length ? 'fa-expand-alt' : 'fa-compress-alt'} text-[10px]`} />
                 {collapsedMapel.size === sortedMapelKeys.length ? 'Buka Mapel' : 'Tutup Mapel'}
               </button>
             )}
@@ -1987,16 +1970,16 @@ export default function BankSoalPage() {
             {!showTopPanels && (
               <button
                 onClick={openNew}
-                className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5 shadow-sm"
+                className="btn-primary text-[11px] px-2.5 py-1 flex items-center gap-1 shadow-sm"
               >
                 <i className="fas fa-plus" /> Tulis Soal
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {!showTopPanels && (appliedFilterSubject || appliedFilterKelas || appliedFilterType) && (
-              <div className="hidden xl:flex items-center gap-1 text-[11px] text-slate-600 bg-slate-100 px-2 py-1 rounded-md border border-slate-200">
+              <div className="hidden xl:flex items-center gap-1 text-[11px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
                 <i className="fas fa-filter text-[10px] text-slate-400" />
                 <span>{[appliedFilterSubject && `Mapel: ${appliedFilterSubject}`, appliedFilterKelas && `Kelas: ${appliedFilterKelas}`, appliedFilterType && `Tipe: ${TYPE_LABELS[appliedFilterType] || appliedFilterType}`].filter(Boolean).join(' | ')}</span>
               </div>
@@ -2004,11 +1987,11 @@ export default function BankSoalPage() {
             <button
               onClick={() => void openSelectedSubjectView()}
               disabled={!filterSubject || loadingSelectedSubjectView}
-              className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+              className="text-[11px] px-2.5 py-1 rounded-lg border border-blue-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 font-semibold"
               title={filterSubject ? `Lihat seluruh soal mapel ${filterSubject}` : 'Pilih mata pelajaran terlebih dahulu'}
             >
               <i className={`fas ${loadingSelectedSubjectView ? 'fa-circle-notch fa-spin' : 'fa-eye'}`} />
-              {loadingSelectedSubjectView ? 'Memuat...' : 'View Semua Soal Mapel'}
+              {loadingSelectedSubjectView ? 'Memuat...' : 'View Mapel'}
             </button>
           </div>
         </div>
@@ -2117,10 +2100,10 @@ export default function BankSoalPage() {
                 <div key={mapel}>
                   {/* Header Mata Pelajaran */}
                   <div
-                    className={`flex items-center justify-between px-4 py-3 cursor-pointer select-none transition-colors ${color.light} border-b border-slate-100 hover:brightness-95`}
+                    className={`flex items-center justify-between px-3 py-2 cursor-pointer select-none transition-colors ${color.light} border-b border-slate-100 hover:brightness-95`}
                     onClick={() => toggleCollapseMapel(mapel)}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
                       {/* Checkbox pilih semua soal dalam mapel ini */}
                       <input
                         type="checkbox"
@@ -2143,18 +2126,18 @@ export default function BankSoalPage() {
                         onClick={e => e.stopPropagation()}
                         className="w-4 h-4 cursor-pointer flex-shrink-0"
                       />
-                      <div className={`w-1 h-5 rounded-full ${color.bg} flex-shrink-0`} />
-                      <span className={`font-bold text-sm ${color.text}`}>{mapel}</span>
-                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${color.bg} text-white`}>
+                      <div className={`w-1 h-4 rounded-full ${color.bg} flex-shrink-0`} />
+                      <span className={`font-bold text-xs sm:text-sm ${color.text}`}>{mapel}</span>
+                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${color.bg} text-white`}>
                         {soalList.length} soal
                       </span>
                       {dedupeAcrossClasses && duplicateRowsByMapel[mapel] > 0 && (
                         <span className="text-[11px] text-slate-500">
-                          ({duplicateRowsByMapel[mapel]} duplikat kelas digabung)
+                          ({duplicateRowsByMapel[mapel]} duplikat digabung)
                         </span>
                       )}
                       {someMapelSelected && (
-                        <span className="text-xs text-slate-500">
+                        <span className="text-[11px] text-slate-500">
                           ({soalList.filter(q => selectedIds.has(q.bank_id)).length} dipilih)
                         </span>
                       )}
@@ -2164,25 +2147,25 @@ export default function BankSoalPage() {
                         const target = targetPoinByMapel[mapel] || 100;
                         const isComplete = total >= target;
                         return (
-                          <span className={`ml-1 text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm
+                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full shadow-2xs
                             ${isComplete ? 'bg-emerald-500 text-white' : total > 0 ? 'bg-amber-500 text-white' : 'bg-slate-400 text-white'}`}>
-                            {total}/{target} poin {isComplete ? '✓' : ''}
+                            {total}/{target}p {isComplete ? '✓' : ''}
                           </span>
                         );
                       })()}
                     </div>
                     {/* Tombol Aksi Mapel + chevron */}
-                    <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           openSyncPackageModal(mapel);
                         }}
                         title={`Sinkronkan seluruh butir soal dan poin ${mapel} ke kelas lain`}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 transition-all cursor-pointer shadow-2xs"
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 transition-all cursor-pointer"
                       >
-                        <i className="fas fa-sync-alt text-xs" />
-                        <span className="hidden sm:inline">Sinkronkan Antar Kelas</span>
+                        <i className="fas fa-sync-alt text-[10px]" />
+                        <span className="hidden sm:inline">Sinkronkan</span>
                       </button>
                       <button
                         onClick={async (e) => {
@@ -2191,7 +2174,7 @@ export default function BankSoalPage() {
                         }}
                         disabled={downloadingWord === mapel}
                         title={`Download soal ${mapel} sebagai Word`}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all
+                        className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all
                           ${downloadingWord === mapel
                             ? 'border-blue-300 bg-blue-50 text-blue-400 cursor-wait'
                             : `border-${color.border.replace('border-','')} bg-white ${color.text} hover:${color.light}`
@@ -2199,10 +2182,10 @@ export default function BankSoalPage() {
                       >
                         {downloadingWord === mapel
                           ? <><i className="fas fa-circle-notch fa-spin" /> Membuat...</>
-                          : <><i className="fas fa-file-word text-blue-600" /> Download Soal</>
+                          : <><i className="fas fa-file-word text-blue-600" /> <span className="hidden sm:inline">Word</span></>
                         }
                       </button>
-                      <i className={`fas fa-chevron-${isCollapsed ? 'down' : 'up'} text-xs ${color.text} transition-transform`} />
+                      <i className={`fas fa-chevron-${isCollapsed ? 'down' : 'up'} text-xs ${color.text} transition-transform ml-0.5`} />
                     </div>
                   </div>
 
@@ -2231,44 +2214,44 @@ export default function BankSoalPage() {
                         return (
                           <div
                             key={q.bank_id}
-                            className={`p-3.5 sm:p-4 hover:bg-slate-50/80 transition-all ${
+                            className={`px-3 py-2.5 hover:bg-slate-50/80 transition-all ${
                               selectedIds.has(q.bank_id) ? 'bg-blue-50/70' : isQExpanded ? 'bg-slate-50/60' : ''
                             }`}
                           >
-                            <div className="flex items-start gap-3">
+                            <div className="flex items-start gap-2.5">
                               <input
                                 type="checkbox"
                                 checked={selectedIds.has(q.bank_id)}
                                 onChange={() => toggleSelect(q.bank_id)}
-                                className="mt-1 w-4 h-4 accent-blue-500 cursor-pointer flex-shrink-0"
+                                className="mt-0.5 w-4 h-4 accent-blue-500 cursor-pointer flex-shrink-0"
                               />
                               {/* Nomor urut dalam mapel */}
-                              <span className="text-xs font-bold text-slate-400 mt-0.5 flex-shrink-0 w-6">{idx + 1}</span>
+                              <span className="text-xs font-bold text-slate-400 mt-0.5 flex-shrink-0 w-5">{idx + 1}</span>
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                                  <span className={`badge text-xs ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>
+                                <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                                  <span className={`badge text-[10px] ${TYPE_COLORS[q.type] || 'bg-slate-100 text-slate-600'}`}>
                                     {TYPE_LABELS[q.type] || q.type}
                                   </span>
-                                  <span className="text-xs text-slate-500 font-medium">Kelas {q.kelas}</span>
+                                  <span className="text-[11px] text-slate-500 font-medium">Kls {q.kelas}</span>
                                   {q.type === 'Esai' ? (
-                                    <span className="text-xs text-slate-400 font-semibold bg-slate-100 px-1.5 py-0.5 rounded">
-                                      Tanpa Bobot (Esai)
+                                    <span className="text-[11px] text-slate-400 font-semibold bg-slate-100 px-1.5 py-0.5 rounded">
+                                      Esai
                                     </span>
                                   ) : (
-                                    <span className="text-xs text-amber-600 font-semibold">{q.point} poin</span>
+                                    <span className="text-[11px] text-amber-600 font-semibold">{q.point}p</span>
                                   )}
                                   {q.question_level && q.question_level !== '-' && (
-                                    <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
+                                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
                                       {q.question_level}
                                     </span>
                                   )}
                                   {q.question_difficulty && q.question_difficulty !== '-' && (
-                                    <span className="text-xs px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold capitalize">
+                                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold capitalize">
                                       {q.question_difficulty}
                                     </span>
                                   )}
                                   {q.created_by === 'system' && (
-                                    <span className="text-xs px-2 py-0.5 bg-green-50 text-green-600 rounded-full font-semibold">
+                                    <span className="text-[11px] px-1.5 py-0.5 bg-green-50 text-green-600 rounded-full font-semibold">
                                       <i className="fas fa-star text-yellow-400 mr-1" />Referensi
                                     </span>
                                   )}
@@ -2280,7 +2263,7 @@ export default function BankSoalPage() {
                                     className="cursor-pointer group/snippet"
                                     title="Klik untuk buka dan lihat soal secara lengkap"
                                   >
-                                    <p className="text-sm text-slate-700 leading-relaxed line-clamp-2 group-hover/snippet:text-blue-600 transition-colors">
+                                    <p className="text-xs sm:text-sm text-slate-700 leading-snug line-clamp-2 group-hover/snippet:text-blue-600 transition-colors">
                                       {stripHtml(q.content)}
                                     </p>
                                   </div>

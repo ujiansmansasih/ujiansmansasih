@@ -391,47 +391,59 @@ export default function KartuUjianPage() {
         }
       `}</style>
 
-      <div className="h-full flex flex-col min-h-0 space-y-3 fade-in no-print pb-1">
+      <div className="h-full flex flex-col min-h-0 space-y-2.5 fade-in no-print pb-1">
         {/* Header */}
-        <div className="flex-shrink-0 flex items-center justify-between flex-wrap gap-3">
+        <div className="flex-shrink-0 flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800 font-heading flex items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
               <i className="fas fa-id-card text-blue-500" /> Kartu Login Siswa
             </h1>
-            <p className="text-slate-500 text-sm">
-              Generate kartu login profesional - {cardsPerPage} kartu per
-              halaman A4 Landscape
+            <p className="text-slate-500 text-xs mt-0.5">
+              {cardsPerPage} kartu per halaman A4 Landscape ({printLayout.cardWidthCm} x {printLayout.cardHeightCm} cm portrait)
             </p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               onClick={() => setShowConfig((v) => !v)}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-sm hover:bg-slate-50 transition-all"
+              className={`flex items-center gap-1.5 h-8 px-3 rounded-lg border font-semibold text-xs transition-all ${
+                showConfig
+                  ? "border-blue-300 bg-blue-50 text-blue-700"
+                  : "border-slate-300 text-slate-600 hover:bg-slate-50"
+              }`}
             >
               <i className="fas fa-cog" /> Pengaturan
             </button>
             <button
               onClick={handlePrint}
               disabled={filtered.length === 0 || printing}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 disabled:opacity-50 transition-all"
+              className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-blue-600 text-white font-semibold text-xs hover:bg-blue-700 disabled:opacity-50 transition-all"
             >
               <i
                 className={`fas ${printing ? "fa-circle-notch fa-spin" : "fa-print"}`}
               />
               {printing
                 ? "Menyiapkan..."
-                : `Cetak ${filtered.length} Kartu Login`}
+                : `Cetak ${filtered.length} Kartu`}
             </button>
           </div>
         </div>
 
         {/* Pengaturan */}
         {showConfig && (
-          <div className="dash-card p-5 space-y-4">
-            <h3 className="font-bold text-slate-700 flex items-center gap-2 text-sm">
-              <i className="fas fa-cog text-slate-400" /> Pengaturan Kartu Login
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="dash-card p-3.5 space-y-3 flex-shrink-0">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="font-bold text-slate-700 flex items-center gap-1.5 text-xs uppercase tracking-wider">
+                <i className="fas fa-cog text-slate-400" /> Pengaturan Kartu Login
+              </h3>
+              <button
+                onClick={() => setShowConfig(false)}
+                className="text-xs text-slate-400 hover:text-slate-600"
+                title="Tutup"
+              >
+                <i className="fas fa-times" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {[
                 { key: "nama_ujian", label: "Nama Ujian", placeholder: "PSAJ" },
                 {
@@ -451,7 +463,7 @@ export default function KartuUjianPage() {
                 },
               ].map((f) => (
                 <div key={f.key}>
-                  <label className="block text-sm font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
                     {f.label}
                   </label>
                   <input
@@ -461,7 +473,7 @@ export default function KartuUjianPage() {
                       setConfig((c) => ({ ...c, [f.key]: e.target.value }))
                     }
                     placeholder={f.placeholder}
-                    className="input-modern"
+                    className="input-modern h-8 py-1 text-xs"
                     style={{ userSelect: "text" } as React.CSSProperties}
                   />
                 </div>
@@ -469,29 +481,25 @@ export default function KartuUjianPage() {
             </div>
 
             {/* Upload TTD / Barcode */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-600 mb-2">
-                Tanda Tangan / Barcode Digital Kepala Sekolah
-              </label>
-              <div className="flex items-center gap-4 flex-wrap">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
+              <div className="flex items-center gap-3 flex-wrap">
                 {ttdUrl ? (
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5">
                     <img
                       src={ttdUrl}
                       alt="TTD"
-                      className="h-16 object-contain border border-slate-200 rounded-lg p-1 bg-white"
+                      className="h-12 object-contain border border-slate-200 rounded-lg p-1 bg-white"
                     />
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-0.5">
                       <span className="text-xs text-green-600 font-semibold flex items-center gap-1">
-                        <i className="fas fa-check-circle" /> TTD/Barcode
-                        tersimpan
+                        <i className="fas fa-check-circle" /> TTD/Barcode tersimpan
                       </span>
                       <button
                         onClick={() => {
                           setTtdUrl("");
                           localStorage.removeItem("kartu_ttd_url");
                         }}
-                        className="text-xs text-red-500 hover:underline"
+                        className="text-[11px] text-red-500 hover:underline text-left"
                       >
                         Hapus
                       </button>
@@ -499,18 +507,16 @@ export default function KartuUjianPage() {
                   </div>
                 ) : (
                   <label
-                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-dashed cursor-pointer transition-all text-sm font-semibold
-                    ${uploadingTtd ? "border-blue-300 bg-blue-50 text-blue-500" : "border-slate-300 text-slate-500 hover:border-blue-400 hover:bg-blue-50"}`}
+                    className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-dashed cursor-pointer transition-all text-xs font-semibold
+                    ${uploadingTtd ? "border-blue-300 bg-blue-50 text-blue-500" : "border-slate-300 text-slate-600 hover:border-blue-400 hover:bg-blue-50"}`}
                   >
                     {uploadingTtd ? (
                       <>
-                        <i className="fas fa-circle-notch fa-spin" />{" "}
-                        Mengupload...
+                        <i className="fas fa-circle-notch fa-spin" /> Mengupload...
                       </>
                     ) : (
                       <>
                         <i className="fas fa-signature" /> Upload TTD / Barcode
-                        (PNG/JPG)
                       </>
                     )}
                     <input
@@ -523,62 +529,57 @@ export default function KartuUjianPage() {
                     />
                   </label>
                 )}
-                <p className="text-xs text-slate-400">
-                  Upload gambar tanda tangan atau barcode digital kepala
-                  sekolah.
-                  <br />
-                  Akan otomatis tampil di setiap kartu login saat dicetak.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 flex-wrap">
-              <button
-                onClick={handleSaveConfig}
-                disabled={savingConfig}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-all"
-              >
-                <i
-                  className={`fas ${savingConfig ? "fa-circle-notch fa-spin" : "fa-save"}`}
-                />
-                {savingConfig ? "Menyimpan..." : "Simpan Pengaturan"}
-              </button>
-              {savedConfig && (
-                <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
-                  <i className="fas fa-check-circle" />
-                  Pengaturan kartu login berhasil disimpan.
+                <span className="text-[11px] text-slate-400">
+                  TTD/barcode tampil otomatis pada kartu saat dicetak.
                 </span>
-              )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {savedConfig && (
+                  <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
+                    <i className="fas fa-check-circle" />
+                    Tersimpan
+                  </span>
+                )}
+                <button
+                  onClick={handleSaveConfig}
+                  disabled={savingConfig}
+                  className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 disabled:opacity-50 transition-all"
+                >
+                  <i
+                    className={`fas ${savingConfig ? "fa-circle-notch fa-spin" : "fa-save"}`}
+                  />
+                  {savingConfig ? "Menyimpan..." : "Simpan Pengaturan"}
+                </button>
+              </div>
             </div>
           </div>
         )}
 
         {/* Filter Kelas */}
-        <div className="dash-card p-4 flex items-center gap-3 flex-wrap flex-shrink-0">
-          <label className="text-sm font-semibold text-slate-600">
-            Filter Kelas:
-          </label>
-          <select
-            value={filterKelas}
-            onChange={(e) => setFilterKelas(e.target.value)}
-            className="input-modern w-48 text-sm"
-          >
-            <option value="">Semua Kelas ({students.length} siswa)</option>
-            {listKelas.map((k) => (
-              <option key={k} value={k}>
-                {k} ({students.filter((s) => s.kelas === k).length} siswa)
-              </option>
-            ))}
-          </select>
+        <div className="dash-card px-3 py-2 flex items-center justify-between gap-2.5 flex-wrap flex-shrink-0">
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-semibold text-slate-600">
+              Filter Kelas:
+            </label>
+            <select
+              value={filterKelas}
+              onChange={(e) => setFilterKelas(e.target.value)}
+              className="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 w-44"
+            >
+              <option value="">Semua Kelas ({students.length} siswa)</option>
+              {listKelas.map((k) => (
+                <option key={k} value={k}>
+                  {k} ({students.filter((s) => s.kelas === k).length} siswa)
+                </option>
+              ))}
+            </select>
+          </div>
           <span className="text-xs text-blue-600 font-semibold">
             <i className="fas fa-info-circle mr-1" />
-            {filtered.length} kartu login -{" "}
+            {filtered.length} kartu &bull;{" "}
             {Math.ceil(filtered.length / cardsPerPage)} halaman A4 (
-            {cardsPerPage} kartu/halaman)
-          </span>
-          <span className="text-xs text-slate-500">
-            Ukuran tetap {printLayout.cardWidthCm} x {printLayout.cardHeightCm}{" "}
-            cm (portrait)
+            {cardsPerPage}/hal)
           </span>
         </div>
 

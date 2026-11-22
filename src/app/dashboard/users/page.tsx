@@ -619,61 +619,55 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="h-full flex flex-col min-h-0 space-y-2.5 sm:space-y-3 fade-in">
+    <div className="h-full flex flex-col min-h-0 space-y-2 fade-in">
       {/* Header */}
-      <div className="flex-shrink-0 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Manajemen User</h1>
-          <p className="text-slate-500 text-sm">Kelola akun Admin, Kepala Sekolah, Guru, dan Siswa</p>
+      <div className="flex-shrink-0 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+        <div className="min-w-0 flex items-center gap-2 flex-wrap">
+          <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
+            <i className="fas fa-users text-blue-500 text-base sm:text-lg" /> Manajemen User
+          </h1>
+          <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
+          <span className="hidden xl:inline text-xs text-slate-400">| Kelola akun Admin, Kepala Sekolah, Guru, dan Siswa</span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex items-stretch sm:items-center gap-2 w-full xl:w-auto">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full lg:w-auto">
           <button onClick={downloadTemplateGuru}
-            className="px-4 py-2 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center justify-center gap-2 text-sm transition-all w-full xl:w-auto">
-            <i className="fas fa-download text-blue-500" /> Template Guru
+            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-600 font-semibold hover:bg-slate-50 inline-flex items-center justify-center gap-1.5 text-xs transition-all">
+            <i className="fas fa-download text-blue-500 text-[11px]" /> Template Guru
           </button>
           <button onClick={downloadTemplateSiswa}
-            className="px-4 py-2 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 flex items-center justify-center gap-2 text-sm transition-all w-full xl:w-auto">
-            <i className="fas fa-download text-green-500" /> Template Siswa
+            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-600 font-semibold hover:bg-slate-50 inline-flex items-center justify-center gap-1.5 text-xs transition-all">
+            <i className="fas fa-download text-green-500 text-[11px]" /> Template Siswa
           </button>
-          <label className={`px-4 py-2 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold hover:bg-blue-50 flex items-center justify-center gap-2 text-sm transition-all cursor-pointer w-full xl:w-auto ${importing ? 'opacity-50' : ''}`}>
+          <label className={`h-8 px-2.5 rounded-lg border border-blue-200 bg-blue-50/70 text-blue-700 font-semibold hover:bg-blue-100 inline-flex items-center justify-center gap-1.5 text-xs transition-all cursor-pointer ${importing ? 'opacity-50' : ''}`}>
             {importing
-              ? <><i className="fas fa-circle-notch fa-spin" /> Mengimpor...</>
-              : <><i className="fas fa-file-import" /> Import CSV</>
+              ? <><i className="fas fa-circle-notch fa-spin text-[11px]" /> Mengimpor...</>
+              : <><i className="fas fa-file-import text-[11px]" /> Import CSV</>
             }
             <input ref={fileImportRef} type="file" accept=".csv" className="hidden"
               onChange={handleImportCSV} disabled={importing} />
           </label>
-          <button onClick={openNew} className="btn-primary flex items-center justify-center gap-2 px-5 w-full sm:col-span-2 xl:w-auto xl:col-span-1">
-            <i className="fas fa-user-plus" /> Tambah User
+          <button onClick={openNew} className="btn-primary h-8 inline-flex items-center justify-center gap-1.5 px-3 text-xs">
+            <i className="fas fa-user-plus text-[11px]" /> Tambah User
           </button>
         </div>
       </div>
 
       {/* Table */}
       <div className="dash-card dash-card-table flex-1 flex flex-col min-h-0">
-        <div className="flex-shrink-0 p-3 border-b border-slate-100 space-y-2.5 bg-white/95 backdrop-blur-sm z-10">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-            <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 flex-wrap">
-              <i className="fas fa-users text-blue-500" /> Daftar User
-              <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
-            </h2>
-            {selectedUserIds.size > 0 && (
-              <span className="text-xs text-slate-500">
-                {selectedUserIds.size} user dipilih
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2">
-            <input type="text" placeholder="Cari user..."
-              value={search} onChange={e => setSearch(e.target.value)}
-              className="input-modern text-sm"
-              style={{ userSelect: 'text' } as React.CSSProperties}
-            />
+        <div className="flex-shrink-0 p-2 sm:p-2.5 border-b border-slate-100 space-y-2 bg-white/95 backdrop-blur-sm z-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-1.5 items-center">
+            <div className="relative sm:col-span-2 lg:col-span-4">
+              <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+              <input type="text" placeholder="Cari nama / ID / role..."
+                value={search} onChange={e => setSearch(e.target.value)}
+                className="h-8 w-full text-xs rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                style={{ userSelect: 'text' } as React.CSSProperties}
+              />
+            </div>
             <select
               value={filterRole}
               onChange={e => setFilterRole(e.target.value as 'Semua' | User['role'])}
-              className="input-modern text-sm"
+              className="h-8 lg:col-span-2 text-xs rounded-lg border border-slate-300 bg-white px-2 text-slate-700 focus:outline-none focus:border-indigo-500"
             >
               <option value="Semua">Semua Role</option>
               <option value="Admin">Admin</option>
@@ -684,7 +678,7 @@ export default function UsersPage() {
             <select
               value={filterKelas}
               onChange={e => setFilterKelas(e.target.value)}
-              className="input-modern text-sm"
+              className="h-8 lg:col-span-3 text-xs rounded-lg border border-slate-300 bg-white px-2 text-slate-700 focus:outline-none focus:border-indigo-500"
             >
               <option value="Semua">Semua Kelas/Mapel</option>
               {kelasFilterOptions.map(k => <option key={k} value={k}>{k}</option>)}
@@ -692,7 +686,7 @@ export default function UsersPage() {
             <select
               value={filterStatus}
               onChange={e => setFilterStatus(e.target.value as 'Semua' | 'Aktif' | 'Non-Aktif')}
-              className="input-modern text-sm"
+              className="h-8 lg:col-span-2 text-xs rounded-lg border border-slate-300 bg-white px-2 text-slate-700 focus:outline-none focus:border-indigo-500"
             >
               <option value="Semua">Semua Status</option>
               <option value="Aktif">Aktif</option>
@@ -706,49 +700,57 @@ export default function UsersPage() {
                 setFilterStatus('Semua');
               }}
               disabled={!hasActiveFilter}
-              className="px-3 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="h-8 lg:col-span-1 px-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Reset Filter"
             >
-              Reset Filter
+              Reset
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => {
-                setSelectedUserIds(prev => {
-                  const next = new Set(prev);
-                  if (allVisibleSelected) {
-                    selectableFilteredIds.forEach(id => next.delete(id));
-                  } else {
-                    selectableFilteredIds.forEach(id => next.add(id));
-                  }
-                  return next;
-                });
-              }}
-              disabled={selectableFilteredIds.length === 0}
-              className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {allVisibleSelected ? 'Batal Semua (Filter)' : 'Pilih Semua (Filter)'}
-            </button>
-            {selectedUserIds.size > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
-                onClick={() => setSelectedUserIds(new Set())}
-                className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                onClick={() => {
+                  setSelectedUserIds(prev => {
+                    const next = new Set(prev);
+                    if (allVisibleSelected) {
+                      selectableFilteredIds.forEach(id => next.delete(id));
+                    } else {
+                      selectableFilteredIds.forEach(id => next.add(id));
+                    }
+                    return next;
+                  });
+                }}
+                disabled={selectableFilteredIds.length === 0}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                Kosongkan Pilihan
+                {allVisibleSelected ? 'Batal Semua (Filter)' : 'Pilih Semua (Filter)'}
               </button>
-            )}
+              {selectedUserIds.size > 0 && (
+                <>
+                  <button
+                    onClick={() => setSelectedUserIds(new Set())}
+                    className="text-[11px] font-semibold px-2.5 py-1 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  >
+                    Kosongkan ({selectedUserIds.size})
+                  </button>
+                  <button
+                    onClick={deleteSelectedUsers}
+                    disabled={bulkDeleting}
+                    className="text-[11px] px-2.5 py-1 rounded-md bg-red-500 text-white font-semibold hover:bg-red-600 disabled:opacity-50"
+                  >
+                    {bulkDeleting
+                      ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menghapus...</>
+                      : <><i className="fas fa-trash mr-1" /> Hapus {selectedUserIds.size} User</>
+                    }
+                  </button>
+                </>
+              )}
+            </div>
             {selectedUserIds.size > 0 && (
-              <button
-                onClick={deleteSelectedUsers}
-                disabled={bulkDeleting}
-                className="text-xs px-3 py-1.5 rounded-lg bg-red-500 text-white font-semibold hover:bg-red-600 disabled:opacity-50"
-              >
-                {bulkDeleting
-                  ? <><i className="fas fa-circle-notch fa-spin mr-1" /> Menghapus...</>
-                  : <><i className="fas fa-trash mr-1" /> Hapus {selectedUserIds.size} User</>
-                }
-              </button>
+              <span className="text-[11px] text-slate-500 font-medium">
+                {selectedUserIds.size} user dipilih
+              </span>
             )}
           </div>
         </div>
@@ -769,17 +771,17 @@ export default function UsersPage() {
                 const canManageUser = isSuperAdmin || !isProtectedUser(user);
 
                 return (
-                  <div key={user.user_id} className={`p-3 space-y-2.5 ${selected ? 'bg-blue-50/40' : ''}`}>
+                  <div key={user.user_id} className={`p-2.5 space-y-1.5 ${selected ? 'bg-blue-50/40' : ''}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-semibold text-slate-800 text-sm break-words">{user.nama}</p>
-                        <code className="inline-block mt-1 text-[11px] bg-slate-100 px-2 py-1 rounded break-all">{user.user_id}</code>
+                        <p className="font-semibold text-slate-800 text-sm break-words leading-tight">{user.nama}</p>
+                        <code className="inline-block mt-0.5 text-[11px] bg-slate-100 px-1.5 py-0.5 rounded break-all">{user.user_id}</code>
                       </div>
-                      <div className="flex items-start gap-2">
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
                         <span className={`badge ${roleBadge(user.role)}`}>{user.role}</span>
                         <input
                           type="checkbox"
-                          className="mt-1 w-4 h-4 accent-blue-500 cursor-pointer disabled:cursor-not-allowed"
+                          className="w-4 h-4 accent-blue-500 cursor-pointer disabled:cursor-not-allowed"
                           checked={selected}
                           onChange={() => toggleSelectUser(user.user_id)}
                           disabled={isSelfUser || !canManageUser}
@@ -789,52 +791,46 @@ export default function UsersPage() {
                     </div>
 
                     {isSelfUser && (
-                      <p className="text-[11px] text-slate-400 -mt-1">Akun Anda tidak bisa dihapus.</p>
+                      <p className="text-[11px] text-slate-400">Akun Anda tidak bisa dihapus.</p>
                     )}
                     {!canManageUser && !isSelfUser && (
-                      <p className="text-[11px] text-amber-600 -mt-1"><i className="fas fa-lock text-[10px] mr-1" />Akun dilindungi Admin Utama</p>
+                      <p className="text-[11px] text-amber-600"><i className="fas fa-lock text-[10px] mr-1" />Akun dilindungi Admin Utama</p>
                     )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-lg bg-slate-50 p-2">
-                        <p className="text-slate-400 mb-1">NIP / NIS</p>
-                        <p className="font-mono text-slate-600 break-all">
-                          {(user.role === 'Guru' || user.role === 'Kepala Sekolah') && user.nip
-                            ? user.nip
-                            : user.role === 'Siswa' && user.nis
-                              ? user.nis
-                              : '-'}
-                        </p>
-                      </div>
-                      <div className="rounded-lg bg-slate-50 p-2">
-                        <p className="text-slate-400 mb-1">Kelas / Mapel</p>
-                        <p className="text-slate-600 break-words">{user.kelas || '-'}</p>
-                      </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2 py-1">
+                      <span className="font-mono truncate">
+                        {(user.role === 'Guru' || user.role === 'Kepala Sekolah') && user.nip
+                          ? `NIP: ${user.nip}`
+                          : user.role === 'Siswa' && user.nis
+                            ? `NIS: ${user.nis}`
+                            : 'NIP/NIS: -'}
+                      </span>
+                      <span className="truncate font-medium text-slate-700">{user.kelas || '-'}</span>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                       <button onClick={() => canManageUser && toggleActive(user)}
                         disabled={!canManageUser}
-                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${!canManageUser ? 'opacity-60 cursor-not-allowed' : ''} ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-all ${!canManageUser ? 'opacity-60 cursor-not-allowed' : ''} ${user.is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-red-100 text-red-600 hover:bg-red-200'}`}
                         title={!canManageUser ? 'Hanya Admin Utama yang berhak mengubah status akun ini' : ''}>
                         {user.is_active ? 'Aktif' : 'Non-Aktif'}
                       </button>
-                      <div className="flex items-center gap-2 flex-wrap sm:justify-end">
+                      <div className="flex items-center gap-1.5">
                         {canManageUser ? (
                           <>
-                            <button onClick={() => openEdit(user)} className="px-2.5 py-1.5 rounded-lg border border-amber-200 text-amber-600 hover:bg-amber-50 text-xs font-semibold transition-all">
+                            <button onClick={() => openEdit(user)} className="px-2 py-1 rounded-lg border border-amber-200 text-amber-600 hover:bg-amber-50 text-xs font-semibold transition-all">
                               <i className="fas fa-edit mr-1" /> Edit
                             </button>
                             <button
                               onClick={() => deleteUser(user.user_id)}
                               disabled={isSelfUser}
-                              className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="px-2 py-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                               <i className="fas fa-trash mr-1" /> Hapus
                             </button>
                           </>
                         ) : (
-                          <span className="text-[11px] text-slate-400 bg-slate-100 px-2 py-1 rounded flex items-center gap-1">
+                          <span className="text-[11px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded flex items-center gap-1">
                             <i className="fas fa-lock text-[10px]" /> Terproteksi
                           </span>
                         )}

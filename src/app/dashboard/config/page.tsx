@@ -351,29 +351,45 @@ export default function ConfigPage() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5 fade-in max-w-5xl pb-6">
-      <div className="sticky top-0 z-20 bg-white/80 backdrop-blur-md py-2.5 px-1 border-b border-slate-200/70 -mx-1 flex-shrink-0">
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Pengaturan Aplikasi</h1>
-        <p className="text-slate-500 text-sm">Kelola jenis ujian, tema tampilan get started, identitas sekolah, logo, favicon, dan data master.</p>
+    <div className="space-y-3 fade-in max-w-5xl pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-1">
+        <div>
+          <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">Pengaturan Aplikasi</h1>
+          <p className="text-slate-500 text-xs mt-0.5">Kelola jenis ujian, tema get started, identitas sekolah, logo, dan data master.</p>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {saved && (
+            <span className="text-green-600 font-semibold flex items-center gap-1 fade-in text-xs">
+              <i className="fas fa-check-circle" /> Tersimpan
+            </span>
+          )}
+          <button
+            onClick={save}
+            disabled={saving}
+            className="btn-primary h-8 px-3.5 text-xs flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> Simpan Pengaturan</>}
+          </button>
+        </div>
       </div>
 
       {/* Panel Jenis Ujian Aktif */}
-      <div className="dash-card p-4 sm:p-5 space-y-4 border-2 border-blue-500/30 bg-gradient-to-br from-blue-50/50 via-white to-indigo-50/30 shadow-md">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-blue-100 pb-3">
+      <div className="dash-card p-3 sm:p-4 space-y-3 border border-blue-400/40 bg-gradient-to-br from-blue-50/40 via-white to-indigo-50/20">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 border-b border-blue-100 pb-2">
           <div>
-            <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base sm:text-lg">
+            <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-sm sm:text-base">
               <i className="fas fa-layer-group text-blue-600" /> Jenis Ujian Aktif
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Pilih periode ujian yang aktif. Data Ujian, Bank Soal, dan Nilai akan menyesuaikan dengan jenis ujian yang aktif tanpa menghapus data periode lainnya.
+            <p className="text-[11px] text-slate-500">
+              Data Ujian, Bank Soal, dan Nilai menyesuaikan periode ujian aktif tanpa menghapus periode lainnya.
             </p>
           </div>
-          <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-700 border border-blue-200">
+          <span className="self-start sm:self-auto px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-700 border border-blue-200">
             Aktif: {config.active_jenis_ujian || 'Sumatif Akhir Tahun'}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {[
             { id: 'Penilaian Tengah Semester Ganjil', label: 'Penilaian Tengah Semester Ganjil', desc: 'PTS Ganjil / PTS 1', icon: 'fa-calendar-alt' },
             { id: 'Sumatif Akhir Semester', label: 'Sumatif Akhir Semester', desc: 'SAS / PAS Ganjil', icon: 'fa-book-reader' },
@@ -386,15 +402,15 @@ export default function ConfigPage() {
                 key={item.id}
                 type="button"
                 onClick={() => setConfig(c => ({ ...c, active_jenis_ujian: item.id, exam_name: item.id }))}
-                className={`text-left p-3.5 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
+                className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
                   isSelected
-                    ? 'border-blue-600 bg-white shadow-md shadow-blue-500/10 ring-2 ring-blue-500/20'
+                    ? 'border-blue-600 bg-white shadow-sm shadow-blue-500/10 ring-1 ring-blue-500/20'
                     : 'border-slate-200 bg-white/70 hover:border-blue-300 hover:bg-white text-slate-600'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
-                    <i className={`fas ${item.icon} text-sm`} />
+                <div className="flex items-start justify-between gap-2 mb-1.5">
+                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                    <i className={`fas ${item.icon} text-xs`} />
                   </div>
                   {isSelected && (
                     <span className="flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full border border-green-200">
@@ -403,7 +419,7 @@ export default function ConfigPage() {
                   )}
                 </div>
                 <div>
-                  <p className={`text-xs font-bold ${isSelected ? 'text-blue-900' : 'text-slate-800'}`}>{item.label}</p>
+                  <p className={`text-xs font-bold leading-snug ${isSelected ? 'text-blue-900' : 'text-slate-800'}`}>{item.label}</p>
                   <p className="text-[11px] text-slate-400 mt-0.5">{item.desc}</p>
                 </div>
               </button>
@@ -415,38 +431,38 @@ export default function ConfigPage() {
       {/* ========================================================================= */}
       {/* Panel Pengaturan Tema Get Started (Tema default & Tema Pilihan)          */}
       {/* ========================================================================= */}
-      <div className="dash-card p-4 sm:p-5 space-y-4 border-2 border-indigo-500/30 bg-gradient-to-br from-indigo-50/50 via-white to-purple-50/30 shadow-md">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-indigo-100 pb-3">
+      <div className="dash-card p-3 sm:p-4 space-y-3 border border-indigo-400/40 bg-gradient-to-br from-indigo-50/40 via-white to-purple-50/20">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 border-b border-indigo-100 pb-2">
           <div>
-            <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base sm:text-lg">
-              <i className="fas fa-palette text-indigo-600" /> Pengaturan Tema
+            <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-sm sm:text-base">
+              <i className="fas fa-palette text-indigo-600" /> Pengaturan Tema Get Started
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Atur tampilan halaman Get Started saja. Pilih antara <b>Tema default</b> atau <b>Tema Pilihan</b> berbasis visual kustom gambar laptop & mobile.
+            <p className="text-[11px] text-slate-500">
+              Pilih antara <b>Tema default</b> atau <b>Tema Pilihan</b> berbasis gambar visual kustom laptop &amp; mobile.
             </p>
           </div>
-          <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">
+          <span className="self-start sm:self-auto px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">
             Aktif: {config.get_started_theme === 'custom' ? 'Tema Pilihan' : 'Tema default'}
           </span>
         </div>
 
         {/* Pilihan 2 Tema */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {/* Opsi 1: Tema Default */}
           <button
             type="button"
             onClick={() => setConfig(c => ({ ...c, get_started_theme: 'default' }))}
-            className={`text-left p-4 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
+            className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
               (config.get_started_theme || 'default') === 'default'
-                ? 'border-indigo-600 bg-white shadow-md shadow-indigo-500/10 ring-2 ring-indigo-500/20'
+                ? 'border-indigo-600 bg-white shadow-sm shadow-indigo-500/10 ring-1 ring-indigo-500/20'
                 : 'border-slate-200 bg-white/70 hover:border-indigo-300 hover:bg-white text-slate-600'
             }`}
           >
-            <div className="flex items-start justify-between gap-2 mb-2">
-              <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+            <div className="flex items-start justify-between gap-2 mb-1.5">
+              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${
                 (config.get_started_theme || 'default') === 'default' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
               }`}>
-                <i className="fas fa-desktop text-base" />
+                <i className="fas fa-desktop text-xs" />
               </div>
               {(config.get_started_theme || 'default') === 'default' && (
                 <span className="flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full border border-green-200">
@@ -455,11 +471,11 @@ export default function ConfigPage() {
               )}
             </div>
             <div>
-              <p className={`text-sm font-bold ${(config.get_started_theme || 'default') === 'default' ? 'text-indigo-950' : 'text-slate-800'}`}>
+              <p className={`text-xs sm:text-sm font-bold ${(config.get_started_theme || 'default') === 'default' ? 'text-indigo-950' : 'text-slate-800'}`}>
                 Tema default
               </p>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Tampilan antarmuka interaktif standar SIMUTU: logo bersinar floating, badge sekolah & ujian, 4 kartu akses role, dan bento fitur unggulan.
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Antarmuka interaktif standar SIMUTU dengan badge sekolah, 4 kartu role, dan bento fitur unggulan.
               </p>
             </div>
           </button>
@@ -468,17 +484,17 @@ export default function ConfigPage() {
           <button
             type="button"
             onClick={() => setConfig(c => ({ ...c, get_started_theme: 'custom' }))}
-            className={`text-left p-4 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
+            className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
               config.get_started_theme === 'custom'
-                ? 'border-indigo-600 bg-white shadow-md shadow-indigo-500/10 ring-2 ring-indigo-500/20'
+                ? 'border-indigo-600 bg-white shadow-sm shadow-indigo-500/10 ring-1 ring-indigo-500/20'
                 : 'border-slate-200 bg-white/70 hover:border-indigo-300 hover:bg-white text-slate-600'
             }`}
           >
-            <div className="flex items-start justify-between gap-2 mb-2">
-              <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+            <div className="flex items-start justify-between gap-2 mb-1.5">
+              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${
                 config.get_started_theme === 'custom' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
               }`}>
-                <i className="fas fa-image text-base" />
+                <i className="fas fa-image text-xs" />
               </div>
               {config.get_started_theme === 'custom' && (
                 <span className="flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full border border-green-200">
@@ -487,167 +503,163 @@ export default function ConfigPage() {
               )}
             </div>
             <div>
-              <p className={`text-sm font-bold ${config.get_started_theme === 'custom' ? 'text-indigo-950' : 'text-slate-800'}`}>
+              <p className={`text-xs sm:text-sm font-bold ${config.get_started_theme === 'custom' ? 'text-indigo-950' : 'text-slate-800'}`}>
                 Tema Pilihan
               </p>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Tampilan visual kustom dengan mengunggah gambar latar/banner khusus terpisah untuk perangkat laptop dan mobile.
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Tampilan visual kustom dengan gambar latar terpisah untuk perangkat laptop dan mobile.
               </p>
             </div>
           </button>
         </div>
 
         {/* Upload 2 Gambar untuk Tema Pilihan (Laptop & Mobile) */}
-        <div className="space-y-3 pt-2">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 border-t border-indigo-100 pt-3">
-            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-              <i className="fas fa-cloud-upload-alt text-indigo-500" /> Upload 2 Gambar Visual Tema Pilihan
+        <div className="space-y-2 pt-1.5 border-t border-indigo-100">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+            <h3 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+              <i className="fas fa-cloud-upload-alt text-indigo-500" /> Gambar Visual Tema Pilihan
             </h3>
-            <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full self-start sm:self-auto">
-              <i className="fas fa-compress-arrows-alt mr-1" /> Kompresi Otomatis Tanpa Mengurangi Kualitas
+            <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full self-start sm:self-auto">
+              <i className="fas fa-compress-arrows-alt mr-1" /> Kompresi WebP Otomatis
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* 1. Gambar Tampilan Laptop */}
             <AssetUploader
-              title="1. Gambar Tampilan Laptop (Landscape)"
-              hint="Rekomendasi rasio landscape (16:9 atau 1920x1080). Otomatis dikompresi WebP tajam & ringan."
+              title="1. Tampilan Laptop (Landscape)"
+              hint="Rekomendasi 16:9 (1920x1080)."
               previewUrl={config.get_started_bg_desktop}
               fallbackUrl="/fotosekolah.png"
               uploading={uploading.get_started_bg_desktop}
               onFile={file => uploadAsset('get_started_desktop', 'get_started_bg_desktop', file)}
-              previewClassName="h-36 object-cover bg-slate-900"
+              previewClassName="h-24 object-cover bg-slate-900"
               accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
             />
 
             {/* 2. Gambar Tampilan Mobile */}
             <AssetUploader
-              title="2. Gambar Tampilan Mobile (Portrait)"
-              hint="Rekomendasi rasio portrait (9:16 atau 1080x1920). Otomatis dikompresi WebP tajam & ringan."
+              title="2. Tampilan Mobile (Portrait)"
+              hint="Rekomendasi 9:16 (1080x1920)."
               previewUrl={config.get_started_bg_mobile}
               fallbackUrl="/fotosekolah.png"
               uploading={uploading.get_started_bg_mobile}
               onFile={file => uploadAsset('get_started_mobile', 'get_started_bg_mobile', file)}
-              previewClassName="h-36 object-cover bg-slate-900"
+              previewClassName="h-24 object-cover bg-slate-900"
               accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
             />
           </div>
         </div>
       </div>
 
-      <div className="dash-card p-4 sm:p-5 space-y-4">
-        <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 border-b border-slate-100 pb-3">
-          <i className="fas fa-sliders-h text-blue-500" /> Identitas & Tampilan Login
+      <div className="dash-card p-3 sm:p-4 space-y-3">
+        <h2 className="font-bold text-slate-700 font-heading text-sm sm:text-base flex items-center gap-2 border-b border-slate-100 pb-2">
+          <i className="fas fa-sliders-h text-blue-500" /> Identitas &amp; Tampilan Login
         </h2>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
           <div>
-            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Sekolah (Form Login)</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-0.5">Nama Sekolah (Form Login)</label>
             <input
               type="text"
               value={config.app_name ?? ''}
               onChange={e => setConfig(c => ({ ...c, app_name: e.target.value }))}
-              className="input-modern"
+              className="input-modern h-8 py-1 text-xs"
               placeholder="Contoh: SMA Negeri 1 Sumberasih"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Ujian (Form Login)</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-0.5">Nama Ujian (Form Login)</label>
             <input
               type="text"
               value={config.exam_name ?? ''}
               onChange={e => setConfig(c => ({ ...c, exam_name: e.target.value }))}
-              className="input-modern"
+              className="input-modern h-8 py-1 text-xs"
               placeholder="Contoh: PSAJ Online 2026"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
           </div>
 
-          <div className="lg:col-span-2">
-            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Aplikasi (Sidebar)</label>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-0.5">Nama Aplikasi (Sidebar)</label>
             <input
               type="text"
               value={config.app_sidebar_name ?? ''}
               onChange={e => setConfig(c => ({ ...c, app_sidebar_name: e.target.value }))}
-              className="input-modern"
+              className="input-modern h-8 py-1 text-xs"
               placeholder="Contoh: Aplikasi Ujian SMANSASIH"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
           </div>
 
-          <div className="lg:col-span-2">
-            <label className="block text-sm font-semibold text-slate-600 mb-1">Nama Footer</label>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-0.5">Nama Footer</label>
             <input
               type="text"
               value={config.footer_name ?? ''}
               onChange={e => setConfig(c => ({ ...c, footer_name: e.target.value }))}
-              className="input-modern"
+              className="input-modern h-8 py-1 text-xs"
               placeholder="Contoh: UJIAN ONLINE SMANSASIH"
               style={{ userSelect: 'text' } as React.CSSProperties}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
           <AssetUploader
-            title="Logo Sekolah (Form Login)"
-            hint="Rekomendasi PNG/JPG rasio 1:1, otomatis dikompres WebP"
+            title="Logo Sekolah (Login)"
+            hint="Rasio 1:1 (WebP otomatis)"
             previewUrl={config.app_logo}
             fallbackUrl="/logosekolah.png"
             uploading={uploading.app_logo}
             onFile={file => uploadAsset('logo', 'app_logo', file)}
-            previewClassName="h-28 object-contain bg-slate-50"
+            previewClassName="h-20 object-contain bg-slate-50"
             accept="image/png,image/jpeg,image/webp,image/gif"
           />
 
           <AssetUploader
             title="Logo Aplikasi (Sidebar)"
-            hint="Ikon brand di sidebar admin/guru/kepala sekolah"
+            hint="Ikon brand di sidebar"
             previewUrl={config.app_icon}
             fallbackUrl={config.app_logo || '/logosekolah.png'}
             uploading={uploading.app_icon}
             onFile={file => uploadAsset('app_icon', 'app_icon', file)}
-            previewClassName="h-28 object-contain bg-slate-50 p-4"
+            previewClassName="h-20 object-contain bg-slate-50 p-2"
             accept="image/png,image/jpeg,image/webp,image/gif"
           />
 
           <AssetUploader
             title="Background Login"
-            hint="Rekomendasi foto landscape. Otomatis dikompres agar stabil di mobile/laptop"
+            hint="Foto landscape sekolah"
             previewUrl={config.app_background}
             fallbackUrl="/fotosekolah.png"
             uploading={uploading.app_background}
             onFile={file => uploadAsset('background', 'app_background', file)}
-            previewClassName="h-28 object-cover bg-slate-100"
+            previewClassName="h-20 object-cover bg-slate-100"
             accept="image/png,image/jpeg,image/webp,image/gif"
           />
 
           <AssetUploader
             title="Favicon"
-            hint="Ukuran kecil, otomatis dikonversi PNG agar kompatibel browser"
+            hint="Ikon tab browser (PNG)"
             previewUrl={config.app_favicon}
             fallbackUrl="/favicon.ico"
             uploading={uploading.app_favicon}
             onFile={file => uploadAsset('favicon', 'app_favicon', file)}
-            previewClassName="h-28 object-contain bg-slate-50 p-6"
+            previewClassName="h-20 object-contain bg-slate-50 p-3"
             accept="image/png,image/jpeg,image/webp,image/gif"
           />
         </div>
 
-        <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700">
-          Gambar upload otomatis dikompres agar ringan, stabil saat load, dan lebih hemat storage Supabase.
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-slate-600 mb-2">Tampilkan Nilai ke Siswa</label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {[{ val: 'true', label: 'Ya, tampilkan nilai' }, { val: 'false', label: 'Tidak, sembunyikan nilai' }].map(opt => (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-100">
+          <span className="text-xs font-semibold text-slate-600">Tampilkan Nilai ke Siswa:</span>
+          <div className="grid grid-cols-2 gap-2 sm:w-auto">
+            {[{ val: 'true', label: 'Ya, tampilkan' }, { val: 'false', label: 'Tidak, sembunyikan' }].map(opt => (
               <label
                 key={opt.val}
-                className={`flex items-center gap-2 cursor-pointer border rounded-xl px-3 py-2 text-sm transition-all ${
+                className={`flex items-center gap-2 cursor-pointer border rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
                   config.show_exam_result === opt.val
                     ? 'border-blue-300 bg-blue-50 text-blue-700'
                     : 'border-slate-200 hover:bg-slate-50'
@@ -668,93 +680,93 @@ export default function ConfigPage() {
       </div>
 
       {/* KARTU KEAMANAN & ANTI-BOCOR (ENTERPRISE) */}
-      <div className="dash-card p-4 sm:p-5 space-y-5 border border-indigo-100 bg-gradient-to-br from-white via-indigo-50/20 to-blue-50/20">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="dash-card p-3 sm:p-4 space-y-3 border border-indigo-100 bg-gradient-to-br from-white via-indigo-50/15 to-blue-50/15">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
           <h2 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-sm sm:text-base">
-            <span className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-600 flex items-center justify-center text-sm">
+            <span className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 flex items-center justify-center text-xs">
               <i className="fas fa-shield-halved" />
             </span>
-            <span>Keamanan & Anti-Bocor Ujian (Enterprise)</span>
+            <span>Keamanan &amp; Anti-Bocor Ujian</span>
           </h2>
-          <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 border border-indigo-200 uppercase tracking-wider">
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 border border-indigo-200 uppercase tracking-wider">
             FASE 1
           </span>
         </div>
 
-        <div className="space-y-3.5">
+        <div className="space-y-2.5">
           {/* Toggle 1: Dynamic Screen Watermark */}
-          <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 bg-white shadow-sm space-y-2">
+          <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200/80 bg-white">
             <div className="flex items-start sm:items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <p className="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
                   <i className="fas fa-fingerprint text-indigo-500" />
                   <span>Dynamic Screen Watermark (Anti-Foto HP)</span>
                 </p>
-                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                  Menampilkan watermark identitas siswa (Nama & NISN) secara samar di latar lembar soal. Siswa tetap membaca dengan sangat nyaman, namun jika layar difoto via HP lain, identitas siswa langsung tertangkap kamera secara jelas.
+                <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                  Menampilkan watermark identitas siswa (Nama &amp; NISN) secara samar di latar lembar soal.
                 </p>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-1 sm:mt-0">
+              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0">
                 <input
                   type="checkbox"
                   checked={config.exam_watermark_enabled === 'true'}
                   onChange={e => setConfig(c => ({ ...c, exam_watermark_enabled: e.target.checked ? 'true' : 'false' }))}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600" />
+                <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600" />
               </label>
             </div>
           </div>
 
           {/* Toggle 2: Pembatasan Jaringan IP Sekolah */}
-          <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 bg-white shadow-sm space-y-3">
+          <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200/80 bg-white space-y-2">
             <div className="flex items-start sm:items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <p className="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
                   <i className="fas fa-network-wired text-blue-500" />
                   <span>Pembatasan Jaringan Sekolah (IP Whitelist)</span>
                 </p>
-                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                  Hanya mengizinkan siswa membuka soal jika terhubung ke jaringan WiFi atau Lab sekolah yang didaftarkan. Siswa di luar jaringan resmi sekolah akan ditolak otomatis.
+                <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                  Hanya mengizinkan siswa membuka soal jika terhubung ke jaringan WiFi atau Lab sekolah yang didaftarkan.
                 </p>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-1 sm:mt-0">
+              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0">
                 <input
                   type="checkbox"
                   checked={config.exam_ip_restriction_enabled === 'true'}
                   onChange={e => setConfig(c => ({ ...c, exam_ip_restriction_enabled: e.target.checked ? 'true' : 'false' }))}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600" />
+                <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600" />
               </label>
             </div>
 
             {config.exam_ip_restriction_enabled === 'true' && (
-              <div className="pt-3 border-t border-slate-100 space-y-2.5 fade-in">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-slate-700">
+              <div className="pt-2 border-t border-slate-100 space-y-2 fade-in">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                  <label className="block text-[11px] font-semibold text-slate-700">
                     Daftar IP / Subnet Sekolah yang Diizinkan:
                   </label>
                   <button
                     type="button"
                     onClick={insertMyIp}
                     disabled={fetchingIp}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl transition-all border border-blue-200 self-start sm:self-auto"
+                    className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11px] font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg transition-all border border-blue-200 self-start sm:self-auto"
                   >
-                    <i className="fas fa-location-crosshairs text-[11px]" />
+                    <i className="fas fa-location-crosshairs text-[10px]" />
                     <span>{fetchingIp ? 'Mengecek...' : 'Gunakan IP Saya Saat Ini'}</span>
                   </button>
                 </div>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={config.exam_allowed_ips ?? ''}
                   onChange={e => setConfig(c => ({ ...c, exam_allowed_ips: e.target.value }))}
                   placeholder="Contoh: 192.168.1.*, 10.0.0.0/24, atau 114.122.34.56 (pisahkan dengan baris baru atau koma)"
                   className="input-modern text-xs font-mono"
                   style={{ userSelect: 'text' } as React.CSSProperties}
                 />
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Mendukung format IP spesifik (misal <code className="text-blue-600 font-mono">192.168.1.50</code>), wildcard (misal <code className="text-blue-600 font-mono">192.168.1.*</code>), maupun CIDR subnet lab (misal <code className="text-blue-600 font-mono">10.0.0.0/24</code>).
+                <p className="text-[11px] text-slate-500 leading-snug">
+                  Mendukung IP spesifik (<code className="text-blue-600 font-mono">192.168.1.50</code>), wildcard (<code className="text-blue-600 font-mono">192.168.1.*</code>), atau CIDR (<code className="text-blue-600 font-mono">10.0.0.0/24</code>).
                 </p>
               </div>
             )}
@@ -762,12 +774,12 @@ export default function ConfigPage() {
         </div>
       </div>
 
-      <div className="dash-card p-4 sm:p-5 space-y-4">
-        <h2 className="font-bold text-slate-700 font-heading flex items-center gap-2 border-b border-slate-100 pb-3">
+      <div className="dash-card p-3 sm:p-4 space-y-3">
+        <h2 className="font-bold text-slate-700 font-heading text-sm sm:text-base flex items-center gap-2 border-b border-slate-100 pb-2">
           <i className="fas fa-database text-purple-500" /> Master Data
         </h2>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <ListEditor
             title="Daftar Kelas"
             values={sortedKelas}
@@ -792,16 +804,16 @@ export default function ConfigPage() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
         <button
           onClick={save}
           disabled={saving}
-          className="btn-primary px-6 py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
+          className="btn-primary h-9 px-5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 disabled:opacity-50"
         >
           {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> Simpan Pengaturan</>}
         </button>
         {saved && (
-          <span className="text-green-600 font-semibold flex items-center gap-2 fade-in text-sm">
+          <span className="text-green-600 font-semibold flex items-center gap-1.5 fade-in text-xs sm:text-sm">
             <i className="fas fa-check-circle" /> Tersimpan
           </span>
         )}
@@ -830,17 +842,17 @@ function AssetUploader({
   accept: string;
 }) {
   return (
-    <div className="border border-slate-200 rounded-2xl p-3 space-y-3 bg-white">
+    <div className="border border-slate-200 rounded-xl p-2.5 space-y-2 bg-white">
       <div>
-        <p className="text-sm font-semibold text-slate-700">{title}</p>
-        <p className="text-xs text-slate-500">{hint}</p>
+        <p className="text-xs font-semibold text-slate-700">{title}</p>
+        <p className="text-[11px] text-slate-500">{hint}</p>
       </div>
 
-      <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
+      <div className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50">
         <img src={previewUrl || fallbackUrl} alt={title} className={`w-full ${previewClassName}`} />
       </div>
 
-      <label className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border-2 border-dashed text-sm font-semibold cursor-pointer transition-all ${
+      <label className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed text-xs font-semibold cursor-pointer transition-all ${
         uploading
           ? 'border-blue-300 bg-blue-50 text-blue-700'
           : 'border-slate-300 text-slate-600 hover:border-blue-300 hover:bg-blue-50'

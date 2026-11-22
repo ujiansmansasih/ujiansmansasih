@@ -149,172 +149,164 @@ export default function ItemAnalysisView({ examId, session, availableClasses }: 
   });
 
   return (
-    <div className="space-y-5 fade-in">
+    <div className="space-y-2.5 fade-in flex-1 min-h-0 overflow-y-auto pr-0.5">
       {/* TOOLBAR FILTER & CETAK */}
-      <div className="dash-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-              Filter Kelas
-            </label>
-            <select
-              value={classFilter}
-              onChange={e => setClassFilter(e.target.value)}
-              className="select-modern text-xs py-2 px-3 min-w-[160px]"
-            >
-              <option value="">Semua Kelas Peserta</option>
-              {availableClasses.map(cls => (
-                <option key={cls} value={cls}>Kelas {cls}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="self-end">
-            <button
-              onClick={loadAnalysis}
-              disabled={loading}
-              className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all"
-            >
-              <i className={`fas fa-rotate-right ${loading ? 'fa-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 self-start md:self-end">
-          <button
-            onClick={printAnalysisReport}
-            className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/25 flex items-center gap-2 transition-all ring-1 ring-white/20"
+      <div className="dash-card px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-bold text-slate-500">Kelas:</label>
+          <select
+            value={classFilter}
+            onChange={e => setClassFilter(e.target.value)}
+            className="h-8 rounded-lg border border-slate-300 bg-white text-xs px-2.5 min-w-[150px] text-slate-700"
           >
-            <i className="fas fa-print" />
-            <span>Cetak Laporan Analisis</span>
+            <option value="">Semua Kelas Peserta</option>
+            {availableClasses.map(cls => (
+              <option key={cls} value={cls}>Kelas {cls}</option>
+            ))}
+          </select>
+
+          <button
+            onClick={loadAnalysis}
+            disabled={loading}
+            className="h-8 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-xs flex items-center gap-1.5 transition-all"
+          >
+            <i className={`fas fa-rotate-right ${loading ? 'fa-spin' : ''}`} />
+            <span>Refresh</span>
           </button>
         </div>
+
+        <button
+          onClick={printAnalysisReport}
+          className="h-8 px-3 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all"
+        >
+          <i className="fas fa-print" />
+          <span>Cetak Laporan</span>
+        </button>
       </div>
 
       {/* KPI PSIKOMETRI & RINGKASAN */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="dash-card p-4 border-l-4 border-indigo-500">
-          <p className="text-xs text-slate-500 font-semibold">Reliabilitas Tes (Alpha)</p>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl font-black text-slate-800 font-heading">{analysis.cronbachAlpha}</span>
-            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="dash-card p-2.5 sm:p-3 border-l-4 border-indigo-500">
+          <p className="text-[11px] text-slate-500 font-semibold">Reliabilitas Tes (Alpha)</p>
+          <div className="flex items-baseline gap-2 mt-0.5">
+            <span className="text-xl font-black text-slate-800 font-heading">{analysis.cronbachAlpha}</span>
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
               analysis.cronbachAlpha >= 0.70 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
             }`}>
               {analysis.reliabilityLabel}
             </span>
           </div>
-          <p className="text-[10px] text-slate-400 mt-1">KR-20 / Cronbach&apos;s Alpha Index</p>
+          <p className="text-[10px] text-slate-400 mt-0.5">KR-20 / Cronbach&apos;s Alpha</p>
         </div>
 
-        <div className="dash-card p-4 border-l-4 border-blue-500">
-          <p className="text-xs text-slate-500 font-semibold">Rata-rata Skor</p>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl font-black text-slate-800 font-heading">{analysis.meanScore}</span>
+        <div className="dash-card p-2.5 sm:p-3 border-l-4 border-blue-500">
+          <p className="text-[11px] text-slate-500 font-semibold">Rata-rata Skor</p>
+          <div className="flex items-baseline gap-1.5 mt-0.5">
+            <span className="text-xl font-black text-slate-800 font-heading">{analysis.meanScore}</span>
             <span className="text-xs text-slate-500">/ 100</span>
           </div>
-          <p className="text-[10px] text-slate-400 mt-1">Std Dev: {analysis.stdDev} • Median: {analysis.medianScore}</p>
+          <p className="text-[10px] text-slate-400 mt-0.5">SD: {analysis.stdDev} • Median: {analysis.medianScore}</p>
         </div>
 
-        <div className="dash-card p-4 border-l-4 border-emerald-500">
-          <p className="text-xs text-slate-500 font-semibold">Skor Tertinggi / Terendah</p>
-          <div className="flex items-baseline gap-2 mt-1">
+        <div className="dash-card p-2.5 sm:p-3 border-l-4 border-emerald-500">
+          <p className="text-[11px] text-slate-500 font-semibold">Skor Tertinggi / Terendah</p>
+          <div className="flex items-baseline gap-1.5 mt-0.5">
             <span className="text-xl font-black text-emerald-600 font-heading">{analysis.maxScore}</span>
             <span className="text-slate-400 text-xs">/</span>
             <span className="text-xl font-black text-rose-600 font-heading">{analysis.minScore}</span>
           </div>
-          <p className="text-[10px] text-slate-400 mt-1">Total {analysis.totalParticipants} Siswa Diuji</p>
+          <p className="text-[10px] text-slate-400 mt-0.5">Total {analysis.totalParticipants} Siswa Diuji</p>
         </div>
 
-        <div className="dash-card p-4 border-l-4 border-purple-500">
-          <p className="text-xs text-slate-500 font-semibold">Kualitas Butir Soal</p>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl font-black text-purple-600 font-heading">
+        <div className="dash-card p-2.5 sm:p-3 border-l-4 border-purple-500">
+          <p className="text-[11px] text-slate-500 font-semibold">Kualitas Butir Soal</p>
+          <div className="flex items-baseline gap-1.5 mt-0.5">
+            <span className="text-xl font-black text-purple-600 font-heading">
               {analysis.discriminationSummary.sangatBaik + analysis.discriminationSummary.baik}
             </span>
-            <span className="text-xs text-slate-500">dari {analysis.totalQuestions} Soal Baik</span>
+            <span className="text-xs text-slate-500">dari {analysis.totalQuestions} Baik</span>
           </div>
-          <p className="text-[10px] text-rose-500 mt-1">{analysis.discriminationSummary.jelek} butir perlu diganti</p>
+          <p className="text-[10px] text-rose-500 mt-0.5">{analysis.discriminationSummary.jelek} butir perlu diganti</p>
         </div>
       </div>
 
       {/* PROPORSI KESUKARAN & DAYA BEDA */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="dash-card p-4 sm:p-5 space-y-3">
-          <h3 className="font-bold text-sm text-slate-700 flex items-center justify-between">
-            <span className="flex items-center gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+        <div className="dash-card p-3 space-y-2">
+          <h3 className="font-bold text-xs sm:text-sm text-slate-700 flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
               <i className="fas fa-gauge-high text-blue-500" />
               <span>Distribusi Tingkat Kesukaran (P)</span>
             </span>
-            <span className="text-xs text-slate-400">{analysis.totalQuestions} Butir</span>
+            <span className="text-[11px] text-slate-400">{analysis.totalQuestions} Butir</span>
           </h3>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="p-3 bg-sky-50 border border-sky-100 rounded-xl">
-              <p className="text-xs font-bold text-sky-800">Mudah (&gt;0.70)</p>
-              <p className="text-xl font-black text-sky-600 mt-1">{analysis.difficultySummary.mudah}</p>
-              <p className="text-[10px] text-sky-600/80 mt-0.5">
+            <div className="p-2 bg-sky-50 border border-sky-100 rounded-xl">
+              <p className="text-[11px] font-bold text-sky-800">Mudah (&gt;0.70)</p>
+              <p className="text-lg font-black text-sky-600 leading-tight mt-0.5">{analysis.difficultySummary.mudah}</p>
+              <p className="text-[10px] text-sky-600/80">
                 {Math.round((analysis.difficultySummary.mudah / Math.max(1, analysis.totalQuestions)) * 100)}%
               </p>
             </div>
-            <div className="p-3 bg-emerald-50 border border-emerald-100 rounded-xl">
-              <p className="text-xs font-bold text-emerald-800">Sedang (0.30 - 0.70)</p>
-              <p className="text-xl font-black text-emerald-600 mt-1">{analysis.difficultySummary.sedang}</p>
-              <p className="text-[10px] text-emerald-600/80 mt-0.5">
+            <div className="p-2 bg-emerald-50 border border-emerald-100 rounded-xl">
+              <p className="text-[11px] font-bold text-emerald-800">Sedang (0.3-0.7)</p>
+              <p className="text-lg font-black text-emerald-600 leading-tight mt-0.5">{analysis.difficultySummary.sedang}</p>
+              <p className="text-[10px] text-emerald-600/80">
                 {Math.round((analysis.difficultySummary.sedang / Math.max(1, analysis.totalQuestions)) * 100)}%
               </p>
             </div>
-            <div className="p-3 bg-rose-50 border border-rose-100 rounded-xl">
-              <p className="text-xs font-bold text-rose-800">Sukar (&lt;0.30)</p>
-              <p className="text-xl font-black text-rose-600 mt-1">{analysis.difficultySummary.sukar}</p>
-              <p className="text-[10px] text-rose-600/80 mt-0.5">
+            <div className="p-2 bg-rose-50 border border-rose-100 rounded-xl">
+              <p className="text-[11px] font-bold text-rose-800">Sukar (&lt;0.30)</p>
+              <p className="text-lg font-black text-rose-600 leading-tight mt-0.5">{analysis.difficultySummary.sukar}</p>
+              <p className="text-[10px] text-rose-600/80">
                 {Math.round((analysis.difficultySummary.sukar / Math.max(1, analysis.totalQuestions)) * 100)}%
               </p>
             </div>
           </div>
         </div>
 
-        <div className="dash-card p-4 sm:p-5 space-y-3">
-          <h3 className="font-bold text-sm text-slate-700 flex items-center justify-between">
-            <span className="flex items-center gap-2">
+        <div className="dash-card p-3 space-y-2">
+          <h3 className="font-bold text-xs sm:text-sm text-slate-700 flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
               <i className="fas fa-arrows-split-up-and-left text-indigo-500" />
               <span>Distribusi Daya Pembeda (D)</span>
             </span>
-            <span className="text-xs text-slate-400">Kelompok 27% Atas & Bawah</span>
+            <span className="text-[11px] text-slate-400">Kelompok 27% Atas &amp; Bawah</span>
           </h3>
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div className="p-2.5 bg-emerald-50 border border-emerald-100 rounded-xl">
+          <div className="grid grid-cols-4 gap-1.5 text-center">
+            <div className="p-2 bg-emerald-50 border border-emerald-100 rounded-xl">
               <p className="text-[11px] font-bold text-emerald-800">Sangat Baik</p>
-              <p className="text-lg font-black text-emerald-600 mt-1">{analysis.discriminationSummary.sangatBaik}</p>
+              <p className="text-lg font-black text-emerald-600 mt-0.5">{analysis.discriminationSummary.sangatBaik}</p>
             </div>
-            <div className="p-2.5 bg-blue-50 border border-blue-100 rounded-xl">
+            <div className="p-2 bg-blue-50 border border-blue-100 rounded-xl">
               <p className="text-[11px] font-bold text-blue-800">Baik</p>
-              <p className="text-lg font-black text-blue-600 mt-1">{analysis.discriminationSummary.baik}</p>
+              <p className="text-lg font-black text-blue-600 mt-0.5">{analysis.discriminationSummary.baik}</p>
             </div>
-            <div className="p-2.5 bg-amber-50 border border-amber-100 rounded-xl">
+            <div className="p-2 bg-amber-50 border border-amber-100 rounded-xl">
               <p className="text-[11px] font-bold text-amber-800">Cukup</p>
-              <p className="text-lg font-black text-amber-600 mt-1">{analysis.discriminationSummary.cukup}</p>
+              <p className="text-lg font-black text-amber-600 mt-0.5">{analysis.discriminationSummary.cukup}</p>
             </div>
-            <div className="p-2.5 bg-rose-50 border border-rose-100 rounded-xl">
+            <div className="p-2 bg-rose-50 border border-rose-100 rounded-xl">
               <p className="text-[11px] font-bold text-rose-800">Jelek</p>
-              <p className="text-lg font-black text-rose-600 mt-1">{analysis.discriminationSummary.jelek}</p>
+              <p className="text-lg font-black text-rose-600 mt-0.5">{analysis.discriminationSummary.jelek}</p>
             </div>
           </div>
         </div>
       </div>
 
       {/* TABEL ANALISIS BUTIR SOAL */}
-      <div className="dash-card p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <h3 className="font-bold text-base text-slate-800 flex items-center gap-2 font-heading">
+      <div className="dash-card p-3 space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2">
+          <h3 className="font-bold text-xs sm:text-sm text-slate-800 flex items-center gap-2 font-heading">
             <i className="fas fa-list-check text-indigo-500" />
-            <span>Tabel Analisis Butir Soal & Daya Beda</span>
+            <span>Tabel Analisis Butir Soal &amp; Daya Beda</span>
           </h3>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <select
               value={filterDifficulty}
               onChange={e => setFilterDifficulty(e.target.value as any)}
-              className="select-modern text-xs py-1.5 px-2.5"
+              className="h-7 rounded-lg border border-slate-300 bg-white text-xs px-2 text-slate-700"
             >
               <option value="all">Semua Kesukaran</option>
               <option value="mudah">Hanya Mudah</option>
@@ -325,7 +317,7 @@ export default function ItemAnalysisView({ examId, session, availableClasses }: 
             <select
               value={filterDiscrimination}
               onChange={e => setFilterDiscrimination(e.target.value as any)}
-              className="select-modern text-xs py-1.5 px-2.5"
+              className="h-7 rounded-lg border border-slate-300 bg-white text-xs px-2 text-slate-700"
             >
               <option value="all">Semua Daya Beda</option>
               <option value="sangat_baik">Sangat Baik (D &ge; 0.40)</option>
@@ -340,58 +332,58 @@ export default function ItemAnalysisView({ examId, session, availableClasses }: 
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
-                <th className="py-2.5 px-3 font-bold text-center w-12">No</th>
-                <th className="py-2.5 px-3 font-bold w-20">Tipe</th>
-                <th className="py-2.5 px-3 font-bold">Cuplikan Soal</th>
-                <th className="py-2.5 px-3 font-bold text-center">Benar / Peserta</th>
-                <th className="py-2.5 px-3 font-bold text-center">Kesukaran (P)</th>
-                <th className="py-2.5 px-3 font-bold text-center">Daya Beda (D)</th>
-                <th className="py-2.5 px-3 font-bold text-center">Status Rekomendasi</th>
-                <th className="py-2.5 px-3 font-bold text-center w-28">Pengecoh</th>
+                <th className="py-2 px-2.5 font-bold text-center w-10">No</th>
+                <th className="py-2 px-2.5 font-bold w-20">Tipe</th>
+                <th className="py-2 px-2.5 font-bold">Cuplikan Soal</th>
+                <th className="py-2 px-2.5 font-bold text-center">Benar / Peserta</th>
+                <th className="py-2 px-2.5 font-bold text-center">Kesukaran (P)</th>
+                <th className="py-2 px-2.5 font-bold text-center">Daya Beda (D)</th>
+                <th className="py-2 px-2.5 font-bold text-center">Rekomendasi</th>
+                <th className="py-2 px-2.5 font-bold text-center w-24">Pengecoh</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredItems.map(item => (
                 <tr key={item.questionId} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-3 px-3 text-center font-bold text-slate-800">
+                  <td className="py-2 px-2.5 text-center font-bold text-slate-800">
                     {item.questionNumber}
                   </td>
-                  <td className="py-3 px-3">
-                    <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                  <td className="py-2 px-2.5">
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-slate-100 text-slate-600 border border-slate-200">
                       {item.type}
                     </span>
                   </td>
-                  <td className="py-3 px-3 max-w-xs sm:max-w-md">
+                  <td className="py-2 px-2.5 max-w-xs sm:max-w-md">
                     <p className="text-slate-800 font-medium truncate">{item.contentSnippet}</p>
                   </td>
-                  <td className="py-3 px-3 text-center">
+                  <td className="py-2 px-2.5 text-center">
                     <span className="font-bold text-slate-700">{item.correctCount}</span>
                     <span className="text-slate-400">/{item.totalParticipants}</span>
                   </td>
-                  <td className="py-3 px-3 text-center">
+                  <td className="py-2 px-2.5 text-center">
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[11px] border ${item.difficultyColor}`}>
                       <span>{item.difficultyIndex}</span>
                       <span>({item.difficultyLabel})</span>
                     </span>
                   </td>
-                  <td className="py-3 px-3 text-center">
+                  <td className="py-2 px-2.5 text-center">
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[11px] border ${item.discriminationBadgeBg}`}>
                       <span>{item.discriminationIndex}</span>
                       <span>({item.discriminationLabel})</span>
                     </span>
                   </td>
-                  <td className="py-3 px-3 text-center">
-                    <span className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-extrabold border ${item.recommendationColor}`}>
+                  <td className="py-2 px-2.5 text-center">
+                    <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${item.recommendationColor}`}>
                       {item.recommendation}
                     </span>
                   </td>
-                  <td className="py-3 px-3 text-center">
+                  <td className="py-2 px-2.5 text-center">
                     {item.distractors.length > 0 ? (
                       <button
                         onClick={() => setSelectedItemForDistractor(item)}
-                        className="px-2.5 py-1 text-xs font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition-all flex items-center justify-center gap-1 mx-auto"
+                        className="px-2 py-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md border border-indigo-200 transition-all flex items-center justify-center gap-1 mx-auto"
                       >
-                        <i className="fas fa-chart-simple text-[11px]" />
+                        <i className="fas fa-chart-simple text-[10px]" />
                         <span>Opsi ({item.distractors.length})</span>
                       </button>
                     ) : (

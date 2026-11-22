@@ -499,14 +499,15 @@ export default function DashboardPage() {
         : { href: '/dashboard/results', label: 'Lihat Rekap Nilai', icon: 'fa-chart-bar' };
 
   return (
-    <div className="space-y-3 fade-in pb-2">
+    <div className="space-y-2.5 fade-in pb-1">
       {/* Hero Greeting Banner */}
-      <div className="bg-gradient-to-r from-brand to-brand-light rounded-xl px-4 py-3 text-white flex items-center justify-between gap-3 shadow-xs">
-        <div className="min-w-0">
-          <h1 className="text-sm sm:text-base font-bold font-heading leading-tight truncate">
+      <div className="bg-gradient-to-r from-brand to-brand-light rounded-xl px-3.5 py-2 text-white flex items-center justify-between gap-2.5 shadow-xs">
+        <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
+          <h1 className="text-sm font-bold font-heading leading-tight truncate">
             {greeting}, {session?.username || 'Pengguna'}!
           </h1>
-          <p className="text-blue-100 text-[11px] sm:text-xs mt-0.5 leading-tight truncate">
+          <span className="hidden sm:inline text-blue-200/70 text-xs">•</span>
+          <p className="text-blue-100 text-[11px] leading-tight truncate">
             {isAdminLike ? 'Manajemen Sekolah' : 'Ringkasan Ujian'} •{' '}
             {now.toLocaleDateString('id-ID', {
               weekday: 'long',
@@ -516,13 +517,13 @@ export default function DashboardPage() {
             })}
           </p>
         </div>
-        <div className="flex items-center justify-center gap-1.5 bg-white/20 rounded-lg px-2.5 py-1.5 min-w-[116px] flex-shrink-0">
+        <div className="flex items-center justify-center gap-1.5 bg-white/20 rounded-lg px-2.5 py-1 flex-shrink-0">
           {loading ? (
             <span className="h-3.5 w-20 rounded bg-white/30 animate-pulse" />
           ) : (
             <>
               <span className={`w-2 h-2 rounded-full ${stats.activeExams > 0 ? 'bg-green-300 animate-pulse' : 'bg-white/70'}`} />
-              <span className="text-xs font-semibold text-white whitespace-nowrap">
+              <span className="text-[11px] font-semibold text-white whitespace-nowrap">
                 {`${stats.activeExams} Ujian Aktif`}
               </span>
             </>
@@ -530,45 +531,45 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* 4 KPI Summary Cards (Left-aligned split layout, equal height) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 items-stretch">
+      {/* 4 KPI Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5 items-stretch">
         {loading
           ? Array.from({ length: 4 }).map((_, idx) => (
               <div
                 key={`kpi-skeleton-${idx}`}
-                className="dash-card h-full min-h-[108px] p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 shadow-2xs animate-pulse"
+                className="dash-card h-full p-2.5 sm:p-3 flex flex-col justify-between gap-1.5 shadow-2xs animate-pulse"
               >
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="h-3 w-20 rounded bg-slate-200" />
-                    <div className="h-7 w-12 rounded bg-slate-200" />
+                    <div className="h-6 w-10 rounded bg-slate-200" />
                   </div>
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 shrink-0" />
+                  <div className="w-8 h-8 rounded-lg bg-slate-100 shrink-0" />
                 </div>
-                <div className="pt-2 border-t border-slate-100">
-                  <div className="h-3 w-24 rounded bg-slate-100" />
+                <div className="pt-1.5 border-t border-slate-100">
+                  <div className="h-2.5 w-24 rounded bg-slate-100" />
                 </div>
               </div>
             ))
           : summaryCards.map((card) => (
               <div
                 key={card.label}
-                className="dash-card h-full min-h-[108px] p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 shadow-2xs"
+                className="dash-card h-full p-2.5 sm:p-3 flex flex-col justify-between gap-1.5 shadow-2xs"
               >
-                <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1 text-left">
-                    <div className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">
+                    <div className="text-[11px] font-medium text-slate-500 truncate">
                       {card.label}
                     </div>
-                    <div className="text-2xl font-bold tracking-tight text-slate-900 font-heading leading-tight mt-1">
+                    <div className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 font-heading leading-tight mt-0.5">
                       {card.value}
                     </div>
                   </div>
-                  <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconClass}`}>
-                    <i className={`fas ${card.icon} text-sm`} />
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${card.iconClass}`}>
+                    <i className={`fas ${card.icon} text-xs sm:text-sm`} />
                   </div>
                 </div>
-                <div className="pt-2 border-t border-slate-100 text-[11px] font-medium text-slate-500 truncate">
+                <div className="pt-1.5 border-t border-slate-100 text-[11px] font-medium text-slate-500 truncate">
                   {card.subLabel}
                 </div>
               </div>
@@ -576,10 +577,10 @@ export default function DashboardPage() {
       </div>
 
       {/* Main Content Grid (12 Columns: 5 + 7) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
         {/* Left Card: Pelaksanaan Ujian (5 Columns) */}
         <div className="dash-card lg:col-span-5 h-full flex flex-col justify-between">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+          <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <i className="fas fa-chart-pie text-fuchsia-500 text-xs flex-shrink-0" />
               <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading truncate">
@@ -595,25 +596,25 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3.5 min-h-[340px]">
+          <div className="p-3 flex-1 flex flex-col justify-between gap-2.5 min-h-[260px]">
             {loading ? (
-              <div className="flex-1 flex flex-col justify-between gap-4 min-h-[308px] animate-pulse">
-                <div className="flex items-center justify-around gap-4 py-1">
-                  <div className="w-28 h-28 rounded-full border-[14px] border-slate-200 flex-shrink-0" />
-                  <div className="flex-1 max-w-[190px] space-y-2">
-                    <div className="h-[52px] rounded-lg bg-slate-100" />
-                    <div className="h-[52px] rounded-lg bg-slate-100" />
+              <div className="flex-1 flex flex-col justify-between gap-3 min-h-[240px] animate-pulse">
+                <div className="flex items-center justify-around gap-3 py-1">
+                  <div className="w-24 h-24 rounded-full border-[12px] border-slate-200 flex-shrink-0" />
+                  <div className="flex-1 max-w-[180px] space-y-2">
+                    <div className="h-[44px] rounded-lg bg-slate-100" />
+                    <div className="h-[44px] rounded-lg bg-slate-100" />
                   </div>
                 </div>
-                <div className="space-y-2.5">
-                  <div className="h-10 rounded-lg bg-slate-100" />
-                  <div className="h-24 rounded-lg bg-slate-100" />
+                <div className="space-y-2">
+                  <div className="h-9 rounded-lg bg-slate-100" />
+                  <div className="h-20 rounded-lg bg-slate-100" />
                 </div>
               </div>
             ) : totalSubjectProgress === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-6 min-h-[308px]">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200/80 text-slate-400 flex items-center justify-center mb-3">
-                  <i className="fas fa-book-open text-lg" />
+              <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-4 min-h-[240px]">
+                <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-400 flex items-center justify-center mb-2.5">
+                  <i className="fas fa-book-open text-base" />
                 </div>
                 <h3 className="text-sm font-bold text-slate-700 font-heading">
                   Belum Ada Data Mapel
@@ -626,7 +627,7 @@ export default function DashboardPage() {
               <>
                 {/* Donut Chart & Progress Breakdown */}
                 <div className="flex items-center justify-around gap-3">
-                  <div className="relative w-28 h-28 flex-shrink-0">
+                  <div className="relative w-24 h-24 flex-shrink-0">
                     <svg viewBox="0 0 140 140" className="w-full h-full">
                       <g transform="rotate(-90 70 70)">
                         <circle
@@ -662,12 +663,12 @@ export default function DashboardPage() {
                       </g>
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                      <div className="text-xl font-bold text-slate-800 font-heading">{totalSubjectProgress}</div>
-                      <div className="text-[10px] text-slate-400">Total Mapel</div>
+                      <div className="text-lg font-bold text-slate-800 font-heading">{totalSubjectProgress}</div>
+                      <div className="text-[10px] text-slate-400">Mapel</div>
                     </div>
                   </div>
 
-                  <div className="space-y-2 flex-1 max-w-[190px]">
+                  <div className="space-y-1.5 flex-1 max-w-[180px]">
                     <div className="rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-1.5">
                       <div className="flex items-center justify-between gap-1 text-xs">
                         <span className="font-semibold text-emerald-700">Sudah</span>
@@ -690,21 +691,21 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Subject Status Lists */}
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {/* Sudah Dilaksanakan */}
                   {subjectExecution.executedSubjects.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-emerald-200 bg-emerald-50/40 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="rounded-lg border border-dashed border-emerald-200 bg-emerald-50/40 px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-emerald-800 flex items-center gap-1.5">
                         <i className="fas fa-check-circle text-emerald-600 text-[11px]" />
                         Sudah Dilaksanakan
                       </span>
                       <span className="text-[11px] text-emerald-700/80">
-                        Belum ada ujian dimulai (0)
+                        Belum dimulai (0)
                       </span>
                     </div>
                   ) : (
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-2.5 pt-2 pb-3 text-xs">
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-2.5 py-2 text-xs">
+                      <div className="flex items-center justify-between gap-2 mb-1">
                         <p className="font-semibold text-emerald-800 text-[11px] flex items-center gap-1">
                           <i className="fas fa-check-circle text-emerald-600 text-[10px]" /> Sudah Dilaksanakan ({executedCount})
                         </p>
@@ -714,11 +715,11 @@ export default function DashboardPage() {
                             onClick={() => setShowAllExecuted((prev) => !prev)}
                             className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer"
                           >
-                            {showAllExecuted ? 'Ringkas' : `+ Lihat semua (${executedCount - MAX_BADGE_PREVIEW})`}
+                            {showAllExecuted ? 'Ringkas' : `+ Lihat (${executedCount - MAX_BADGE_PREVIEW})`}
                           </button>
                         )}
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-1">
                         {visibleExecutedSubjects.map((item) => {
                           const foundStat = subjectScoreStats.find((s) => s.subject === item);
                           return (
@@ -727,7 +728,7 @@ export default function DashboardPage() {
                               onClick={() => {
                                 if (foundStat) setSelectedMapelGraph(foundStat);
                               }}
-                              className={`text-[10px] leading-tight bg-white/95 border border-emerald-200 text-emerald-700 px-2 py-1 rounded-full ${
+                              className={`text-[10px] leading-tight bg-white/95 border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-full ${
                                 foundStat ? 'cursor-pointer hover:bg-emerald-100 font-semibold text-emerald-800' : ''
                               }`}
                               title={foundStat ? `Klik untuk memperbesar grafik ${item}` : item}
@@ -742,18 +743,18 @@ export default function DashboardPage() {
 
                   {/* Belum Dilaksanakan */}
                   {subjectExecution.pendingSubjects.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-amber-200 bg-amber-50/40 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="rounded-lg border border-dashed border-amber-200 bg-amber-50/40 px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-amber-800 flex items-center gap-1.5">
                         <i className="fas fa-clock text-amber-600 text-[11px]" />
                         Belum Dilaksanakan
                       </span>
                       <span className="text-[11px] text-amber-700/80">
-                        Semua mapel sudah dilaksanakan
+                        Semua mapel selesai
                       </span>
                     </div>
                   ) : (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50/50 px-2.5 pt-2 pb-3 text-xs">
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/50 px-2.5 py-2 text-xs">
+                      <div className="flex items-center justify-between gap-2 mb-1">
                         <p className="font-semibold text-amber-800 text-[11px] flex items-center gap-1">
                           <i className="fas fa-clock text-amber-600 text-[10px]" /> Belum Dilaksanakan ({pendingCount})
                         </p>
@@ -763,15 +764,15 @@ export default function DashboardPage() {
                             onClick={() => setShowAllPending((prev) => !prev)}
                             className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline cursor-pointer"
                           >
-                            {showAllPending ? 'Ringkas' : `+ Lihat semua (${pendingCount - MAX_BADGE_PREVIEW})`}
+                            {showAllPending ? 'Ringkas' : `+ Lihat (${pendingCount - MAX_BADGE_PREVIEW})`}
                           </button>
                         )}
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-1">
                         {visiblePendingSubjects.map((item) => (
                           <span
                             key={`pending-${item}`}
-                            className="text-[10px] leading-tight bg-white/95 border border-amber-200 text-amber-700 px-2 py-1 rounded-full"
+                            className="text-[10px] leading-tight bg-white/95 border border-amber-200 text-amber-700 px-2 py-0.5 rounded-full"
                           >
                             {item}
                           </span>
@@ -787,7 +788,7 @@ export default function DashboardPage() {
 
         {/* Right Card: Statistik Nilai per Mapel (7 Columns) */}
         <div className="dash-card lg:col-span-7 h-full flex flex-col justify-between">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+          <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2 flex-wrap min-w-0">
               <i className="fas fa-chart-bar text-blue-500 text-xs flex-shrink-0" />
               <h2 className="font-bold text-slate-700 text-xs sm:text-sm font-heading">
@@ -834,10 +835,10 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 min-h-[340px]">
+          <div className="p-3 flex-1 flex flex-col justify-between gap-2 min-h-[260px]">
             {loading ? (
-              <div className="flex-1 flex flex-col justify-between gap-3 min-h-[308px] animate-pulse">
-                <div className="flex-1 min-h-[248px] rounded-xl border border-slate-100 bg-slate-50/70 px-6 pt-8 pb-4 flex items-end justify-around gap-4">
+              <div className="flex-1 flex flex-col justify-between gap-2.5 min-h-[240px] animate-pulse">
+                <div className="flex-1 min-h-[200px] rounded-xl border border-slate-100 bg-slate-50/70 px-6 pt-6 pb-3 flex items-end justify-around gap-4">
                   {[
                     ['h-20', 'h-32', 'h-44'],
                     ['h-24', 'h-36', 'h-40'],
@@ -858,7 +859,7 @@ export default function DashboardPage() {
                 </div>
               </div>
             ) : displayedScoreStats.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-6 min-h-[308px]">
+              <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-4 min-h-[240px]">
                 <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 text-blue-500 flex items-center justify-center mb-3.5 shadow-2xs">
                   <i className="fas fa-chart-column text-xl" />
                 </div>
@@ -895,7 +896,7 @@ export default function DashboardPage() {
             ) : (
               <>
                 <div className="w-full overflow-x-auto flex-1 flex items-center">
-                  <svg viewBox={`0 0 ${scoreChartWidth} ${scoreChartHeight}`} className="w-full min-w-[500px] h-[248px]">
+                  <svg viewBox={`0 0 ${scoreChartWidth} ${scoreChartHeight}`} className="w-full min-w-[500px] h-[220px]">
                     {scoreTicks.map((tick) => {
                       const y = scoreChartPad.top + ((100 - tick) / 100) * scorePlotHeight;
                       return (

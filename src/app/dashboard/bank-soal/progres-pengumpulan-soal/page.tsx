@@ -353,8 +353,8 @@ export default function ProgresPengumpulanSoalPage() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">Progres Pengumpulan Soal</h1>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading">Progres Pengumpulan Soal</h1>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 border border-blue-200">
                 {activeJenisUjian}
               </span>
             </div>
@@ -362,16 +362,16 @@ export default function ProgresPengumpulanSoalPage() {
               Pantau progres poin bank soal aktif per mapel dan kelas (target {TARGET_POINT_PER_CLASS} poin/kelas).
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <Link
               href="/dashboard/bank-soal"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition-all"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-300 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition-all"
             >
               <i className="fas fa-arrow-left text-[11px]" /> Kembali ke Bank Soal
             </Link>
             <button
               onClick={handleRefresh}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-blue-200 text-blue-700 font-semibold text-xs hover:bg-blue-50 transition-all"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-semibold text-xs hover:bg-blue-100 transition-all"
               disabled={loading}
             >
               <i className={`fas ${loading ? 'fa-circle-notch fa-spin' : 'fa-rotate-right'} text-[11px]`} />
@@ -381,116 +381,112 @@ export default function ProgresPengumpulanSoalPage() {
         </div>
 
         {/* Toolbar Segaris Minimalis: Ringkasan & Filter dalam satu baris seukuran teks */}
-        <div className="dash-card px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs">
+        <div className="dash-card px-3 py-2 flex items-center justify-between gap-2.5 flex-wrap text-xs">
           {/* Ringkasan Statistik seukuran teks */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200">
-              <i className="fas fa-book text-slate-500 text-[11px]" />
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-700 font-semibold px-2 py-1 rounded-md border border-slate-200">
+              <i className="fas fa-book text-slate-500 text-[10px]" />
               <span>Mapel: <strong>{summary.totalMapel}</strong></span>
             </span>
-            <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200">
-              <i className="fas fa-chalkboard text-slate-500 text-[11px]" />
+            <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-700 font-semibold px-2 py-1 rounded-md border border-slate-200">
+              <i className="fas fa-chalkboard text-slate-500 text-[10px]" />
               <span>Kelas: <strong>{summary.totalKelas}</strong></span>
             </span>
-            <span className="inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 font-semibold px-2.5 py-1.5 rounded-lg border border-blue-200">
-              <i className="fas fa-chart-line text-blue-500 text-[11px]" />
+            <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 font-semibold px-2 py-1 rounded-md border border-blue-200">
+              <i className="fas fa-chart-line text-blue-500 text-[10px]" />
               <span>Total: <strong>{formatPoint(summary.totalPoint)} / {formatPoint(summary.totalTarget)}</strong> ({formatPercent(summary.percent)})</span>
             </span>
-            <span className={`inline-flex items-center gap-1.5 font-semibold px-2.5 py-1.5 rounded-lg border ${
+            <span className={`inline-flex items-center gap-1 font-semibold px-2 py-1 rounded-md border ${
               summary.completedMapel === summary.totalMapel && summary.totalMapel > 0
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
                 : 'bg-amber-50 text-amber-700 border-amber-300'
             }`}>
-              <i className="fas fa-check-circle text-[11px]" />
+              <i className="fas fa-check-circle text-[10px]" />
               <span>Tuntas: <strong>{summary.completedMapel} Mapel</strong></span>
             </span>
           </div>
 
           {/* Filter Tampilan seukuran teks di baris yang sama */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <label className="text-xs font-semibold text-slate-600 flex-shrink-0">Mapel:</label>
-              <select
-                value={filterSubject}
-                onChange={(e) => setFilterSubject(e.target.value)}
-                className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[130px] max-w-[200px]"
-              >
-                {subjectOptions.length !== 1 && <option value="">Semua Mapel</option>}
-                {subjectOptions.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
-              </select>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <label className="text-xs font-semibold text-slate-600 flex-shrink-0">Kelas:</label>
-              <select
-                value={filterKelas}
-                onChange={(e) => setFilterKelas(e.target.value)}
-                className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[110px] max-w-[160px]"
-              >
-                <option value="">Semua Kelas</option>
-                {classOptions.map((kelas) => <option key={kelas} value={kelas}>{kelas}</option>)}
-              </select>
-            </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              aria-label="Filter Mapel"
+              value={filterSubject}
+              onChange={(e) => setFilterSubject(e.target.value)}
+              className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[130px] max-w-[200px]"
+            >
+              {subjectOptions.length !== 1 && <option value="">Semua Mapel</option>}
+              {subjectOptions.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+            </select>
+            <select
+              aria-label="Filter Kelas"
+              value={filterKelas}
+              onChange={(e) => setFilterKelas(e.target.value)}
+              className="h-8 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs cursor-pointer w-auto min-w-[110px] max-w-[160px]"
+            >
+              <option value="">Semua Kelas</option>
+              {classOptions.map((kelas) => <option key={kelas} value={kelas}>{kelas}</option>)}
+            </select>
           </div>
         </div>
       </div>
 
       {errorMessage && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 flex-shrink-0">
-          <i className="fas fa-circle-exclamation mr-2" />
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 flex-shrink-0">
+          <i className="fas fa-circle-exclamation mr-1.5" />
           {errorMessage}
         </div>
       )}
 
       {loading ? (
-        <div className="dash-card p-8 text-center">
+        <div className="dash-card p-6 text-center">
           <i className="fas fa-circle-notch fa-spin text-2xl text-blue-500" />
-          <p className="text-sm text-slate-500 mt-2">Memuat progres pengumpulan soal...</p>
+          <p className="text-xs text-slate-500 mt-2">Memuat progres pengumpulan soal...</p>
         </div>
       ) : subjectProgressRows.length === 0 ? (
-        <div className="dash-card p-8 text-center">
-          <i className="fas fa-inbox text-3xl text-slate-300" />
-          <p className="text-sm text-slate-500 mt-2">Belum ada data mapel/kelas untuk ditampilkan.</p>
+        <div className="dash-card p-6 text-center">
+          <i className="fas fa-inbox text-2xl text-slate-300" />
+          <p className="text-xs text-slate-500 mt-2">Belum ada data mapel/kelas untuk ditampilkan.</p>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
           {subjectProgressRows.map((subjectRow) => {
             const statusClass = getStatusClass(subjectRow.percent);
             const statusLabel = getStatusLabel(subjectRow.percent);
             return (
-              <div key={subjectRow.subject} className="dash-card p-4">
-                <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
+              <div key={subjectRow.subject} className="dash-card p-3">
+                <div className="flex items-center justify-between flex-wrap gap-2.5 mb-2">
                   <div>
-                    <h2 className="text-lg font-bold text-slate-800">{subjectRow.subject}</h2>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <h2 className="text-base font-bold text-slate-800">{subjectRow.subject}</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
                       {subjectRow.questionCount} butir terdata, total {formatPoint(subjectRow.totalPoint)} / {formatPoint(subjectRow.targetPoint)} poin.
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <ProgressRing percent={subjectRow.percent} />
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${statusClass}`}>
+                  <div className="flex items-center gap-2.5">
+                    <ProgressRing percent={subjectRow.percent} size={50} thickness={6} />
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusClass}`}>
                       {statusLabel}
                     </span>
                   </div>
                 </div>
 
-                <div className="mb-3">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600 mb-1">
+                <div className="mb-2">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 mb-1">
                     <span>Progres mapel</span>
                     <span>{formatPercent(subjectRow.percent)}</span>
                   </div>
-                  <GradientProgressBar percent={subjectRow.percent} />
+                  <GradientProgressBar percent={subjectRow.percent} heightClass="h-1.5" />
                 </div>
 
                 <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="min-w-full text-sm">
+                  <table className="min-w-full text-xs">
                     <thead className="bg-slate-50">
                       <tr className="text-slate-600">
-                        <th className="text-left px-3 py-2 font-semibold">Kelas</th>
-                        <th className="text-left px-3 py-2 font-semibold">Butir Soal</th>
-                        <th className="text-left px-3 py-2 font-semibold">Poin</th>
-                        <th className="text-left px-3 py-2 font-semibold">Target</th>
-                        <th className="text-left px-3 py-2 font-semibold">Progres</th>
-                        <th className="text-left px-3 py-2 font-semibold">Status</th>
+                        <th className="text-left px-2.5 py-1.5 font-semibold">Kelas</th>
+                        <th className="text-left px-2.5 py-1.5 font-semibold">Butir Soal</th>
+                        <th className="text-left px-2.5 py-1.5 font-semibold">Poin</th>
+                        <th className="text-left px-2.5 py-1.5 font-semibold">Target</th>
+                        <th className="text-left px-2.5 py-1.5 font-semibold">Progres</th>
+                        <th className="text-left px-2.5 py-1.5 font-semibold">Status</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -499,18 +495,18 @@ export default function ProgresPengumpulanSoalPage() {
                         const classStatusLabel = getStatusLabel(classRow.percent);
                         return (
                           <tr key={`${subjectRow.subject}-${classRow.kelas}`} className="border-t border-slate-100">
-                            <td className="px-3 py-2 text-slate-700 font-medium">{classRow.kelas}</td>
-                            <td className="px-3 py-2 text-slate-600">{classRow.questionCount}</td>
-                            <td className="px-3 py-2 text-slate-700 font-semibold">{formatPoint(classRow.totalPoint)}</td>
-                            <td className="px-3 py-2 text-slate-600">{formatPoint(classRow.targetPoint)}</td>
-                            <td className="px-3 py-2 text-slate-700 font-semibold min-w-[180px]">
-                              <div className="space-y-1">
+                            <td className="px-2.5 py-1.5 text-slate-700 font-medium">{classRow.kelas}</td>
+                            <td className="px-2.5 py-1.5 text-slate-600">{classRow.questionCount}</td>
+                            <td className="px-2.5 py-1.5 text-slate-700 font-semibold">{formatPoint(classRow.totalPoint)}</td>
+                            <td className="px-2.5 py-1.5 text-slate-600">{formatPoint(classRow.targetPoint)}</td>
+                            <td className="px-2.5 py-1.5 text-slate-700 font-semibold min-w-[160px]">
+                              <div className="space-y-0.5">
                                 <span>{formatPercent(classRow.percent)}</span>
                                 <GradientProgressBar percent={classRow.percent} heightClass="h-1.5" />
                               </div>
                             </td>
-                            <td className="px-3 py-2">
-                              <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${classStatusClass}`}>
+                            <td className="px-2.5 py-1.5">
+                              <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${classStatusClass}`}>
                                 {classStatusLabel}
                               </span>
                             </td>
