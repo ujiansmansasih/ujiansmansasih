@@ -95,16 +95,19 @@ export async function POST(request: NextRequest) {
           }
         }
 
+        const qType = String(bq.type || 'PG').trim() || 'PG';
+        const isEssay = qType.toLowerCase() === 'esai' || qType.toLowerCase() === 'essay';
+
         return {
           question_id: `Q-${nowTimestamp}_${index}_${Math.random().toString(36).substring(2, 6)}`,
           exam_id: targetId,
-          type: bq.type || 'PG',
+          type: qType,
           content: bq.content || '',
           image_url: bq.image_url || bq.image || '',
           options: Array.isArray(optionsList) ? optionsList : [],
           correct_answer: bq.correct_answer || bq.correct || '',
           is_required: bq.is_required !== false,
-          point: Number(bq.point) > 0 ? Number(bq.point) : 1,
+          point: isEssay ? 0 : (Number(bq.point) > 0 ? Number(bq.point) : 1),
         };
       });
 

@@ -582,10 +582,11 @@ export default function ExamsPage() {
     const examClass = String(activeExam.kelas || '').split(',')[0]?.trim() || '';
     setBankClassFilter(examClass || 'ALL');
     try {
+      const targetJenisUjian = activeExam.jenis_ujian || 'ACTIVE';
       const res = await fetch(
         `/api/question-bank?userID=${s.userID}&token=${s.token}&subject=${encodeURIComponent(
           activeExam.subject
-        )}&jenis_ujian=ALL`
+        )}&jenis_ujian=${encodeURIComponent(targetJenisUjian)}`
       );
       const data = await res.json();
       const rawList: BankQuestionItem[] = Array.isArray(data) ? data : [];
