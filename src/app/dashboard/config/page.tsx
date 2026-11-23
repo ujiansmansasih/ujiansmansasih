@@ -403,15 +403,15 @@ export default function ConfigPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {[
-            { id: 'Penilaian Tengah Semester Ganjil', label: 'Penilaian Tengah Semester Ganjil', desc: 'PTS Ganjil / PTS 1', icon: 'fa-calendar-alt' },
+            { id: 'Asesmen Sumatif Tengah Semester', label: 'Asesmen Sumatif Tengah Semester', desc: 'ASTS Ganjil / ASTS 1', icon: 'fa-calendar-alt' },
             { id: 'Asesmen Sumatif Akhir Semester', label: 'Asesmen Sumatif Akhir Semester', desc: 'ASAS / PAS Ganjil', icon: 'fa-book-reader' },
-            { id: 'Penilaian Tengah Semester Genap', label: 'Penilaian Tengah Semester Genap', desc: 'PTS Genap / PTS 2', icon: 'fa-calendar-check' },
-            { id: 'Sumatif Akhir Tahun', label: 'Sumatif Akhir Tahun', desc: 'SAT / PAT / UKK Genap', icon: 'fa-graduation-cap' },
+            { id: 'Asesmen Sumatif Tengah Semester', label: 'Asesmen Sumatif Tengah Semester', desc: 'ASTS Genap / ASTS 2', icon: 'fa-calendar-check' },
+            { id: 'Sumatif Akhir Tahun', label: 'Sumatif Akhir Tahun', desc: 'SAT / ASAT / UKK Genap', icon: 'fa-graduation-cap' },
           ].map(item => {
             const isSelected = (config.active_jenis_ujian || DEFAULT_JENIS_UJIAN) === item.id;
             return (
               <button
-                key={item.id}
+                key={`${item.id}-${item.desc}`}
                 type="button"
                 onClick={() => setConfig(c => ({
                   ...c,

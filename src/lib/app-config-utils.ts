@@ -1,7 +1,6 @@
 export const JENIS_UJIAN_OPTIONS = [
-  'Penilaian Tengah Semester Ganjil',
+  'Asesmen Sumatif Tengah Semester',
   'Asesmen Sumatif Akhir Semester',
-  'Penilaian Tengah Semester Genap',
   'Sumatif Akhir Tahun',
 ] as const;
 
@@ -61,13 +60,13 @@ export function resolveActiveJenisUjian(
 export function getJenisUjianShortLabel(jenisUjian: string): string {
   const lower = String(jenisUjian || '').toLowerCase();
   if (!lower) return 'UJIAN';
-  if (lower.includes('tengah semester') || /\b(pts|uts|sts)\b/.test(lower)) {
-    return 'PTS';
+  if (lower.includes('tengah semester') || /\b(pts|asts|uts|sts)\b/.test(lower)) {
+    return 'ASTS';
   }
   if (lower.includes('akhir semester') || /\b(sas|asas|pas|uas)\b/.test(lower)) {
     return 'ASAS';
   }
-  if (lower.includes('akhir tahun') || /\b(sat|pat|ukk|psaj)\b/.test(lower)) {
+  if (lower.includes('akhir tahun') || /\b(sat|pat|asat|ukk|psaj)\b/.test(lower)) {
     return 'SAT';
   }
   const letters = jenisUjian
@@ -83,15 +82,15 @@ function detectPeriodKey(raw: string): string | null {
   const lower = String(raw || '').toLowerCase().trim();
   if (!lower) return null;
 
-  if (lower.includes('tengah semester') || /\b(pts|uts|sts)\b/.test(lower)) {
-    if (lower.includes('ganjil')) return 'PTS_GANJIL';
-    if (lower.includes('genap')) return 'PTS_GENAP';
-    return 'PTS';
+  if (lower.includes('tengah semester') || /\b(pts|asts|uts|sts)\b/.test(lower)) {
+    if (lower.includes('ganjil')) return 'ASTS_GANJIL';
+    if (lower.includes('genap')) return 'ASTS_GENAP';
+    return 'ASTS';
   }
   if (lower.includes('akhir semester') || /\b(sas|asas|pas|uas)\b/.test(lower)) {
     return 'ASAS';
   }
-  if (lower.includes('akhir tahun') || /\b(sat|pat|ukk|psaj)\b/.test(lower)) {
+  if (lower.includes('akhir tahun') || /\b(sat|pat|asat|ukk|psaj)\b/.test(lower)) {
     return 'SAT';
   }
   return null;
@@ -102,8 +101,8 @@ function isConflictingPeriodLabel(candidate: string, activeJenisUjian: string): 
   const candidateKey = detectPeriodKey(candidate);
   if (!activeKey || !candidateKey) return false;
   if (activeKey === candidateKey) return false;
-  // Izinkan label singkat umum seperti "PTS" ketika periode aktif PTS Ganjil/Genap.
-  if (candidateKey === 'PTS' && activeKey.startsWith('PTS_')) return false;
+  // Izinkan label singkat umum seperti "ASTS" ketika periode aktif ASTS Ganjil/Genap.
+  if (candidateKey === 'ASTS' && activeKey.startsWith('ASTS_')) return false;
   return true;
 }
 

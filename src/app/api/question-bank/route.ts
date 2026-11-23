@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
     // Filter spesifik berdasarkan jenis_ujian yang diminta
     rows = rows.filter((row: { jenis_ujian?: string }) => row.jenis_ujian === jenisUjianParam);
   } else {
-    // Default: Hanya tampilkan soal aktif sesuai periode ujian saat ini (PTS)
+    // Default: Hanya tampilkan soal aktif sesuai periode ujian saat ini (ASTS)
     rows = rows.filter((row: { jenis_ujian?: string }) => (row.jenis_ujian || DEFAULT_JENIS_UJIAN) === activeJenisUjian);
   }
 
