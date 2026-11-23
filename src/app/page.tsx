@@ -454,7 +454,7 @@ export default async function GetStartedPage() {
               </div>
               <h3 className="font-bold text-white text-sm sm:text-base mb-1">Multi-Periode Semester</h3>
               <p className="text-slate-400 text-xs leading-relaxed">
-                Mendukung STS Ganjil, SAS Semester, STS Genap, dan SAT Akhir Tahun dengan isolasi data aman tanpa risiko data terhapus.
+                Mendukung STS Ganjil, ASAS Semester, STS Genap, dan SAT Akhir Tahun dengan isolasi data aman tanpa risiko data terhapus.
               </p>
             </div>
           </div>

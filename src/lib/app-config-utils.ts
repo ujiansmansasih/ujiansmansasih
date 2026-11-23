@@ -1,6 +1,6 @@
 export const JENIS_UJIAN_OPTIONS = [
   'Penilaian Tengah Semester Ganjil',
-  'Sumatif Akhir Semester',
+  'Asesmen Sumatif Akhir Semester',
   'Penilaian Tengah Semester Genap',
   'Sumatif Akhir Tahun',
 ] as const;
@@ -64,8 +64,8 @@ export function getJenisUjianShortLabel(jenisUjian: string): string {
   if (lower.includes('tengah semester') || /\b(pts|uts|sts)\b/.test(lower)) {
     return 'PTS';
   }
-  if (lower.includes('akhir semester') || /\b(sas|pas|uas)\b/.test(lower)) {
-    return 'SAS';
+  if (lower.includes('akhir semester') || /\b(sas|asas|pas|uas)\b/.test(lower)) {
+    return 'ASAS';
   }
   if (lower.includes('akhir tahun') || /\b(sat|pat|ukk|psaj)\b/.test(lower)) {
     return 'SAT';
@@ -88,8 +88,8 @@ function detectPeriodKey(raw: string): string | null {
     if (lower.includes('genap')) return 'PTS_GENAP';
     return 'PTS';
   }
-  if (lower.includes('akhir semester') || /\b(sas|pas|uas)\b/.test(lower)) {
-    return 'SAS';
+  if (lower.includes('akhir semester') || /\b(sas|asas|pas|uas)\b/.test(lower)) {
+    return 'ASAS';
   }
   if (lower.includes('akhir tahun') || /\b(sat|pat|ukk|psaj)\b/.test(lower)) {
     return 'SAT';
