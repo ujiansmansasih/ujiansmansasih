@@ -370,6 +370,7 @@ export default function BankSoalPage() {
   const [bulkEditIds, setBulkEditIds] = useState<string[]>([]);
   const [selectedExam, setSelectedExam] = useState('');
   const [importing, setImporting] = useState(false);
+  const [deletingSelected, setDeletingSelected] = useState(false);
   const [showTopPanels, setShowTopPanels] = useState(true);
   const [showPoinSummary, setShowPoinSummary] = useState(false);
   const [expandedQuestionIds, setExpandedQuestionIds] = useState<Set<string>>(new Set());
@@ -1035,6 +1036,43 @@ export default function BankSoalPage() {
       }
     } catch {
       alert('Terjadi kesalahan saat menghapus butir soal.');
+    }
+  }
+
+  async function deleteSelectedQuestions() {
+    if (!session || selectedIds.size === 0 || deletingSelected) return;
+    const targetIds = Array.from(selectedIds);
+    if (!confirm(`Hapus ${targetIds.length} butir soal yang dipilih secara permanen? Tindakan ini tidak dapat dibatalkan.`)) {
+      return;
+    }
+    setDeletingSelected(true);
+    try {
+      const res = await fetch('/api/question-bank', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userID: session.userID, token: session.token, bankIds: targetIds }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setExpandedQuestionIds(prev => {
+          const next = new Set(prev);
+          targetIds.forEach(id => next.delete(id));
+          return next;
+        });
+        setSelectedIds(prev => {
+          const next = new Set(prev);
+          targetIds.forEach(id => next.delete(id));
+          return next;
+        });
+        loadQuestions(session, filterSubject, filterKelas, filterType);
+        alert(`${data.deleted ?? targetIds.length} butir soal berhasil dihapus.`);
+      } else {
+        alert(data.message || 'Gagal menghapus soal terpilih.');
+      }
+    } catch {
+      alert('Terjadi kesalahan saat menghapus soal terpilih.');
+    } finally {
+      setDeletingSelected(false);
     }
   }
 
@@ -1894,6 +1932,16 @@ export default function BankSoalPage() {
                   <i className="fas fa-copy text-[11px]" /> Kloning ({selectedIds.size})
                 </button>
               )}
+              {selectedIds.size > 0 && (
+                <button
+                  onClick={() => void deleteSelectedQuestions()}
+                  disabled={deletingSelected}
+                  title="Hapus semua soal yang dipilih/dicentang secara permanen"
+                  className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg bg-red-600 text-white font-semibold text-xs hover:bg-red-700 disabled:opacity-50 transition-all cursor-pointer">
+                  <i className={`fas ${deletingSelected ? 'fa-spinner fa-spin' : 'fa-trash-alt'} text-[11px]`} />
+                  Hapus ({selectedIds.size})
+                </button>
+              )}
               {selectedIds.size > 1 && (
                 <button
                   onClick={openBulkEdit}
@@ -2086,14 +2134,25 @@ export default function BankSoalPage() {
             )}
 
             {selectedIds.size > 0 ? (
-              <button
-                onClick={() => openBulkCloneModal()}
-                className="text-[11px] px-2.5 py-1 rounded-lg bg-purple-600 text-white hover:bg-purple-700 flex items-center gap-1 font-semibold shadow-2xs cursor-pointer transition-all"
-                title="Kloning seluruh soal yang sedang ditandai ke kelas lain"
-              >
-                <i className="fas fa-copy text-[10px]" />
-                Kloning Terpilih ({selectedIds.size})
-              </button>
+              <>
+                <button
+                  onClick={() => openBulkCloneModal()}
+                  className="text-[11px] px-2.5 py-1 rounded-lg bg-purple-600 text-white hover:bg-purple-700 flex items-center gap-1 font-semibold shadow-2xs cursor-pointer transition-all"
+                  title="Kloning seluruh soal yang sedang ditandai ke kelas lain"
+                >
+                  <i className="fas fa-copy text-[10px]" />
+                  Kloning Terpilih ({selectedIds.size})
+                </button>
+                <button
+                  onClick={() => void deleteSelectedQuestions()}
+                  disabled={deletingSelected}
+                  className="text-[11px] px-2.5 py-1 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 flex items-center gap-1 font-semibold shadow-2xs cursor-pointer transition-all"
+                  title="Hapus semua soal yang sedang dipilih/dicentang secara permanen"
+                >
+                  <i className={`fas ${deletingSelected ? 'fa-spinner fa-spin' : 'fa-trash-alt'} text-[10px]`} />
+                  Hapus Terpilih ({selectedIds.size})
+                </button>
+              </>
             ) : visibleQuestions.length > 0 ? (
               <button
                 onClick={() => openBulkCloneModal(visibleQuestions)}
