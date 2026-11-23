@@ -139,7 +139,7 @@ export default async function GetStartedPage() {
             />
             <div className="min-w-0">
               <span className="font-extrabold text-base sm:text-xl tracking-tight text-white font-heading block leading-tight">
-                SIMUTU
+                SIMUTU <span className="hidden sm:inline font-semibold text-sm lg:text-base text-white/95">[Sistem Manajemen Ujian Terpadu]</span>
               </span>
               <p className="text-[10px] sm:text-[11px] text-white/90 truncate hidden xs:block">{appName}</p>
             </div>
@@ -222,7 +222,7 @@ export default async function GetStartedPage() {
             />
             <div className="min-w-0">
               <span className="font-extrabold text-base sm:text-xl tracking-tight text-white font-heading block leading-tight">
-                SIMUTU
+                SIMUTU <span className="hidden sm:inline font-semibold text-sm lg:text-base text-white/95">[Sistem Manajemen Ujian Terpadu]</span>
               </span>
               <p className="text-[10px] sm:text-[11px] text-white/90 truncate hidden xs:block">Sistem Manajemen Ujian Terpadu</p>
             </div>
