@@ -261,7 +261,7 @@ export default async function GetStartedPage() {
             </div>
           </div>
 
-          {/* 2 & 3. SMA NEGERI 1 SUMBERASIH & Sumatif Akhir Tahun */}
+          {/* 2 & 3. SMA NEGERI 1 SUMBERASIH & Asesmen Sumatif Akhir Tahun */}
           <div className="flex flex-col items-center gap-1 text-center mb-2.5 sm:mb-3.5">
             {/* 2. SMA NEGERI 1 SUMBERASIH */}
             <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs sm:text-sm font-bold bg-blue-500/15 text-blue-300 border border-blue-400/30 backdrop-blur-sm shadow-sm max-w-full">
@@ -269,7 +269,7 @@ export default async function GetStartedPage() {
               <span className="truncate tracking-wide">{appName}</span>
             </span>
 
-            {/* 3. Sumatif Akhir Tahun */}
+            {/* 3. Asesmen Sumatif Akhir Tahun */}
             <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/30 backdrop-blur-sm shadow-sm max-w-full">
               <i className="fas fa-layer-group text-[10px] sm:text-xs flex-shrink-0" />
               <span className="truncate">{activeJenisUjian}</span>

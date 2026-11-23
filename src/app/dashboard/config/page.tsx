@@ -406,7 +406,7 @@ export default function ConfigPage() {
             { id: 'Asesmen Sumatif Tengah Semester', label: 'Asesmen Sumatif Tengah Semester', desc: 'ASTS Ganjil / ASTS 1', icon: 'fa-calendar-alt' },
             { id: 'Asesmen Sumatif Akhir Semester', label: 'Asesmen Sumatif Akhir Semester', desc: 'ASAS / PAS Ganjil', icon: 'fa-book-reader' },
             { id: 'Asesmen Sumatif Tengah Semester', label: 'Asesmen Sumatif Tengah Semester', desc: 'ASTS Genap / ASTS 2', icon: 'fa-calendar-check' },
-            { id: 'Sumatif Akhir Tahun', label: 'Sumatif Akhir Tahun', desc: 'SAT / ASAT / UKK Genap', icon: 'fa-graduation-cap' },
+            { id: 'Asesmen Sumatif Akhir Tahun', label: 'Asesmen Sumatif Akhir Tahun', desc: 'SAT / ASAT / UKK Genap', icon: 'fa-graduation-cap' },
           ].map(item => {
             const isSelected = (config.active_jenis_ujian || DEFAULT_JENIS_UJIAN) === item.id;
             return (

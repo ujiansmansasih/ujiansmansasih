@@ -12,7 +12,7 @@ export type { JenisUjian };
 
 /**
  * Mengambil jenis ujian aktif dari cache config.
- * Default ke 'Sumatif Akhir Tahun' jika belum disetel.
+ * Default ke 'Asesmen Sumatif Akhir Tahun' jika belum disetel.
  */
 export async function getActiveJenisUjian(): Promise<string> {
   try {

@@ -1,12 +1,12 @@
 export const JENIS_UJIAN_OPTIONS = [
   'Asesmen Sumatif Tengah Semester',
   'Asesmen Sumatif Akhir Semester',
-  'Sumatif Akhir Tahun',
+  'Asesmen Sumatif Akhir Tahun',
 ] as const;
 
 export type JenisUjian = (typeof JENIS_UJIAN_OPTIONS)[number];
 
-export const DEFAULT_JENIS_UJIAN: JenisUjian = 'Sumatif Akhir Tahun';
+export const DEFAULT_JENIS_UJIAN: JenisUjian = 'Asesmen Sumatif Akhir Tahun';
 
 export const BRAND_CONFIG_CACHE_KEY = 'public_brand_config_cache';
 export const APP_CONFIG_CACHE_KEY = 'public_app_config_cache';
