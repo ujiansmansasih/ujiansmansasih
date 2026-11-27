@@ -47,6 +47,8 @@ const menuAdmin = [
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
+  { href: '/dashboard/ujian-susulan', icon: 'fa-user-clock', label: 'Ujian Susulan' },
+  { href: '/dashboard/remidi-ujian', icon: 'fa-redo-alt', label: 'Remidi Ujian' },
   { href: '/dashboard/config', icon: 'fa-cog', label: 'Pengaturan' },
 ];
 
@@ -78,6 +80,8 @@ const SUPER_COMPACT_ROUTES = new Set([
   '/dashboard/monitor',
   '/dashboard/results',
   '/dashboard/hasil',
+  '/dashboard/ujian-susulan',
+  '/dashboard/remidi-ujian',
   '/dashboard/kisi-kisi',
   '/dashboard/supervisi-ujian',
   '/dashboard/kartu-ujian',
@@ -88,12 +92,16 @@ const GURU_BLOCKED_PATH_PREFIXES = [
   '/dashboard/users',
   '/dashboard/kartu-ujian',
   '/dashboard/monitor',
+  '/dashboard/ujian-susulan',
+  '/dashboard/remidi-ujian',
   '/dashboard/config',
 ];
 const KEPALA_SEKOLAH_BLOCKED_PATH_PREFIXES = [
   '/dashboard/exams',
   '/dashboard/users',
   '/dashboard/kartu-ujian',
+  '/dashboard/ujian-susulan',
+  '/dashboard/remidi-ujian',
   '/dashboard/config',
 ];
 
