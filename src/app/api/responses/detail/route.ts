@@ -1,7 +1,7 @@
 // src/app/api/responses/detail/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { calculateScore } from '@/lib/scoring';
+import { calculateScore, normalizeQuestionType } from '@/lib/scoring';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 
@@ -107,26 +107,28 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Hitung ulang score total (otomatis + esai manual)
-    const { score: autoScore, maxPoints } = calculateScore(questions as never[], currentAnswers);
+    const { maxPoints: nonEsaiMax, totalPoints: autoRawPoints } = calculateScore(questions as never[], currentAnswers);
 
     // Hitung total poin esai yang dinilai manual
     let esaiManualPoin = 0;
     let esaiMaxPoin = 0;
     for (const q of questions) {
-      if (q.type === 'Esai') {
-        esaiMaxPoin += (q.point || 10);
+      if (normalizeQuestionType(q.type) === 'ESAI') {
+        const essayPoint = Number(q.point) > 0 ? Number(q.point) : 10;
+        esaiMaxPoin += essayPoint;
         const manualVal = updatedAnswers[`__essay_score__${q.question_id}`];
         if (manualVal !== undefined) {
-          esaiManualPoin += parseFloat(String(manualVal));
+          const parsedVal = parseFloat(String(manualVal));
+          if (Number.isFinite(parsedVal) && parsedVal >= 0) {
+            esaiManualPoin += Math.min(essayPoint, parsedVal);
+          }
         }
       }
     }
 
-    // Score final = ((autoScore/100 * maxPoints) + esaiManualPoin) / (maxPoints) * 100
-    const nonEsaiMax = maxPoints - esaiMaxPoin;
-    const autoRawPoints = Math.round((autoScore / 100) * maxPoints);
-    const finalScore = maxPoints > 0
-      ? Math.min(100, Math.round(((autoRawPoints - 0) + esaiManualPoin) / maxPoints * 100))
+    const totalMaxPoints = nonEsaiMax + esaiMaxPoin;
+    const finalScore = totalMaxPoints > 0
+      ? Math.min(100, Math.round(((autoRawPoints + esaiManualPoin) / totalMaxPoints) * 100))
       : 0;
 
     // Update ke database

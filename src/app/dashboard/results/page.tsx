@@ -205,13 +205,17 @@ export default function ResultsPage() {
   }, [results, search, filterClass, filterStatus]);
 
   const stats = useMemo(() => {
-    const completed = filtered.filter(r => r.status === 'Completed');
+    const completed = filtered.filter(r => {
+      const st = String(r.status || '').trim().toLowerCase();
+      return st === 'completed' || st === 'selesai';
+    });
+    const completedScores = completed.map(r => r.score || 0);
     const total = filtered.length;
-    const avg = completed.length
-      ? Math.round(completed.reduce((s, r) => s + (r.score || 0), 0) / completed.length)
+    const avg = completedScores.length
+      ? Math.round(completedScores.reduce((s, v) => s + v, 0) / completedScores.length)
       : 0;
-    const highest = filtered.length ? Math.max(...filtered.map(r => r.score || 0)) : 0;
-    const lowest = filtered.length ? Math.min(...filtered.map(r => r.score || 0)) : 0;
+    const highest = completedScores.length ? Math.max(...completedScores) : 0;
+    const lowest = completedScores.length ? Math.min(...completedScores) : 0;
     const passed = filtered.filter(r => (r.score || 0) >= kkm).length;
     const passPercent = total > 0 ? Math.round((passed / total) * 100) : 0;
     return { total, completedCount: completed.length, avg, highest, lowest, passed, passPercent };

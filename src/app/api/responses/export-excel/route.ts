@@ -112,11 +112,16 @@ export async function GET(request: NextRequest) {
       r.no = idx + 1;
     });
 
+    const completedRows = rows.filter((r) => {
+      const st = String(r.status || '').trim().toLowerCase();
+      return st === 'completed' || st === 'selesai';
+    });
+    const completedScores = completedRows.map(r => r.nilai);
     const scores = rows.map(r => r.nilai);
     const totalPeserta = rows.length;
-    const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
-    const highest = scores.length ? Math.max(...scores) : 0;
-    const lowest = scores.length ? Math.min(...scores) : 0;
+    const avg = completedScores.length ? Math.round(completedScores.reduce((a, b) => a + b, 0) / completedScores.length) : 0;
+    const highest = completedScores.length ? Math.max(...completedScores) : 0;
+    const lowest = completedScores.length ? Math.min(...completedScores) : 0;
     const lulus = scores.filter(s => s >= 75).length;
     const tidakLulus = totalPeserta - lulus;
     const persenLulus = totalPeserta ? `${Math.round((lulus / totalPeserta) * 100)}%` : '0%';
