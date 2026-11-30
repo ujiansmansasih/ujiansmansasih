@@ -17,6 +17,29 @@ const USER_VISIBLE_STATE_PREFIX = 'simutu_user_visible_state_';
 const ACTIVE_TAB_HB_INTERVAL_MS = 3_000;
 const ACTIVE_TAB_HB_VALID_MS = 6_000;
 const AUTO_LOGOUT_EVENT_PREFIX = 'simutu_auto_logout_event_';
+const PAUSE_CHANGE_EVENT = 'simutu:auto-logout-pause-change';
+
+let activePauseCount = 0;
+
+function isAutoLogoutPaused(): boolean {
+  return activePauseCount > 0;
+}
+
+/**
+ * Menjeda auto-logout 15 detik sementara saat komponen tertentu aktif
+ * (misalnya modal input/impor soal ketika guru menyalin teks/gambar dari luar aplikasi).
+ */
+export function useAutoLogoutPause(paused: boolean): void {
+  useEffect(() => {
+    if (!paused || typeof window === 'undefined') return;
+    activePauseCount += 1;
+    window.dispatchEvent(new CustomEvent(PAUSE_CHANGE_EVENT));
+    return () => {
+      activePauseCount = Math.max(0, activePauseCount - 1);
+      window.dispatchEvent(new CustomEvent(PAUSE_CHANGE_EVENT));
+    };
+  }, [paused]);
+}
 
 type StoredExamData = {
   id?: string;
@@ -268,6 +291,12 @@ export default function SessionAutoLogoutGuard() {
 
     const executeAutoLogout = async (source: 'timeout_or_resume' | 'cross_tab' = 'timeout_or_resume') => {
       if (loggingOut) return;
+      if (isAutoLogoutPaused()) {
+        hiddenAt = null;
+        clearPendingTimer();
+        clearTimingStorage();
+        return;
+      }
 
       const activeSession = readStoredSession();
       if (!activeSession) {
@@ -351,6 +380,12 @@ export default function SessionAutoLogoutGuard() {
 
     const scheduleOrTriggerIfHidden = (initialHiddenAt?: number | null) => {
       if (loggingOut) return;
+      if (isAutoLogoutPaused()) {
+        hiddenAt = null;
+        clearPendingTimer();
+        clearTimingStorage();
+        return;
+      }
 
       const activeSession = readStoredSession();
       if (!activeSession) {
@@ -390,6 +425,12 @@ export default function SessionAutoLogoutGuard() {
 
     const checkReturnAndMaybeLogout = () => {
       if (loggingOut) return;
+      if (isAutoLogoutPaused()) {
+        hiddenAt = null;
+        clearPendingTimer();
+        clearTimingStorage();
+        return;
+      }
 
       const activeSession = readStoredSession();
       if (!activeSession) {
@@ -445,6 +486,13 @@ export default function SessionAutoLogoutGuard() {
     checkReturnAndMaybeLogout();
 
     const onVisibilityChange = () => {
+      if (isAutoLogoutPaused()) {
+        hiddenAt = null;
+        clearPendingTimer();
+        clearTimingStorage();
+        return;
+      }
+
       const activeSession = readStoredSession();
       if (!activeSession) {
         hiddenAt = null;
@@ -463,6 +511,7 @@ export default function SessionAutoLogoutGuard() {
     };
 
     const onPageHide = () => {
+      if (isAutoLogoutPaused()) return;
       const activeSession = readStoredSession();
       if (!activeSession) return;
       const now = Date.now();
@@ -493,6 +542,16 @@ export default function SessionAutoLogoutGuard() {
       }
     };
 
+    const onPauseChange = () => {
+      if (isAutoLogoutPaused()) {
+        hiddenAt = null;
+        clearPendingTimer();
+        clearTimingStorage();
+      } else {
+        checkReturnAndMaybeLogout();
+      }
+    };
+
     const hbInterval = window.setInterval(() => {
       if (loggingOut || document.hidden) return;
       const activeSession = readStoredSession();
@@ -505,6 +564,7 @@ export default function SessionAutoLogoutGuard() {
     window.addEventListener('pageshow', onPageShowOrFocus);
     window.addEventListener('focus', onPageShowOrFocus);
     window.addEventListener('storage', onStorage);
+    window.addEventListener(PAUSE_CHANGE_EVENT, onPauseChange);
 
     return () => {
       checkOnRouteRef.current = null;
@@ -515,6 +575,7 @@ export default function SessionAutoLogoutGuard() {
       window.removeEventListener('pageshow', onPageShowOrFocus);
       window.removeEventListener('focus', onPageShowOrFocus);
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener(PAUSE_CHANGE_EVENT, onPauseChange);
     };
   }, []);
 

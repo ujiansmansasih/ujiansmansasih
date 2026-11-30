@@ -8,7 +8,10 @@ import { invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
 
 async function verifyStaff(userID: string, token: string) {
   return verifySessionUser(userID, token, {
+    requireActive: true,
     denyRoles: ['Siswa'],
+    attempts: 4,
+    baseDelayMs: 180,
   });
 }
 
@@ -57,7 +60,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 
-    const questionId = 'Q-' + Date.now();
+    if (!examId || !type) {
+      return NextResponse.json({ success: false, message: 'ID Ujian dan Tipe Soal wajib diisi.' });
+    }
+
+    const questionId = `Q-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
     const isEssay = type === 'Esai';
     const parsedPoint = isEssay ? 0 : parseRequiredPoint(point);
     if (!isEssay && (parsedPoint === null || parsedPoint <= 0)) {

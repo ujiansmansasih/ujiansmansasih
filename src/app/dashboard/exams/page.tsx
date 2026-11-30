@@ -2,9 +2,10 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { SessionUser, Exam, Question, ShuffleConfig } from '@/types';
+import { SessionUser, Exam, Question, ShuffleConfig, JodohPair } from '@/types';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
 import { extractJenjangKelas } from '@/lib/class-utils';
+import { useAutoLogoutPause } from '@/components/session-auto-logout';
 
 type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
 
@@ -198,6 +199,8 @@ export default function ExamsPage() {
   // Modal Import dari Bank Soal
   const [showImportBankModal, setShowImportBankModal] = useState(false);
   const [bankQuestions, setBankQuestions] = useState<BankQuestionItem[]>([]);
+
+  useAutoLogoutPause(showQModal || showExamModal || showImportBankModal);
   const [loadingBank, setLoadingBank] = useState(false);
   const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
   const [importMode, setImportMode] = useState<'append' | 'replace'>('replace');
@@ -804,12 +807,39 @@ export default function ExamsPage() {
   async function saveQuestion() {
     const s = getSession();
     if (!s || !activeExamId) return;
+    if (!String(qForm.content || '').trim() && !String(qForm.image_url || '').trim()) {
+      alert('Isi soal atau gambar soal wajib diisi.');
+      return;
+    }
     const isEssay = qForm.type === 'Esai';
     const parsedPoint = isEssay ? 0 : parseFloat(String(qForm.point || '').replace(',', '.'));
     if (!isEssay && (!Number.isFinite(parsedPoint) || parsedPoint <= 0)) {
       alert('Bobot nilai wajib diisi dan harus lebih dari 0.');
       return;
     }
+
+    let normalizedOptions: Question['options'] = [];
+    if (qForm.type === 'JODOH') {
+      const pairs = Array.isArray(qForm.options)
+        ? (qForm.options as JodohPair[]).filter((p) => p && (String(p.q || '').trim() || String(p.a || '').trim()))
+        : [];
+      const completePairs = pairs.filter((p) => String(p.q || '').trim() && String(p.a || '').trim());
+      if (completePairs.length < 2) {
+        alert('Soal Menjodohkan minimal berisi 2 pasangan yang terisi lengkap.');
+        return;
+      }
+      normalizedOptions = completePairs;
+    } else if (qForm.type !== 'Esai') {
+      normalizedOptions = Array.isArray(qForm.options)
+        ? (qForm.options as unknown[]).map((o) => String(o ?? '').trim()).filter(Boolean)
+        : [];
+    }
+
+    const sanitizedQForm = {
+      ...qForm,
+      options: normalizedOptions,
+      point: parsedPoint,
+    };
 
     const examClasses = String(activeExam?.kelas || '')
       .split(',')
@@ -826,10 +856,7 @@ export default function ExamsPage() {
           sourceExamId: activeExamId,
           forkClass: forkTargetClass,
           questionId: editQ ? (editQ as Question).question_id : undefined,
-          questionData: {
-            ...qForm,
-            point: parsedPoint,
-          },
+          questionData: sanitizedQForm,
         };
         const res = await fetch('/api/exams/fork-question', {
           method: 'POST',
@@ -857,21 +884,30 @@ export default function ExamsPage() {
     }
 
     setSaving(true);
-    const payload = {
-      userID: s.userID,
-      token: s.token,
-      examId: activeExamId,
-      ...qForm,
-      point: parsedPoint,
-      questionId: editQ ? (editQ as Question).question_id : undefined,
-    };
-    const res = await fetch('/api/questions', {
-      method: editQ ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (data.success) {
+    try {
+      const payload = {
+        userID: s.userID,
+        token: s.token,
+        examId: activeExamId,
+        ...sanitizedQForm,
+        questionId: editQ ? (editQ as Question).question_id : undefined,
+      };
+      const res = await fetch('/api/questions', {
+        method: editQ ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      let data: { success?: boolean; message?: string } | null = null;
+      try {
+        data = (await res.json()) as { success?: boolean; message?: string };
+      } catch {
+        data = null;
+      }
+      if (!res.ok || !data?.success) {
+        alert(data?.message || `Gagal menyimpan soal (${res.status}).`);
+        return;
+      }
+
       if (syncTargetClasses.length > 0) {
         try {
           const syncRes = await fetch('/api/questions/sync-classes', {
@@ -884,10 +920,7 @@ export default function ExamsPage() {
               questionId: editQ ? (editQ as Question).question_id : undefined,
               targetClasses: syncTargetClasses,
               oldContent: editQ ? (editQ as Question).content : undefined,
-              questionData: {
-                ...qForm,
-                point: parsedPoint,
-              },
+              questionData: sanitizedQForm,
             }),
           });
           const syncData = await syncRes.json();
@@ -901,10 +934,11 @@ export default function ExamsPage() {
       setShowQModal(false);
       loadQuestions(activeExamId, s);
       await loadExams(s);
-    } else {
-      alert(data.message);
+    } catch (e) {
+      alert('Terjadi kesalahan saat menyimpan soal: ' + String(e));
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }
 
   async function deleteQuestion(questionId: string) {
@@ -2086,7 +2120,25 @@ export default function ExamsPage() {
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Tipe Soal</label>
                   <select
                     value={qForm.type}
-                    onChange={(e) => setQForm((f) => ({ ...f, type: e.target.value as Question['type'] }))}
+                    onChange={(e) => {
+                      const nextType = e.target.value as Question['type'];
+                      setQForm((f) => {
+                        if (nextType === 'JODOH') {
+                          const hasPairs =
+                            Array.isArray(f.options) &&
+                            (f.options as unknown[]).some((item) => item && typeof item === 'object');
+                          return {
+                            ...f,
+                            type: nextType,
+                            options: hasPairs ? f.options : [{ q: '', a: '' }, { q: '', a: '' }],
+                          };
+                        }
+                        const stringOpts = Array.isArray(f.options)
+                          ? (f.options as unknown[]).filter((item): item is string => typeof item === 'string')
+                          : [];
+                        return { ...f, type: nextType, options: stringOpts };
+                      });
+                    }}
                     className="input-modern"
                   >
                     <option value="PG">Pilihan Ganda</option>
@@ -2334,21 +2386,83 @@ export default function ExamsPage() {
                 );
               })()}
 
-              {(qForm.type === 'PG' || qForm.type === 'PG_KOMPLEKS') && (
+              {(qForm.type === 'PG' || qForm.type === 'PG_KOMPLEKS' || qForm.type === 'BS') && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">
-                    Opsi Jawaban <span className="text-slate-400 font-normal">(satu per baris)</span>
+                    {qForm.type === 'BS' ? 'Pernyataan Benar/Salah' : 'Opsi Jawaban'}{' '}
+                    <span className="text-slate-400 font-normal">(satu per baris)</span>
                   </label>
                   <textarea
                     value={Array.isArray(qForm.options) ? (qForm.options as string[]).join('\n') : ''}
                     onChange={(e) => setQForm((f) => ({ ...f, options: e.target.value.split('\n') }))}
                     rows={4}
                     className="w-full input-modern resize-y"
-                    placeholder={'Opsi A\nOpsi B\nOpsi C\nOpsi D\nOpsi E'}
+                    placeholder={qForm.type === 'BS' ? 'Pernyataan 1\nPernyataan 2\nPernyataan 3' : 'Opsi A\nOpsi B\nOpsi C\nOpsi D\nOpsi E'}
                     style={{ userSelect: 'text' } as React.CSSProperties}
                   />
                 </div>
               )}
+              {qForm.type === 'JODOH' && (() => {
+                const pairs: JodohPair[] = Array.isArray(qForm.options) && (qForm.options as unknown[]).some((p) => p && typeof p === 'object')
+                  ? (qForm.options as JodohPair[])
+                  : [{ q: '', a: '' }, { q: '', a: '' }];
+                return (
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-sm font-semibold text-slate-600">
+                        Pasangan Soal <span className="text-slate-400 font-normal">(min. 2)</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setQForm((f) => ({ ...f, options: [...pairs, { q: '', a: '' }] }))}
+                        className="text-xs px-2.5 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold"
+                      >
+                        + Tambah Baris
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {pairs.map((pair, idx) => (
+                        <div key={idx} className="grid grid-cols-2 gap-2 items-center">
+                          <input
+                            type="text"
+                            value={String(pair.q || '')}
+                            onChange={(e) => {
+                              const next = pairs.map((p, i) => (i === idx ? { ...p, q: e.target.value } : p));
+                              setQForm((f) => ({ ...f, options: next }));
+                            }}
+                            className="input-modern text-sm"
+                            placeholder={`Pertanyaan ${idx + 1}`}
+                            style={{ userSelect: 'text' } as React.CSSProperties}
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={String(pair.a || '')}
+                              onChange={(e) => {
+                                const next = pairs.map((p, i) => (i === idx ? { ...p, a: e.target.value } : p));
+                                setQForm((f) => ({ ...f, options: next }));
+                              }}
+                              className="input-modern text-sm flex-1"
+                              placeholder={`Jawaban ${idx + 1}`}
+                              style={{ userSelect: 'text' } as React.CSSProperties}
+                            />
+                            {pairs.length > 2 && (
+                              <button
+                                type="button"
+                                onClick={() => setQForm((f) => ({ ...f, options: pairs.filter((_, i) => i !== idx) }))}
+                                className="px-2 py-1 rounded-lg text-red-500 hover:bg-red-50 text-xs"
+                                title="Hapus baris"
+                              >
+                                <i className="fas fa-times" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
               {(qForm.type === 'PG' || qForm.type === 'PG_KOMPLEKS' || qForm.type === 'BS') && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Kunci Jawaban</label>
@@ -2373,12 +2487,14 @@ export default function ExamsPage() {
             </div>
             <div className="flex gap-3 mt-6">
               <button
+                type="button"
                 onClick={() => setShowQModal(false)}
                 className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 transition-colors"
               >
                 Batal
               </button>
               <button
+                type="button"
                 onClick={saveQuestion}
                 disabled={saving}
                 className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2"

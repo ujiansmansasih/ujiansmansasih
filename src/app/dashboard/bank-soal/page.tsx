@@ -2,9 +2,10 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { SessionUser } from '@/types';
-import { parseGuruScopes } from '@/lib/guru-scope';
+import { canGuruAccessScope, parseGuruScopes } from '@/lib/guru-scope';
 import { buildClassOptionsWithJenjang, isJenjangClass, extractJenjangKelas } from '@/lib/class-utils';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
+import { useAutoLogoutPause } from '@/components/session-auto-logout';
 import {
   getJenisUjianShortLabel,
   resolveActiveJenisUjian,
@@ -442,6 +443,14 @@ export default function BankSoalPage() {
   const [downloadingWord, setDownloadingWord] = useState<string | null>(null); // mapel yg sedang didownload
   const isAdmin = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
 
+  useAutoLogoutPause(showModal || showImportSoal);
+
+  const modalAvailableClasses = useMemo(() => {
+    if (!session || session.role !== 'Guru' || !form.subject) return listKelas;
+    const scoped = listKelas.filter((k) => canGuruAccessScope(session.kelas || '', form.subject, k));
+    return scoped.length > 0 ? scoped : listKelas;
+  }, [session, form.subject, listKelas]);
+
   const loadQuestions = useCallback(async (
     s: SessionUser,
     subject: string,
@@ -725,28 +734,45 @@ export default function BankSoalPage() {
   }
 
   async function saveToQuestionBankWithRetry(payload: Record<string, unknown>, method: 'POST' | 'PUT') {
+    let lastMessage = 'Gagal menyimpan. Coba ulangi lagi.';
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const res = await fetch('/api/question-bank', {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (data.success) return data;
+      try {
+        const res = await fetch('/api/question-bank', {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        let data: { success?: boolean; message?: string } | null = null;
+        try {
+          data = (await res.json()) as { success?: boolean; message?: string };
+        } catch {
+          data = null;
+        }
+        if (data?.success) return data;
 
-      const msg = String(data.message || '').toLowerCase();
-      const shouldRetry = msg.includes('sesi tidak valid') || msg.includes('akses ditolak');
-      if (attempt < 2 && shouldRetry) {
-        await new Promise(r => setTimeout(r, 260));
-        continue;
+        const msgText = String(data?.message || (!res.ok ? `HTTP ${res.status}` : 'Gagal menyimpan.'));
+        lastMessage = msgText;
+        const msg = msgText.toLowerCase();
+        const shouldRetry = res.status >= 500 || msg.includes('sesi tidak valid') || msg.includes('akses ditolak');
+        if (attempt < 2 && shouldRetry) {
+          await new Promise(r => setTimeout(r, 260));
+          continue;
+        }
+        return data || { success: false, message: msgText };
+      } catch (err) {
+        lastMessage = `Gangguan koneksi saat menyimpan (${String(err)}).`;
+        if (attempt < 2) {
+          await new Promise(r => setTimeout(r, 260));
+          continue;
+        }
       }
-      return data;
     }
-    return { success: false, message: 'Gagal menyimpan. Coba ulangi lagi.' };
+    return { success: false, message: lastMessage };
   }
 
   async function save() {
     if (!session) return;
+    if (!form.subject.trim()) { alert('Pilih mata pelajaran terlebih dahulu.'); return; }
     if (!form.content.trim()) { alert('Isi soal wajib diisi.'); return; }
     const isEssay = form.type === 'Esai';
     const parsedPoint = isEssay ? 0 : parseFloat(String(form.point || '').replace(',', '.'));
@@ -756,7 +782,6 @@ export default function BankSoalPage() {
     }
     const isBulkMode = bulkEditIds.length > 0;
     if (form.kelasList.length === 0) { alert('Pilih minimal satu kelas.'); return; }
-    setSaving(true);
 
     let parsedOptions: unknown = [];
     let correctValue = form.correct;
@@ -766,7 +791,6 @@ export default function BankSoalPage() {
         const statements = parsedOptions as string[];
         if (statements.length < 2) {
           alert('Soal Benar/Salah minimal berisi 2 pernyataan.');
-          setSaving(false);
           return;
         }
 
@@ -776,7 +800,6 @@ export default function BankSoalPage() {
         if (missing.length > 0) {
           const nomor = missing.map(i => i + 1).join(', ');
           alert(`Pilih kunci Benar/Salah untuk pernyataan nomor: ${nomor}`);
-          setSaving(false);
           return;
         }
 
@@ -790,71 +813,75 @@ export default function BankSoalPage() {
       parsedOptions = jodohPairs.filter(p => p.q.trim() && p.a.trim());
       if ((parsedOptions as Array<{ q: string; a: string }>).length < 2) {
         alert('Minimal 2 pasangan harus diisi.');
-        setSaving(false);
         return;
       }
     }
 
     const tagsArr = form.tags.split(',').map(t => t.trim()).filter(Boolean);
-
-    if (isBulkMode) {
-      const payload = {
-        userID: session.userID,
-        token: session.token,
-        bankIds: bulkEditIds,
-        preserveKelas: true,
-        subject: form.subject,
-        kelas: form.kelasList.join(','),
-        type: form.type,
-        content: form.content,
-        image: form.image,
-        options: parsedOptions,
-        correct: correctValue,
-        isRequired: form.isRequired,
-        point: parsedPoint,
-        tags: tagsArr,
-      };
-      const data = await saveToQuestionBankWithRetry(payload, 'PUT');
-      if (!data.success) { alert(data.message); setSaving(false); return; }
-      alert(`Berhasil update massal ${bulkEditIds.length} soal.`);
-    } else if (editQ) {
-      const isForking = bankForkMode === 'FORK' && Boolean(bankForkTargetClass);
-      const payload = {
-        userID: session.userID,
-        token: session.token,
-        bankId: editQ.bank_id,
-        forkClass: isForking ? bankForkTargetClass : undefined,
-        targetKelasList: isForking ? undefined : form.kelasList,
-        oldContent: editQ.content,
-        subject: form.subject,
-        kelas: isForking ? bankForkTargetClass : (form.kelasList[0] || String(editQ.kelas || '')),
-        type: form.type,
-        content: form.content,
-        image: form.image,
-        options: parsedOptions,
-        correct: correctValue,
-        isRequired: form.isRequired,
-        point: parsedPoint,
-        tags: tagsArr,
-      };
-      const data = await saveToQuestionBankWithRetry(payload, 'PUT');
-      if (!data.success) { alert(data.message); setSaving(false); return; }
-      if (data.message) {
-        alert(data.message);
+    setSaving(true);
+    try {
+      if (isBulkMode) {
+        const payload = {
+          userID: session.userID,
+          token: session.token,
+          bankIds: bulkEditIds,
+          preserveKelas: true,
+          subject: form.subject,
+          kelas: form.kelasList.join(','),
+          type: form.type,
+          content: form.content,
+          image: form.image,
+          options: parsedOptions,
+          correct: correctValue,
+          isRequired: form.isRequired,
+          point: parsedPoint,
+          tags: tagsArr,
+        };
+        const data = await saveToQuestionBankWithRetry(payload, 'PUT');
+        if (!data.success) { alert(data.message); return; }
+        alert(`Berhasil update massal ${bulkEditIds.length} soal.`);
+      } else if (editQ) {
+        const isForking = bankForkMode === 'FORK' && Boolean(bankForkTargetClass);
+        const payload = {
+          userID: session.userID,
+          token: session.token,
+          bankId: editQ.bank_id,
+          forkClass: isForking ? bankForkTargetClass : undefined,
+          targetKelasList: isForking ? undefined : form.kelasList,
+          oldContent: editQ.content,
+          subject: form.subject,
+          kelas: isForking ? bankForkTargetClass : (form.kelasList[0] || String(editQ.kelas || '')),
+          type: form.type,
+          content: form.content,
+          image: form.image,
+          options: parsedOptions,
+          correct: correctValue,
+          isRequired: form.isRequired,
+          point: parsedPoint,
+          tags: tagsArr,
+        };
+        const data = await saveToQuestionBankWithRetry(payload, 'PUT');
+        if (!data.success) { alert(data.message); return; }
+        if (data.message) {
+          alert(data.message);
+        }
+      } else {
+        for (const kelas of form.kelasList) {
+          const payload = { userID: session.userID, token: session.token, subject: form.subject, kelas, type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: parsedPoint, tags: tagsArr };
+          const data = await saveToQuestionBankWithRetry(payload, 'POST');
+          if (!data.success) { alert(`Gagal simpan kelas ${kelas}: ${data.message}`); return; }
+          await new Promise(r => setTimeout(r, 15));
+        }
       }
-    } else {
-      for (const kelas of form.kelasList) {
-        const payload = { userID: session.userID, token: session.token, subject: form.subject, kelas, type: form.type, content: form.content, image: form.image, options: parsedOptions, correct: correctValue, isRequired: form.isRequired, point: parsedPoint, tags: tagsArr };
-        const data = await saveToQuestionBankWithRetry(payload, 'POST');
-        if (!data.success) { alert(`Gagal simpan kelas ${kelas}: ${data.message}`); setSaving(false); return; }
-        await new Promise(r => setTimeout(r, 15));
-      }
+      setShowModal(false);
+      setBulkEditIds([]);
+      setSelectedIds(new Set());
+      void loadQuestions(session, filterSubject, filterKelas, filterType);
+    } catch (err) {
+      alert('Terjadi kesalahan saat menyimpan soal: ' + String(err));
+    } finally {
+      setSaving(false);
     }
-    setShowModal(false);
-    setBulkEditIds([]);
-    setSelectedIds(new Set());
-    loadQuestions(session, filterSubject, filterKelas, filterType);
-    setSaving(false);
   }
 
   function openCloneQModal(q: BankQuestion) {
@@ -2760,7 +2787,20 @@ export default function BankSoalPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
-                  <select value={form.subject} onChange={e => setForm(f => ({ ...f, subject: e.target.value }))} className="input-modern">
+                  <select
+                    value={form.subject}
+                    onChange={e => {
+                      const nextSubj = e.target.value;
+                      setForm(f => {
+                        if (session?.role === 'Guru' && !bulkEditIds.length) {
+                          const allowed = f.kelasList.filter((k) => canGuruAccessScope(session.kelas || '', nextSubj, k));
+                          return { ...f, subject: nextSubj, kelasList: allowed };
+                        }
+                        return { ...f, subject: nextSubj };
+                      });
+                    }}
+                    className="input-modern"
+                  >
                     {listMapel.map(m => <option key={m} value={m}>{m}</option>)}
                   </select>
                 </div>
@@ -2789,7 +2829,7 @@ export default function BankSoalPage() {
                     <button
                       type="button"
                       disabled={isBulkEdit}
-                      onClick={() => setForm(f => ({ ...f, kelasList: [...listKelas] }))}
+                      onClick={() => setForm(f => ({ ...f, kelasList: [...modalAvailableClasses] }))}
                       className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
                       Pilih Semua
                     </button>
@@ -2803,7 +2843,7 @@ export default function BankSoalPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  {listKelas.map(k => {
+                  {modalAvailableClasses.map(k => {
                     const checked = form.kelasList.includes(k);
                     return (
                       <label key={k} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 transition-all text-sm font-semibold select-none ${isBulkEdit ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${checked ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300'}`}>
@@ -3132,8 +3172,8 @@ export default function BankSoalPage() {
             </div>
 
             <div className="flex gap-3 mt-6">
-              <button onClick={() => { setShowModal(false); setBulkEditIds([]); }} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
-              <button onClick={save} disabled={saving} className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
+              <button type="button" onClick={() => { setShowModal(false); setBulkEditIds([]); }} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
+              <button type="button" onClick={save} disabled={saving} className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
                 {saving ? <><i className="fas fa-circle-notch fa-spin" /> Menyimpan...</> : <><i className="fas fa-save" /> {isBulkEdit ? 'Simpan Perubahan Massal' : 'Simpan ke Bank'}</>}
               </button>
             </div>

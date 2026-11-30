@@ -1,5 +1,5 @@
 // src/app/api/question-bank/route.ts
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope, filterRowsByGuruScope, parseGuruScopes } from '@/lib/guru-scope';
@@ -11,8 +11,23 @@ import {
   removeWorkflowMetaTags,
 } from '@/lib/question-workflow';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
-import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
+import { invalidateKisiSyncThrottle, syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
 import { fetchAllRows } from '@/lib/supabase-pagination';
+
+function scheduleKisiSync(options: {
+  subject?: string;
+  jenisUjian?: string;
+  fallbackUserId?: string;
+}) {
+  invalidateKisiSyncThrottle();
+  after(async () => {
+    try {
+      await syncBankQuestionsToKisiKisi(options);
+    } catch (syncErr) {
+      console.error('[question-bank] background kisi sync error:', syncErr);
+    }
+  });
+}
 
 // Helper verifikasi session
 async function verifySession(userID: string, token: string) {
@@ -199,7 +214,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Gagal menyimpan: ' + error.message });
     }
 
-    await syncBankQuestionsToKisiKisi({
+    scheduleKisiSync({
       subject,
       jenisUjian: activeJenisUjian,
       fallbackUserId: user.user_id,
@@ -322,7 +337,7 @@ export async function PUT(request: NextRequest) {
         }
       }
 
-      await syncBankQuestionsToKisiKisi({
+      scheduleKisiSync({
         subject: subject || undefined,
         fallbackUserId: user.user_id,
       });
@@ -385,6 +400,7 @@ export async function PUT(request: NextRequest) {
         is_required: baseUpdate.is_required,
         point: baseUpdate.point,
         tags: baseUserTags,
+        created_by: existing.created_by || user.user_id,
         jenis_ujian: existing.jenis_ujian || activeJenisUjian,
       });
 
@@ -392,8 +408,8 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json({ success: false, message: 'Gagal membuat soal baru: ' + insertErr.message });
       }
 
-      await syncBankQuestionsToKisiKisi({
-        subject,
+      scheduleKisiSync({
+        subject: subject || existing.subject,
         fallbackUserId: user.user_id,
       });
 
@@ -463,15 +479,18 @@ export async function PUT(request: NextRequest) {
 
           if (matchedQuestionId) {
             // Otomatis gantikan soal lama di kelas tersebut
-            await supabaseAdmin
+            const { error: replaceErr } = await supabaseAdmin
               .from('question_bank')
               .update({ ...baseUpdate, kelas: otherClass, tags: baseUserTags })
               .eq('bank_id', matchedQuestionId);
+            if (replaceErr) {
+              return NextResponse.json({ success: false, message: `Gagal memperbarui kelas ${otherClass}: ${replaceErr.message}` });
+            }
             replacedCount++;
           } else {
             // Tambahkan soal baru jika kelas tersebut belum punya
             const newBankId = 'BNK-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
-            await supabaseAdmin.from('question_bank').insert({
+            const { error: addClassErr } = await supabaseAdmin.from('question_bank').insert({
               bank_id: newBankId,
               subject: subject || existing.subject,
               kelas: otherClass,
@@ -483,8 +502,12 @@ export async function PUT(request: NextRequest) {
               is_required: baseUpdate.is_required,
               point: baseUpdate.point,
               tags: baseUserTags,
+              created_by: existing.created_by || user.user_id,
               jenis_ujian: existing.jenis_ujian || activeJenisUjian,
             });
+            if (addClassErr) {
+              return NextResponse.json({ success: false, message: `Gagal menambah soal kelas ${otherClass}: ${addClassErr.message}` });
+            }
             insertedCount++;
           }
         }
@@ -493,8 +516,8 @@ export async function PUT(request: NextRequest) {
           ? `Soal berhasil diperbarui untuk ${cleanTargetClasses.join(', ')}. Soal versi lama otomatis digantikan (${replacedCount} digantikan, ${insertedCount} baru).`
           : 'Soal berhasil diperbarui.';
 
-        await syncBankQuestionsToKisiKisi({
-          subject,
+        scheduleKisiSync({
+          subject: subject || existing.subject,
           fallbackUserId: user.user_id,
         });
 
@@ -512,8 +535,8 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Gagal update: ' + error.message });
     }
 
-    await syncBankQuestionsToKisiKisi({
-      subject,
+    scheduleKisiSync({
+      subject: subject || existing.subject,
       fallbackUserId: user.user_id,
     });
 
