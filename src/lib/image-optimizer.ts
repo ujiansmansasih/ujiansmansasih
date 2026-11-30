@@ -131,19 +131,19 @@ export async function optimizeUploadedImage(
 
         const output = preset.format === 'png'
           ? await resized
-              .png({
-                compressionLevel: 9,
-                palette: true,
-                quality,
-                effort: 10,
-              })
-              .toBuffer()
+            .png({
+              compressionLevel: 9,
+              palette: true,
+              quality,
+              effort: 10,
+            })
+            .toBuffer()
           : await resized
-              .webp({
-                quality,
-                effort: 5,
-              })
-              .toBuffer();
+            .webp({
+              quality,
+              effort: 5,
+            })
+            .toBuffer();
 
         if (output.length < bestSize) {
           bestBuffer = output;

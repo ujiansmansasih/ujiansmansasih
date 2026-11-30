@@ -419,11 +419,10 @@ export default function ConfigPage() {
                   exam_name: item.id,
                   nama_ujian: getJenisUjianShortLabel(item.id),
                 }))}
-                className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
-                  isSelected
-                    ? 'border-blue-600 bg-white shadow-sm shadow-blue-500/10 ring-1 ring-blue-500/20'
-                    : 'border-slate-200 bg-white/70 hover:border-blue-300 hover:bg-white text-slate-600'
-                }`}
+                className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${isSelected
+                  ? 'border-blue-600 bg-white shadow-sm shadow-blue-500/10 ring-1 ring-blue-500/20'
+                  : 'border-slate-200 bg-white/70 hover:border-blue-300 hover:bg-white text-slate-600'
+                  }`}
               >
                 <div className="flex items-start justify-between gap-2 mb-1.5">
                   <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
@@ -469,16 +468,14 @@ export default function ConfigPage() {
           <button
             type="button"
             onClick={() => setConfig(c => ({ ...c, get_started_theme: 'default' }))}
-            className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
-              (config.get_started_theme || 'default') === 'default'
-                ? 'border-indigo-600 bg-white shadow-sm shadow-indigo-500/10 ring-1 ring-indigo-500/20'
-                : 'border-slate-200 bg-white/70 hover:border-indigo-300 hover:bg-white text-slate-600'
-            }`}
+            className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${(config.get_started_theme || 'default') === 'default'
+              ? 'border-indigo-600 bg-white shadow-sm shadow-indigo-500/10 ring-1 ring-indigo-500/20'
+              : 'border-slate-200 bg-white/70 hover:border-indigo-300 hover:bg-white text-slate-600'
+              }`}
           >
             <div className="flex items-start justify-between gap-2 mb-1.5">
-              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                (config.get_started_theme || 'default') === 'default' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
-              }`}>
+              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${(config.get_started_theme || 'default') === 'default' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
+                }`}>
                 <i className="fas fa-desktop text-xs" />
               </div>
               {(config.get_started_theme || 'default') === 'default' && (
@@ -501,16 +498,14 @@ export default function ConfigPage() {
           <button
             type="button"
             onClick={() => setConfig(c => ({ ...c, get_started_theme: 'custom' }))}
-            className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${
-              config.get_started_theme === 'custom'
-                ? 'border-indigo-600 bg-white shadow-sm shadow-indigo-500/10 ring-1 ring-indigo-500/20'
-                : 'border-slate-200 bg-white/70 hover:border-indigo-300 hover:bg-white text-slate-600'
-            }`}
+            className={`text-left p-2.5 sm:p-3 rounded-xl border-2 transition-all relative flex flex-col justify-between ${config.get_started_theme === 'custom'
+              ? 'border-indigo-600 bg-white shadow-sm shadow-indigo-500/10 ring-1 ring-indigo-500/20'
+              : 'border-slate-200 bg-white/70 hover:border-indigo-300 hover:bg-white text-slate-600'
+              }`}
           >
             <div className="flex items-start justify-between gap-2 mb-1.5">
-              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                config.get_started_theme === 'custom' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
-              }`}>
+              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${config.get_started_theme === 'custom' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
+                }`}>
                 <i className="fas fa-image text-xs" />
               </div>
               {config.get_started_theme === 'custom' && (
@@ -676,11 +671,10 @@ export default function ConfigPage() {
             {[{ val: 'true', label: 'Ya, tampilkan' }, { val: 'false', label: 'Tidak, sembunyikan' }].map(opt => (
               <label
                 key={opt.val}
-                className={`flex items-center gap-2 cursor-pointer border rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
-                  config.show_exam_result === opt.val
-                    ? 'border-blue-300 bg-blue-50 text-blue-700'
-                    : 'border-slate-200 hover:bg-slate-50'
-                }`}
+                className={`flex items-center gap-2 cursor-pointer border rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${config.show_exam_result === opt.val
+                  ? 'border-blue-300 bg-blue-50 text-blue-700'
+                  : 'border-slate-200 hover:bg-slate-50'
+                  }`}
               >
                 <input
                   type="radio"
@@ -869,11 +863,10 @@ function AssetUploader({
         <img src={previewUrl || fallbackUrl} alt={title} className={`w-full ${previewClassName}`} />
       </div>
 
-      <label className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed text-xs font-semibold cursor-pointer transition-all ${
-        uploading
-          ? 'border-blue-300 bg-blue-50 text-blue-700'
-          : 'border-slate-300 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
-      }`}>
+      <label className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed text-xs font-semibold cursor-pointer transition-all ${uploading
+        ? 'border-blue-300 bg-blue-50 text-blue-700'
+        : 'border-slate-300 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
+        }`}>
         {uploading ? <><i className="fas fa-circle-notch fa-spin" /> Mengupload...</> : <><i className="fas fa-upload" /> Upload Gambar</>}
         <input
           type="file"
