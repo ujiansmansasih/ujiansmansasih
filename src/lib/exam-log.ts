@@ -8,6 +8,7 @@ export type ExamLogEventType =
   | 'VIOLATION_TAB_SWITCH'
   | 'VIOLATION_OTHER'
   | 'MONITOR_FORCE_SUBMIT'
+  | 'MONITOR_COMPLETE'
   | 'MONITOR_RESET'
   | 'SYSTEM_OTHER';
 

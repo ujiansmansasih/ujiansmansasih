@@ -102,6 +102,11 @@ export async function GET(request: NextRequest) {
         badgeColor = 'text-purple-700';
         badgeBg = 'bg-purple-50 border-purple-200';
         icon = 'fa-ban';
+      } else if (eventType === 'MONITOR_COMPLETE') {
+        title = 'Diselesaikan & Dinilai oleh Petugas';
+        badgeColor = 'text-emerald-700';
+        badgeBg = 'bg-emerald-50 border-emerald-200';
+        icon = 'fa-check-circle';
       } else if (eventType === 'EXAM_SUBMIT') {
         title = 'Ujian Selesai & Dikumpulkan';
         badgeColor = 'text-emerald-700';

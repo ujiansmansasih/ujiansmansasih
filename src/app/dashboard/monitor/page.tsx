@@ -94,6 +94,7 @@ export default function MonitorPage() {
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [loadingActiveSummary, setLoadingActiveSummary] = useState(false);
   const [resetting, setResetting]         = useState<string | null>(null);
+  const [completingBulk, setCompletingBulk] = useState(false);
   const [search, setSearch]               = useState('');
   const [filterStatus, setFilterStatus]   = useState('');
   const [filterKelas, setFilterKelas]     = useState('');
@@ -811,6 +812,89 @@ export default function MonitorPage() {
     setResetting(null);
   }
 
+  async function completeStudent(student: StudentStatus) {
+    if (!session || !student.response_id) return;
+    if (!confirm(
+      `Selesaikan & Nilai ujian untuk ${student.nama}?\n\n` +
+      'Status akan diubah menjadi Completed (bukan Curang) dan nilai dihitung otomatis dari jawaban terakhir yang tersimpan.\n\n' +
+      'Lanjutkan?'
+    )) return;
+
+    setResetting(student.response_id + '-complete');
+    try {
+      const res = await fetch('/api/monitor-complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          examId: student.exam_id,
+          responseId: student.response_id,
+          userId: student.user_id,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (session && selectedExam) await loadStudents(session, selectedExam);
+        if (session) await loadActiveSummary(session, exams, { silent: true });
+        if (data.message) alert(data.message);
+      } else {
+        alert('Gagal menyelesaikan ujian: ' + String(data.message || 'Error tidak diketahui'));
+      }
+    } catch {
+      alert('Terjadi kesalahan koneksi saat menyelesaikan & menilai ujian.');
+    } finally {
+      setResetting(null);
+    }
+  }
+
+  async function completeBulkStudents() {
+    if (!session || !selectedExam) return;
+    const targets = filteredInProgress;
+    if (targets.length === 0) {
+      alert('Tidak ada siswa berstatus Sedang Ujian (In Progress) pada daftar ini.');
+      return;
+    }
+
+    const scopeLabel = filterKelas ? `Kelas ${filterKelas}` : 'Semua Kelas';
+    const confirmMsg =
+      `Selesaikan & Nilai Massal (${targets.length} Siswa)?\n\n` +
+      `Ujian: ${selectedExam.subject}\n` +
+      `Cakupan: ${scopeLabel}${normalizedSearch ? ` (filter: "${search.trim()}")` : ''}\n\n` +
+      `• Seluruh ${targets.length} siswa berstatus In Progress akan diubah menjadi Completed (bukan Curang).\n` +
+      `• Nilai dihitung otomatis dari jawaban terakhir yang tersimpan di server.\n` +
+      `• Siswa yang sudah Completed atau Curang tidak terpengaruh.\n\n` +
+      `Lanjutkan proses sekarang?`;
+    if (!confirm(confirmMsg)) return;
+
+    setCompletingBulk(true);
+    try {
+      const res = await fetch('/api/monitor-complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          examId: selectedExam.exam_id,
+          bulk: true,
+          responseIds: targets.map((s) => s.response_id),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (session && selectedExam) await loadStudents(session, selectedExam);
+        if (session) await loadActiveSummary(session, exams, { silent: true });
+        alert(String(data.message || `Berhasil menyelesaikan ${targets.length} siswa.`));
+      } else {
+        alert('Gagal menyelesaikan massal: ' + String(data.message || 'Error tidak diketahui'));
+      }
+    } catch {
+      alert('Terjadi kesalahan koneksi saat memproses penyelesaian massal.');
+    } finally {
+      setCompletingBulk(false);
+    }
+  }
+
   const kelasOptions = useMemo(() => {
     const set = new Set(students.map((s) => s.kelas).filter(Boolean));
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
@@ -834,6 +918,11 @@ export default function MonitorPage() {
         return String(a.user_id || '').localeCompare(String(b.user_id || ''), 'id', { sensitivity: 'base' });
       });
   }, [students, normalizedSearch, filterStatus, filterKelas]);
+
+  const filteredInProgress = useMemo(
+    () => filtered.filter((s) => s.status === 'In Progress' && Boolean(s.response_id)),
+    [filtered]
+  );
 
   const stats = useMemo(() => ({
     total: students.length,
@@ -1395,6 +1484,22 @@ export default function MonitorPage() {
                     <i className="fas fa-file-excel text-xs" />
                     <span>Ekspor CSV ({filtered.length})</span>
                   </button>
+                  {filteredInProgress.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => { void completeBulkStudents(); }}
+                      disabled={Boolean(resetting) || completingBulk}
+                      className="h-8 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-all shadow-sm disabled:opacity-60 cursor-pointer"
+                      title="Selesaikan & nilai otomatis seluruh siswa In Progress pada daftar ini menjadi Completed (bukan Curang)"
+                    >
+                      <i className={`fas ${completingBulk ? 'fa-circle-notch fa-spin' : 'fa-check-double'} text-xs`} />
+                      <span>
+                        {completingBulk
+                          ? 'Memproses...'
+                          : `Selesaikan & Nilai (${filteredInProgress.length})`}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1417,8 +1522,10 @@ export default function MonitorPage() {
                           ? Math.round(((student.answers_count || 0) / student.total_questions) * 100)
                           : 0;
                         const isResetting =
+                          completingBulk ||
                           resetting === student.response_id ||
-                          resetting === student.response_id + '-submit';
+                          resetting === student.response_id + '-submit' ||
+                          resetting === student.response_id + '-complete';
                         const hasViolation = (student.violation_count || 0) > 0;
                         const isViolatingActive = hasViolation && student.status === 'In Progress';
 
@@ -1497,6 +1604,22 @@ export default function MonitorPage() {
                             </div>
 
                             <div className="flex flex-col sm:flex-row gap-2">
+                              {student.status === 'In Progress' && (
+                                <button
+                                  type="button"
+                                  onClick={() => { void completeStudent(student); }}
+                                  disabled={!!isResetting}
+                                  title="Selesaikan sesi secara sah (Completed) dan hitung nilai dari jawaban terakhir"
+                                  className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
+                                >
+                                  {resetting === student.response_id + '-complete' ? (
+                                    <i className="fas fa-circle-notch fa-spin" />
+                                  ) : (
+                                    <i className="fas fa-check-circle" />
+                                  )}
+                                  Selesai &amp; Nilai
+                                </button>
+                              )}
                               {(student.status === 'In Progress' || student.status === 'Curang') && (
                                 <button
                                   onClick={() => resetStudent(student)}
@@ -1553,8 +1676,10 @@ export default function MonitorPage() {
                               ? Math.round(((student.answers_count || 0) / student.total_questions) * 100)
                               : 0;
                             const isResetting =
+                              completingBulk ||
                               resetting === student.response_id ||
-                              resetting === student.response_id + '-submit';
+                              resetting === student.response_id + '-submit' ||
+                              resetting === student.response_id + '-complete';
                             const hasViolation = (student.violation_count || 0) > 0;
                             const isViolatingActive = hasViolation && student.status === 'In Progress';
 
@@ -1622,7 +1747,23 @@ export default function MonitorPage() {
                                   )}
                                 </td>
                                 <td>
-                                  <div className="flex items-center gap-1">
+                                  <div className="flex items-center gap-1 whitespace-nowrap">
+                                    {student.status === 'In Progress' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => { void completeStudent(student); }}
+                                        disabled={!!isResetting}
+                                        title="Selesaikan sesi secara sah (Completed) dan hitung nilai dari jawaban terakhir"
+                                        className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
+                                      >
+                                        {resetting === student.response_id + '-complete' ? (
+                                          <i className="fas fa-circle-notch fa-spin" />
+                                        ) : (
+                                          <i className="fas fa-check-circle" />
+                                        )}
+                                        Selesai &amp; Nilai
+                                      </button>
+                                    )}
                                     {(student.status === 'In Progress' || student.status === 'Curang') && (
                                       <button
                                         onClick={() => resetStudent(student)}
