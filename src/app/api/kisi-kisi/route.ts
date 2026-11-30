@@ -487,6 +487,9 @@ export async function POST(request: NextRequest) {
     if (!cleanSubject || !cleanKelas || !cleanTujuan || !cleanMateri || !cleanIndikator || !cleanSoal) {
       return NextResponse.json({ success: false, message: 'Subject, kelas, tujuan, materi, indikator, dan soal wajib diisi.' });
     }
+    if (cleanBentuk.toLowerCase() === 'esai' || cleanBentuk.toLowerCase() === 'essay') {
+      parsedBobot = 0;
+    }
     if (parsedBobot === null) {
       return NextResponse.json({ success: false, message: 'Bobot harus angka >= 0.' });
     }
@@ -635,6 +638,9 @@ export async function PUT(request: NextRequest) {
 
     if (!cleanSubject || !cleanKelas || !cleanTujuan || !cleanMateri || !cleanIndikator || !cleanSoal) {
       return NextResponse.json({ success: false, message: 'Subject, kelas, tujuan, materi, indikator, dan soal wajib diisi.' });
+    }
+    if (cleanBentuk.toLowerCase() === 'esai' || cleanBentuk.toLowerCase() === 'essay') {
+      parsedBobot = 0;
     }
     if (parsedBobot === null) {
       return NextResponse.json({ success: false, message: 'Bobot harus angka >= 0.' });

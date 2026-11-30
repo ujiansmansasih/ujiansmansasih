@@ -564,8 +564,13 @@ function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
 
 function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { data?: InsertPayload; error?: string; warning?: string } {
   const warnings: string[] = [];
-  const resolvedPoint = block.point && block.point > 0 ? block.point : DEFAULT_IMPORT_POINT;
-  if (!block.point || block.point <= 0) {
+  const isEssay = block.tipe === 'Esai';
+  const resolvedPoint = isEssay
+    ? 0
+    : block.point && block.point > 0
+      ? block.point
+      : DEFAULT_IMPORT_POINT;
+  if (!isEssay && (!block.point || block.point <= 0)) {
     warnings.push(`poin kosong, otomatis pakai default ${DEFAULT_IMPORT_POINT}`);
   }
 

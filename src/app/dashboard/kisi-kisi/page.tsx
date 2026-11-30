@@ -952,7 +952,7 @@ export default function KisiKisiPage() {
                 <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span><span className="font-semibold text-slate-700">Bentuk:</span> {form.bentukSoal || '-'}</span>
                   <span><span className="font-semibold text-slate-700">Nomor:</span> {form.nomorSoal || '-'}</span>
-                  <span><span className="font-semibold text-slate-700">Bobot:</span> {form.bobot || '0'}</span>
+                  <span><span className="font-semibold text-slate-700">Bobot:</span> {form.bentukSoal === 'Esai' ? 'Manual (Tanpa Bobot)' : (form.bobot || '0')}</span>
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Soal (Otomatis)</label>
@@ -991,7 +991,14 @@ export default function KisiKisiPage() {
                   <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Bentuk Soal</label>
                   <select
                     value={form.bentukSoal}
-                    onChange={e => setForm(prev => ({ ...prev, bentukSoal: e.target.value }))}
+                    onChange={e => {
+                      const nextType = e.target.value;
+                      setForm(prev => ({
+                        ...prev,
+                        bentukSoal: nextType,
+                        bobot: nextType === 'Esai' ? '0' : prev.bobot,
+                      }));
+                    }}
                     className="input-modern h-8 py-1 text-xs"
                   >
                     {['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'].map(type => <option key={type} value={type}>{type}</option>)}
@@ -1009,14 +1016,18 @@ export default function KisiKisiPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">Bobot</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
+                    Bobot {form.bentukSoal === 'Esai' && <span className="text-amber-600 font-normal">(nilai manual)</span>}
+                  </label>
                   <input
                     type="number"
                     min="0"
                     step="0.5"
-                    value={form.bobot}
+                    disabled={form.bentukSoal === 'Esai'}
+                    value={form.bentukSoal === 'Esai' ? '' : form.bobot}
                     onChange={e => setForm(prev => ({ ...prev, bobot: e.target.value }))}
-                    className="input-modern h-8 py-1 text-xs"
+                    placeholder={form.bentukSoal === 'Esai' ? 'Esai: dinilai manual' : '0'}
+                    className={`input-modern h-8 py-1 text-xs ${form.bentukSoal === 'Esai' ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''}`}
                   />
                 </div>
                 <div>
@@ -1182,7 +1193,7 @@ export default function KisiKisiPage() {
                     <td>{item.level_kognitif}</td>
                     <td>{item.bentuk_soal}</td>
                     <td>{item.nomor_soal || '-'}</td>
-                    <td>{item.bobot ?? 0}</td>
+                    <td>{item.bentuk_soal === 'Esai' ? 'Manual' : (item.bobot ?? 0)}</td>
                     <td>{item.created_by_name || item.created_by || '-'}</td>
                     {!isKepalaSekolah && (
                       <td>

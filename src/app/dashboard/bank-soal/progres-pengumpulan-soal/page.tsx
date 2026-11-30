@@ -363,7 +363,7 @@ export default function ProgresPengumpulanSoalPage() {
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Pantau progres poin bank soal aktif per mapel dan kelas (target {TARGET_POINT_PER_CLASS} poin/kelas).
+              Pantau progres poin bank soal aktif per mapel dan kelas (target {TARGET_POINT_PER_CLASS} poin/kelas untuk 4 tipe soal selain Esai; Esai dikoreksi &amp; dinilai manual).
             </p>
           </div>
           <div className="flex items-center gap-1.5">

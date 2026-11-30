@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
         options: q.options || [],
         correct_answer: q.correct_answer || '',
         is_required: q.is_required !== false,
-        point: q.point || 1,
+        point: q.type === 'Esai' ? 0 : (q.point || 1),
       }));
 
       const { error: insertQError } = await supabaseAdmin.from('questions').insert(newQuestions);

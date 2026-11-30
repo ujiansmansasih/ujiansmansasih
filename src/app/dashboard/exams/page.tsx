@@ -1965,9 +1965,15 @@ export default function ExamsPage() {
                               Kelas {bq.kelas}
                             </span>
                           )}
-                          <span className="text-[11px] text-amber-600 font-semibold">
-                            {bq.point || 1} Poin
-                          </span>
+                          {bq.type === 'Esai' ? (
+                            <span className="text-[11px] text-slate-400 font-semibold bg-slate-100 px-1.5 py-0.5 rounded">
+                              Manual
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-amber-600 font-semibold">
+                              {bq.point || 1} Poin
+                            </span>
+                          )}
                         </div>
                         <p
                           className="text-xs text-slate-700 line-clamp-2 leading-relaxed"

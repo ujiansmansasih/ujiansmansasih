@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
         options: bq.options,
         correct_answer: bq.correct_answer,
         is_required: bq.is_required,
-        point: bq.point,
+        point: String(bq.type || '').trim().toLowerCase() === 'esai' || String(bq.type || '').trim().toLowerCase() === 'essay' ? 0 : bq.point,
       });
 
       if (!error) imported++;

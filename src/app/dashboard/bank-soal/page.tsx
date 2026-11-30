@@ -2265,7 +2265,7 @@ export default function BankSoalPage() {
                               : 'bg-amber-50 border-amber-300 text-amber-700'
                           }`}
                         >
-                          {mapel}: {total}/{target} {isComplete ? '✓' : ''}
+                          {appliedFilterType === 'Esai' ? `${mapel}: Manual` : `${mapel}: ${total}/${target} ${isComplete ? '✓' : ''}`}
                         </span>
                       );
                     })}
@@ -2301,16 +2301,22 @@ export default function BankSoalPage() {
                             : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
                         <i className={`fas ${isComplete ? (isOver ? 'fa-check-double text-emerald-600' : 'fa-check-circle text-emerald-600') : 'fa-clock text-amber-500'}`} />
                         <span>{mapel}</span>
-                        <span className="font-bold">{total} / {target} poin</span>
-                        {total === target && <span className="text-emerald-600 font-bold">Lengkap</span>}
-                        {isOver && <span className="text-emerald-700 font-bold">Tuntas ({total} Poin)</span>}
-                        {total < target && <span className="opacity-80">Kurang {Math.round(target - total)} poin</span>}
+                        {appliedFilterType === 'Esai' ? (
+                          <span className="font-bold text-slate-600">Esai (Nilai Manual)</span>
+                        ) : (
+                          <>
+                            <span className="font-bold">{total} / {target} poin</span>
+                            {total === target && <span className="text-emerald-600 font-bold">Lengkap</span>}
+                            {isOver && <span className="text-emerald-700 font-bold">Tuntas ({total} Poin)</span>}
+                            {total < target && <span className="opacity-80">Kurang {Math.round(target - total)} poin</span>}
+                          </>
+                        )}
                       </div>
                     );
                   })}
                 </div>
                 <div className="text-[11px] text-slate-500">
-                  Target poin adalah 100 poin per kelas (total target otomatis menyesuaikan jumlah kelas yang terfilter/terdata).
+                  Target poin adalah 100 poin per kelas hanya untuk 4 tipe soal selain Esai (PG, PG Kompleks, Benar/Salah, Menjodohkan). Soal Esai dikoreksi &amp; dinilai manual tanpa bobot poin.
                 </div>
               </div>
             )}
@@ -2389,8 +2395,8 @@ export default function BankSoalPage() {
                         const isComplete = total >= target;
                         return (
                           <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full shadow-2xs
-                            ${isComplete ? 'bg-emerald-500 text-white' : total > 0 ? 'bg-amber-500 text-white' : 'bg-slate-400 text-white'}`}>
-                            {total}/{target}p {isComplete ? '✓' : ''}
+                            ${appliedFilterType === 'Esai' ? 'bg-slate-500 text-white' : isComplete ? 'bg-emerald-500 text-white' : total > 0 ? 'bg-amber-500 text-white' : 'bg-slate-400 text-white'}`}>
+                            {appliedFilterType === 'Esai' ? 'Manual' : `${total}/${target}p ${isComplete ? '✓' : ''}`}
                           </span>
                         );
                       })()}
@@ -3771,7 +3777,7 @@ export default function BankSoalPage() {
                           <div key={i} className="border border-slate-200 rounded-md p-2">
                             <div className="flex items-center justify-between gap-2 mb-1">
                               <p className="text-xs font-semibold text-slate-700">
-                                #{detail.nomor} [{detail.tipe}] {detail.point ? `${detail.point} poin` : '-'}
+                                #{detail.nomor} [{detail.tipe}] {detail.tipe === 'Esai' ? 'Manual (Tanpa Bobot)' : detail.point ? `${detail.point} poin` : '-'}
                               </p>
                               <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${statusInfo.className}`}>
                                 {statusInfo.label}
@@ -3787,7 +3793,7 @@ export default function BankSoalPage() {
                     <div className="bg-white rounded-lg p-2 max-h-24 overflow-y-auto space-y-1">
                       {importSoalResult.preview.slice(0, 5).map((p, i) => (
                         <p key={i} className="text-xs text-slate-600">
-                          #{p.nomor} [{p.tipe}] {p.point ? `${p.point} poin` : '-'} - {p.content}
+                          #{p.nomor} [{p.tipe}] {p.tipe === 'Esai' ? 'Manual' : p.point ? `${p.point} poin` : '-'} - {p.content}
                         </p>
                       ))}
                     </div>
@@ -3866,7 +3872,7 @@ export default function BankSoalPage() {
                           <div key={i} className="border border-slate-200 rounded-md p-2">
                             <div className="flex items-center justify-between gap-2 mb-1">
                               <p className="text-xs font-semibold text-slate-700">
-                                #{detail.nomor} [{detail.tipe}] {detail.point ? `${detail.point} poin` : '-'}
+                                #{detail.nomor} [{detail.tipe}] {detail.tipe === 'Esai' ? 'Manual (Tanpa Bobot)' : detail.point ? `${detail.point} poin` : '-'}
                               </p>
                               <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${statusInfo.className}`}>
                                 {statusInfo.label}
@@ -4100,7 +4106,11 @@ export default function BankSoalPage() {
                             {TYPE_LABELS[q.type] || q.type}
                           </span>
                           <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded">Kelas {q.kelas}</span>
-                          <span className="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded">{q.point} poin</span>
+                          {q.type === 'Esai' ? (
+                            <span className="text-xs text-slate-500 font-semibold bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">Manual (Koreksi Guru)</span>
+                          ) : (
+                            <span className="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded">{q.point} poin</span>
+                          )}
                         </div>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -4585,7 +4595,11 @@ export default function BankSoalPage() {
             <div className="flex items-center gap-2 flex-wrap">
               <span className={`badge ${TYPE_COLORS[previewQ.type]}`}>{TYPE_LABELS[previewQ.type]}</span>
               <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded">{previewQ.subject} • Kelas {previewQ.kelas}</span>
-              <span className="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded">{previewQ.point} poin</span>
+              {previewQ.type === 'Esai' ? (
+                <span className="text-xs text-slate-500 font-semibold bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">Manual (Koreksi Guru)</span>
+              ) : (
+                <span className="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded">{previewQ.point} poin</span>
+              )}
             </div>
             <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl question-content whitespace-pre-line" dangerouslySetInnerHTML={{ __html: previewQ.content }} />
             {previewQ.image_url && (
