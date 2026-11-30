@@ -9,6 +9,7 @@ import { isMissingRpcError } from '@/lib/supabase-pagination';
 export const ONLINE_WINDOW_SECONDS = 180; // 3 menit (menjangkau heartbeat ujian 90-120 dtk + jitter)
 const PRESENCE_WRITE_THROTTLE_MS = 30_000;
 const PRESENCE_MAX_TRACKED_KEYS = 1000;
+const PRESENCE_MISSING_RETRY_MS = 60_000;
 
 type ThrottleEntry = {
   signature: string;
@@ -16,7 +17,7 @@ type ThrottleEntry = {
 };
 
 const writeThrottleMap = new Map<string, ThrottleEntry>();
-let presenceFeatureMissing = false;
+let presenceMissingRetryAtMs = 0;
 
 export type TouchPresenceParams = {
   userId: string;
@@ -114,7 +115,8 @@ function pruneLocalThrottleMap(now: number): void {
 
 export async function touchUserPresence(params: TouchPresenceParams): Promise<void> {
   const userId = String(params.userId || '').trim();
-  if (!userId || presenceFeatureMissing) return;
+  const now = Date.now();
+  if (!userId || now < presenceMissingRetryAtMs) return;
 
   const activity = resolveActivityLabel(params.currentPath, params.activity);
   const currentPath = String(params.currentPath || '').trim().slice(0, 120);
@@ -122,7 +124,6 @@ export async function touchUserPresence(params: TouchPresenceParams): Promise<vo
   const examSubject = String(params.examSubject || '').trim().slice(0, 120);
   const deviceLabel = String(params.deviceLabel || '').trim().slice(0, 60);
   const signature = `${activity}|${currentPath}|${examId}|${examSubject}`;
-  const now = Date.now();
 
   if (!params.force) {
     const prev = writeThrottleMap.get(userId);
@@ -149,10 +150,11 @@ export async function touchUserPresence(params: TouchPresenceParams): Promise<vo
 
     if (error) {
       if (isMissingPresenceRelationError(error)) {
-        presenceFeatureMissing = true;
+        presenceMissingRetryAtMs = Date.now() + PRESENCE_MISSING_RETRY_MS;
       }
       writeThrottleMap.delete(userId);
     } else {
+      presenceMissingRetryAtMs = 0;
       invalidateOnlinePresenceCache();
     }
   } catch {
@@ -168,7 +170,7 @@ export async function removeUserPresence(userIds: string | string[]): Promise<vo
         .filter(Boolean)
     )
   );
-  if (list.length === 0 || presenceFeatureMissing) return;
+  if (list.length === 0 || Date.now() < presenceMissingRetryAtMs) return;
 
   for (const id of list) {
     writeThrottleMap.delete(id);
@@ -182,10 +184,11 @@ export async function removeUserPresence(userIds: string | string[]): Promise<vo
 
     if (error) {
       if (isMissingPresenceRelationError(error)) {
-        presenceFeatureMissing = true;
+        presenceMissingRetryAtMs = Date.now() + PRESENCE_MISSING_RETRY_MS;
       }
       return;
     }
+    presenceMissingRetryAtMs = 0;
     invalidateOnlinePresenceCache();
   } catch {
     // Abaikan error presence non-kritis agar logout/reset tidak terganggu

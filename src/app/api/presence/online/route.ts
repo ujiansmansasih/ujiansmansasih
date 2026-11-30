@@ -98,8 +98,10 @@ function sortOnlineItems(items: OnlineUserItem[]): OnlineUserItem[] {
     const rankB = b.is_super_admin ? 0 : (ROLE_ORDER[b.role] ?? 9);
     if (rankA !== rankB) return rankA - rankB;
 
-    const seenCmp = Date.parse(b.last_seen_at) - Date.parse(a.last_seen_at);
-    if (Number.isFinite(seenCmp) && seenCmp !== 0) return seenCmp;
+    const timeA = Date.parse(a.last_seen_at);
+    const timeB = Date.parse(b.last_seen_at);
+    const seenCmp = (Number.isFinite(timeB) ? timeB : 0) - (Number.isFinite(timeA) ? timeA : 0);
+    if (seenCmp !== 0) return seenCmp;
 
     return a.nama.localeCompare(b.nama, 'id', { sensitivity: 'base' });
   });
@@ -180,8 +182,8 @@ async function fetchFallbackSnapshot(nowIso: string): Promise<OnlinePresenceSnap
         exam_id: activeResp?.exam_id || '',
         exam_subject: examSubject,
         device_label: '',
-        last_seen_at: activeResp?.start_time || nowIso,
-        login_at: activeResp?.start_time || nowIso,
+        last_seen_at: activeResp?.start_time || '',
+        login_at: activeResp?.start_time || '',
       };
     });
 

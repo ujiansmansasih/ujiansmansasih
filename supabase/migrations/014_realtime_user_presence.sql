@@ -53,9 +53,9 @@ CREATE POLICY service_role_only_user_presence
   WITH CHECK (true);
 
 -- RPC atomik 1 round-trip untuk mencatat/memperbarui status online user.
--- Jika parameter nama/role/kelas atau exam_subject dikosongkan pada ping parsial
--- (misalnya dari autosave/heartbeat ujian), fungsi otomatis menjaga nilai sebelumnya
--- atau mengisi dari tabel users/exams bila baris baru dibuat ulang.
+-- Fast-path: coba UPDATE langsung di RAM (UNLOGGED HOT update) terlebih dahulu agar
+-- heartbeat dari 300+ user tidak perlu membaca tabel users/exams berulang kali.
+-- Jika baris belum ada (user baru login / baru ter-prune), baru lookup users/exams lalu INSERT.
 CREATE OR REPLACE FUNCTION public.upsert_user_presence_v1(
   p_user_id TEXT,
   p_nama TEXT DEFAULT NULL,
@@ -90,6 +90,47 @@ BEGIN
     RETURN;
   END IF;
 
+  -- Fast-path UPDATE: hindari query ke users/exams bila baris presence sudah ada.
+  UPDATE public.user_presence AS up
+  SET
+    nama = COALESCE(v_nama, up.nama),
+    role = COALESCE(v_role, up.role),
+    kelas = COALESCE(v_kelas, up.kelas),
+    activity = v_activity,
+    current_path = CASE
+      WHEN v_path <> '' THEN v_path
+      ELSE up.current_path
+    END,
+    exam_id = CASE
+      WHEN v_exam_id <> '' THEN v_exam_id
+      WHEN v_path LIKE '/dashboard%' THEN ''
+      ELSE up.exam_id
+    END,
+    exam_subject = CASE
+      WHEN v_exam_subject <> '' THEN v_exam_subject
+      WHEN v_path LIKE '/dashboard%' THEN ''
+      WHEN v_exam_id <> '' AND up.exam_id = v_exam_id AND up.exam_subject <> '' THEN up.exam_subject
+      WHEN v_exam_id <> '' THEN COALESCE(
+        (SELECT NULLIF(TRIM(e.subject), '') FROM public.exams e WHERE e.exam_id = v_exam_id LIMIT 1),
+        ''
+      )
+      ELSE up.exam_subject
+    END,
+    device_label = CASE
+      WHEN v_device <> '' THEN v_device
+      ELSE up.device_label
+    END,
+    last_seen_at = v_now,
+    login_at = CASE
+      WHEN up.last_seen_at < (v_now - INTERVAL '5 minutes') THEN v_now
+      ELSE up.login_at
+    END
+  WHERE up.user_id = v_uid;
+
+  IF FOUND THEN
+    RETURN;
+  END IF;
+
   IF v_nama IS NULL OR v_role IS NULL OR v_kelas IS NULL THEN
     SELECT u.nama, u.role, u.kelas
     INTO v_u
@@ -110,6 +151,7 @@ BEGIN
     FROM public.exams e
     WHERE e.exam_id = v_exam_id
     LIMIT 1;
+    v_exam_subject := COALESCE(v_exam_subject, '');
   END IF;
 
   INSERT INTO public.user_presence (
@@ -133,7 +175,7 @@ BEGIN
     v_activity,
     v_path,
     v_exam_id,
-    v_exam_subject,
+    COALESCE(v_exam_subject, ''),
     v_device,
     v_now,
     v_now

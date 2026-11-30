@@ -315,8 +315,9 @@ export default function PenggunaOnlinePage() {
               </span>
             </div>
             <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-              Pantau akun yang sedang aktif mengakses aplikasi (jendela keaktifan{' '}
-              {Math.round(windowSeconds / 60)} menit terakhir).
+              {mode === 'fallback'
+                ? 'Menampilkan akun ber-session token login aktif & peserta ujian In Progress (jalankan migrasi 014 untuk pelacakan live 3 menit).'
+                : `Pantau akun yang sedang aktif mengakses aplikasi (jendela keaktifan ${Math.round(windowSeconds / 60)} menit terakhir).`}
             </p>
           </div>
 
@@ -377,9 +378,12 @@ export default function PenggunaOnlinePage() {
           <div className="mt-2.5 pt-2 border-t border-slate-100 text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-lg px-3 py-2 flex items-start gap-2">
             <i className="fas fa-info-circle text-amber-600 mt-0.5 flex-shrink-0" />
             <span>
-              Migrasi <code>014_realtime_user_presence.sql</code> belum dijalankan di Supabase SQL Editor.
-              Saat ini daftar menampilkan sesi token aktif sebagai fallback. Jalankan migrasi tersebut untuk
-              pelacakan aktivitas halaman, perangkat, dan durasi online secara presisi tanpa membebani Disk IO WAL.
+              Database belum memiliki tabel/fungsi dari{' '}
+              <code>supabase/migrations/014_realtime_user_presence.sql</code>. Saat ini daftar memakai mode
+              fallback (session token login &amp; ujian <em>In Progress</em>). Jalankan file SQL tersebut sekali di{' '}
+              <strong>Supabase Dashboard → SQL Editor</strong> untuk mengaktifkan <em>Live Presence</em> (perangkat,
+              halaman aktif, dan jendela 3 menit tanpa membebani Disk IO WAL); aplikasi akan beralih otomatis tanpa
+              perlu redeploy.
             </span>
           </div>
         )}
@@ -640,8 +644,8 @@ export default function PenggunaOnlinePage() {
                       </div>
                       <div>
                         <p className="text-[10px] text-slate-400">Aktif Terakhir</p>
-                        <p className="font-semibold text-emerald-700 tabular-nums">
-                          {formatRelativeAgo(item.last_seen_at, referenceMs)}
+                        <p className={`font-semibold tabular-nums ${item.last_seen_at ? 'text-emerald-700' : 'text-amber-700'}`}>
+                          {item.last_seen_at ? formatRelativeAgo(item.last_seen_at, referenceMs) : 'Sesi Token Aktif'}
                         </p>
                       </div>
                     </div>
@@ -713,12 +717,20 @@ export default function PenggunaOnlinePage() {
                           </span>
                         </td>
                         <td className="py-2.5 px-4 text-right whitespace-nowrap tabular-nums">
-                          <div className="font-semibold text-emerald-700">
-                            {formatRelativeAgo(item.last_seen_at, referenceMs)}
-                          </div>
-                          <div className="text-[11px] text-slate-400">
-                            Masuk {formatTimeWib(item.login_at)} WIB
-                          </div>
+                          {item.last_seen_at ? (
+                            <>
+                              <div className="font-semibold text-emerald-700">
+                                {formatRelativeAgo(item.last_seen_at, referenceMs)}
+                              </div>
+                              {item.login_at && (
+                                <div className="text-[11px] text-slate-400">
+                                  {mode === 'fallback' ? 'Mulai' : 'Masuk'} {formatTimeWib(item.login_at)} WIB
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="font-semibold text-amber-700">Sesi Token Aktif</div>
+                          )}
                         </td>
                       </tr>
                     );
