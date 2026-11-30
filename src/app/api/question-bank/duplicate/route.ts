@@ -7,16 +7,9 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
+import { buildQuestionMatchKey } from '@/lib/question-match';
 
 export const dynamic = 'force-dynamic';
-
-function cleanContent(str: string): string {
-  return String(str || '')
-    .replace(/<[^>]*>/g, ' ')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -135,18 +128,20 @@ export async function POST(request: NextRequest) {
         const { data: existingRows } = await supabaseAdmin
           .from('question_bank')
           .select('*')
-          .eq('subject', finalSubj)
-          .eq('kelas', tKelas);
+          .ilike('subject', finalSubj)
+          .ilike('kelas', tKelas);
 
-        const existingByCleanContent = new Map<string, (typeof subjQuestions)[number]>();
+        const existingByKey = new Map<string, (typeof subjQuestions)[number][]>();
         for (const r of existingRows || []) {
-          const key = cleanContent(r.content);
-          if (key && !existingByCleanContent.has(key)) {
-            existingByCleanContent.set(key, r);
-          }
+          const key = buildQuestionMatchKey(r);
+          if (!key) continue;
+          const list = existingByKey.get(key) || [];
+          list.push(r);
+          existingByKey.set(key, list);
         }
 
         const rowsToInsert: Record<string, unknown>[] = [];
+        const duplicateIdsToDelete: string[] = [];
 
         for (const sourceQ of subjQuestions) {
           // Jika kelas tujuan sama persis dengan kelas asal soal dan mapel sama, lewati agar tidak menduplikasi diri sendiri
@@ -162,14 +157,17 @@ export async function POST(request: NextRequest) {
           const finalPoint = isEssay
             ? 0
             : Number(sourceQ.point !== undefined && sourceQ.point !== null ? sourceQ.point : 1);
-          const sourceClean = cleanContent(sourceQ.content);
-          const matchedRow =
-            replaceExisting !== false && sourceClean ? existingByCleanContent.get(sourceClean) || null : null;
+          const sourceKey = buildQuestionMatchKey(sourceQ);
+          const matchedRows =
+            replaceExisting !== false && sourceKey ? existingByKey.get(sourceKey) || [] : [];
+          const primaryMatch = matchedRows[0] || null;
 
-          if (matchedRow) {
+          if (primaryMatch) {
             const { error: updateError } = await supabaseAdmin
               .from('question_bank')
               .update({
+                subject: finalSubj,
+                kelas: tKelas,
                 type: sourceQ.type,
                 content: sourceQ.content,
                 image_url: sourceQ.image_url || '',
@@ -180,10 +178,16 @@ export async function POST(request: NextRequest) {
                 tags: sourceQ.tags || [],
                 jenis_ujian: sourceQ.jenis_ujian || activeJenisUjian || DEFAULT_JENIS_UJIAN,
               })
-              .eq('bank_id', matchedRow.bank_id);
+              .eq('bank_id', primaryMatch.bank_id);
 
             if (updateError) {
               throw updateError;
+            }
+            if (matchedRows.length > 1) {
+              for (const extraRow of matchedRows.slice(1)) {
+                if (extraRow.bank_id) duplicateIdsToDelete.push(String(extraRow.bank_id));
+              }
+              existingByKey.set(sourceKey, [primaryMatch]);
             }
             replacedCount++;
           } else {
@@ -205,9 +209,20 @@ export async function POST(request: NextRequest) {
               created_by: user.user_id || 'Guru',
             };
             rowsToInsert.push(newRow);
-            if (sourceClean) {
-              existingByCleanContent.set(sourceClean, newRow as (typeof subjQuestions)[number]);
+            if (sourceKey) {
+              existingByKey.set(sourceKey, [newRow as (typeof subjQuestions)[number]]);
             }
+          }
+        }
+
+        if (duplicateIdsToDelete.length > 0) {
+          const uniqueDeleteIds = Array.from(new Set(duplicateIdsToDelete));
+          const { error: deleteDupError } = await supabaseAdmin
+            .from('question_bank')
+            .delete()
+            .in('bank_id', uniqueDeleteIds);
+          if (deleteDupError) {
+            throw deleteDupError;
           }
         }
 

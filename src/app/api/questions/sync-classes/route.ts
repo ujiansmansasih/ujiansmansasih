@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { invalidateExamScheduleCache, invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
+import { buildQuestionMatchKey } from '@/lib/question-match';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,11 +79,36 @@ export async function POST(request: NextRequest) {
           .select('*')
           .eq('exam_id', targetExam.exam_id);
 
-        let matchedQ = searchContent
-          ? examQuestions?.find(
-              (q: { content: string }) => String(q.content || '').trim() === searchContent
-            )
-          : null;
+        const searchKeys = new Set(
+          [
+            searchContent
+              ? buildQuestionMatchKey({
+                  content: searchContent,
+                  image_url: finalImageUrl,
+                  type: questionData.type,
+                  options: finalOptions,
+                })
+              : '',
+            buildQuestionMatchKey({
+              content: questionData.content,
+              image_url: finalImageUrl,
+              type: questionData.type,
+              options: finalOptions,
+            }),
+          ].filter(Boolean)
+        );
+
+        const matchedQuestions = (examQuestions || []).filter((q: {
+          question_id: string;
+          content?: unknown;
+          image_url?: unknown;
+          type?: unknown;
+          options?: unknown;
+        }) => {
+          const qKey = buildQuestionMatchKey(q);
+          return qKey !== '' && searchKeys.has(qKey);
+        });
+        const matchedQ = matchedQuestions[0] || null;
 
         if (matchedQ) {
           // Otomatis gantikan soal lama dengan data baru (termasuk gambar baru)
@@ -98,6 +124,16 @@ export async function POST(request: NextRequest) {
               point: finalPoint,
             })
             .eq('question_id', matchedQ.question_id);
+
+          if (matchedQuestions.length > 1) {
+            const extraIds = matchedQuestions
+              .slice(1)
+              .map((q: { question_id: string }) => q.question_id)
+              .filter(Boolean);
+            if (extraIds.length > 0) {
+              await supabaseAdmin.from('questions').delete().in('question_id', extraIds);
+            }
+          }
           replacedCount++;
         } else {
           // Tambahkan butir soal baru ke ujian target
