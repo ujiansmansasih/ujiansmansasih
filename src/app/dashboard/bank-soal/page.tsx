@@ -10,6 +10,7 @@ import {
   getJenisUjianShortLabel,
   resolveActiveJenisUjian,
 } from '@/lib/app-config-utils';
+import { computeBalanceTo100Plan, BalanceStrategy } from '@/lib/point-balancer';
 
 interface BankQuestion {
   id: string;
@@ -367,6 +368,10 @@ export default function BankSoalPage() {
   const [syncPkgSourceClass, setSyncPkgSourceClass] = useState<string>('');
   const [syncPkgTargetClasses, setSyncPkgTargetClasses] = useState<string[]>([]);
   const [syncingPackage, setSyncingPackage] = useState(false);
+  const [balanceSubject, setBalanceSubject] = useState<string | null>(null);
+  const [balanceKelas, setBalanceKelas] = useState<string>('');
+  const [balanceStrategy, setBalanceStrategy] = useState<BalanceStrategy>('even');
+  const [savingBalance, setSavingBalance] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkEditIds, setBulkEditIds] = useState<string[]>([]);
   const [selectedExam, setSelectedExam] = useState('');
@@ -1017,6 +1022,99 @@ export default function BankSoalPage() {
       alert('Terjadi kesalahan: ' + String(err));
     } finally {
       setSyncingPackage(false);
+    }
+  }
+
+  const balanceClassSummaries = useMemo(() => {
+    if (!balanceSubject) return [];
+    const byClass = new Map<string, { kelas: string; nonEssayCount: number; essayCount: number; totalPoint: number }>();
+    for (const q of questions) {
+      if (q.subject !== balanceSubject) continue;
+      const k = String(q.kelas || '').trim();
+      if (!k) continue;
+      const entry = byClass.get(k) || { kelas: k, nonEssayCount: 0, essayCount: 0, totalPoint: 0 };
+      if (q.type === 'Esai') {
+        entry.essayCount += 1;
+      } else {
+        entry.nonEssayCount += 1;
+        entry.totalPoint += Number(q.point || 0);
+      }
+      byClass.set(k, entry);
+    }
+    return Array.from(byClass.values()).sort((a, b) =>
+      a.kelas.localeCompare(b.kelas, undefined, { numeric: true, sensitivity: 'base' })
+    );
+  }, [balanceSubject, questions]);
+
+  const balancePlan = useMemo(() => {
+    if (!balanceSubject || !balanceKelas) return null;
+    const targetQuestions = questions.filter(
+      (q) => q.subject === balanceSubject && String(q.kelas || '').trim() === balanceKelas
+    );
+    return computeBalanceTo100Plan(
+      targetQuestions.map((q) => ({
+        bank_id: q.bank_id,
+        type: q.type,
+        point: Number(q.point || 0),
+        content: stripHtml(q.content),
+      })),
+      balanceStrategy
+    );
+  }, [balanceSubject, balanceKelas, balanceStrategy, questions]);
+
+  function openBalanceModal(subject: string) {
+    setBalanceSubject(subject);
+    setBalanceStrategy('even');
+    const subjectClasses = Array.from(
+      new Set(
+        questions
+          .filter((q) => q.subject === subject)
+          .map((q) => String(q.kelas || '').trim())
+          .filter(Boolean)
+      )
+    ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const preferred =
+      appliedFilterKelas && !isJenjangClass(appliedFilterKelas) && subjectClasses.includes(appliedFilterKelas)
+        ? appliedFilterKelas
+        : subjectClasses[0] || '';
+    setBalanceKelas(preferred);
+  }
+
+  async function handleApplyBalancePoints() {
+    if (!session || !balanceSubject || !balanceKelas || !balancePlan || !balancePlan.possible) return;
+    if (balancePlan.changes.length === 0) {
+      alert(`Total poin non-Esai kelas ${balanceKelas} sudah tepat 100.`);
+      return;
+    }
+    setSavingBalance(true);
+    try {
+      const res = await fetch('/api/question-bank/balance-points', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          subject: balanceSubject,
+          kelas: balanceKelas,
+          updates: balancePlan.changes.map((c) => ({
+            bank_id: c.bank_id,
+            point: c.newPoint,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert(data.message || `Poin kelas ${balanceKelas} berhasil disesuaikan menjadi 100.`);
+        setBalanceSubject(null);
+        setBalanceKelas('');
+        loadQuestions(session, filterSubject, filterKelas, filterType);
+      } else {
+        alert(data.message || 'Gagal menyesuaikan poin soal.');
+      }
+    } catch (err) {
+      alert('Terjadi kesalahan: ' + String(err));
+    } finally {
+      setSavingBalance(false);
     }
   }
 
@@ -2452,6 +2550,23 @@ export default function BankSoalPage() {
                         <i className="fas fa-sync-alt text-[10px]" />
                         <span className="hidden sm:inline">Sinkronkan</span>
                       </button>
+                      {bankTab === 'ACTIVE' && appliedFilterType !== 'Esai' && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openBalanceModal(mapel);
+                          }}
+                          title={`Sesuaikan otomatis poin soal non-Esai ${mapel} menjadi tepat 100 poin`}
+                          className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                            (totalPoinByMapel[mapel] || 0) !== (targetPoinByMapel[mapel] || 100)
+                              ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                              : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          }`}
+                        >
+                          <i className="fas fa-balance-scale text-[10px]" />
+                          <span className="hidden sm:inline">Pas 100p</span>
+                        </button>
+                      )}
                       <button
                         onClick={async (e) => {
                           e.stopPropagation();
@@ -3621,6 +3736,168 @@ export default function BankSoalPage() {
                 <>
                   <i className="fas fa-sync-alt" />
                   <span>Sinkronkan ke {syncPkgTargetClasses.length} Kelas</span>
+                </>
+              )}
+            </button>
+          </div>
+        </ModalBox>
+      )}
+
+      {/* Modal Sesuaikan Poin Otomatis ke 100 */}
+      {balanceSubject && (
+        <ModalBox maxWidth="640px" onClose={() => { if (!savingBalance) { setBalanceSubject(null); setBalanceKelas(''); } }}>
+          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 flex-shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-lg flex-shrink-0">
+                <i className="fas fa-balance-scale" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-800 text-base">Sesuaikan Poin Otomatis ke 100</h3>
+                <p className="text-xs text-slate-500">Mapel: {balanceSubject} (hanya 4 tipe soal selain Esai)</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => { if (!savingBalance) { setBalanceSubject(null); setBalanceKelas(''); } }}
+              className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
+            >
+              <i className="fas fa-times" />
+            </button>
+          </div>
+
+          <div className="p-6 space-y-4 overflow-y-auto flex-1 min-h-0">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">1. Pilih Kelas yang Akan Disesuaikan:</label>
+              <div className="flex flex-wrap gap-2">
+                {balanceClassSummaries.map((item) => {
+                  const isSelected = balanceKelas === item.kelas;
+                  const isExact = item.totalPoint === 100;
+                  return (
+                    <button
+                      key={item.kelas}
+                      type="button"
+                      onClick={() => setBalanceKelas(item.kelas)}
+                      className={`px-3 py-1.5 rounded-lg border-2 text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        isSelected
+                          ? 'bg-amber-500 border-amber-500 text-white shadow-xs'
+                          : isExact
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:border-emerald-300'
+                            : 'bg-white border-slate-200 text-slate-700 hover:border-amber-300'
+                      }`}
+                    >
+                      <span>Kelas {item.kelas}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                        isSelected ? 'bg-white/20 text-white' : isExact ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                      }`}>
+                        {item.totalPoint}/100p
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">2. Strategi Penyesuaian Poin:</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBalanceStrategy('even')}
+                  className={`text-left p-3 rounded-xl border-2 transition-all cursor-pointer ${
+                    balanceStrategy === 'even'
+                      ? 'border-blue-500 bg-blue-50/70'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <p className="text-xs font-bold text-slate-800">Merata (Direkomendasikan)</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Menambah/mengurangi poin secara merata ke seluruh soal non-Esai.</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBalanceStrategy('complex_first')}
+                  className={`text-left p-3 rounded-xl border-2 transition-all cursor-pointer ${
+                    balanceStrategy === 'complex_first'
+                      ? 'border-blue-500 bg-blue-50/70'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <p className="text-xs font-bold text-slate-800">Prioritas Tipe Kompleks</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Dahulukan PG Kompleks/Menjodohkan saat menambah, atau PG saat mengurangi.</p>
+                </button>
+              </div>
+            </div>
+
+            {balancePlan && (
+              <div className="space-y-2.5">
+                <div className={`p-3.5 rounded-xl border text-xs ${
+                  !balancePlan.possible
+                    ? 'bg-rose-50 border-rose-200 text-rose-700'
+                    : balancePlan.changes.length === 0
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}>
+                  {!balancePlan.possible ? (
+                    <p className="font-semibold"><i className="fas fa-exclamation-triangle mr-1.5" />{balancePlan.reason}</p>
+                  ) : balancePlan.changes.length === 0 ? (
+                    <p className="font-semibold"><i className="fas fa-check-circle mr-1.5" />Total poin non-Esai kelas {balanceKelas} sudah tepat 100 poin ({balancePlan.nonEssayCount} soal non-Esai{balancePlan.essayCount > 0 ? `, ${balancePlan.essayCount} soal Esai tetap 0 poin` : ''}).</p>
+                  ) : (
+                    <div className="space-y-1">
+                      <p className="font-bold">
+                        Preview Kelas {balanceKelas}: {balancePlan.beforeTotal} poin → {balancePlan.afterTotal} poin
+                      </p>
+                      <p className="text-[11px]">
+                        {balancePlan.changes.length} dari {balancePlan.nonEssayCount} soal non-Esai akan disesuaikan.
+                        {balancePlan.essayCount > 0 && ` ${balancePlan.essayCount} soal Esai tetap 0 poin (koreksi manual).`}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {balancePlan.possible && balancePlan.changes.length > 0 && (
+                  <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-52 overflow-y-auto bg-white">
+                    {balancePlan.changes.map((c, idx) => (
+                      <div key={c.bank_id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <span className="font-bold text-slate-400 mr-1.5">#{idx + 1}</span>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 mr-1.5">{c.type}</span>
+                          <span className="text-slate-600 truncate inline-block align-bottom max-w-[260px]">{c.content || '(Soal bergambar)'}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-shrink-0 font-bold">
+                          <span className="text-slate-400 line-through">{c.oldPoint}p</span>
+                          <i className="fas fa-arrow-right text-[10px] text-slate-400" />
+                          <span className={c.newPoint > c.oldPoint ? 'text-emerald-600' : 'text-amber-600'}>{c.newPoint}p</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex-shrink-0 px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex gap-3">
+            <button
+              type="button"
+              onClick={() => { if (!savingBalance) { setBalanceSubject(null); setBalanceKelas(''); } }}
+              className="flex-1 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={handleApplyBalancePoints}
+              disabled={savingBalance || !balancePlan || !balancePlan.possible || balancePlan.changes.length === 0}
+              className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-md shadow-amber-500/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {savingBalance ? (
+                <>
+                  <i className="fas fa-circle-notch fa-spin" />
+                  <span>Menyimpan...</span>
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-check" />
+                  <span>Terapkan (100 Poin)</span>
                 </>
               )}
             </button>
