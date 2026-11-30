@@ -1,7 +1,7 @@
 'use client';
 // src/app/dashboard/layout.tsx - Layout Admin/Guru (dengan sidebar)
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { SessionUser } from '@/types';
@@ -43,6 +43,7 @@ const menuAdmin = [
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
   { href: '/dashboard/kartu-ujian', icon: 'fa-id-card', label: 'Kartu Login' },
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
+  { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
   { href: '/dashboard/ujian-susulan', icon: 'fa-user-clock', label: 'Ujian Susulan' },
@@ -66,6 +67,7 @@ const menuKepalaSekolah = [
   { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal' },
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
+  { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Ujian' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
 ];
@@ -74,6 +76,7 @@ const GURU_BLOCKED_PATH_PREFIXES = [
   '/dashboard/users',
   '/dashboard/kartu-ujian',
   '/dashboard/monitor',
+  '/dashboard/pengguna-online',
   '/dashboard/ujian-susulan',
   '/dashboard/remidi-ujian',
   '/dashboard/config',
@@ -210,6 +213,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [brandConfig, setBrandConfig] = useState<SidebarBrandConfig>(DEFAULT_SIDEBAR_BRAND_CONFIG);
+  const [onlineCount, setOnlineCount] = useState<number | null>(null);
+  const lastPingAtRef = useRef<number>(0);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -297,6 +302,84 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       window.removeEventListener(CONFIG_UPDATED_EVENT, handleConfigUpdated);
     };
   }, []);
+
+  useEffect(() => {
+    if (!session?.userID || !session?.token) return;
+    let active = true;
+
+    async function sendPresencePing(force = false) {
+      if (!session?.userID || !session?.token) return;
+      const now = Date.now();
+      const minIntervalMs = document.hidden ? 105_000 : 45_000;
+      if (!force && now - lastPingAtRef.current < minIntervalMs) return;
+      lastPingAtRef.current = now;
+      try {
+        await fetch('/api/presence/ping', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userID: session.userID,
+            token: session.token,
+            path: pathname,
+            force,
+          }),
+          keepalive: true,
+        });
+      } catch {
+        // Abaikan error heartbeat non-kritis
+      }
+    }
+
+    const canViewOnline = session.role === 'Admin' || session.role === 'Kepala Sekolah';
+
+    async function loadOnlineSummary() {
+      if (!canViewOnline || !session?.userID || !session?.token || document.hidden) return;
+      try {
+        const res = await fetch(
+          `/api/presence/online?userID=${encodeURIComponent(session.userID)}&token=${encodeURIComponent(session.token)}&summaryOnly=1`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { counts?: { total?: unknown } };
+        const total = Number(data?.counts?.total);
+        if (active && Number.isFinite(total)) {
+          setOnlineCount(Math.max(0, Math.floor(total)));
+        }
+      } catch {
+        // Abaikan error polling ringkas
+      }
+    }
+
+    void sendPresencePing(true);
+    if (canViewOnline) {
+      void loadOnlineSummary();
+    }
+
+    const pingInterval = window.setInterval(() => {
+      void sendPresencePing(false);
+    }, 50_000);
+
+    const summaryInterval = canViewOnline
+      ? window.setInterval(() => {
+          void loadOnlineSummary();
+        }, 20_000)
+      : null;
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        void sendPresencePing(false);
+        if (canViewOnline) void loadOnlineSummary();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      active = false;
+      window.clearInterval(pingInterval);
+      if (summaryInterval) window.clearInterval(summaryInterval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [session?.userID, session?.token, session?.role, pathname]);
 
   async function handleLogout() {
     if (!session) return;
@@ -392,6 +475,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 ml-auto min-w-0">
+            {(session.role === 'Admin' || session.role === 'Kepala Sekolah') && (
+              <Link
+                href="/dashboard/pengguna-online"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 shadow-sm transition-colors flex-shrink-0"
+                title="Lihat siapa saja yang sedang online secara realtime"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
+                <span className="tabular-nums whitespace-nowrap">
+                  {onlineCount !== null ? `${onlineCount} Online` : 'Online'}
+                </span>
+              </Link>
+            )}
+
             {brandConfig.activeJenisUjian && (
               <span
                 className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shadow-sm truncate max-w-[260px]"

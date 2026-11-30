@@ -11,6 +11,7 @@ import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import { getCachedExamRuntimeConfig, getCachedStudentExamQuestions } from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 import { isMissingRpcError } from '@/lib/supabase-pagination';
+import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
 
 type AuditDistribution = {
   type: 'AUDIT_DISTRIBUSI_SOAL_V1';
@@ -388,6 +389,21 @@ export async function GET(request: NextRequest) {
     console.warn('[exam/questions] audit distribusi gagal:', auditErr);
     finalQuestions = generatedQuestions;
   }
+
+  const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
+  const examSubject = String(exam.subject || '').trim();
+  after(async () => {
+    await touchUserPresence({
+      userId: userID,
+      role: 'Siswa',
+      activity: 'Sedang Ujian',
+      currentPath: '/exam',
+      examId: examID,
+      examSubject,
+      deviceLabel,
+      force: true,
+    });
+  });
 
   return NextResponse.json({
     questions: finalQuestions,

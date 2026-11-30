@@ -9,6 +9,7 @@ import { Question } from '@/types';
 import { encodeExamLog } from '@/lib/exam-log';
 import { getCachedScoringQuestions } from '@/lib/exam-schedule-cache';
 import { invalidateMonitorCache } from '@/lib/monitor-cache';
+import { removeUserPresence } from '@/lib/presence';
 
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
@@ -77,6 +78,7 @@ export async function POST(request: NextRequest) {
     if (userErr) throw userErr;
 
     invalidateMonitorCache(String(examId));
+    await removeUserPresence(String(userId));
 
     // Catat log
     await supabaseAdmin.from('logs').insert({

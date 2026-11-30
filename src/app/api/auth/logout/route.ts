@@ -1,6 +1,7 @@
 // src/app/api/auth/logout/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { removeUserPresence } from '@/lib/presence';
 
 export async function POST(request: NextRequest) {
   try {
@@ -21,6 +22,8 @@ export async function POST(request: NextRequest) {
     if (error) {
       return NextResponse.json({ success: false }, { status: 500 });
     }
+
+    await removeUserPresence(userID);
 
     return NextResponse.json({ success: true });
   } catch {

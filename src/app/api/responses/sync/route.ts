@@ -2,7 +2,7 @@
 // Menyimpan jawaban sementara (auto-save) - migrasi dari syncAnswers GAS
 
 import { randomUUID } from 'crypto';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import {
@@ -14,6 +14,7 @@ import {
 import { getCachedExamRuntimeConfig } from '@/lib/exam-schedule-cache';
 import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 import { isMissingRpcError } from '@/lib/supabase-pagination';
+import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
 
 type SyncRpcRow = {
   outcome: string;
@@ -65,6 +66,19 @@ export async function POST(request: NextRequest) {
       const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as SyncRpcRow | undefined;
       if (row) {
         if (row.outcome === 'success') {
+          const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
+          const examSubject = String(exam.subject || '').trim();
+          after(async () => {
+            await touchUserPresence({
+              userId: String(userID),
+              role: 'Siswa',
+              activity: 'Sedang Ujian',
+              currentPath: '/exam',
+              examId: String(examID),
+              examSubject,
+              deviceLabel,
+            });
+          });
           return NextResponse.json({ status: 'success', message: 'Jawaban tersimpan.' });
         }
         if (row.outcome === 'session_invalid') {
@@ -239,6 +253,21 @@ export async function POST(request: NextRequest) {
     if (updateErr) {
       throw updateErr;
     }
+
+    const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
+    const examSubject = String(exam.subject || '').trim();
+    after(async () => {
+      await touchUserPresence({
+        userId: String(userID),
+        role: 'Siswa',
+        kelas: session.kelas || '-',
+        activity: 'Sedang Ujian',
+        currentPath: '/exam',
+        examId: String(examID),
+        examSubject,
+        deviceLabel,
+      });
+    });
 
     return NextResponse.json({ status: 'success', message: 'Jawaban tersimpan.' });
   } catch (err) {

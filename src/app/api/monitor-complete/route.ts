@@ -11,6 +11,7 @@ import { encodeExamLog } from '@/lib/exam-log';
 import { getCachedScoringQuestions } from '@/lib/exam-schedule-cache';
 import { invalidateMonitorCache } from '@/lib/monitor-cache';
 import { fetchAllRows } from '@/lib/supabase-pagination';
+import { removeUserPresence } from '@/lib/presence';
 import { Question } from '@/types';
 
 type TargetResponseRow = {
@@ -217,6 +218,7 @@ export async function POST(request: NextRequest) {
       }
 
       invalidateMonitorCache(examId);
+      await removeUserPresence(uniqueUserIds);
 
       // Catat log audit secara batch (non-blocking terhadap hasil akhir penilaian)
       try {

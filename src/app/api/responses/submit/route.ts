@@ -16,6 +16,7 @@ import {
 import { getCachedExamRuntimeConfig, getCachedScoringQuestions } from '@/lib/exam-schedule-cache';
 import { encodeExamLog } from '@/lib/exam-log';
 import { invalidateMonitorCache } from '@/lib/monitor-cache';
+import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
 
 export async function POST(request: NextRequest) {
   try {
@@ -148,7 +149,20 @@ export async function POST(request: NextRequest) {
 
     // Tulis audit log setelah response submit dikirim agar siswa langsung mendapat konfirmasi nilai
     const answeredCount = Object.keys(safeAnswers).filter(k => safeAnswers[k] !== undefined && safeAnswers[k] !== '').length;
+    const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
+    const examSubject = String(exam.subject || '').trim();
     after(async () => {
+      await touchUserPresence({
+        userId: String(userID),
+        role: 'Siswa',
+        kelas: session.kelas || '-',
+        activity: 'Selesai Mengumpulkan Ujian',
+        currentPath: '/exam/result',
+        examId: String(examID),
+        examSubject,
+        deviceLabel,
+        force: true,
+      });
       try {
         await supabaseAdmin.from('logs').insert({
           log_id: `LOG-SUBMIT-${Date.now()}-${randomUUID().slice(0, 8)}`,

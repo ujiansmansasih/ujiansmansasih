@@ -1,5 +1,5 @@
 // src/app/api/auth/login/route.ts
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { v4 as uuidv4 } from 'uuid';
 import { DYNAMIC_PIN_LENGTH, matchesDynamicExamPin, normalizePinToken } from '@/lib/exam-pin';
@@ -13,6 +13,7 @@ import {
   syncExamStatusFromLogin,
 } from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
+import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
 
 // Validasi PIN dinamis 6 karakter untuk siswa.
 async function validateExamPIN(pin: string, userKelas: string) {
@@ -275,6 +276,27 @@ export async function POST(request: NextRequest) {
           }
 
           const showExamResult = cfgMap.show_exam_result !== 'false';
+          const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
+          const uid = user.user_id;
+          const nama = user.nama;
+          const kelas = user.kelas || '-';
+          const examIdVal = examData?.id || '';
+          const examSubjectVal = examData?.subject || '';
+
+          after(async () => {
+            await touchUserPresence({
+              userId: uid,
+              nama,
+              role,
+              kelas,
+              activity: 'Melihat Hasil Ujian',
+              currentPath: '/exam/result',
+              examId: examIdVal,
+              examSubject: examSubjectVal,
+              deviceLabel,
+              force: true,
+            });
+          });
 
           return NextResponse.json({
             success: true,
@@ -299,6 +321,28 @@ export async function POST(request: NextRequest) {
     if (!tokenSaved) {
       return NextResponse.json({ success: false, message: 'Gagal menyimpan sesi login. Silakan coba lagi.' });
     }
+
+    const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
+    const uid = user.user_id;
+    const nama = user.nama;
+    const kelas = user.kelas || '-';
+    const examIdVal = examData?.id || '';
+    const examSubjectVal = examData?.subject || '';
+
+    after(async () => {
+      await touchUserPresence({
+        userId: uid,
+        nama,
+        role,
+        kelas,
+        activity: role === 'Siswa' ? 'Memulai Ujian' : 'Dashboard',
+        currentPath: role === 'Siswa' ? '/exam' : '/dashboard',
+        examId: examIdVal,
+        examSubject: examSubjectVal,
+        deviceLabel,
+        force: true,
+      });
+    });
 
     return NextResponse.json({
       success: true,

@@ -22,6 +22,22 @@ export default function ResultPage() {
     setShowResult(s.showExamResult !== false);
     const sc = sessionStorage.getItem('lastScore');
     if (sc !== null) setScore(parseInt(sc));
+
+    if (s?.userID && s?.token) {
+      void fetch('/api/presence/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: s.userID,
+          token: s.token,
+          path: '/exam/result',
+          activity: 'Melihat Hasil Ujian',
+          examId: s.examData?.id || '',
+          examSubject: s.examData?.subject || '',
+          force: true,
+        }),
+      }).catch(() => {});
+    }
   }, [router]);
 
   async function handleLogout() {

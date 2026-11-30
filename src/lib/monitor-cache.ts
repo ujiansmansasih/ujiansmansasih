@@ -25,12 +25,16 @@ const MONITOR_STUDENTS_TTL_MS = 4_000;
 const MONITOR_SUMMARY_TTL_MS = 5_000;
 const ACTIVE_STUDENTS_TTL_MS = 30_000;
 const USER_SUMMARY_TTL_MS = 30_000;
+const ONLINE_PRESENCE_TTL_MS = 3_000;
 
 const monitorStudentsCache = new Map<string, CacheEntry<unknown>>();
 const inFlightMonitorStudents = new Map<string, Promise<unknown>>();
 
 const monitorSummaryCache = new Map<string, CacheEntry<unknown>>();
 const inFlightMonitorSummary = new Map<string, Promise<unknown>>();
+
+let onlinePresenceCache: CacheEntry<unknown> | null = null;
+let inFlightOnlinePresence: Promise<unknown> | null = null;
 
 let activeStudentsCache: CacheEntry<ActiveStudentRow[]> | null = null;
 let inFlightActiveStudents: Promise<ActiveStudentRow[]> | null = null;
@@ -204,9 +208,42 @@ export async function getCachedUserSummary(): Promise<UserSummaryCounts> {
   return inFlightUserSummary;
 }
 
+export async function getOrComputeOnlinePresence<T>(
+  compute: () => Promise<T>
+): Promise<T> {
+  const now = Date.now();
+  if (onlinePresenceCache && now < onlinePresenceCache.expiresAt) {
+    return onlinePresenceCache.data as T;
+  }
+
+  if (inFlightOnlinePresence) {
+    return inFlightOnlinePresence as Promise<T>;
+  }
+
+  inFlightOnlinePresence = (async () => {
+    try {
+      const result = await compute();
+      onlinePresenceCache = {
+        data: result,
+        expiresAt: Date.now() + ONLINE_PRESENCE_TTL_MS,
+      };
+      return result;
+    } finally {
+      inFlightOnlinePresence = null;
+    }
+  })();
+
+  return inFlightOnlinePresence as Promise<T>;
+}
+
+export function invalidateOnlinePresenceCache(): void {
+  onlinePresenceCache = null;
+}
+
 export function invalidateActiveStudentsCache(): void {
   activeStudentsCache = null;
   userSummaryCache = null;
+  onlinePresenceCache = null;
   monitorStudentsCache.clear();
   monitorSummaryCache.clear();
 }

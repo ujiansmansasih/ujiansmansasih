@@ -1,10 +1,11 @@
 // src/app/api/exam/session-state/route.ts
 // Heartbeat status sesi ujian siswa agar bisa logout otomatis saat di-reset / dipaksa selesai.
 
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUserDetailed } from '@/lib/auth-session';
 import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
+import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
 
 type ResponseStatus = 'In Progress' | 'Completed' | 'Curang' | string;
 
@@ -91,6 +92,20 @@ export async function GET(request: NextRequest) {
         message: 'Akses ujian ditutup karena pelanggaran. Hubungi admin.',
       });
     }
+
+    const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
+    const activeStudent = sessionResult.user;
+    after(async () => {
+      await touchUserPresence({
+        userId: activeStudent.user_id,
+        role: activeStudent.role,
+        kelas: activeStudent.kelas || '-',
+        activity: status === 'completed' ? 'Melihat Hasil Ujian' : 'Sedang Ujian',
+        currentPath: status === 'completed' ? '/exam/result' : '/exam',
+        examId: examID,
+        deviceLabel,
+      });
+    });
 
     return NextResponse.json({ success: true, action: 'keepalive' });
   } catch (err) {

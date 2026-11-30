@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { encodeExamLog } from '@/lib/exam-log';
 import { invalidateMonitorCache } from '@/lib/monitor-cache';
+import { removeUserPresence } from '@/lib/presence';
 
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
@@ -45,6 +46,7 @@ export async function POST(request: NextRequest) {
     if (userErr) throw userErr;
 
     invalidateMonitorCache(String(examId || ''));
+    await removeUserPresence(String(userId || ''));
 
     // Catat log reset
     try {
