@@ -15,6 +15,7 @@ import { getCachedExamRuntimeConfig } from '@/lib/exam-schedule-cache';
 import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 import { isMissingRpcError } from '@/lib/supabase-pagination';
 import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
+import { isDegradedMode, recordDbFailure, recordDbSuccess } from '@/lib/server-resilience';
 
 type SyncRpcRow = {
   outcome: string;
@@ -254,23 +255,27 @@ export async function POST(request: NextRequest) {
       throw updateErr;
     }
 
+    recordDbSuccess();
     const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
     const examSubject = String(exam.subject || '').trim();
-    after(async () => {
-      await touchUserPresence({
-        userId: String(userID),
-        role: 'Siswa',
-        kelas: session.kelas || '-',
-        activity: 'Sedang Ujian',
-        currentPath: '/exam',
-        examId: String(examID),
-        examSubject,
-        deviceLabel,
+    if (!isDegradedMode()) {
+      after(async () => {
+        await touchUserPresence({
+          userId: String(userID),
+          role: 'Siswa',
+          kelas: session.kelas || '-',
+          activity: 'Sedang Ujian',
+          currentPath: '/exam',
+          examId: String(examID),
+          examSubject,
+          deviceLabel,
+        });
       });
-    });
+    }
 
     return NextResponse.json({ status: 'success', message: 'Jawaban tersimpan.' });
   } catch (err) {
+    recordDbFailure('responses/sync', err);
     console.error('Sync error:', err);
     return NextResponse.json({ status: 'error', message: 'Gagal menyimpan jawaban.' }, { status: 503 });
   }

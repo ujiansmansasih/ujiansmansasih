@@ -297,6 +297,8 @@ export default function ExamPage() {
   const hasUnsyncedChangesRef = useRef(false);
   const lastSyncedAnswersRef = useRef(serializeAnswersForSync({}));
   const syncInFlightRef = useRef(false);
+  const syncRetryCountRef = useRef(0);
+  const syncRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const questionsFetchInFlightRef = useRef(false);
   const lastServerValidationAtRef = useRef(0);
 
@@ -780,11 +782,8 @@ export default function ExamPage() {
       }
 
       if (!res.ok || !data) {
-        // Handle 503 (Supabase free tier overload) more gracefully
-        if (res.status === 503) {
-          markPendingSync();
-          if (showStatus) setSyncStatus('offline');
-          return;
+        if (res.status === 429 || res.status >= 500) {
+          throw new Error(`SERVER_BUSY_${res.status}`);
         }
         throw new Error('Sync gagal.');
       }
@@ -845,6 +844,12 @@ export default function ExamPage() {
         hasUnsyncedChangesRef.current = true;
       }
 
+      syncRetryCountRef.current = 0;
+      if (syncRetryTimerRef.current) {
+        clearTimeout(syncRetryTimerRef.current);
+        syncRetryTimerRef.current = null;
+      }
+
       try {
         localStorage.removeItem(keys.pendingSyncKey);
       } catch {
@@ -858,6 +863,17 @@ export default function ExamPage() {
     } catch {
       markPendingSync();
       if (showStatus) setSyncStatus('offline');
+      if (!submittingRef.current && !kickedOutRef.current && !syncRetryTimerRef.current) {
+        const retryAttempt = Math.min(5, syncRetryCountRef.current);
+        syncRetryCountRef.current = Math.min(5, retryAttempt + 1);
+        const delayMs = Math.min(30_000, 3_000 * 2 ** retryAttempt) + Math.floor(Math.random() * 2_500);
+        syncRetryTimerRef.current = setTimeout(() => {
+          syncRetryTimerRef.current = null;
+          if (!submittingRef.current && !kickedOutRef.current && hasUnsyncedChangesRef.current) {
+            void syncToServer(answersRef.current, true);
+          }
+        }, delayMs);
+      }
     } finally {
       syncInFlightRef.current = false;
     }
@@ -1168,7 +1184,7 @@ export default function ExamPage() {
     if (syncRef.current) clearTimeout(syncRef.current);
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
 
-    const maxAttempts = 3;
+    const maxAttempts = 5;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         const res = await fetch('/api/responses/submit', {
@@ -1184,7 +1200,7 @@ export default function ExamPage() {
         });
 
         if ((res.status === 429 || res.status >= 500) && attempt < maxAttempts) {
-          const backoffMs = 1000 * attempt + Math.floor(Math.random() * 600);
+          const backoffMs = Math.min(12_000, 1_200 * 2 ** (attempt - 1)) + Math.floor(Math.random() * 1_500);
           await new Promise((resolve) => setTimeout(resolve, backoffMs));
           continue;
         }

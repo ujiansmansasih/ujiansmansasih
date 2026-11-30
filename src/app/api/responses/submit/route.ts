@@ -16,6 +16,7 @@ import {
 import { getCachedExamRuntimeConfig, getCachedScoringQuestions } from '@/lib/exam-schedule-cache';
 import { encodeExamLog } from '@/lib/exam-log';
 import { invalidateMonitorCache } from '@/lib/monitor-cache';
+import { recordDbFailure, recordDbSuccess } from '@/lib/server-resilience';
 import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
 
 export async function POST(request: NextRequest) {
@@ -187,8 +188,10 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    recordDbSuccess();
     return NextResponse.json({ success: true, score });
   } catch (err) {
+    recordDbFailure('responses/submit', err);
     console.error('Submit error:', err);
     return NextResponse.json({ success: false, message: 'Gagal menyimpan: ' + String(err) }, { status: 500 });
   }

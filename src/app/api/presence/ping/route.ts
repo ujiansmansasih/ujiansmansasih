@@ -4,9 +4,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionUser } from '@/lib/auth-session';
 import { formatDeviceLabel, resolveActivityLabel, touchUserPresence } from '@/lib/presence';
+import { isDegradedMode } from '@/lib/server-resilience';
 
 export async function POST(request: NextRequest) {
   try {
+    if (isDegradedMode()) {
+      return NextResponse.json(
+        { ok: true, skipped: true, degraded: true },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     const body = (await request.json()) as {
       userID?: string;
       token?: string;
