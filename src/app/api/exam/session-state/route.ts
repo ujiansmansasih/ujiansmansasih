@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
 
     const [sessionResult, responseRes] = await Promise.all([
       verifySessionUserDetailed(userID, token, {
-        attempts: 3,
+        attempts: 2,
         baseDelayMs: 150,
         requireActive: true,
         requiredRole: 'Siswa',

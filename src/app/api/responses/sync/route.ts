@@ -1,12 +1,25 @@
 // src/app/api/responses/sync/route.ts
 // Menyimpan jawaban sementara (auto-save) - migrasi dari syncAnswers GAS
 
+import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
-import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
+import {
+  computeHardDeadline,
+  finalizeResponseWithScoring,
+  parseAnswersJson,
+  SUBMIT_DEADLINE_GRACE_MS,
+} from '@/lib/exam-deadline';
 import { getCachedExamRuntimeConfig } from '@/lib/exam-schedule-cache';
 import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
+import { isMissingRpcError } from '@/lib/supabase-pagination';
+
+type SyncRpcRow = {
+  outcome: string;
+  response_id: string | null;
+  existing_answers: unknown;
+};
 
 export async function POST(request: NextRequest) {
   try {
@@ -32,17 +45,88 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const [session, exam, existingRes] = await Promise.all([
+    const safeIncomingAnswers = parseAnswersJson(answers);
+    const exam = await getCachedExamRuntimeConfig(String(examID));
+    if (!exam) {
+      return NextResponse.json({ status: 'error', message: 'Ujian tidak ditemukan.' });
+    }
+
+    // Fast path: 1 round-trip PostgreSQL RPC (validasi sesi + cek status/deadline + update jawaban)
+    const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc('sync_student_response_v1', {
+      p_user_id: String(userID),
+      p_token: String(token),
+      p_exam_id: String(examID),
+      p_answers: safeIncomingAnswers,
+      p_duration_minutes: Number(exam.duration || 0),
+      p_exam_end_date: exam.end_date || null,
+    });
+
+    if (!rpcError) {
+      const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as SyncRpcRow | undefined;
+      if (row) {
+        if (row.outcome === 'success') {
+          return NextResponse.json({ status: 'success', message: 'Jawaban tersimpan.' });
+        }
+        if (row.outcome === 'session_invalid') {
+          return NextResponse.json({
+            status: 'session_invalid',
+            action: 'logout',
+            reason: 'invalid_session',
+            message: 'Sesi ujian tidak valid. Silakan login ulang.',
+          });
+        }
+        if (row.outcome === 'blocked') {
+          return NextResponse.json({
+            status: 'blocked',
+            action: 'logout',
+            reason: 'force_submit',
+            message: 'Ujian dihentikan oleh admin karena pelanggaran. Login ulang diblokir sampai data rekap dihapus.',
+          });
+        }
+        if (row.outcome === 'completed') {
+          return NextResponse.json({ status: 'error', message: 'Ujian sudah selesai.' });
+        }
+        if (row.outcome === 'init_failed') {
+          return NextResponse.json({ status: 'error', message: 'Gagal memulai sesi ujian.' });
+        }
+        if (row.outcome === 'expired' && row.response_id) {
+          const safeAnswers = parseAnswersJson(row.existing_answers);
+          let finalScore = 0;
+          try {
+            const finalized = await finalizeResponseWithScoring({
+              responseId: row.response_id,
+              examID,
+              answers: safeAnswers,
+              status: 'Completed',
+            });
+            finalScore = finalized.score;
+          } catch {
+            // Jika finalisasi gagal, tetap blok autosave karena deadline sudah habis.
+          }
+          return NextResponse.json({
+            status: 'expired',
+            forceSubmit: true,
+            score: finalScore,
+            message: 'Waktu ujian telah habis. Jawaban terakhir yang tersimpan dikumpulkan otomatis.',
+          });
+        }
+      }
+    } else if (!isMissingRpcError(rpcError)) {
+      throw rpcError;
+    }
+
+    // Fallback path bila RPC migrasi 011 belum diterapkan di database:
+    // Tidak menarik answers_json pada pembacaan normal & memakai UPSERT atomik.
+    const [session, existingRes] = await Promise.all([
       verifySessionUser(String(userID), String(token), {
-        attempts: 4,
-        baseDelayMs: 180,
+        attempts: 2,
+        baseDelayMs: 150,
         requireActive: true,
         requiredRole: 'Siswa',
       }),
-      getCachedExamRuntimeConfig(String(examID)),
       supabaseAdmin
         .from('responses')
-        .select('response_id, status, start_time, answers_json')
+        .select('response_id, status, start_time')
         .eq('user_id', userID)
         .eq('exam_id', examID)
         .maybeSingle(),
@@ -57,27 +141,25 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    if (!exam) {
-      return NextResponse.json({ status: 'error', message: 'Ujian tidak ditemukan.' });
-    }
-
     let existing = existingRes.data;
 
     if (!existing) {
-      // Legacy fallback: jika belum ada, buat sesi response dari server.
-      const newID = `RSP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const newID = `RSP-${Date.now()}-${randomUUID().slice(0, 8)}`;
       const { data: inserted } = await supabaseAdmin
         .from('responses')
-        .insert({
-          response_id: newID,
-          user_id: userID,
-          exam_id: examID,
-          answers_json: parseAnswersJson(answers),
-          score: 0,
-          start_time: new Date().toISOString(),
-          status: 'In Progress',
-        })
-        .select('response_id, status, start_time, answers_json')
+        .upsert(
+          {
+            response_id: newID,
+            user_id: userID,
+            exam_id: examID,
+            answers_json: safeIncomingAnswers,
+            score: 0,
+            start_time: new Date().toISOString(),
+            status: 'In Progress',
+          },
+          { onConflict: 'user_id,exam_id', ignoreDuplicates: true }
+        )
+        .select('response_id, status, start_time')
         .maybeSingle();
 
       if (inserted) {
@@ -85,7 +167,7 @@ export async function POST(request: NextRequest) {
       } else {
         const { data: reloaded } = await supabaseAdmin
           .from('responses')
-          .select('response_id, status, start_time, answers_json')
+          .select('response_id, status, start_time')
           .eq('user_id', userID)
           .eq('exam_id', examID)
           .maybeSingle();
@@ -111,10 +193,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ status: 'error', message: 'Ujian sudah selesai.' });
     }
 
-    // Hard deadline server: min(start_time + durasi, end_date ujian)
-    const deadlineInfo = computeHardDeadline(existing.start_time, exam.duration, exam.end_date);
+    // Selaraskan batas auto-expire sync dengan grace submit 15 detik agar tidak mengunci
+    // jawaban lama saat auto-submit klien sedang dalam perjalanan.
+    const deadlineInfo = computeHardDeadline(
+      existing.start_time,
+      exam.duration,
+      exam.end_date,
+      Date.now() - SUBMIT_DEADLINE_GRACE_MS
+    );
     if (deadlineInfo.expired) {
-      const safeAnswers = parseAnswersJson(existing.answers_json);
+      const { data: fullResp } = await supabaseAdmin
+        .from('responses')
+        .select('answers_json')
+        .eq('response_id', existing.response_id)
+        .maybeSingle();
+      const safeAnswers = parseAnswersJson(fullResp?.answers_json);
       let finalScore = 0;
       try {
         const finalized = await finalizeResponseWithScoring({
@@ -135,11 +228,13 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Update jawaban normal selama belum melewati deadline
+    // Update jawaban normal selama belum melewati deadline + grace submit
     const { error: updateErr } = await supabaseAdmin
       .from('responses')
-      .update({ answers_json: parseAnswersJson(answers) })
-      .eq('response_id', existing.response_id);
+      .update({ answers_json: safeIncomingAnswers })
+      .eq('response_id', existing.response_id)
+      .neq('status', 'Curang')
+      .neq('status', 'Completed');
 
     if (updateErr) {
       throw updateErr;

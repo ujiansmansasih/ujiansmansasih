@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase';
+import { isMissingRpcError } from '@/lib/supabase-pagination';
 
 export type SessionUser = {
   user_id: string;
@@ -70,8 +71,8 @@ export async function findUserByIdForAuth(
   const uid = String(userId || '').trim();
   if (!uid) return null;
 
-  const maxAttempts = Math.max(1, options.attempts ?? 3);
-  const baseDelayMs = Math.max(150, options.baseDelayMs ?? 400);
+  const maxAttempts = Math.max(1, options.attempts ?? 2);
+  const baseDelayMs = Math.max(120, options.baseDelayMs ?? 250);
   const caseCandidates = Array.from(new Set([uid, uid.toUpperCase(), uid.toLowerCase()]));
 
   let lastError: unknown = null;
@@ -87,23 +88,37 @@ export async function findUserByIdForAuth(
       const matched = pickExactOrCaseInsensitiveUser((data || []) as unknown as AuthLookupUser[], uid);
       if (matched) return matched;
 
-      const { data: fallbackData, error: fallbackError } = await supabaseAdmin
-        .from('users')
-        .select(selectColumns)
-        .ilike('user_id', escapeLikePattern(uid))
-        .limit(5);
+      // Gunakan RPC terindeks LOWER(user_id) agar mixed-case / typo tidak memicu sequential scan ILIKE.
+      const { data: rpcData, error: rpcError } = await supabaseAdmin
+        .rpc('find_user_by_id_ci', { p_user_id: uid })
+        .select(selectColumns);
 
-      if (!fallbackError) {
-        return pickExactOrCaseInsensitiveUser((fallbackData || []) as unknown as AuthLookupUser[], uid);
+      if (!rpcError) {
+        return pickExactOrCaseInsensitiveUser((rpcData || []) as unknown as AuthLookupUser[], uid);
       }
 
-      lastError = fallbackError;
+      if (isMissingRpcError(rpcError)) {
+        const { data: fallbackData, error: fallbackError } = await supabaseAdmin
+          .from('users')
+          .select(selectColumns)
+          .ilike('user_id', escapeLikePattern(uid))
+          .limit(5);
+
+        if (!fallbackError) {
+          return pickExactOrCaseInsensitiveUser((fallbackData || []) as unknown as AuthLookupUser[], uid);
+        }
+
+        lastError = fallbackError;
+      } else {
+        lastError = rpcError;
+      }
     } else {
       lastError = error;
     }
 
     if (attempt < maxAttempts) {
-      await delay(baseDelayMs * attempt);
+      const jitterMs = Math.floor(Math.random() * 120);
+      await delay(baseDelayMs * attempt + jitterMs);
     }
   }
 
@@ -134,8 +149,8 @@ export async function verifySessionUserDetailed(
     return { valid: false, reason: 'missing_credentials', user: null };
   }
 
-  const maxAttempts = Math.max(1, options.attempts ?? 3);
-  const baseDelayMs = Math.max(150, options.baseDelayMs ?? 150);
+  const maxAttempts = Math.max(1, options.attempts ?? 2);
+  const baseDelayMs = Math.max(120, options.baseDelayMs ?? 150);
 
   let lastReadError: unknown = null;
 
@@ -166,7 +181,8 @@ export async function verifySessionUserDetailed(
 
     lastReadError = error;
     if (attempt < maxAttempts) {
-      const exponentialDelay = baseDelayMs * Math.pow(1.5, attempt - 1);
+      const jitterMs = Math.floor(Math.random() * 120);
+      const exponentialDelay = baseDelayMs * Math.pow(1.5, attempt - 1) + jitterMs;
       await delay(exponentialDelay);
     }
   }

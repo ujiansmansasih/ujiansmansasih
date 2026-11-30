@@ -1,21 +1,16 @@
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const STATIC_CACHE = `simutu-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `simutu-runtime-${CACHE_VERSION}`;
-const RUNTIME_MAX_ENTRIES = 150;
+const RUNTIME_MAX_ENTRIES = 180;
 const NETWORK_TIMEOUT_MS = 6000;
 
+// Precache hanya aset ringan statis; hindari precache halaman dinamis ('/', '/login')
+// dan PNG besar agar instalasi SW pada 300+ perangkat serentak tidak memicu badai SSR/bandwidth.
 const PRECACHE_URLS = [
-  '/',
-  '/login',
   '/manifest.webmanifest',
   '/favicon.ico',
-  '/favicon.png',
   '/icon-simutu.webp',
-  '/icon-simutu.png',
   '/pwa-icons/icon-192x192.png',
-  '/pwa-icons/icon-512x512.png',
-  '/pwa-icons/icon-maskable-512x512.png',
-  '/pwa-icons/apple-touch-icon-180x180.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -98,6 +93,22 @@ async function staleWhileRevalidate(request) {
   return cached || (await networkPromise) || Response.error();
 }
 
+async function cacheFirst(request) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  try {
+    const response = await fetchWithTimeout(request);
+    if (response && (response.status === 200 || response.type === 'opaque')) {
+      cache.put(request, response.clone());
+      trimRuntimeCache();
+    }
+    return response;
+  } catch {
+    return Response.error();
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -107,8 +118,15 @@ self.addEventListener('fetch', (event) => {
   // Jangan pernah cache API untuk memastikan integritas data ujian & sinkronisasi realtime
   if (url.pathname.startsWith('/api/')) return;
 
-  // Domain eksternal (kecuali fonts cdn / font awesome)
+  // Domain eksternal: aset publik immutable Supabase Storage (gambar soal/logo/bg) + CDN font/math
   if (url.origin !== self.location.origin) {
+    if (
+      url.hostname.endsWith('.supabase.co') &&
+      url.pathname.startsWith('/storage/v1/object/public/')
+    ) {
+      event.respondWith(cacheFirst(request));
+      return;
+    }
     if (
       url.hostname.includes('fonts.googleapis.com') ||
       url.hostname.includes('fonts.gstatic.com') ||

@@ -1,16 +1,21 @@
 // src/app/api/responses/submit/route.ts
 // Submit ujian final + hitung nilai - migrasi dari submitExam GAS
 
+import { randomUUID } from 'crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { calculateScore } from '@/lib/scoring';
 import { Question } from '@/types';
-import { computeHardDeadline, finalizeResponseWithScoring, parseAnswersJson } from '@/lib/exam-deadline';
+import {
+  computeHardDeadline,
+  finalizeResponseWithScoring,
+  parseAnswersJson,
+  SUBMIT_DEADLINE_GRACE_MS,
+} from '@/lib/exam-deadline';
 import { getCachedExamRuntimeConfig, getCachedScoringQuestions } from '@/lib/exam-schedule-cache';
 import { encodeExamLog } from '@/lib/exam-log';
-
-const SUBMIT_DEADLINE_GRACE_MS = 15_000;
+import { invalidateMonitorCache } from '@/lib/monitor-cache';
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,8 +27,8 @@ export async function POST(request: NextRequest) {
 
     const [session, exam, existingRes, cachedQuestions] = await Promise.all([
       verifySessionUser(String(userID), String(token), {
-        attempts: 4,
-        baseDelayMs: 180,
+        attempts: 3,
+        baseDelayMs: 160,
         requireActive: true,
         requiredRole: 'Siswa',
       }),
@@ -106,7 +111,7 @@ export async function POST(request: NextRequest) {
     const { score } = calculateScore(questions, safeAnswers);
     const submitTime = new Date().toISOString();
 
-    const { error: updateErr } = await supabaseAdmin
+    const { data: updatedRow, error: updateErr } = await supabaseAdmin
       .from('responses')
       .update({
         answers_json: safeAnswers,
@@ -115,18 +120,38 @@ export async function POST(request: NextRequest) {
         status: finalStatus,
       })
       .eq('response_id', existing.response_id)
-      .neq('status', 'Curang');
+      .neq('status', 'Curang')
+      .select('response_id, status')
+      .maybeSingle();
 
     if (updateErr) {
       throw updateErr;
     }
+
+    // Jika 0 baris terupdate karena baru saja di-Force Submit (Curang) oleh Admin secara bersamaan
+    if (!updatedRow) {
+      const { data: recheck } = await supabaseAdmin
+        .from('responses')
+        .select('status')
+        .eq('response_id', existing.response_id)
+        .maybeSingle();
+      if (String(recheck?.status || '').toLowerCase() === 'curang') {
+        return NextResponse.json({
+          success: false,
+          code: 'EXAM_ACCESS_BLOCKED',
+          message: 'Akses ujian ditutup karena pelanggaran. Hubungi admin.',
+        });
+      }
+    }
+
+    invalidateMonitorCache(String(examID));
 
     // Tulis audit log setelah response submit dikirim agar siswa langsung mendapat konfirmasi nilai
     const answeredCount = Object.keys(safeAnswers).filter(k => safeAnswers[k] !== undefined && safeAnswers[k] !== '').length;
     after(async () => {
       try {
         await supabaseAdmin.from('logs').insert({
-          log_id: `LOG-SUBMIT-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          log_id: `LOG-SUBMIT-${Date.now()}-${randomUUID().slice(0, 8)}`,
           user_id: userID,
           exam_id: examID,
           violation_count: 0,

@@ -1,6 +1,15 @@
 import { supabaseAdmin } from '@/lib/supabase';
 import { toJenjangClassLabel } from '@/lib/class-utils';
 import { DEFAULT_JENIS_UJIAN, getActiveJenisUjian } from '@/lib/jenis-ujian';
+import { fetchAllRows } from '@/lib/supabase-pagination';
+
+const KISI_SYNC_THROTTLE_TTL_MS = 5 * 60 * 1000;
+const kisiSyncLastRunAt = new Map<string, number>();
+const kisiSyncInFlight = new Map<string, Promise<{ inserted: number; updated: number }>>();
+
+export function invalidateKisiSyncThrottle(): void {
+  kisiSyncLastRunAt.clear();
+}
 
 export function normalizeQuestionMatchText(value: unknown): string {
   return String(value ?? '')
@@ -196,22 +205,33 @@ export async function syncBankQuestionsToKisiKisi(options?: {
     const subjectFilter = String(options?.subject || '').trim();
     const fallbackUser = String(options?.fallbackUserId || 'SYSTEM').trim() || 'SYSTEM';
 
-    let bankQuery = supabaseAdmin
-      .from('question_bank')
-      .select('bank_id, subject, kelas, type, content, options, correct_answer, point, tags, created_by, created_at, jenis_ujian')
-      .order('created_at', { ascending: true })
-      .order('bank_id', { ascending: true });
+    // Dorong filter jenis_ujian langsung ke SQL + gunakan indeks (jenis_ujian, created_at, id)
+    // agar tidak terjadi full-table scan & external disk sort pada question_bank.
+    const { data: bankData, error: bankErr } = await fetchAllRows<BankQuestionRow>((from, to) => {
+      let bankQuery = supabaseAdmin
+        .from('question_bank')
+        .select('bank_id, subject, kelas, type, content, options, correct_answer, point, tags, created_by, created_at, jenis_ujian')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to);
 
-    if (subjectFilter) {
-      bankQuery = bankQuery.ilike('subject', subjectFilter);
-    }
+      if (activeJenisUjian === DEFAULT_JENIS_UJIAN) {
+        bankQuery = bankQuery.or(`jenis_ujian.eq.${activeJenisUjian},jenis_ujian.is.null`);
+      } else {
+        bankQuery = bankQuery.eq('jenis_ujian', activeJenisUjian);
+      }
 
-    const { data: bankData, error: bankErr } = await bankQuery;
+      if (subjectFilter) {
+        bankQuery = bankQuery.ilike('subject', subjectFilter);
+      }
+      return bankQuery;
+    });
+
     if (bankErr || !bankData || bankData.length === 0) {
       return { inserted: 0, updated: 0 };
     }
 
-    const activeBankRows = (bankData as BankQuestionRow[]).filter((row) => {
+    const activeBankRows = bankData.filter((row) => {
       const rowJenis = String(row.jenis_ujian || '').trim() || DEFAULT_JENIS_UJIAN;
       return rowJenis === activeJenisUjian && String(row.content || '').trim().length > 0;
     });
@@ -260,21 +280,24 @@ export async function syncBankQuestionsToKisiKisi(options?: {
       return { inserted: 0, updated: 0 };
     }
 
-    let kisiQuery = supabaseAdmin
-      .from('kisi_kisi')
-      .select('*')
-      .order('updated_at', { ascending: false });
+    const { data: kisiData, error: kisiErr } = await fetchAllRows<KisiRow>((from, to) => {
+      let kisiQuery = supabaseAdmin
+        .from('kisi_kisi')
+        .select('*')
+        .order('updated_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to);
 
-    if (subjectFilter) {
-      kisiQuery = kisiQuery.ilike('subject', subjectFilter);
-    }
-
-    const { data: kisiData, error: kisiErr } = await kisiQuery;
+      if (subjectFilter) {
+        kisiQuery = kisiQuery.ilike('subject', subjectFilter);
+      }
+      return kisiQuery;
+    });
     if (kisiErr) {
       return { inserted: 0, updated: 0 };
     }
 
-    const allKisiRows = (kisiData || []) as KisiRow[];
+    const allKisiRows = kisiData || [];
     const activeKisiByKey = new Map<string, KisiRow>();
     const archiveKisiByKey = new Map<string, KisiRow>();
 
@@ -398,9 +421,48 @@ export async function syncBankQuestionsToKisiKisi(options?: {
       if (!updateErr) updated += 1;
     }
 
+    const cacheKey = `${activeJenisUjian.toLowerCase()}::${subjectFilter.toLowerCase()}`;
+    kisiSyncLastRunAt.set(cacheKey, Date.now());
     return { inserted, updated };
   } catch (err) {
     console.error('[syncBankQuestionsToKisiKisi] unexpected error:', err);
     return { inserted: 0, updated: 0 };
   }
+}
+
+/**
+ * Versi throttled (TTL 5 menit + request coalescing) untuk dipanggil pada endpoint GET /api/kisi-kisi
+ * agar setiap kunjungan halaman Administrasi Soal tidak memicu scan & sort ulang 2 tabel besar.
+ */
+export async function syncBankQuestionsToKisiKisiThrottled(options?: {
+  subject?: string;
+  jenisUjian?: string;
+  fallbackUserId?: string;
+}): Promise<{ inserted: number; updated: number }> {
+  const activeJenisUjian = (options?.jenisUjian || (await getActiveJenisUjian())).trim() || DEFAULT_JENIS_UJIAN;
+  const subjectFilter = String(options?.subject || '').trim();
+  const specificKey = `${activeJenisUjian.toLowerCase()}::${subjectFilter.toLowerCase()}`;
+  const globalKey = `${activeJenisUjian.toLowerCase()}::`;
+  const now = Date.now();
+
+  const lastSpecific = kisiSyncLastRunAt.get(specificKey) || 0;
+  const lastGlobal = kisiSyncLastRunAt.get(globalKey) || 0;
+  if (now - lastSpecific < KISI_SYNC_THROTTLE_TTL_MS || now - lastGlobal < KISI_SYNC_THROTTLE_TTL_MS) {
+    return { inserted: 0, updated: 0 };
+  }
+
+  const pending = kisiSyncInFlight.get(specificKey) || kisiSyncInFlight.get(globalKey);
+  if (pending) {
+    return pending;
+  }
+
+  const job = syncBankQuestionsToKisiKisi({
+    ...options,
+    jenisUjian: activeJenisUjian,
+  }).finally(() => {
+    kisiSyncInFlight.delete(specificKey);
+  });
+
+  kisiSyncInFlight.set(specificKey, job);
+  return job;
 }

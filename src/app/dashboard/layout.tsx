@@ -11,9 +11,7 @@ import {
   DEFAULT_JENIS_UJIAN,
   pickNonEmptyString,
 } from '@/lib/app-config-utils';
-
-type DensityMode = 'normal' | 'compact' | 'super';
-const DENSITY_STORAGE_KEY = 'psaj_dashboard_density_mode';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 
 interface SidebarBrandConfig {
   appTitle: string;
@@ -71,22 +69,6 @@ const menuKepalaSekolah = [
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Ujian' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
 ];
-const SUPER_COMPACT_ROUTES = new Set([
-  '/dashboard',
-  '/dashboard/users',
-  '/dashboard/exams',
-  '/dashboard/bank-soal',
-  '/dashboard/bank-soal/progres-pengumpulan-soal',
-  '/dashboard/monitor',
-  '/dashboard/results',
-  '/dashboard/hasil',
-  '/dashboard/ujian-susulan',
-  '/dashboard/remidi-ujian',
-  '/dashboard/kisi-kisi',
-  '/dashboard/supervisi-ujian',
-  '/dashboard/kartu-ujian',
-  '/dashboard/config',
-]);
 const GURU_BLOCKED_PATH_PREFIXES = [
   '/dashboard/exams',
   '/dashboard/users',
@@ -113,13 +95,120 @@ function isPathBlockedForKepalaSekolah(path: string): boolean {
   return KEPALA_SEKOLAH_BLOCKED_PATH_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
 }
 
+interface SidebarMenuItem {
+  href: string;
+  icon: string;
+  label: string;
+}
+
+interface DashboardSidebarContentProps {
+  collapsed: boolean;
+  brandConfig: SidebarBrandConfig;
+  role: SessionUser['role'] | undefined;
+  username: string | undefined;
+  userInitials: string;
+  menu: SidebarMenuItem[];
+  pathname: string;
+  onNavigate: () => void;
+  onLogout: () => void;
+}
+
+function DashboardSidebarContent({
+  collapsed,
+  brandConfig,
+  role,
+  username,
+  userInitials,
+  menu,
+  pathname,
+  onNavigate,
+  onLogout,
+}: DashboardSidebarContentProps) {
+  return (
+    <>
+      {/* Header */}
+      <div className={`flex items-center ${collapsed ? 'justify-center px-2' : 'justify-between px-3'} py-2.5 border-b border-white/15 backdrop-blur-[1px]`}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-white/10 shadow-md shadow-blue-900/20 ring-1 ring-white/35 overflow-hidden flex items-center justify-center flex-shrink-0">
+            <img
+              src={brandConfig.appIcon || DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon}
+              alt="Logo aplikasi"
+              className="w-full h-full object-contain p-1"
+              onError={(e) => {
+                e.currentTarget.src = DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon;
+              }}
+            />
+          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <p className="font-bold text-white text-xs sm:text-sm leading-tight tracking-wide sidebar-header-text truncate">
+                {brandConfig.appTitle || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle}
+              </p>
+              <p className="text-indigo-200/90 text-[11px] sidebar-header-text">
+                {role === 'Admin'
+                  ? 'Admin Panel'
+                  : role === 'Kepala Sekolah'
+                    ? 'Panel Kepala Sekolah'
+                    : 'Panel Guru'}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 px-2 py-2 overflow-y-auto">
+        {!collapsed && <p className="section-label text-[10px] text-indigo-200/75 font-semibold uppercase tracking-wider px-2.5 mb-1">Menu</p>}
+        {menu.map(item => (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={onNavigate}
+            className={`sidebar-item ${pathname === item.href ? 'active' : ''}`}
+          >
+            <i className={`fas ${item.icon}`} />
+            <span className="sidebar-text">{item.label}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {/* Sidebar Footer: Mobile User Avatar & Logout (desktop sudah ada di pojok kanan atas) */}
+      <div className="px-2 py-2 border-t border-white/15 space-y-1.5">
+        <div
+          className={`lg:hidden flex items-center gap-2 px-2 py-1.5 rounded-xl bg-white/10 border border-white/10 ${collapsed ? 'justify-center px-0' : ''}`}
+          title={username ? `${username} (${role || ''})` : ''}
+        >
+          <div className="w-7 h-7 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center shadow-sm ring-1 ring-white/30 flex-shrink-0">
+            <span className="text-white font-bold text-[11px] tracking-tight">{userInitials}</span>
+          </div>
+          <div className="user-info-text min-w-0 flex-1">
+            <p className="text-xs font-semibold text-white truncate leading-tight">
+              {username}
+            </p>
+            <p className="text-[10px] text-indigo-200/85 truncate leading-tight">
+              {role}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onLogout}
+          className={`sidebar-item w-full text-left text-red-300 hover:text-red-200 hover:bg-red-500/10 mb-0 ${collapsed ? 'justify-center' : ''}`}
+        >
+          <i className="fas fa-sign-out-alt" />
+          <span className="sidebar-text">Keluar</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [session, setSession] = useState<SessionUser | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [density, setDensity] = useState<DensityMode>('compact');
   const [brandConfig, setBrandConfig] = useState<SidebarBrandConfig>(DEFAULT_SIDEBAR_BRAND_CONFIG);
 
   useEffect(() => {
@@ -144,25 +233,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [pathname, router]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(DENSITY_STORAGE_KEY);
-      if (saved === 'normal' || saved === 'compact' || saved === 'super') {
-        setDensity(saved);
-      }
-    } catch {
-      // abaikan error localStorage di environment tertentu
-    }
-  }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(DENSITY_STORAGE_KEY, density);
-    } catch {
-      // abaikan error localStorage di environment tertentu
-    }
-  }, [density]);
-
-  useEffect(() => {
     let active = true;
 
     try {
@@ -181,10 +251,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       // abaikan cache error agar sidebar tetap dapat tampil
     }
 
-    async function loadBrandConfig() {
+    async function loadBrandConfig(force = false) {
       try {
-        const res = await fetch('/api/config', { cache: 'no-store' });
-        const data = await res.json();
+        const data = await fetchAppConfigClient({ force });
+        if (!data) return;
         const appTitleRaw = pickNonEmptyString(
           data?.config?.app_sidebar_name,
           data?.config?.app_subtitle,
@@ -217,9 +287,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       }
     }
 
-    void loadBrandConfig();
+    void loadBrandConfig(false);
     const handleConfigUpdated = () => {
-      void loadBrandConfig();
+      void loadBrandConfig(true);
     };
     window.addEventListener(CONFIG_UPDATED_EVENT, handleConfigUpdated);
     return () => {
@@ -250,117 +320,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       : session?.role === 'Kepala Sekolah'
         ? menuKepalaSekolah
         : menuGuru;
-  const superCompactActiveOnPage = SUPER_COMPACT_ROUTES.has(pathname);
-  const effectiveDensity: DensityMode = density === 'super' && !superCompactActiveOnPage ? 'compact' : density;
-  const superFallbackNotice = density === 'super' && !superCompactActiveOnPage;
-
-  const densityClass =
-    effectiveDensity === 'compact'
-      ? 'compact-density'
-      : effectiveDensity === 'super'
-        ? 'super-compact-density'
-        : '';
-  const mainPaddingClass =
-    effectiveDensity === 'super'
-      ? 'p-1.5 sm:p-2.5 lg:p-3'
-      : effectiveDensity === 'compact'
-        ? 'p-2 sm:p-3 lg:p-4'
-        : 'p-2.5 sm:p-3.5 lg:p-5';
-  const mobileModeStyle =
-    effectiveDensity === 'super'
-      ? 'border-indigo-200 bg-indigo-50 text-indigo-600'
-      : effectiveDensity === 'compact'
-        ? 'border-blue-200 bg-blue-50 text-blue-600'
-        : 'border-slate-200 bg-slate-50 text-slate-600';
-  const mobileModeIcon =
-    effectiveDensity === 'super'
-      ? 'fa-layer-group'
-      : effectiveDensity === 'compact'
-        ? 'fa-compress'
-        : 'fa-expand';
   const userInitials = getUserInitials(session?.username);
-
-  function cycleDensityMode() {
-    setDensity(prev => {
-      if (prev === 'normal') return 'compact';
-      if (prev === 'compact') return 'super';
-      return 'normal';
-    });
-  }
-
-  const SidebarContent = () => (
-    <>
-      {/* Header */}
-      <div className={`flex items-center ${collapsed ? 'justify-center px-2' : 'justify-between px-3'} py-2.5 border-b border-white/15 backdrop-blur-[1px]`}>
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-white/10 shadow-md shadow-blue-900/20 ring-1 ring-white/35 overflow-hidden flex items-center justify-center flex-shrink-0">
-            <img
-              src={brandConfig.appIcon || DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon}
-              alt="Logo aplikasi"
-              className="w-full h-full object-contain p-1"
-              onError={(e) => {
-                e.currentTarget.src = DEFAULT_SIDEBAR_BRAND_CONFIG.appIcon;
-              }}
-            />
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="font-bold text-white text-xs sm:text-sm leading-tight tracking-wide sidebar-header-text truncate">
-                {brandConfig.appTitle || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle}
-              </p>
-              <p className="text-indigo-200/90 text-[11px] sidebar-header-text">
-                {session?.role === 'Admin'
-                  ? 'Admin Panel'
-                  : session?.role === 'Kepala Sekolah'
-                    ? 'Panel Kepala Sekolah'
-                    : 'Panel Guru'}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Navigation */}
-      <nav className="flex-1 px-2 py-2 overflow-y-auto">
-        {!collapsed && <p className="section-label text-[10px] text-indigo-200/75 font-semibold uppercase tracking-wider px-2.5 mb-1">Menu</p>}
-        {menu.map(item => (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={() => setMobileOpen(false)}
-            className={`sidebar-item ${pathname === item.href ? 'active' : ''}`}
-          >
-            <i className={`fas ${item.icon}`} />
-            <span className="sidebar-text">{item.label}</span>
-          </Link>
-        ))}
-      </nav>
-
-      {/* Sidebar Footer: Mobile User Avatar & Logout (desktop sudah ada di pojok kanan atas) */}
-      <div className="px-2 py-2 border-t border-white/15 space-y-1.5">
-        <div
-          className={`lg:hidden flex items-center gap-2 px-2 py-1.5 rounded-xl bg-white/10 border border-white/10 ${collapsed ? 'justify-center px-0' : ''}`}
-          title={session ? `${session.username} (${session.role})` : ''}
-        >
-          <div className="w-7 h-7 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center shadow-sm ring-1 ring-white/30 flex-shrink-0">
-            <span className="text-white font-bold text-[11px] tracking-tight">{userInitials}</span>
-          </div>
-          <div className="user-info-text min-w-0 flex-1">
-            <p className="text-xs font-semibold text-white truncate leading-tight">
-              {session?.username}
-            </p>
-            <p className="text-[10px] text-indigo-200/85 truncate leading-tight">
-              {session?.role}
-            </p>
-          </div>
-        </div>
-        <button onClick={handleLogout} className={`sidebar-item w-full text-left text-red-300 hover:text-red-200 hover:bg-red-500/10 mb-0 ${collapsed ? 'justify-center' : ''}`}>
-          <i className="fas fa-sign-out-alt" />
-          <span className="sidebar-text">Keluar</span>
-        </button>
-      </div>
-    </>
-  );
 
   if (!session) return (
     <div className="min-h-screen flex items-center justify-center">
@@ -374,7 +334,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <aside
         className={`relative sidebar-bg hidden lg:flex flex-col flex-shrink-0 overflow-hidden transition-all duration-300 ${collapsed ? 'w-[72px] sidebar-collapsed' : 'w-56'}`}
       >
-        <SidebarContent />
+        <DashboardSidebarContent
+          collapsed={collapsed}
+          brandConfig={brandConfig}
+          role={session.role}
+          username={session.username}
+          userInitials={userInitials}
+          menu={menu}
+          pathname={pathname}
+          onNavigate={() => setMobileOpen(false)}
+          onLogout={handleLogout}
+        />
       </aside>
 
       {/* Mobile sidebar overlay */}
@@ -382,7 +352,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} />
           <aside className="relative sidebar-bg w-80 max-w-[85vw] flex flex-col shadow-2xl shadow-slate-900/40">
-            <SidebarContent />
+            <DashboardSidebarContent
+              collapsed={false}
+              brandConfig={brandConfig}
+              role={session.role}
+              username={session.username}
+              userInitials={userInitials}
+              menu={menu}
+              pathname={pathname}
+              onNavigate={() => setMobileOpen(false)}
+              onLogout={handleLogout}
+            />
           </aside>
         </div>
       )}
@@ -414,7 +394,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="flex items-center gap-2 sm:gap-3 ml-auto min-w-0">
             {brandConfig.activeJenisUjian && (
               <span
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shadow-sm truncate max-w-[240px]"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shadow-sm truncate max-w-[260px]"
                 title={`Jenis Ujian Aktif: ${brandConfig.activeJenisUjian}`}
               >
                 <i className="fas fa-layer-group text-blue-500 text-[11px]" />
@@ -422,51 +402,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </span>
             )}
 
-            <div className="hidden md:flex items-center rounded-xl border border-slate-200 bg-white/90 p-1 shadow-sm">
-              <button
-                type="button"
-                onClick={() => setDensity('normal')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
-                  density === 'normal'
-                    ? 'bg-slate-100 text-slate-800 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/80'
-                }`}
-              >
-                Normal
-              </button>
-              <button
-                type="button"
-                onClick={() => setDensity('compact')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
-                  density === 'compact'
-                    ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/80'
-                }`}
-              >
-                Compact
-              </button>
-              <button
-                type="button"
-                onClick={() => setDensity('super')}
-                title="Mode Super Compact (rapat maksimal)"
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
-                  density === 'super'
-                    ? 'bg-gradient-to-r from-blue-500 to-blue-700 text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/80'
-                }`}
-              >
-                Super
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={cycleDensityMode}
-              className={`md:hidden w-9 h-9 rounded-xl border bg-white shadow-sm flex items-center justify-center transition-all ${mobileModeStyle}`}
-              title={`Mode tampilan: ${density === 'super' ? 'Super Compact' : density === 'compact' ? 'Compact' : 'Normal'}`}
-            >
-              <i className={`fas ${mobileModeIcon}`} />
-            </button>
-            <div className="flex items-center gap-2 pl-1 border-l border-slate-200/80 min-w-0">
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200/80 min-w-0">
               <span className="text-xs text-slate-600 font-medium hidden md:block truncate max-w-[180px]">
                 {session.username}
               </span>
@@ -481,7 +417,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page content */}
-        <main className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full min-w-0 max-w-full ${mainPaddingClass} ${densityClass} bg-transparent flex flex-col`}>
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full min-w-0 max-w-full p-2 sm:p-3 lg:p-4 compact-density bg-transparent flex flex-col">
           <div className="w-full max-w-full min-w-0 flex-1 flex flex-col min-h-0">
             {children}
           </div>

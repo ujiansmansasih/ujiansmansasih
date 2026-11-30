@@ -1,6 +1,7 @@
 // src/app/api/exams/questions/route.ts
 // GET soal ujian untuk siswa (tanpa kunci jawaban)
 
+import { randomUUID } from 'crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
@@ -9,6 +10,7 @@ import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import { getCachedExamRuntimeConfig, getCachedStudentExamQuestions } from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
+import { isMissingRpcError } from '@/lib/supabase-pagination';
 
 type AuditDistribution = {
   type: 'AUDIT_DISTRIBUSI_SOAL_V1';
@@ -128,28 +130,27 @@ export async function GET(request: NextRequest) {
 
   const auditLogId = `LOG-AUDIT-DIST-${examID}-${userID}`;
 
-  // Jalankan seluruh bacaan (cache + query per-siswa) secara paralel
-  const [cfgMap, user, exam, existingRes, rawQuestions, existingAuditRes] = await Promise.all([
-    getCachedConfigMap(),
-    verifySessionUser(userID, token),
-    getCachedExamRuntimeConfig(examID),
-    supabaseAdmin
-      .from('responses')
-      .select('response_id, answers_json, status, start_time')
-      .eq('user_id', userID)
-      .eq('exam_id', examID)
-      .maybeSingle(),
-    getCachedStudentExamQuestions(examID),
-    supabaseAdmin
-      .from('logs')
-      .select('details')
-      .eq('log_id', auditLogId)
-      .maybeSingle(),
-  ]);
+  type InitSessionRpcRow = {
+    outcome: string;
+    response_id: string | null;
+    answers_json: unknown;
+    status: string | null;
+    start_time: string | null;
+    audit_details: string | null;
+  };
 
-  if (!user) {
-    return NextResponse.json({ error: 'Sesi habis. Login di perangkat lain terdeteksi.' });
-  }
+  // Jalankan cache memori + 1 RPC gabungan (verifySession + init/get response + audit log) secara paralel
+  const [cfgMap, exam, rawQuestions, rpcInitRes] = await Promise.all([
+    getCachedConfigMap(),
+    getCachedExamRuntimeConfig(examID),
+    getCachedStudentExamQuestions(examID),
+    supabaseAdmin.rpc('init_student_exam_session_v1', {
+      p_user_id: userID,
+      p_token: token,
+      p_exam_id: examID,
+      p_audit_log_id: auditLogId,
+    }),
+  ]);
 
   if (cfgMap.exam_ip_restriction_enabled === 'true' && cfgMap.exam_allowed_ips?.trim()) {
     const clientIp = getClientIp(request);
@@ -164,38 +165,87 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Ujian tidak ditemukan.' }, { status: 404 });
   }
 
-  // Ambil response siswa (start_time dari server jadi sumber kebenaran waktu ujian)
-  let existing = existingRes.data;
+  let existing: {
+    response_id: string;
+    answers_json: unknown;
+    status: string | null;
+    start_time: string | null;
+  } | null = null;
+  let existingAuditDetails: unknown = null;
 
-  // Inisialisasi response saat pertama kali soal dibuka agar timer server terkunci.
-  if (!existing) {
-    const startIso = new Date().toISOString();
-    const responseID = `RSP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const { data: inserted } = await supabaseAdmin
-      .from('responses')
-      .insert({
-        response_id: responseID,
-        user_id: userID,
-        exam_id: examID,
-        answers_json: {},
-        score: 0,
-        start_time: startIso,
-        status: 'In Progress',
-      })
-      .select('response_id, answers_json, status, start_time')
-      .maybeSingle();
-
-    if (inserted) {
-      existing = inserted;
-    } else {
-      const { data: reloaded } = await supabaseAdmin
+  if (!rpcInitRes.error) {
+    const rpcRow = (Array.isArray(rpcInitRes.data) ? rpcInitRes.data[0] : rpcInitRes.data) as InitSessionRpcRow | undefined;
+    if (!rpcRow || rpcRow.outcome === 'session_invalid') {
+      return NextResponse.json({ error: 'Sesi habis. Login di perangkat lain terdeteksi.' });
+    }
+    if (rpcRow.outcome === 'init_failed' || !rpcRow.response_id) {
+      return NextResponse.json({ error: 'Gagal memulai sesi ujian.' }, { status: 500 });
+    }
+    existing = {
+      response_id: rpcRow.response_id,
+      answers_json: rpcRow.answers_json,
+      status: rpcRow.status,
+      start_time: rpcRow.start_time,
+    };
+    existingAuditDetails = rpcRow.audit_details;
+  } else if (isMissingRpcError(rpcInitRes.error)) {
+    // Fallback bila RPC belum dipasang di database
+    const [user, existingRes, existingAuditRes] = await Promise.all([
+      verifySessionUser(userID, token),
+      supabaseAdmin
         .from('responses')
         .select('response_id, answers_json, status, start_time')
         .eq('user_id', userID)
         .eq('exam_id', examID)
-        .maybeSingle();
-      existing = reloaded || null;
+        .maybeSingle(),
+      supabaseAdmin
+        .from('logs')
+        .select('details')
+        .eq('log_id', auditLogId)
+        .maybeSingle(),
+    ]);
+
+    if (!user) {
+      return NextResponse.json({ error: 'Sesi habis. Login di perangkat lain terdeteksi.' });
     }
+
+    existing = existingRes.data;
+    existingAuditDetails = existingAuditRes.data?.details;
+
+    if (!existing) {
+      const startIso = new Date().toISOString();
+      const responseID = `RSP-${Date.now()}-${randomUUID().slice(0, 8)}`;
+      const { data: inserted } = await supabaseAdmin
+        .from('responses')
+        .upsert(
+          {
+            response_id: responseID,
+            user_id: userID,
+            exam_id: examID,
+            answers_json: {},
+            score: 0,
+            start_time: startIso,
+            status: 'In Progress',
+          },
+          { onConflict: 'user_id,exam_id', ignoreDuplicates: true }
+        )
+        .select('response_id, answers_json, status, start_time')
+        .maybeSingle();
+
+      if (inserted) {
+        existing = inserted;
+      } else {
+        const { data: reloaded } = await supabaseAdmin
+          .from('responses')
+          .select('response_id, answers_json, status, start_time')
+          .eq('user_id', userID)
+          .eq('exam_id', examID)
+          .maybeSingle();
+        existing = reloaded || null;
+      }
+    }
+  } else {
+    return NextResponse.json({ error: 'Gagal memuat sesi ujian. Silakan coba lagi.' }, { status: 503 });
   }
 
   if (!existing) {
@@ -281,7 +331,7 @@ export async function GET(request: NextRequest) {
   let finalQuestions = generatedQuestions;
 
   try {
-    const locked = parseAuditDistribution(existingAuditRes.data?.details);
+    const locked = parseAuditDistribution(existingAuditDetails);
     if (locked) {
       const mapById = new Map<string, typeof generatedQuestions[number]>(
         generatedQuestions.map((q) => [q.question_id, q])
@@ -317,6 +367,7 @@ export async function GET(request: NextRequest) {
       };
 
       // Tulis audit snapshot setelah response terkirim agar pembukaan soal di detik ke-0 instan
+      // Gunakan ignoreDuplicates agar race antar-tab tidak menimpa baris & tidak menambah WAL IO.
       after(async () => {
         try {
           await supabaseAdmin.from('logs').upsert({
@@ -325,7 +376,7 @@ export async function GET(request: NextRequest) {
             exam_id: examID,
             violation_count: 0,
             details: JSON.stringify(snapshot),
-          }, { onConflict: 'log_id' });
+          }, { onConflict: 'log_id', ignoreDuplicates: true });
         } catch (bgErr) {
           console.warn('[exam/questions] deferred audit upsert gagal:', bgErr);
         }

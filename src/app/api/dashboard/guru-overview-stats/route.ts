@@ -4,6 +4,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { parseClassCsv, isJenjangClass } from '@/lib/class-utils';
 import { filterRowsByGuruScope, parseGuruScopes } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
+import { fetchAllRows } from '@/lib/supabase-pagination';
 
 type ExamRow = {
   exam_id: string;
@@ -33,15 +34,22 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Akses ditolak. Sesi tidak valid.' }, { status: 403 });
   }
 
-  const { data: examsData, error: examsError } = await supabaseAdmin
+  const activeJenisUjian = await getActiveJenisUjian();
+  let examsQuery = supabaseAdmin
     .from('exams')
     .select('exam_id, subject, kelas, jenis_ujian');
+  if (activeJenisUjian === DEFAULT_JENIS_UJIAN) {
+    examsQuery = examsQuery.or(`jenis_ujian.eq.${activeJenisUjian},jenis_ujian.is.null`);
+  } else {
+    examsQuery = examsQuery.eq('jenis_ujian', activeJenisUjian);
+  }
+
+  const { data: examsData, error: examsError } = await examsQuery;
 
   if (examsError) {
     return NextResponse.json({ error: 'Gagal memuat data ujian.' }, { status: 500 });
   }
 
-  const activeJenisUjian = await getActiveJenisUjian();
   const examRows = ((examsData || []) as ExamRow[]).filter((row) => {
     if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return row.jenis_ujian === activeJenisUjian;
@@ -65,19 +73,48 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // 2. Dari Bank Soal (kelas butir soal yang diinput guru pada periode ujian aktif)
+  // 2. Dari Bank Soal (terpaginasi >1.000 baris) & daftar examIds secara paralel
   const guruSubjects = Array.from(new Set(scopes.map((s) => s.subject).filter(Boolean)));
-  let qbQuery = supabaseAdmin
-    .from('question_bank')
-    .select('subject, kelas, jenis_ujian');
+  const examIds = Array.from(
+    new Set(
+      visibleExamRows
+        .map((row) => String(row.exam_id || '').trim())
+        .filter(Boolean)
+    )
+  );
 
-  if (user.role === 'Guru' && guruSubjects.length > 0) {
-    qbQuery = qbQuery.in('subject', guruSubjects);
-  }
+  const [qbRes, responsesRes] = await Promise.all([
+    fetchAllRows<{ subject?: string; kelas?: string; jenis_ujian?: string }>((from, to) => {
+      let qbQuery = supabaseAdmin
+        .from('question_bank')
+        .select('subject, kelas, jenis_ujian')
+        .order('id', { ascending: true })
+        .range(from, to);
 
-  const { data: qbData } = await qbQuery;
+      if (activeJenisUjian === DEFAULT_JENIS_UJIAN) {
+        qbQuery = qbQuery.or(`jenis_ujian.eq.${activeJenisUjian},jenis_ujian.is.null`);
+      } else {
+        qbQuery = qbQuery.eq('jenis_ujian', activeJenisUjian);
+      }
 
-  const qbRows = ((qbData || []) as Array<{ subject?: string; kelas?: string; jenis_ujian?: string }>).filter((row) => {
+      if (user.role === 'Guru' && guruSubjects.length > 0) {
+        qbQuery = qbQuery.in('subject', guruSubjects);
+      }
+      return qbQuery;
+    }),
+    examIds.length > 0
+      ? fetchAllRows<ResponseRow>((from, to) =>
+          supabaseAdmin
+            .from('responses')
+            .select('user_id')
+            .in('exam_id', examIds)
+            .order('response_id', { ascending: true })
+            .range(from, to)
+        )
+      : Promise.resolve({ data: [] as ResponseRow[], error: null }),
+  ]);
+
+  const qbRows = (qbRes.data || []).filter((row) => {
     if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return row.jenis_ujian === activeJenisUjian;
   });
@@ -108,14 +145,6 @@ export async function GET(request: NextRequest) {
   const concreteClasses = Array.from(classSet).filter((k) => !isJenjangClass(k));
   const finalClassCount = concreteClasses.length > 0 ? concreteClasses.length : classSet.size;
 
-  const examIds = Array.from(
-    new Set(
-      visibleExamRows
-        .map((row) => String(row.exam_id || '').trim())
-        .filter(Boolean)
-    )
-  );
-
   if (examIds.length === 0) {
     return NextResponse.json({
       totalClasses: finalClassCount,
@@ -123,17 +152,12 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const { data: responsesData, error: responsesError } = await supabaseAdmin
-    .from('responses')
-    .select('user_id')
-    .in('exam_id', examIds);
-
-  if (responsesError) {
+  if (responsesRes.error) {
     return NextResponse.json({ error: 'Gagal memuat data peserta.' }, { status: 500 });
   }
 
   const participantSet = new Set<string>();
-  for (const row of (responsesData || []) as ResponseRow[]) {
+  for (const row of responsesRes.data) {
     const userKey = String(row.user_id || '').trim();
     if (!userKey) continue;
     participantSet.add(userKey);

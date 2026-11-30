@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 import { formatDateTimeWib } from '@/lib/timezone';
+import { fetchAllRows } from '@/lib/supabase-pagination';
 
 async function verifySession(userID: string, token: string) {
   return verifySessionUser(userID, token, {
@@ -58,10 +59,23 @@ export async function GET(request: NextRequest) {
       .select('subject, kelas')
       .eq('exam_id', examID)
       .maybeSingle(),
-    supabaseAdmin
-      .from('responses')
-      .select('*')
-      .eq('exam_id', examID),
+    fetchAllRows<{
+      response_id: string;
+      user_id: string;
+      exam_id: string;
+      answers_json: unknown;
+      score: number | null;
+      start_time: string | null;
+      submit_time: string | null;
+      status: string;
+    }>((from, to) =>
+      supabaseAdmin
+        .from('responses')
+        .select('response_id, user_id, exam_id, answers_json, score, start_time, submit_time, status')
+        .eq('exam_id', examID)
+        .order('response_id', { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
   if (!user) {

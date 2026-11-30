@@ -10,6 +10,7 @@ import {
   pickNonEmptyString,
   resolveExamDisplayName,
 } from '@/lib/app-config-utils';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 
 interface AppConfig {
   app_name: string;
@@ -186,12 +187,21 @@ export default function LoginPage() {
     try {
       const session = sessionStorage.getItem('ujianSession');
       if (session) {
-        const s = JSON.parse(session) as { role?: string } | null;
+        const s = JSON.parse(session) as { role?: string; userID?: string; token?: string } | null;
         if (s?.role === 'Admin' || s?.role === 'Guru' || s?.role === 'Kepala Sekolah') {
           router.replace('/dashboard');
           return;
         }
-        // Pastikan sesi siswa dibersihkan saat mengakses login agar tidak otomatis melompat ke soal
+        // Lepas session_token milik perangkat ini di server sebelum membersihkan sessionStorage
+        // agar siswa yang tidak sengaja menekan tombol Back / reload di /login tidak terkunci sendiri.
+        if (s?.userID && s?.token) {
+          void fetch('/api/auth/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userID: s.userID, token: s.token }),
+            keepalive: true,
+          }).catch(() => {});
+        }
         sessionStorage.removeItem('ujianSession');
       }
     } catch {
@@ -223,13 +233,10 @@ export default function LoginPage() {
         // Abaikan cache error.
       }
 
-      // 2) Refresh dari server (no-store agar dapat config terbaru).
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), CONFIG_FETCH_TIMEOUT_MS);
+      // 2) Refresh dari server (dideduplikasi dengan DynamicFavicon + memanfaatkan Edge SWR cache).
       try {
-        const res = await fetch('/api/config', { cache: 'no-store', signal: controller.signal });
-        const d = await res.json();
-        if (d.config) {
+        const d = await fetchAppConfigClient({ timeoutMs: CONFIG_FETCH_TIMEOUT_MS });
+        if (d?.config) {
           const activeJenisUjian = pickNonEmptyString(d.config.active_jenis_ujian, DEFAULT_JENIS_UJIAN);
           const resolvedExamName = resolveExamDisplayName(
             pickNonEmptyString(d.config.exam_name, d.config.app_subtitle),
@@ -252,8 +259,6 @@ export default function LoginPage() {
         }
       } catch {
         // Abaikan kegagalan config agar form login tetap bisa dipakai.
-      } finally {
-        clearTimeout(timeoutId);
       }
     }
 
@@ -574,6 +579,22 @@ export default function LoginPage() {
             <button
               onClick={() => {
                 if (isStartingExam) return;
+                try {
+                  const rawSession = sessionStorage.getItem('ujianSession');
+                  if (rawSession) {
+                    const parsed = JSON.parse(rawSession) as { userID?: string; token?: string } | null;
+                    if (parsed?.userID && parsed?.token) {
+                      void fetch('/api/auth/logout', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userID: parsed.userID, token: parsed.token }),
+                        keepalive: true,
+                      }).catch(() => {});
+                    }
+                  }
+                } catch {
+                  // Abaikan error parse sesi.
+                }
                 setPopup('none');
                 sessionStorage.clear();
               }}

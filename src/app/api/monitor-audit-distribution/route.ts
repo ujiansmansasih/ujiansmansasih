@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { fetchAllRows } from '@/lib/supabase-pagination';
 
 type StudentStatus = 'In Progress' | 'Completed' | 'Curang' | 'Belum Mulai';
 
@@ -119,28 +120,44 @@ export async function GET(request: NextRequest) {
       .map((k) => k.trim())
       .filter(Boolean);
 
-    const { data: students } = await supabaseAdmin
-      .from('users')
-      .select('user_id, nama, kelas')
-      .eq('role', 'Siswa')
-      .eq('is_active', true)
-      .in('kelas', kelasList);
+    const [studentsRes, responsesRes, logsRes] = await Promise.all([
+      fetchAllRows<StudentRow>((from, to) =>
+        supabaseAdmin
+          .from('users')
+          .select('user_id, nama, kelas')
+          .eq('role', 'Siswa')
+          .eq('is_active', true)
+          .in('kelas', kelasList)
+          .order('user_id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows<ResponseRow>((from, to) =>
+        supabaseAdmin
+          .from('responses')
+          .select('user_id, status, start_time')
+          .eq('exam_id', examId)
+          .order('response_id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows<AuditLogRow>((from, to) =>
+        supabaseAdmin
+          .from('logs')
+          .select('user_id, details, created_at')
+          .eq('exam_id', examId)
+          .like('log_id', `LOG-AUDIT-DIST-${examId}-%`)
+          .order('created_at', { ascending: false })
+          .range(from, to)
+      ),
+    ]);
 
-    const { data: responses } = await supabaseAdmin
-      .from('responses')
-      .select('user_id, status, start_time')
-      .eq('exam_id', examId);
-
-    const { data: logs, error: logErr } = await supabaseAdmin
-      .from('logs')
-      .select('user_id, details, created_at')
-      .eq('exam_id', examId)
-      .like('log_id', `LOG-AUDIT-DIST-${examId}-%`)
-      .order('created_at', { ascending: false });
-
-    if (logErr) {
-      return NextResponse.json({ success: false, message: `Gagal memuat audit: ${logErr.message}` }, { status: 500 });
+    if (logsRes.error) {
+      const msg = (logsRes.error as { message?: string })?.message || String(logsRes.error);
+      return NextResponse.json({ success: false, message: `Gagal memuat audit: ${msg}` }, { status: 500 });
     }
+
+    const students = studentsRes.data;
+    const responses = responsesRes.data;
+    const logs = logsRes.data;
 
     const responseByUser = new Map<string, ResponseRow>();
     for (const row of (responses || []) as ResponseRow[]) {

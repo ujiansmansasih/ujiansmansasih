@@ -12,6 +12,7 @@ import {
 } from '@/lib/question-workflow';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
+import { fetchAllRows } from '@/lib/supabase-pagination';
 
 // Helper verifikasi session
 async function verifySession(userID: string, token: string) {
@@ -46,47 +47,61 @@ export async function GET(request: NextRequest) {
   const scopes = user.role === 'Guru' ? parseGuruScopes(user.kelas || '') : [];
   const guruSubjects = Array.from(new Set(scopes.map((s) => s.subject).filter(Boolean)));
 
-  let baseQuery = supabaseAdmin.from('question_bank').select('*').order('created_at') as any;
-  if (subject) {
-    baseQuery = baseQuery.ilike('subject', `%${subject}%`);
-  } else if (user.role === 'Guru' && guruSubjects.length > 0) {
-    baseQuery = baseQuery.in('subject', guruSubjects);
-  }
-  if (type) {
-    baseQuery = baseQuery.eq('type', type);
-  }
-
-  // Fetch all rows with auto-pagination so we are never capped at 1000 rows
-  const PAGE_SIZE = 1000;
-  let allRows: Record<string, unknown>[] = [];
-  let page = 0;
-  while (true) {
-    const from = page * PAGE_SIZE;
-    const to = from + PAGE_SIZE - 1;
-    const { data, error } = await baseQuery.range(from, to);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if (!data || data.length === 0) break;
-    allRows = allRows.concat(data as Record<string, unknown>[]);
-    if (data.length < PAGE_SIZE) break;
-    page++;
-  }
-
-  let rows = allRows;
-  
   const activeJenisUjian = await getActiveJenisUjian();
   const jenisUjianParam = searchParams.get('jenis_ujian');
   const isArchive = searchParams.get('archive') === 'true' || jenisUjianParam === 'ARCHIVE';
 
+  // Dorong filter jenis_ujian langsung ke SQL + gunakan indeks (jenis_ujian, created_at, id)
+  // agar PostgreSQL tidak melakukan external merge sort ke disk (temp_blks_written).
+  const { data: allRows, error: fetchError } = await fetchAllRows<Record<string, unknown>>((from, to) => {
+    let query = supabaseAdmin
+      .from('question_bank')
+      .select('*')
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to);
+
+    if (isArchive) {
+      query = query.or(`jenis_ujian.neq.${activeJenisUjian},jenis_ujian.is.null`);
+    } else if (jenisUjianParam === 'ALL') {
+      // Ambil semua periode bila diminta eksplisit
+    } else if (jenisUjianParam && jenisUjianParam !== 'ACTIVE') {
+      query = query.eq('jenis_ujian', jenisUjianParam);
+    } else if (activeJenisUjian === DEFAULT_JENIS_UJIAN) {
+      query = query.or(`jenis_ujian.eq.${activeJenisUjian},jenis_ujian.is.null`);
+    } else {
+      query = query.eq('jenis_ujian', activeJenisUjian);
+    }
+
+    if (subject) {
+      query = query.ilike('subject', `%${subject}%`);
+    } else if (user.role === 'Guru' && guruSubjects.length > 0) {
+      query = query.in('subject', guruSubjects);
+    }
+    if (type) {
+      query = query.eq('type', type);
+    }
+    return query;
+  });
+
+  if (fetchError) {
+    const errMsg =
+      typeof fetchError === 'object' && fetchError !== null && 'message' in fetchError
+        ? String((fetchError as { message?: unknown }).message || 'Gagal memuat bank soal.')
+        : String(fetchError);
+    return NextResponse.json({ error: errMsg }, { status: 500 });
+  }
+
+  let rows = allRows;
+
   if (isArchive) {
-    // Mode Arsip: ambil soal periode lama yang tidak sama dengan periode aktif saat ini
+    // Pastikan konsisten dengan definisi arsip: baris dengan jenis_ujian berbeda dari periode aktif
     rows = rows.filter((row: { jenis_ujian?: string }) => (row.jenis_ujian || '') !== activeJenisUjian);
   } else if (jenisUjianParam === 'ALL') {
     // Tampilkan semua soal jika secara eksplisit diminta ALL
   } else if (jenisUjianParam && jenisUjianParam !== 'ACTIVE') {
-    // Filter spesifik berdasarkan jenis_ujian yang diminta
     rows = rows.filter((row: { jenis_ujian?: string }) => row.jenis_ujian === jenisUjianParam);
   } else {
-    // Default: Hanya tampilkan soal aktif sesuai periode ujian saat ini (ASTS)
     rows = rows.filter((row: { jenis_ujian?: string }) => (row.jenis_ujian || DEFAULT_JENIS_UJIAN) === activeJenisUjian);
   }
 

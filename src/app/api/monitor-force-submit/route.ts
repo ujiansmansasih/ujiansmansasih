@@ -1,11 +1,14 @@
 // POST: Paksa selesaikan ujian siswa (indikasi curang), hitung nilai, blok login ulang.
 
+import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { calculateScore } from '@/lib/scoring';
 import { Question } from '@/types';
 import { encodeExamLog } from '@/lib/exam-log';
+import { getCachedScoringQuestions } from '@/lib/exam-schedule-cache';
+import { invalidateMonitorCache } from '@/lib/monitor-cache';
 
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
@@ -38,12 +41,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Data response tidak sesuai dengan siswa/ujian.' });
     }
 
-    // Ambil soal ujian untuk hitung nilai
-    const { data: questions, error: qErr } = await supabaseAdmin
-      .from('questions')
-      .select('*')
-      .eq('exam_id', examId);
-    if (qErr || !questions) {
+    // Ambil soal ujian dari cache scoring untuk hitung nilai tanpa menarik konten HTML besar
+    const questions = await getCachedScoringQuestions(String(examId));
+    if (!questions) {
       return NextResponse.json({ success: false, message: 'Gagal memuat soal untuk penilaian.' });
     }
 
@@ -76,9 +76,11 @@ export async function POST(request: NextRequest) {
       .eq('user_id', userId);
     if (userErr) throw userErr;
 
+    invalidateMonitorCache(String(examId));
+
     // Catat log
     await supabaseAdmin.from('logs').insert({
-      log_id:          'LOG-FORCE-' + Date.now(),
+      log_id:          `LOG-FORCE-${Date.now()}-${randomUUID().slice(0, 8)}`,
       user_id:         userId,
       exam_id:         examId,
       violation_count: 0,

@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { invalidateMonitorCache } from '@/lib/monitor-cache';
 
 export async function DELETE(request: NextRequest) {
   try {
@@ -23,6 +24,7 @@ export async function DELETE(request: NextRequest) {
       .eq('response_id', responseId);
 
     if (error) throw error;
+    invalidateMonitorCache();
 
     return NextResponse.json({ success: true });
   } catch (err) {

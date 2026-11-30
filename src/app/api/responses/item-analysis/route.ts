@@ -7,6 +7,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 import { Question } from '@/types';
 import { computeItemAnalysis, StudentExamResponse } from '@/lib/item-analysis';
+import { fetchAllRows } from '@/lib/supabase-pagination';
 
 export async function GET(request: NextRequest) {
   try {
@@ -43,26 +44,38 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Akses ditolak. Ujian di luar mapel/kelas tugas Anda.' }, { status: 403 });
     }
 
-    // Ambil soal ujian
-    const { data: questions, error: qErr } = await supabaseAdmin
-      .from('questions')
-      .select('*')
-      .eq('exam_id', examID)
-      .order('created_at', { ascending: true });
+    // Ambil soal ujian dan seluruh response (terpaginasi >1.000 baris) secara paralel
+    const [questionsRes, rawResponsesRes] = await Promise.all([
+      supabaseAdmin
+        .from('questions')
+        .select('*')
+        .eq('exam_id', examID)
+        .order('created_at', { ascending: true }),
+      fetchAllRows<{
+        response_id: string;
+        user_id: string;
+        score: number | null;
+        answers_json: unknown;
+        status: string;
+      }>((from, to) =>
+        supabaseAdmin
+          .from('responses')
+          .select('response_id, user_id, score, answers_json, status')
+          .eq('exam_id', examID)
+          .order('response_id', { ascending: true })
+          .range(from, to)
+      ),
+    ]);
 
+    const { data: questions, error: qErr } = questionsRes;
     if (qErr || !questions || questions.length === 0) {
       return NextResponse.json({ error: 'Soal ujian belum tersedia.' }, { status: 404 });
     }
 
-    // Ambil response siswa yang sudah mengumpulkan / selesai / curang (abaikan sesi In Progress)
-    const { data: rawResponses, error: respErr } = await supabaseAdmin
-      .from('responses')
-      .select('response_id, user_id, score, answers_json, status')
-      .eq('exam_id', examID);
-
-    if (respErr) {
+    if (rawResponsesRes.error) {
       return NextResponse.json({ error: 'Gagal memuat respon siswa.' }, { status: 500 });
     }
+    const rawResponses = rawResponsesRes.data;
 
     const responses = (rawResponses || []).filter(
       (r) => String(r.status || '').trim().toLowerCase() !== 'in progress'

@@ -4,7 +4,8 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope, filterRowsByGuruScope } from '@/lib/guru-scope';
 import { matchesClassFilter, toJenjangClassLabel } from '@/lib/class-utils';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
-import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
+import { syncBankQuestionsToKisiKisiThrottled } from '@/lib/kisi-sync';
+import { fetchAllRows } from '@/lib/supabase-pagination';
 
 type KisiKisiRow = {
   kisi_id: string;
@@ -317,21 +318,39 @@ export async function GET(request: NextRequest) {
   }
 
   const activeJenisUjian = await getActiveJenisUjian();
-  await syncBankQuestionsToKisiKisi({
+  await syncBankQuestionsToKisiKisiThrottled({
     subject: subject || undefined,
     jenisUjian: activeJenisUjian,
     fallbackUserId: user.user_id,
   });
 
-  let query = supabaseAdmin.from('kisi_kisi').select('*').order('updated_at', { ascending: false }) as any;
-  if (subject) query = query.ilike('subject', `%${subject}%`);
+  // Dorong filter jenis_ujian ke SQL + gunakan indeks (jenis_ujian, updated_at DESC, id DESC)
+  const { data, error } = await fetchAllRows<KisiKisiRow & { jenis_ujian?: string }>((from, to) => {
+    let query = supabaseAdmin
+      .from('kisi_kisi')
+      .select('*')
+      .order('updated_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to);
 
-  const { data, error } = await query;
+    if (activeJenisUjian === DEFAULT_JENIS_UJIAN) {
+      query = query.or(`jenis_ujian.eq.${activeJenisUjian},jenis_ujian.is.null`);
+    } else {
+      query = query.eq('jenis_ujian', activeJenisUjian);
+    }
+
+    if (subject) query = query.ilike('subject', `%${subject}%`);
+    return query;
+  });
   if (error) {
-    return NextResponse.json({ error: mapKisiSchemaError(error.message) }, { status: 500 });
+    const errMsg =
+      typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as { message?: unknown }).message || 'Gagal memuat kisi-kisi.')
+        : String(error);
+    return NextResponse.json({ error: mapKisiSchemaError(errMsg) }, { status: 500 });
   }
 
-  let rows = (data || []) as (KisiKisiRow & { jenis_ujian?: string })[];
+  let rows = data || [];
   const rowsForPeriod = rows.filter((row) => {
     if (!row.jenis_ujian) return activeJenisUjian === DEFAULT_JENIS_UJIAN;
     return row.jenis_ujian === activeJenisUjian;

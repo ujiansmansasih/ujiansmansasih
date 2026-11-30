@@ -6,6 +6,35 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { isViolationEvent, parseExamLog } from '@/lib/exam-log';
 import { matchesClassFilter } from '@/lib/class-utils';
+import { getCachedExamQuestionCount } from '@/lib/exam-schedule-cache';
+import { getCachedActiveStudents, getOrComputeMonitorStudents } from '@/lib/monitor-cache';
+import { fetchAllRows, isMissingRpcError } from '@/lib/supabase-pagination';
+
+type MonitorResponseItem = {
+  response_id: string;
+  user_id: string;
+  status: string;
+  start_time: string | null;
+  submit_time: string | null;
+  score: number | null;
+  answers_count: number;
+};
+
+type LegacyResponseRow = {
+  response_id: string;
+  user_id: string;
+  status: string;
+  start_time: string | null;
+  submit_time: string | null;
+  score: number | null;
+  answers_json: unknown;
+};
+
+type LogViolationRow = {
+  user_id: string;
+  violation_count: number | null;
+  details?: string;
+};
 
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
@@ -29,6 +58,59 @@ function isLegacyViolationDetails(raw: unknown): boolean {
   return false;
 }
 
+function countAnswersFallback(raw: unknown): number {
+  try {
+    const answers = typeof raw === 'object' && raw !== null ? raw : JSON.parse(String(raw || '{}'));
+    return Object.values(answers as Record<string, unknown>).filter(
+      (v) => v !== null && v !== '' && v !== undefined
+    ).length;
+  } catch {
+    return 0;
+  }
+}
+
+async function fetchMonitorResponses(examId: string): Promise<MonitorResponseItem[]> {
+  // Fast path: hitung answers_count di PostgreSQL tanpa menarik kolom besar answers_json
+  const rpcRes = await fetchAllRows<MonitorResponseItem>((from, to) =>
+    supabaseAdmin
+      .rpc('get_exam_monitor_responses', { p_exam_id: examId })
+      .order('response_id', { ascending: true })
+      .range(from, to)
+  );
+
+  if (!rpcRes.error) {
+    return rpcRes.data;
+  }
+
+  if (!isMissingRpcError(rpcRes.error)) {
+    throw rpcRes.error;
+  }
+
+  // Fallback jika migrasi RPC 011 belum diterapkan di database
+  const fallbackRes = await fetchAllRows<LegacyResponseRow>((from, to) =>
+    supabaseAdmin
+      .from('responses')
+      .select('response_id, user_id, status, start_time, submit_time, score, answers_json')
+      .eq('exam_id', examId)
+      .order('response_id', { ascending: true })
+      .range(from, to)
+  );
+
+  if (fallbackRes.error) {
+    throw fallbackRes.error;
+  }
+
+  return fallbackRes.data.map((r) => ({
+    response_id: r.response_id,
+    user_id: r.user_id,
+    status: r.status,
+    start_time: r.start_time,
+    submit_time: r.submit_time,
+    score: r.score,
+    answers_count: countAnswersFallback(r.answers_json),
+  }));
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -39,116 +121,106 @@ export async function GET(request: NextRequest) {
     if (!userID || !token) return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
     if (!examId) return NextResponse.json({ error: 'examId diperlukan.' }, { status: 400 });
 
-    const [isAdmin, examRes, totalQRes, studentsRes, responsesRes, logsRes] = await Promise.all([
-      verifyAdmin(userID, token),
-      supabaseAdmin
-        .from('exams')
-        .select('kelas, exam_id')
-        .eq('exam_id', examId)
-        .maybeSingle(),
-      supabaseAdmin
-        .from('questions')
-        .select('*', { count: 'exact', head: true })
-        .eq('exam_id', examId),
-      supabaseAdmin
-        .from('users')
-        .select('user_id, nama, kelas')
-        .eq('role', 'Siswa')
-        .eq('is_active', true),
-      supabaseAdmin
-        .from('responses')
-        .select('response_id, user_id, status, start_time, submit_time, score, answers_json')
-        .eq('exam_id', examId),
-      supabaseAdmin
-        .from('logs')
-        .select('user_id, violation_count, details')
-        .eq('exam_id', examId)
-        .gt('violation_count', 0),
-    ]);
-
+    const isAdmin = await verifyAdmin(userID, token);
     if (!isAdmin) return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
 
-    const exam = examRes.data;
-    if (!exam) return NextResponse.json({ error: 'Ujian tidak ditemukan.' }, { status: 404 });
+    const payload = await getOrComputeMonitorStudents(examId, async () => {
+      const [examRes, totalQ, activeStudents, responses, logsRes] = await Promise.all([
+        supabaseAdmin
+          .from('exams')
+          .select('kelas, exam_id')
+          .eq('exam_id', examId)
+          .maybeSingle(),
+        getCachedExamQuestionCount(examId),
+        getCachedActiveStudents(),
+        fetchMonitorResponses(examId),
+        fetchAllRows<LogViolationRow>((from, to) =>
+          supabaseAdmin
+            .from('logs')
+            .select('user_id, violation_count, details')
+            .eq('exam_id', examId)
+            .gt('violation_count', 0)
+            .order('created_at', { ascending: false })
+            .range(from, to)
+        ),
+      ]);
 
-    const totalQ = totalQRes.count || 0;
-    const allStudents = (studentsRes.data || []).filter((s) => matchesClassFilter(s.kelas, exam.kelas));
-    const responses = responsesRes.data || [];
-    const logs = logsRes.data || [];
+      const exam = examRes.data;
+      if (!exam) return null;
 
-    // Hitung total pelanggaran per siswa
-    const violationMap: Record<string, number> = {};
-    const logList = logs as Array<{ user_id: string; violation_count: number | null; details?: string }>;
-    for (const log of logList) {
-      const raw = Number(log.violation_count);
-      const increment = Number.isFinite(raw) && raw > 0 ? raw : 0;
-      if (increment <= 0) continue;
-      const parsed = parseExamLog(log.details);
-      const isViolation = parsed ? isViolationEvent(parsed) : isLegacyViolationDetails(log.details);
-      if (!isViolation) continue;
-      violationMap[log.user_id] = (violationMap[log.user_id] || 0) + increment;
-    }
+      const allStudents = activeStudents.filter((s) => matchesClassFilter(s.kelas, exam.kelas));
+      const logList = logsRes.data || [];
 
-    // Map response per user
-    type RespItem = { response_id: string; user_id: string; status: string; start_time: string; submit_time: string; score: number; answers_json: unknown; };
-    const responseMap: Record<string, RespItem> = {};
-    for (const r of responses as RespItem[]) {
-      responseMap[r.user_id] = r;
-    }
+      // Hitung total pelanggaran per siswa
+      const violationMap: Record<string, number> = {};
+      for (const log of logList) {
+        const raw = Number(log.violation_count);
+        const increment = Number.isFinite(raw) && raw > 0 ? raw : 0;
+        if (increment <= 0) continue;
+        const parsed = parseExamLog(log.details);
+        const isViolation = parsed ? isViolationEvent(parsed) : isLegacyViolationDetails(log.details);
+        if (!isViolation) continue;
+        violationMap[log.user_id] = (violationMap[log.user_id] || 0) + increment;
+      }
 
-    // Gabungkan data siswa + response
-    const result = allStudents.map(student => {
-      const resp = responseMap[student.user_id];
+      // Map response per user
+      const responseMap: Record<string, MonitorResponseItem> = {};
+      for (const r of responses) {
+        responseMap[r.user_id] = r;
+      }
 
-      if (!resp) {
+      // Gabungkan data siswa + response
+      const result = allStudents.map((student) => {
+        const resp = responseMap[student.user_id];
+
+        if (!resp) {
+          return {
+            response_id: '',
+            user_id: student.user_id,
+            nama: student.nama,
+            kelas: student.kelas,
+            exam_id: examId,
+            status: 'Belum Mulai' as const,
+            start_time: '',
+            submit_time: '',
+            score: 0,
+            violation_count: violationMap[student.user_id] || 0,
+            answers_count: 0,
+            total_questions: totalQ,
+          };
+        }
+
         return {
-          response_id: '',
+          response_id: resp.response_id,
           user_id: student.user_id,
           nama: student.nama,
           kelas: student.kelas,
           exam_id: examId,
-          status: 'Belum Mulai' as const,
-          start_time: '',
-          submit_time: '',
-          score: 0,
+          status: resp.status as 'In Progress' | 'Completed' | 'Curang',
+          start_time: resp.start_time || '',
+          submit_time: resp.submit_time || '',
+          score: resp.score || 0,
           violation_count: violationMap[student.user_id] || 0,
-          answers_count: 0,
+          answers_count: Number(resp.answers_count || 0),
           total_questions: totalQ,
         };
-      }
+      });
 
-      let answersCount = 0;
-      try {
-        const answers = typeof resp.answers_json === 'object' ? resp.answers_json : JSON.parse(String(resp.answers_json || '{}'));
-        answersCount = Object.values(answers as Record<string, unknown>).filter(v => v !== null && v !== '' && v !== undefined).length;
-      } catch {
-        answersCount = 0;
-      }
+      // Urutkan siswa selalu alfabetis (A-Z) berdasarkan nama siswa
+      result.sort((a, b) => {
+        const namaCmp = String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+        if (namaCmp !== 0) return namaCmp;
+        return String(a.user_id || '').localeCompare(String(b.user_id || ''), 'id', { sensitivity: 'base' });
+      });
 
-      return {
-        response_id: resp.response_id,
-        user_id: student.user_id,
-        nama: student.nama,
-        kelas: student.kelas,
-        exam_id: examId,
-        status: resp.status as 'In Progress' | 'Completed' | 'Curang',
-        start_time: resp.start_time || '',
-        submit_time: resp.submit_time || '',
-        score: resp.score || 0,
-        violation_count: violationMap[student.user_id] || 0,
-        answers_count: answersCount,
-        total_questions: totalQ,
-      };
+      return result;
     });
 
-    // Urutkan siswa selalu alfabetis (A-Z) berdasarkan nama siswa
-    result.sort((a, b) => {
-      const namaCmp = String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
-      if (namaCmp !== 0) return namaCmp;
-      return String(a.user_id || '').localeCompare(String(b.user_id || ''), 'id', { sensitivity: 'base' });
-    });
+    if (!payload) {
+      return NextResponse.json({ error: 'Ujian tidak ditemukan.' }, { status: 404 });
+    }
 
-    return NextResponse.json(result);
+    return NextResponse.json(payload);
   } catch (err) {
     console.error('[monitor/students]', err);
     return NextResponse.json({ error: String(err) }, { status: 500 });

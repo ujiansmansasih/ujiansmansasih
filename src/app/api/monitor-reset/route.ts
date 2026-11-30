@@ -1,10 +1,12 @@
 // src/app/api/monitor-reset/route.ts
 // POST: Reset sesi siswa - siswa bisa login ulang, jawaban tetap tersimpan
 
+import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { encodeExamLog } from '@/lib/exam-log';
+import { invalidateMonitorCache } from '@/lib/monitor-cache';
 
 async function verifyAdmin(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
@@ -42,10 +44,12 @@ export async function POST(request: NextRequest) {
 
     if (userErr) throw userErr;
 
+    invalidateMonitorCache(String(examId || ''));
+
     // Catat log reset
     try {
       await supabaseAdmin.from('logs').insert({
-        log_id:          'LOG-RESET-' + Date.now(),
+        log_id:          `LOG-RESET-${Date.now()}-${randomUUID().slice(0, 8)}`,
         user_id:         userId,
         exam_id:         examId,
         violation_count: 0,

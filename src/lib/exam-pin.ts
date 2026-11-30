@@ -8,6 +8,9 @@ export const DYNAMIC_PIN_SLOT_MINUTES = 15;
 export const INITIAL_PIN_WINDOW_MINUTES = DYNAMIC_PIN_SLOT_MINUTES;
 const PIN_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const PIN_SLOT_MS = DYNAMIC_PIN_SLOT_MINUTES * 60 * 1000;
+// Toleransi transisi 90 detik saat beralih dari Token Awal (menit ke-15) ke PIN Dinamis
+// agar ratusan siswa yang sedang antre request login di menit 14:55-14:59 tidak gagal serentak.
+const INITIAL_PIN_TRANSITION_GRACE_MS = 90 * 1000;
 
 function cleanAlphaNum(value: unknown): string {
   return String(value || '')
@@ -176,6 +179,12 @@ export function matchesDynamicExamPin(
 
   const safeGrace = Math.max(0, Math.floor(graceSlots));
   if (startDate) {
+    const nowMs = now.getTime();
+    const firstSwitchMs = startDate.getTime() + PIN_SLOT_MS;
+    if (safeGrace > 0 && nowMs >= firstSwitchMs && (nowMs - firstSwitchMs) <= INITIAL_PIN_TRANSITION_GRACE_MS) {
+      if (token === initialToken) return true;
+    }
+
     const currentSlot = Math.max(1, resolveSlotByExamStart(now, startDate, 0));
     for (let offset = 0; offset <= safeGrace; offset++) {
       const slotOffset = -offset;

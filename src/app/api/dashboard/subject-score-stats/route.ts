@@ -4,6 +4,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { filterRowsByGuruScope, canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { parseClassCsv } from '@/lib/class-utils';
+import { fetchAllRows } from '@/lib/supabase-pagination';
 
 type ExamRow = {
   exam_id: string;
@@ -74,15 +75,22 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Akses ditolak. Sesi tidak valid.' }, { status: 403 });
   }
 
-  const { data: examsData, error: examsError } = await supabaseAdmin
+  const activeJenisUjian = await getActiveJenisUjian();
+  let examsQuery = supabaseAdmin
     .from('exams')
     .select('exam_id, subject, kelas, end_date, jenis_ujian');
+  if (activeJenisUjian === DEFAULT_JENIS_UJIAN) {
+    examsQuery = examsQuery.or(`jenis_ujian.eq.${activeJenisUjian},jenis_ujian.is.null`);
+  } else {
+    examsQuery = examsQuery.eq('jenis_ujian', activeJenisUjian);
+  }
+
+  const { data: examsData, error: examsError } = await examsQuery;
 
   if (examsError) {
     return NextResponse.json({ error: 'Gagal memuat data ujian.' }, { status: 500 });
   }
 
-  const activeJenisUjian = await getActiveJenisUjian();
   const examRows = ((examsData || []) as ExamRow[]).filter((row) => {
     if (!row.jenis_ujian) {
       if (activeJenisUjian !== DEFAULT_JENIS_UJIAN) return false;
@@ -114,16 +122,20 @@ export async function GET(request: NextRequest) {
   const examIds = Array.from(examMap.keys());
   if (examIds.length === 0) return NextResponse.json([]);
 
-  const { data: responsesData, error: responsesError } = await supabaseAdmin
-    .from('responses')
-    .select('exam_id, user_id, score, status')
-    .in('exam_id', examIds);
+  const { data: responsesData, error: responsesError } = await fetchAllRows<ResponseRow>((from, to) =>
+    supabaseAdmin
+      .from('responses')
+      .select('exam_id, user_id, score, status')
+      .in('exam_id', examIds)
+      .order('response_id', { ascending: true })
+      .range(from, to)
+  );
 
   if (responsesError) {
     return NextResponse.json({ error: 'Gagal memuat data nilai.' }, { status: 500 });
   }
 
-  const validResponses = ((responsesData || []) as ResponseRow[]).filter((row) => {
+  const validResponses = responsesData.filter((row) => {
     const status = normalizeStatus(row.status);
     return (status === 'completed' || status === 'selesai' || status === 'curang') && parseScore(row.score) !== null;
   });
@@ -132,7 +144,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json([]);
   }
 
-  // Ambil kelas spesifik siswa dari tabel users
+  // Ambil kelas spesifik siswa dari tabel users (paralel per batch 200 user)
   const isGuru = user.role === 'Guru';
   const shouldGroupByClass = isGuru || groupByParam === 'class' || Boolean(filterKelasParam);
 
@@ -140,18 +152,25 @@ export async function GET(request: NextRequest) {
     new Set(validResponses.map((row) => normalizeText(row.user_id)).filter(Boolean))
   );
 
-  let studentClassMap = new Map<string, string>();
+  const studentClassMap = new Map<string, string>();
   if (studentUserIds.length > 0) {
-    // Supabase in() batasi per batch jika sangat banyak
     const batchSize = 200;
+    const chunks: string[][] = [];
     for (let i = 0; i < studentUserIds.length; i += batchSize) {
-      const chunk = studentUserIds.slice(i, i + batchSize);
-      const { data: studentUsers } = await supabaseAdmin
-        .from('users')
-        .select('user_id, kelas')
-        .in('user_id', chunk);
+      chunks.push(studentUserIds.slice(i, i + batchSize));
+    }
 
-      for (const su of studentUsers || []) {
+    const batchResults = await Promise.all(
+      chunks.map((chunk) =>
+        supabaseAdmin
+          .from('users')
+          .select('user_id, kelas')
+          .in('user_id', chunk)
+      )
+    );
+
+    for (const res of batchResults) {
+      for (const su of res.data || []) {
         const uid = normalizeText((su as { user_id?: string }).user_id);
         const cls = normalizeText((su as { kelas?: string }).kelas);
         if (uid && cls) {

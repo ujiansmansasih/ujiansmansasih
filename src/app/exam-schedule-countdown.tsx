@@ -6,7 +6,7 @@ interface ExamScheduleCountdownProps {
   nextStartIso?: string | null;
   nextSubject?: string | null;
   activeCount?: number;
-  variant?: 'hero-dark' | 'dashboard-banner';
+  variant?: 'hero-dark' | 'dashboard-banner' | 'dashboard-light';
 }
 
 function pad2(n: number): string {
@@ -58,6 +58,29 @@ export default function ExamScheduleCountdown({
 
   const isOngoingNow =
     activeCount > 0 || (hasValidTarget && remainingSeconds !== null && remainingSeconds <= 0);
+
+  if (variant === 'dashboard-light') {
+    if (remainingSeconds === null || remainingSeconds <= 0) {
+      return null;
+    }
+    const parts = formatRemainingParts(remainingSeconds);
+    return (
+      <div
+        className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 text-[11px] text-amber-800 flex-shrink-0"
+        title={nextSubject ? `Jadwal terdekat: ${nextSubject}` : 'Hitung mundur jadwal ujian terdekat'}
+      >
+        <i className="fas fa-hourglass-half text-amber-600 text-[10px]" />
+        <span className="font-medium hidden sm:inline">
+          {nextSubject ? `Berikutnya (${nextSubject}):` : 'Mulai dalam:'}
+        </span>
+        <span className="font-mono font-bold text-amber-950 tracking-tight tabular-nums">
+          {parts.days > 0
+            ? `${parts.days}h ${parts.hours}j ${parts.minutes}m ${parts.seconds}d`
+            : `${parts.hours}:${parts.minutes}:${parts.seconds}`}
+        </span>
+      </div>
+    );
+  }
 
   if (variant === 'dashboard-banner') {
     if (remainingSeconds === null || remainingSeconds <= 0) {

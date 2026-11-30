@@ -2,7 +2,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
-import { invalidateConfigCache } from '@/lib/exam-config-cache';
+import {
+  getCachedConfigMap,
+  getCachedMasterDataRows,
+  invalidateConfigCache,
+} from '@/lib/exam-config-cache';
 
 const CONFIG_QUERY_TIMEOUT_MS = 2500;
 
@@ -67,7 +71,7 @@ function resolveCredential(input: Record<string, unknown>, candidates: string[])
   return '';
 }
 
-// GET: Ambil semua config + master data
+// GET: Ambil semua config + master data (dengan cache memori + request coalescing + edge SWR)
 export async function GET() {
   const withTimeout = <T>(promise: Promise<T>, fallback: T, timeoutMs = CONFIG_QUERY_TIMEOUT_MS) => (
     Promise.race<T>([
@@ -76,45 +80,25 @@ export async function GET() {
     ])
   );
 
-  const configRowsPromise = withTimeout(
-    (async () => {
-      try {
-        const { data, error } = await supabaseAdmin.from('config').select('key, value');
-        if (error) return [] as Array<{ key: string; value: string }>;
-        return (data || []) as Array<{ key: string; value: string }>;
-      } catch {
-        return [] as Array<{ key: string; value: string }>;
-      }
-    })(),
-    [] as Array<{ key: string; value: string }>
-  );
+  const [config, masterRows] = await Promise.all([
+    withTimeout(getCachedConfigMap(), {} as Record<string, string>),
+    withTimeout(getCachedMasterDataRows(), [] as Array<{ list_kelas: unknown; list_mapel: unknown }>),
+  ]);
 
-  const masterRowsPromise = withTimeout(
-    (async () => {
-      try {
-        const { data, error } = await supabaseAdmin
-          .from('master_data')
-          .select('list_kelas, list_mapel');
-        if (error) return [] as Array<{ list_kelas: unknown; list_mapel: unknown }>;
-        return (data || []) as Array<{ list_kelas: unknown; list_mapel: unknown }>;
-      } catch {
-        return [] as Array<{ list_kelas: unknown; list_mapel: unknown }>;
-      }
-    })(),
-    [] as Array<{ list_kelas: unknown; list_mapel: unknown }>
-  );
-
-  const [cfgRows, masterRows] = await Promise.all([configRowsPromise, masterRowsPromise]);
-
-  const config: Record<string, string> = {};
-  (cfgRows || []).forEach(r => { config[r.key] = r.value; });
   const consensus = buildMasterConsensus(masterRows || []);
 
-  return NextResponse.json({
-    config,
-    listKelas: consensus.listKelas,
-    listMapel: consensus.listMapel,
-  });
+  return NextResponse.json(
+    {
+      config,
+      listKelas: consensus.listKelas,
+      listMapel: consensus.listMapel,
+    },
+    {
+      headers: {
+        'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=45',
+      },
+    }
+  );
 }
 
 // PUT: Update config (Admin only)
@@ -196,9 +180,10 @@ export async function PUT(request: NextRequest) {
             .in('id', duplicateIds);
         }
       }
+      invalidateConfigCache();
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (err) {
     return NextResponse.json({ success: false, message: String(err) });
   }

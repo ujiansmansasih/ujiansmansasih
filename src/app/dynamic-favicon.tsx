@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 
 function inferIconMime(url: string) {
   const clean = url.split('?')[0].toLowerCase();
@@ -32,8 +33,7 @@ export default function DynamicFavicon() {
 
     async function loadFavicon() {
       try {
-        const res = await fetch('/api/config', { cache: 'no-store' });
-        const data = await res.json();
+        const data = await fetchAppConfigClient();
         const url = String(data?.config?.app_favicon || '').trim();
         if (!active || !url) return;
         applyFavicon(url);

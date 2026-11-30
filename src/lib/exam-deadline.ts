@@ -4,7 +4,10 @@
 import { supabaseAdmin } from '@/lib/supabase';
 import { calculateScore } from '@/lib/scoring';
 import { getCachedScoringQuestions } from '@/lib/exam-schedule-cache';
+import { invalidateMonitorCache } from '@/lib/monitor-cache';
 import { Question } from '@/types';
+
+export const SUBMIT_DEADLINE_GRACE_MS = 15_000;
 
 export interface HardDeadlineInfo {
   startMs: number;
@@ -84,7 +87,7 @@ export async function finalizeResponseWithScoring(params: {
 
   const { score } = calculateScore(questions, answers);
 
-  const { error: upErr } = await supabaseAdmin
+  let updateQuery = supabaseAdmin
     .from('responses')
     .update({
       answers_json: answers,
@@ -94,9 +97,18 @@ export async function finalizeResponseWithScoring(params: {
     })
     .eq('response_id', responseId);
 
+  // Jangan pernah menimpa status Curang (diskualifikasi admin) kembali menjadi Completed
+  if (String(status).trim().toLowerCase() !== 'curang') {
+    updateQuery = updateQuery.neq('status', 'Curang');
+  }
+
+  const { error: upErr } = await updateQuery;
+
   if (upErr) {
     throw new Error('Gagal finalisasi response pada deadline.');
   }
+
+  invalidateMonitorCache(String(examID));
 
   return { score };
 }

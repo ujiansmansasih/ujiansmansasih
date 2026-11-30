@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { invalidateActiveStudentsCache } from '@/lib/monitor-cache';
 
 type NormalizedRole = 'Admin' | 'Guru' | 'Kepala Sekolah' | 'Siswa';
 
@@ -120,6 +121,10 @@ export async function POST(request: NextRequest) {
       } else {
         imported++;
       }
+    }
+
+    if (imported > 0) {
+      invalidateActiveStudentsCache();
     }
 
     return NextResponse.json({ success: true, imported, skipped, errors });

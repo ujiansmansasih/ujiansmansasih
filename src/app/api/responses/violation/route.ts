@@ -1,8 +1,11 @@
 // src/app/api/responses/violation/route.ts
+import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { encodeExamLog, isViolationEvent, parseExamLog } from '@/lib/exam-log';
+import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
+import { invalidateMonitorCache } from '@/lib/monitor-cache';
 
 const VIOLATION_RATE_LIMIT_MS = 8000;
 
@@ -17,6 +20,15 @@ export async function POST(request: NextRequest) {
     const { userID, examID, token, count, details, eventType } = await request.json();
     if (!userID || !examID || !token) {
       return NextResponse.json({ forceSubmit: true, logged: false, message: 'Parameter tidak lengkap.' }, { status: 400 });
+    }
+
+    const rate = checkRateLimit(userExamRateLimitKey(userID, examID), {
+      prefix: 'exam-violation',
+      windowMs: 60000,
+      max: 10,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json({ forceSubmit: true, logged: false });
     }
 
     const normalizedEventType = normalizeViolationEventType(eventType);
@@ -58,7 +70,7 @@ export async function POST(request: NextRequest) {
     if (shouldLog) {
       const totalCount = Number.isFinite(Number(count)) ? Number(count) : 0;
       await supabaseAdmin.from('logs').insert({
-        log_id: `LOG-VIO-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        log_id: `LOG-VIO-${Date.now()}-${randomUUID().slice(0, 8)}`,
         user_id: userID,
         exam_id: examID,
         violation_count: 1,
@@ -75,6 +87,7 @@ export async function POST(request: NextRequest) {
           },
         }),
       });
+      invalidateMonitorCache(String(examID));
     }
 
     return NextResponse.json({ forceSubmit: true, logged: shouldLog });

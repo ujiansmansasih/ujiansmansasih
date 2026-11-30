@@ -304,6 +304,7 @@ async function main() {
         body: JSON.stringify({
           userID,
           examID,
+          token,
           answers,
           violationCount: 0,
         }),
@@ -328,6 +329,7 @@ async function main() {
         body: JSON.stringify({
           userID,
           examID,
+          token,
           answers,
           customStatus: 'Completed',
         }),

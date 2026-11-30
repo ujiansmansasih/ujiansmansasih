@@ -1,7 +1,7 @@
 'use client';
 // src/app/exam/page.tsx
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, memo, type MutableRefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { SessionUser } from '@/types';
 import ExamWatermark from './exam-watermark';
@@ -131,13 +131,129 @@ function playWarningSound(type: 'warning' | 'alert' = 'warning') {
   }
 }
 
+function formatTime(secs: number) {
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+const ExamCountdownTimer = memo(function ExamCountdownTimer({
+  active,
+  stopped,
+  initialSeconds,
+  deadlineMsRef,
+  timerKey,
+  syncVersion,
+  fiveMinAlertHandledRef,
+  onFiveMinAlert,
+  onExpired,
+}: {
+  active: boolean;
+  stopped: boolean;
+  initialSeconds: number;
+  deadlineMsRef: MutableRefObject<number | null>;
+  timerKey: string | null;
+  syncVersion: number;
+  fiveMinAlertHandledRef: MutableRefObject<boolean>;
+  onFiveMinAlert: () => void;
+  onExpired: () => void;
+}) {
+  const [timeLeft, setTimeLeft] = useState(initialSeconds);
+  const onFiveMinAlertRef = useRef(onFiveMinAlert);
+  const onExpiredRef = useRef(onExpired);
+
+  useEffect(() => {
+    onFiveMinAlertRef.current = onFiveMinAlert;
+    onExpiredRef.current = onExpired;
+  }, [onFiveMinAlert, onExpired]);
+
+  useEffect(() => {
+    setTimeLeft(initialSeconds);
+  }, [initialSeconds, syncVersion]);
+
+  useEffect(() => {
+    if (!active || stopped) return;
+
+    const persistTimer = (secs: number) => {
+      if (!timerKey) return;
+      try {
+        sessionStorage.setItem(timerKey, String(secs));
+      } catch {
+        // Abaikan kegagalan storage.
+      }
+    };
+
+    const tickTimer = () => {
+      const deadline = deadlineMsRef.current;
+      if (!deadline) return;
+      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setTimeLeft(next);
+      if (next % 5 === 0 || next <= 5) {
+        persistTimer(next);
+      }
+      if (next > 0 && next <= 300 && !fiveMinAlertHandledRef.current) {
+        fiveMinAlertHandledRef.current = true;
+        onFiveMinAlertRef.current();
+      }
+      if (next <= 0) {
+        onExpiredRef.current();
+      }
+    };
+
+    const handlePageHide = () => {
+      const deadline = deadlineMsRef.current;
+      if (!deadline) return;
+      persistTimer(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    };
+
+    tickTimer();
+    const id = setInterval(tickTimer, 1000);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [active, stopped, deadlineMsRef, timerKey, syncVersion, fiveMinAlertHandledRef]);
+
+  const timerDanger = timeLeft < 300;
+  const timerWarning = !timerDanger && timeLeft <= 900;
+
+  return (
+    <div
+      className={`timer-capsule text-xs sm:text-sm ${
+        timerDanger
+          ? 'animate-pulse border-red-400 bg-red-500/20'
+          : timerWarning
+            ? 'border-amber-300/80 bg-amber-500/20'
+            : ''
+      }`}
+      title={
+        timerDanger
+          ? 'Sisa waktu kurang dari 5 menit!'
+          : timerWarning
+            ? 'Sisa waktu 15 menit atau kurang'
+            : 'Sisa waktu pengerjaan ujian'
+      }
+    >
+      <i className={`fas fa-clock ${timerDanger ? 'text-red-400' : timerWarning ? 'text-amber-300' : ''}`} />
+      <span className={`font-bold ${timerDanger ? 'text-red-300' : timerWarning ? 'text-amber-200' : ''}`}>
+        {formatTime(timeLeft)}
+      </span>
+    </div>
+  );
+});
+
 export default function ExamPage() {
   const router = useRouter();
   const [session, setSession] = useState<SessionUser | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Answers>({});
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(0);
+  const [initialTimeLeft, setInitialTimeLeft] = useState(0);
+  const [timerSyncVersion, setTimerSyncVersion] = useState(0);
+  const [timerStopped, setTimerStopped] = useState(false);
   const [loading, setLoading] = useState(true);
   const [flagged, setFlagged] = useState<Set<string>>(new Set());
   const [violations, setViolations] = useState(0);
@@ -181,6 +297,7 @@ export default function ExamPage() {
   const hasUnsyncedChangesRef = useRef(false);
   const lastSyncedAnswersRef = useRef(serializeAnswersForSync({}));
   const syncInFlightRef = useRef(false);
+  const questionsFetchInFlightRef = useRef(false);
   const lastServerValidationAtRef = useRef(0);
 
   useEffect(() => {
@@ -224,6 +341,7 @@ export default function ExamPage() {
   ) => {
     if (kickedOutRef.current) return;
     kickedOutRef.current = true;
+    setTimerStopped(true);
 
     if (timerRef.current) clearInterval(timerRef.current);
     if (syncRef.current) clearTimeout(syncRef.current);
@@ -297,7 +415,8 @@ export default function ExamPage() {
     const savedTime = Number(sessionStorage.getItem(keys.timerKey));
     const initialTime = Number.isFinite(savedTime) && savedTime > 0 ? savedTime : duration;
     deadlineMsRef.current = Date.now() + initialTime * 1000;
-    setTimeLeft(initialTime);
+    setInitialTimeLeft(initialTime);
+    setTimerSyncVersion((v) => v + 1);
 
     const restoredViolation = Number(localStorage.getItem(keys.violationCountKey) || 0);
     if (Number.isFinite(restoredViolation) && restoredViolation > 0) {
@@ -346,6 +465,7 @@ export default function ExamPage() {
     }
 
     const fetchQuestions = async (retryCount = 0): Promise<void> => {
+      questionsFetchInFlightRef.current = true;
       try {
         const res = await fetch(
           `/api/exams/questions?examID=${s.examData!.id}&userID=${s.userID}&token=${s.token}`,
@@ -421,20 +541,28 @@ export default function ExamPage() {
         if (resolvedTime > 300) {
           fiveMinAlertHandledRef.current = false;
         }
-        if (!isCancelled) setTimeLeft(resolvedTime);
+        if (!isCancelled) {
+          setInitialTimeLeft(resolvedTime);
+          setTimerSyncVersion((v) => v + 1);
+        }
         sessionStorage.setItem(keys.timerKey, String(resolvedTime));
 
         let finalAnswers = (d.savedAnswers || {}) as Answers;
         let finalAnswersNeedSync = false;
         try {
           const offlineAnswers = safeJsonParse<Answers>(localStorage.getItem(keys.offlineAnswersKey), {});
+          const hasPendingSync = Boolean(localStorage.getItem(keys.pendingSyncKey));
           const onlineCount = Object.keys(finalAnswers).length;
           const offlineCount = Object.keys(offlineAnswers).length;
-          if (offlineCount > onlineCount) {
-            finalAnswers = offlineAnswers;
+          // Pertahankan jawaban lokal baik saat jumlah jawaban lebih banyak maupun saat ada
+          // perubahan jawaban yang belum tersinkron (pendingSync) agar edit jawaban tidak hilang saat reload.
+          if (offlineCount > onlineCount || (hasPendingSync && offlineCount > 0)) {
+            finalAnswers = { ...finalAnswers, ...offlineAnswers };
             finalAnswersNeedSync = true;
             setTimeout(() => {
-              void syncToServer(offlineAnswers, false, { force: true });
+              if (!isCancelled && !submittingRef.current && !deadlineHandledRef.current && !kickedOutRef.current) {
+                void syncToServer(answersRef.current, false, { force: true });
+              }
             }, 1800);
           }
         } catch {
@@ -470,42 +598,23 @@ export default function ExamPage() {
           setLoadError('Koneksi bermasalah. Menjalankan mode pemulihan lokal, data akan tersinkron saat online.');
           setLoading(false);
         }
+      } finally {
+        questionsFetchInFlightRef.current = false;
       }
     };
 
     void fetchQuestions();
     return () => {
       isCancelled = true;
+      questionsFetchInFlightRef.current = false;
       if (retryTimeout) clearTimeout(retryTimeout);
     };
   }, [forceLogoutToLogin, router, reloadSeq]);
 
-  useEffect(() => {
-    if (!session || loading) return;
-
-    const tickTimer = () => {
-      const deadline = deadlineMsRef.current;
-      if (!deadline) return;
-      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setTimeLeft(next);
-      if (session.examData) {
-        const keys = getExamStorageKeys(session.examData.id, session.userID);
-        sessionStorage.setItem(keys.timerKey, String(next));
-      }
-      if (next > 0 && next <= 300 && !fiveMinAlertHandledRef.current) {
-        fiveMinAlertHandledRef.current = true;
-        setShowFiveMinAlert(true);
-        playWarningSound('alert');
-      }
-      if (next <= 0) {
-        void handleAutoSubmit();
-      }
-    };
-
-    tickTimer();
-    timerRef.current = setInterval(tickTimer, 1000);
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, [session, loading]);
+  const handleFiveMinAlert = useCallback(() => {
+    setShowFiveMinAlert(true);
+    playWarningSound('alert');
+  }, []);
 
   useEffect(() => {
     if (!session || loading) return;
@@ -532,7 +641,8 @@ export default function ExamPage() {
 
     const checkSessionState = async () => {
       const s = sessionRef.current;
-      if (stopped || kickedOutRef.current || !s?.examData) return;
+      if (stopped || kickedOutRef.current || submittingRef.current || deadlineHandledRef.current || !s?.examData) return;
+      if (questionsFetchInFlightRef.current) return;
       if ((Date.now() - lastServerValidationAtRef.current) < HEARTBEAT_SKIP_AFTER_SERVER_VALIDATION_MS) {
         return;
       }
@@ -595,6 +705,7 @@ export default function ExamPage() {
   ) => {
     const s = sessionRef.current;
     if (!s?.examData) return;
+    if (submittingRef.current || deadlineHandledRef.current || kickedOutRef.current) return;
     const keys = getExamStorageKeys(s.examData.id, s.userID);
     const force = Boolean(options.force);
     const answerPayload = serializeAnswersForSync(currentAnswers);
@@ -663,9 +774,14 @@ export default function ExamPage() {
         return;
       }
 
+      if (submittingRef.current || kickedOutRef.current) {
+        return;
+      }
+
       if (data && (data.forceSubmit === true || data.status === 'expired')) {
         if (!deadlineHandledRef.current) {
           deadlineHandledRef.current = true;
+          setTimerStopped(true);
           if (timerRef.current) clearInterval(timerRef.current);
           if (syncRef.current) clearTimeout(syncRef.current);
           if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
@@ -822,11 +938,43 @@ export default function ExamPage() {
       setSyncStatus('offline');
     };
 
+    const handlePageUnloadFlush = () => {
+      const s = sessionRef.current;
+      if (
+        !s?.examData ||
+        !hasUnsyncedChangesRef.current ||
+        submittingRef.current ||
+        deadlineHandledRef.current ||
+        kickedOutRef.current
+      ) {
+        return;
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      try {
+        void fetch('/api/responses/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userID: s.userID,
+            examID: s.examData.id,
+            token: s.token,
+            answers: answersRef.current,
+            violationCount: violationsRef.current,
+          }),
+          keepalive: true,
+        }).catch(() => {});
+      } catch {
+        // Abaikan jika browser menolak keepalive.
+      }
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('pagehide', handlePageUnloadFlush);
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('pagehide', handlePageUnloadFlush);
     };
   }, [syncToServer]);
 
@@ -926,28 +1074,21 @@ export default function ExamPage() {
     };
   }, [session]);
 
-  function setAnswer(qid: string, value: unknown) {
+  const setAnswer = useCallback((qid: string, value: unknown) => {
     const updated = { ...answersRef.current, [qid]: value };
     answersRef.current = updated;
     hasUnsyncedChangesRef.current = true;
     setAnswers(updated);
     // Simpan ke localStorage sebagai backup offline
-    if (session?.examData) {
-      const keys = getExamStorageKeys(session.examData.id, session.userID);
+    const s = sessionRef.current;
+    if (s?.examData) {
+      const keys = getExamStorageKeys(s.examData.id, s.userID);
       try {
         localStorage.setItem(keys.offlineAnswersKey, JSON.stringify(updated));
       } catch { /* storage penuh, abaikan */ }
     }
     scheduleAnswerBatchSync();
-  }
-
-  function formatTime(secs: number) {
-    const h = Math.floor(secs / 3600);
-    const m = Math.floor((secs % 3600) / 60);
-    const s = secs % 60;
-    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  }
+  }, [scheduleAnswerBatchSync]);
 
   function handleSubmit() {
     const unansweredList = questions
@@ -971,8 +1112,9 @@ export default function ExamPage() {
   async function handleAutoSubmit() {
     if (deadlineHandledRef.current || submittingRef.current || kickedOutRef.current) return;
     deadlineHandledRef.current = true;
-    // Sebar auto-submit serentak 0-2.5 detik agar ratusan perangkat tidak memukul endpoint bersamaan
-    const jitterMs = Math.floor(Math.random() * 2500);
+    // Sebar auto-submit serentak 0-10 detik (aman di dalam grace period 15 detik server)
+    // agar 300+ perangkat tidak memukul endpoint submit secara bersamaan di detik yang sama.
+    const jitterMs = Math.floor(Math.random() * 10000);
     if (jitterMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, jitterMs));
     }
@@ -1027,6 +1169,7 @@ export default function ExamPage() {
 
         const data = await res.json();
         if (data.success) {
+          setTimerStopped(true);
           if (timerRef.current) clearInterval(timerRef.current);
           clearExamRecoveryCache(s);
           const updSession = { ...s, viewResultsOnly: true, showExamResult: true };
@@ -1123,25 +1266,32 @@ export default function ExamPage() {
   function getNavClass(q: Question, idx: number) {
     if (idx === currentIdx) return 'nav-num current';
     if (flagged.has(q.question_id)) return 'nav-num flagged';
-    if (answersRef.current[q.question_id] !== undefined && answersRef.current[q.question_id] !== '') return 'nav-num answered';
+    if (answers[q.question_id] !== undefined && answers[q.question_id] !== '') return 'nav-num answered';
     return 'nav-num';
   }
 
-  const answeredCount = questions.filter(q =>
-    answersRef.current[q.question_id] !== undefined && answersRef.current[q.question_id] !== ''
-  ).length;
+  const answeredCount = useMemo(
+    () =>
+      questions.filter(
+        (item) => answers[item.question_id] !== undefined && answers[item.question_id] !== ''
+      ).length,
+    [questions, answers]
+  );
 
   // Soal yang belum dijawab (semua soal wajib)
-  const unansweredNums = questions
-    .map((q, idx) => ({ q, idx }))
-    .filter(({ q }) => isQuestionUnanswered(q, answersRef.current[q.question_id]))
-    .map(({ idx }) => idx + 1);
+  const unansweredNums = useMemo(
+    () =>
+      questions
+        .map((item, idx) => ({ q: item, idx }))
+        .filter(({ q: item }) => isQuestionUnanswered(item, answers[item.question_id]))
+        .map(({ idx }) => idx + 1),
+    [questions, answers]
+  );
 
   const allAnswered = unansweredNums.length === 0;
 
   const q = questions[currentIdx];
-  const timerDanger = timeLeft < 300;
-  const timerWarning = !timerDanger && timeLeft <= 900;
+  const activeTimerKey = session?.examData ? getExamStorageKeys(session.examData.id, session.userID).timerKey : null;
 
   if (loading) {
     return (
@@ -1205,27 +1355,17 @@ export default function ExamPage() {
               {syncStatus === 'offline' && <><i className="fas fa-wifi text-amber-300" /> Offline - tersimpan lokal</>}
               {violations > 0 && <><i className="fas fa-exclamation-triangle text-amber-300" /> Pelanggaran {violations}/{MAX_VIOLATIONS}</>}
             </div>
-            <div
-              className={`timer-capsule text-xs sm:text-sm ${
-                timerDanger
-                  ? 'animate-pulse border-red-400 bg-red-500/20'
-                  : timerWarning
-                    ? 'border-amber-300/80 bg-amber-500/20'
-                    : ''
-              }`}
-              title={
-                timerDanger
-                  ? 'Sisa waktu kurang dari 5 menit!'
-                  : timerWarning
-                    ? 'Sisa waktu 15 menit atau kurang'
-                    : 'Sisa waktu pengerjaan ujian'
-              }
-            >
-              <i className={`fas fa-clock ${timerDanger ? 'text-red-400' : timerWarning ? 'text-amber-300' : ''}`} />
-              <span className={`font-bold ${timerDanger ? 'text-red-300' : timerWarning ? 'text-amber-200' : ''}`}>
-                {formatTime(timeLeft)}
-              </span>
-            </div>
+            <ExamCountdownTimer
+              active={Boolean(session && !loading)}
+              stopped={timerStopped}
+              initialSeconds={initialTimeLeft}
+              deadlineMsRef={deadlineMsRef}
+              timerKey={activeTimerKey}
+              syncVersion={timerSyncVersion}
+              fiveMinAlertHandledRef={fiveMinAlertHandledRef}
+              onFiveMinAlert={handleFiveMinAlert}
+              onExpired={() => { void handleAutoSubmit(); }}
+            />
             <button
               onClick={handleSubmit}
               disabled={submitting || !allAnswered}
@@ -1773,7 +1913,7 @@ function stripOptionPrefixForDisplay(optionHtml: string): string {
   return cleaned;
 }
 
-function QuestionInput({ q, answers, setAnswer, fontSizeClass = 'text-sm sm:text-base' }: {
+const QuestionInput = memo(function QuestionInput({ q, answers, setAnswer, fontSizeClass = 'text-sm sm:text-base' }: {
   q: Question;
   answers: Answers;
   setAnswer: (id: string, v: unknown) => void;
@@ -1958,4 +2098,4 @@ function QuestionInput({ q, answers, setAnswer, fontSizeClass = 'text-sm sm:text
   }
 
   return null;
-}
+});

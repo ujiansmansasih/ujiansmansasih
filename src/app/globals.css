@@ -391,11 +391,7 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 }
 .btn-danger:hover { filter: saturate(1.03); }
 
-/* Compact density mode (khusus halaman yang butuh tampilan lebih rapat) */
-.compact-density {
-  --compact-gap: 0.65rem;
-}
-
+/* Standar kepadatan dashboard (Compact) */
 .compact-density .dash-card {
   border-radius: 12px;
 }
@@ -424,38 +420,6 @@ h1, h2, h3, h4, h5, h6, .font-heading {
   padding: 6px 14px;
   border-radius: 8px;
   font-size: 0.82rem;
-}
-
-/* Super compact mode (fokus tabel data panjang) */
-.super-compact-density .dash-card {
-  border-radius: 10px;
-}
-
-.super-compact-density .table-modern thead th {
-  padding: 6px 9px;
-  font-size: 0.6rem;
-}
-
-.super-compact-density .table-modern tbody td {
-  padding: 6px 9px;
-  font-size: 0.78rem;
-}
-
-.super-compact-density .badge {
-  padding: 2px 6px;
-  font-size: 0.56rem;
-}
-
-.super-compact-density .input-modern {
-  padding: 5px 9px;
-  border-radius: 7px;
-  font-size: 0.78rem;
-}
-
-.super-compact-density .btn-primary {
-  padding: 5px 12px;
-  border-radius: 7px;
-  font-size: 0.78rem;
 }
 
 /* Secure badge */

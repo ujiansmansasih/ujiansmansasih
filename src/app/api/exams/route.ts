@@ -132,11 +132,20 @@ export async function GET(request: NextRequest) {
 
   const now = new Date();
 
-  // Ambil daftar ujian sekali saja, lalu sinkronkan status yang berubah secara paralel
-  const [activeJenisUjian, { data: allFetchedExams }] = await Promise.all([
-    getActiveJenisUjian(),
-    supabaseAdmin.from('exams').select('*').order('created_at', { ascending: false }),
-  ]);
+  // Ambil periode aktif lalu filter ujian langsung di level SQL agar tidak menarik seluruh histori lintas semester
+  const activeJenisUjian = await getActiveJenisUjian();
+  let examsQuery = supabaseAdmin
+    .from('exams')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (activeJenisUjian === DEFAULT_JENIS_UJIAN) {
+    examsQuery = examsQuery.or(`jenis_ujian.eq.${activeJenisUjian},jenis_ujian.is.null`);
+  } else {
+    examsQuery = examsQuery.eq('jenis_ujian', activeJenisUjian);
+  }
+
+  const { data: allFetchedExams } = await examsQuery;
 
   const statusUpdates: PromiseLike<unknown>[] = [];
   for (const exam of allFetchedExams || []) {

@@ -106,8 +106,8 @@ export default async function GetStartedPage() {
   // TEMA PILIHAN (CUSTOM VISUAL THEME - FULL SCREEN IMAGE TANPA KARTU VISUAL)
   // =========================================================================
   if (theme === 'custom') {
-    const desktopImg = bgDesktop || bgMobile || '/fotosekolah1.png';
-    const mobileImg = bgMobile || bgDesktop || '/fotosekolah1.png';
+    const desktopImg = bgDesktop || bgMobile || '/fotosekolah1.webp';
+    const mobileImg = bgMobile || bgDesktop || '/fotosekolah1.webp';
 
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans flex flex-col justify-between">

@@ -4,6 +4,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { fetchAllRows } from '@/lib/supabase-pagination';
+import { invalidateActiveStudentsCache } from '@/lib/monitor-cache';
 
 const ROLE_PRIORITY: Record<string, number> = {
   Admin: 0,
@@ -82,10 +84,24 @@ export async function GET(request: NextRequest) {
   const allowed = await verifyAdminOrKepalaSekolah(userID, token);
   if (!allowed) return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
 
-  const { data, error } = await supabaseAdmin
-    .from('users')
-    .select('user_id, nama, password, role, kelas, nip, nis, is_active, created_at')
-    .order('nama', { ascending: true });
+  const { data, error } = await fetchAllRows<{
+    user_id: string;
+    nama: string;
+    password: string;
+    role: string;
+    kelas: string;
+    nip: string | null;
+    nis: string | null;
+    is_active: boolean | null;
+    created_at: string;
+  }>((from, to) =>
+    supabaseAdmin
+      .from('users')
+      .select('user_id, nama, password, role, kelas, nip, nis, is_active, created_at')
+      .order('nama', { ascending: true })
+      .order('user_id', { ascending: true })
+      .range(from, to)
+  );
 
   if (error) return NextResponse.json({ error: 'Gagal memuat data.' }, { status: 500 });
   return NextResponse.json(sortUsersDefaultOrder(data || []));
@@ -133,6 +149,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (error) throw error;
+    invalidateActiveStudentsCache();
     return NextResponse.json({ success: true });
   } catch (err) {
     return NextResponse.json({ success: false, message: 'Gagal menambah user: ' + String(err) });
@@ -209,6 +226,7 @@ export async function PUT(request: NextRequest) {
       const msg = (error as { message?: string })?.message || JSON.stringify(error);
       throw new Error(msg);
     }
+    invalidateActiveStudentsCache();
     return NextResponse.json({ success: true });
   } catch (err) {
     return NextResponse.json({ success: false, message: 'Gagal update user: ' + (err instanceof Error ? err.message : String(err)) });
@@ -264,6 +282,8 @@ export async function DELETE(request: NextRequest) {
       .delete()
       .in('user_id', deletableIds);
     if (error) throw error;
+
+    invalidateActiveStudentsCache();
 
     return NextResponse.json({
       success: true,
