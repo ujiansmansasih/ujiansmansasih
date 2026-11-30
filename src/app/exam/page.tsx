@@ -546,6 +546,28 @@ export default function ExamPage() {
           setTimerSyncVersion((v) => v + 1);
         }
         sessionStorage.setItem(keys.timerKey, String(resolvedTime));
+        if (d.examSchedule && s.examData) {
+          const parsedServerNow = Date.parse(String(d.examSchedule.serverNowIso || ''));
+          const clockOffsetMs = Number.isFinite(parsedServerNow)
+            ? parsedServerNow - Date.now()
+            : s.examData.clockOffsetMs;
+          const updatedSession: SessionUser = {
+            ...s,
+            examData: {
+              ...s.examData,
+              startDate: String(d.examSchedule.startDate || s.examData.startDate || ''),
+              endDate: String(d.examSchedule.endDate || s.examData.endDate || ''),
+              deadlineIso: String(d.examSchedule.deadlineIso || s.examData.deadlineIso || ''),
+              clockOffsetMs,
+            },
+          };
+          sessionRef.current = updatedSession;
+          try {
+            sessionStorage.setItem('ujianSession', JSON.stringify(updatedSession));
+          } catch {
+            // Abaikan bila gagal memperbarui metadata jadwal pada sessionStorage.
+          }
+        }
 
         let finalAnswers = (d.savedAnswers || {}) as Answers;
         let finalAnswersNeedSync = false;

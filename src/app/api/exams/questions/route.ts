@@ -410,5 +410,11 @@ export async function GET(request: NextRequest) {
     savedAnswers,
     remainingSeconds: deadlineInfo.remainingSeconds,
     watermarkEnabled: cfgMap.exam_watermark_enabled !== 'false',
+    examSchedule: {
+      startDate: exam.start_date || '',
+      endDate: exam.end_date || '',
+      deadlineIso: new Date(deadlineInfo.deadlineMs).toISOString(),
+      serverNowIso: new Date().toISOString(),
+    },
   });
 }

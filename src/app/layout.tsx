@@ -4,6 +4,7 @@ import Script from 'next/script';
 import './globals.css';
 import DynamicFavicon from './dynamic-favicon';
 import PwaInstallPrompt from './pwa-install-prompt';
+import SessionAutoLogoutGuard from '@/components/session-auto-logout';
 
 const PWA_ICON_ROOT = '/pwa-icons';
 
@@ -101,6 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <DynamicFavicon />
         <PwaInstallPrompt />
+        <SessionAutoLogoutGuard />
         {children}
       </body>
     </html>

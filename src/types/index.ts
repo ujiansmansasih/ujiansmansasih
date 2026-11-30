@@ -106,6 +106,12 @@ export interface SessionUser {
     id: string;
     subject: string;
     duration: number;
+    kelas?: string;
+    totalQuestions?: number;
+    startDate?: string;
+    endDate?: string;
+    deadlineIso?: string;
+    clockOffsetMs?: number;
   } | null;
   viewResultsOnly?: boolean;
   responseId?: string;

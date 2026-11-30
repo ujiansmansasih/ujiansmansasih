@@ -24,6 +24,7 @@ export type CachedExamRuntimeConfig = {
   subject?: string;
   shuffle_config: Record<string, boolean> | null;
   duration: number;
+  start_date?: string;
   end_date: string;
   status: string;
 };
@@ -269,7 +270,7 @@ export async function getCachedExamRuntimeConfig(examId: string): Promise<Cached
     try {
       const { data, error } = await supabaseAdmin
         .from('exams')
-        .select('subject, shuffle_config, duration, end_date, status')
+        .select('subject, shuffle_config, duration, start_date, end_date, status')
         .eq('exam_id', id)
         .maybeSingle();
 

@@ -32,26 +32,26 @@ interface LoginCredentials {
 
 type StudentPinPhaseInfo =
   | {
-      mode: 'active';
-      phase: 'initial' | 'dynamic';
-      secondsLeft: number;
-      expiresAt: string;
-      subject: string;
-      examId: string;
-      startDate: string;
-      endDate: string;
-    }
+    mode: 'active';
+    phase: 'initial' | 'dynamic';
+    secondsLeft: number;
+    expiresAt: string;
+    subject: string;
+    examId: string;
+    startDate: string;
+    endDate: string;
+  }
   | {
-      mode: 'upcoming';
-      secondsToStart: number;
-      subject: string;
-      examId: string;
-      startDate: string;
-      endDate: string;
-    }
+    mode: 'upcoming';
+    secondsToStart: number;
+    subject: string;
+    examId: string;
+    startDate: string;
+    endDate: string;
+  }
   | {
-      mode: 'none';
-    };
+    mode: 'none';
+  };
 
 type CheckRoleResponse = {
   success: boolean;
@@ -73,21 +73,21 @@ const DEFAULT_LOGIN_CONFIG: AppConfig = {
 
 // Konten tata tertib dan tata cara
 const TATA_TERTIB = [
-  { icon: 'fa-book-open',             color: 'text-rose-400',   bg: 'bg-rose-500/10 border-rose-500/20', text: 'Dilarang membuka buku, catatan, atau referensi lain selama ujian berlangsung.' },
-  { icon: 'fa-window-restore',         color: 'text-amber-400',  bg: 'bg-amber-500/10 border-amber-500/20', text: 'Dilarang membuka tab atau aplikasi lain selama ujian. Maksimal 3 pelanggaran, setelah itu ujian dihentikan otomatis.' },
-  { icon: 'fa-user-friends',           color: 'text-rose-400',   bg: 'bg-rose-500/10 border-rose-500/20', text: 'Dilarang bekerja sama atau mencontek jawaban peserta lain.' },
-  { icon: 'fa-volume-mute',            color: 'text-blue-400',   bg: 'bg-blue-500/10 border-blue-500/20', text: 'Harap tenang dan tidak mengganggu peserta lain selama ujian.' },
-  { icon: 'fa-sign-out-alt',           color: 'text-amber-400',  bg: 'bg-amber-500/10 border-amber-500/20', text: 'Dilarang keluar ruangan tanpa izin pengawas selama ujian berlangsung.' },
-  { icon: 'fa-shield-halved',          color: 'text-rose-400',   bg: 'bg-rose-500/10 border-rose-500/20', text: 'Pelanggaran yang terdeteksi sistem akan dilaporkan dan dapat berakibat diskualifikasi.' },
+  { icon: 'fa-book-open', color: 'text-rose-400', bg: 'bg-rose-500/10 border-rose-500/20', text: 'Dilarang membuka buku, catatan, atau referensi lain selama ujian berlangsung.' },
+  { icon: 'fa-window-restore', color: 'text-amber-400', bg: 'bg-amber-500/10 border-amber-500/20', text: 'Dilarang membuka tab atau aplikasi lain selama ujian. Maksimal 3 pelanggaran, setelah itu ujian dihentikan otomatis.' },
+  { icon: 'fa-user-friends', color: 'text-rose-400', bg: 'bg-rose-500/10 border-rose-500/20', text: 'Dilarang bekerja sama atau mencontek jawaban peserta lain.' },
+  { icon: 'fa-volume-mute', color: 'text-blue-400', bg: 'bg-blue-500/10 border-blue-500/20', text: 'Harap tenang dan tidak mengganggu peserta lain selama ujian.' },
+  { icon: 'fa-sign-out-alt', color: 'text-amber-400', bg: 'bg-amber-500/10 border-amber-500/20', text: 'Dilarang keluar ruangan tanpa izin pengawas selama ujian berlangsung.' },
+  { icon: 'fa-shield-halved', color: 'text-rose-400', bg: 'bg-rose-500/10 border-rose-500/20', text: 'Pelanggaran yang terdeteksi sistem akan dilaporkan dan dapat berakibat diskualifikasi.' },
 ];
 
 const TATA_CARA = [
-  { step: '1', icon: 'fa-key',           color: 'bg-blue-500/20 text-blue-400 border-blue-500/30',   text: 'Gunakan Token Awal saat login 15 menit pertama sejak ujian dimulai, lalu gunakan PIN Dinamis setelah 15 menit berjalan.' },
-  { step: '2', icon: 'fa-list-ol',       color: 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30', text: 'Baca setiap soal dengan teliti sebelum menjawab.' },
-  { step: '3', icon: 'fa-check-square',  color: 'bg-purple-500/20 text-purple-400 border-purple-500/30', text: 'Klik pilihan jawaban yang Anda anggap benar. Jawaban tersimpan otomatis.' },
-  { step: '4', icon: 'fa-exchange-alt',  color: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30',   text: 'Anda dapat mengubah jawaban selama waktu ujian masih tersisa.' },
-  { step: '5', icon: 'fa-paper-plane',   color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',  text: 'Klik tombol Selesai & Kumpulkan setelah semua soal dijawab.' },
-  { step: '6', icon: 'fa-clock',         color: 'bg-amber-500/20 text-amber-400 border-amber-500/30',  text: 'Ujian akan otomatis dikumpulkan jika waktu habis.' },
+  { step: '1', icon: 'fa-key', color: 'bg-blue-500/20 text-blue-400 border-blue-500/30', text: 'Gunakan Token Awal saat login 15 menit pertama sejak ujian dimulai, lalu gunakan PIN Dinamis setelah 15 menit berjalan.' },
+  { step: '2', icon: 'fa-list-ol', color: 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30', text: 'Baca setiap soal dengan teliti sebelum menjawab.' },
+  { step: '3', icon: 'fa-check-square', color: 'bg-purple-500/20 text-purple-400 border-purple-500/30', text: 'Klik pilihan jawaban yang Anda anggap benar. Jawaban tersimpan otomatis.' },
+  { step: '4', icon: 'fa-exchange-alt', color: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30', text: 'Anda dapat mengubah jawaban selama waktu ujian masih tersisa.' },
+  { step: '5', icon: 'fa-paper-plane', color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30', text: 'Klik tombol Selesai & Kumpulkan setelah semua soal dijawab.' },
+  { step: '6', icon: 'fa-clock', color: 'bg-amber-500/20 text-amber-400 border-amber-500/30', text: 'Ujian akan otomatis dikumpulkan jika waktu habis.' },
 ];
 
 function formatCountdown(seconds: number): string {
@@ -105,6 +105,9 @@ function getRemainingSeconds(info: StudentPinPhaseInfo | null, nowMs: number): n
   if (!info || info.mode === 'none') return null;
 
   if (info.mode === 'active') {
+    if (nowMs <= 0) {
+      return Math.max(0, Math.floor(Number(info.secondsLeft || 0)));
+    }
     const target = new Date(info.expiresAt).getTime();
     if (Number.isFinite(target)) {
       return Math.max(0, Math.floor((target - nowMs) / 1000));
@@ -112,6 +115,9 @@ function getRemainingSeconds(info: StudentPinPhaseInfo | null, nowMs: number): n
     return Math.max(0, Math.floor(Number(info.secondsLeft || 0)));
   }
 
+  if (nowMs <= 0) {
+    return Math.max(0, Math.floor(Number(info.secondsToStart || 0)));
+  }
   const target = new Date(info.startDate).getTime();
   if (Number.isFinite(target)) {
     return Math.max(0, Math.floor((target - nowMs) / 1000));
@@ -129,11 +135,12 @@ export default function LoginPage() {
   const router = useRouter();
   const [config, setConfig] = useState<AppConfig>(DEFAULT_LOGIN_CONFIG);
 
-  const [userId, setUserId]     = useState('');
+  const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [loading, setLoading]   = useState(false);
-  const [error, setError]       = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [autoLogoutNotice, setAutoLogoutNotice] = useState(false);
   const [resolvedCreds, setResolvedCreds] = useState<LoginCredentials | null>(null);
 
   // State popup: 'none' | 'tatatertib' | 'pin'
@@ -142,12 +149,12 @@ export default function LoginPage() {
     subject: string; duration: number; totalSoal: number; kelas: string;
   } | null>(null);
   const [activeTab, setActiveTab] = useState<'tertib' | 'cara'>('tertib');
-  const [pin, setPin]             = useState('');
+  const [pin, setPin] = useState('');
   const [pinLoading, setPinLoading] = useState(false);
   const [isStartingExam, setIsStartingExam] = useState(false);
-  const [pinError, setPinError]   = useState('');
+  const [pinError, setPinError] = useState('');
   const [pinPhaseInfo, setPinPhaseInfo] = useState<StudentPinPhaseInfo | null>(null);
-  const [pinTickerMs, setPinTickerMs] = useState(Date.now());
+  const [pinTickerMs, setPinTickerMs] = useState<number>(0);
   const pinPhaseRefreshLockedRef = useRef(false);
 
   const pinRemainingSeconds = getRemainingSeconds(pinPhaseInfo, pinTickerMs);
@@ -185,6 +192,19 @@ export default function LoginPage() {
     let cancelled = false;
 
     try {
+      const searchParams = new URLSearchParams(window.location.search);
+      if (searchParams.get('reason') === 'auto_logout') {
+        setAutoLogoutNotice(true);
+        searchParams.delete('reason');
+        const nextQuery = searchParams.toString();
+        const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`;
+        window.history.replaceState(null, '', cleanUrl);
+      }
+    } catch {
+      // Abaikan error URLSearchParams.
+    }
+
+    try {
       const session = sessionStorage.getItem('ujianSession');
       if (session) {
         const s = JSON.parse(session) as { role?: string; userID?: string; token?: string } | null;
@@ -200,7 +220,7 @@ export default function LoginPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userID: s.userID, token: s.token }),
             keepalive: true,
-          }).catch(() => {});
+          }).catch(() => { });
         }
         sessionStorage.removeItem('ujianSession');
       }
@@ -270,10 +290,14 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (popup !== 'pin') return;
+    const initTimer = window.setTimeout(() => setPinTickerMs(Date.now()), 0);
     const interval = setInterval(() => {
       setPinTickerMs(Date.now());
     }, 1000);
-    return () => clearInterval(interval);
+    return () => {
+      window.clearTimeout(initTimer);
+      clearInterval(interval);
+    };
   }, [popup]);
 
   useEffect(() => {
@@ -292,6 +316,7 @@ export default function LoginPage() {
   async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
+    setAutoLogoutNotice(false);
 
     const formData = new FormData(e.currentTarget);
     const normalizedUserId = String(formData.get('userId') ?? userId).trim();
@@ -349,7 +374,7 @@ export default function LoginPage() {
   async function doLogin(isAdminLogin: boolean, pinValue: string, creds?: LoginCredentials) {
     const finalCreds = creds ?? { userId: userId.trim(), password: password.trim() };
     try {
-      const res  = await fetch('/api/auth/login', {
+      const res = await fetch('/api/auth/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...finalCreds, pin: pinValue, isAdminLogin }),
       });
@@ -360,7 +385,18 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
-      sessionStorage.setItem('ujianSession', JSON.stringify(data));
+      const normalizedSessionData = data.examData?.serverNowIso
+        ? {
+            ...data,
+            examData: {
+              ...data.examData,
+              clockOffsetMs: Number.isFinite(Date.parse(String(data.examData.serverNowIso)))
+                ? Date.parse(String(data.examData.serverNowIso)) - Date.now()
+                : undefined,
+            },
+          }
+        : data;
+      sessionStorage.setItem('ujianSession', JSON.stringify(normalizedSessionData));
       if (data.role === 'Siswa') {
         if (data.viewResultsOnly) {
           router.replace('/exam/result');
@@ -397,7 +433,7 @@ export default function LoginPage() {
         <div className="absolute top-[-10%] left-[-10%] w-[70vw] sm:w-[50vw] h-[70vw] sm:h-[50vw] rounded-full bg-blue-600/20 blur-[100px] sm:blur-[130px]" />
         <div className="absolute top-[30%] right-[-10%] w-[65vw] sm:w-[45vw] h-[65vw] sm:h-[45vw] rounded-full bg-indigo-600/20 blur-[100px] sm:blur-[140px]" />
         <div className="absolute bottom-[-10%] left-[10%] w-[80vw] sm:w-[60vw] h-[60vw] sm:h-[40vw] rounded-full bg-cyan-600/15 blur-[100px] sm:blur-[130px]" />
-        <div 
+        <div
           className="absolute inset-0 opacity-[0.03]"
           style={{
             backgroundImage: `radial-gradient(rgba(255, 255, 255, 0.8) 1px, transparent 1px)`,
@@ -439,6 +475,15 @@ export default function LoginPage() {
             <h1 className="text-base sm:text-lg font-bold text-white font-heading">{config.app_name}</h1>
             <p className="text-blue-300 text-xs sm:text-sm font-medium mt-0.5">{config.exam_name}</p>
           </div>
+
+          {autoLogoutNotice && (
+            <div className="mb-4 p-3 bg-amber-950/60 border border-amber-500/40 rounded-xl flex items-start gap-2.5 text-amber-200 text-xs sm:text-sm">
+              <i className="fas fa-clock flex-shrink-0 text-amber-400 mt-0.5" />
+              <span>
+                Anda otomatis logout karena keluar dari tampilan aplikasi selama 15 detik. Silakan login ulang.
+              </span>
+            </div>
+          )}
 
           {error && (
             <div className="mb-4 p-3 bg-red-950/60 border border-red-500/40 rounded-xl flex items-center gap-2 text-red-300 text-xs sm:text-sm">
@@ -589,7 +634,7 @@ export default function LoginPage() {
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ userID: parsed.userID, token: parsed.token }),
                         keepalive: true,
-                      }).catch(() => {});
+                      }).catch(() => { });
                     }
                   }
                 } catch {
@@ -725,19 +770,18 @@ export default function LoginPage() {
             <p className="text-slate-400 text-xs text-center mb-4">
               PIN 6 karakter berlaku untuk ujian terjadwal hari ini (WIB)
             </p>
-            
+
             <div className="mb-3 rounded-xl border border-blue-500/20 bg-blue-500/10 px-3 py-2">
               <p className="text-xs text-blue-300 leading-relaxed">
                 Gunakan <strong>Token Awal</strong> pada 15 menit pertama ujian. Setelah itu, login menggunakan <strong>PIN Dinamis</strong>.
               </p>
             </div>
-            
+
             {pinPhaseInfo?.mode === 'active' && (
               <div className="mb-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2">
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${
-                    pinPhaseInfo.phase === 'initial' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                  }`}>
+                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${pinPhaseInfo.phase === 'initial' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                    }`}>
                     {pinPhaseInfo.phase === 'initial' ? 'FASE TOKEN AWAL' : 'FASE PIN DINAMIS'}
                   </span>
                   <span className="text-xs font-mono font-bold text-emerald-300">
@@ -755,7 +799,7 @@ export default function LoginPage() {
                 </p>
               </div>
             )}
-            
+
             {pinPhaseInfo?.mode === 'upcoming' && (
               <div className="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2">
                 <p className="text-[11px] text-amber-200 leading-relaxed">
@@ -779,14 +823,14 @@ export default function LoginPage() {
                 className="w-full px-4 py-3 rounded-xl bg-slate-950/80 border border-slate-700 text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 tracking-widest text-center text-2xl font-bold font-mono shadow-inner uppercase"
                 maxLength={6} autoFocus
                 style={{ userSelect: 'text' } as React.CSSProperties} />
-              
+
               <button type="submit" disabled={pinLoading}
                 className="w-full py-3 rounded-xl text-sm sm:text-base font-extrabold bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 flex items-center justify-center gap-2 ring-1 ring-white/20 transition-all">
                 {pinLoading
                   ? <><i className="fas fa-circle-notch fa-spin" /><span>Memverifikasi...</span></>
                   : <><i className="fas fa-arrow-right" /><span>Masuk Ujian</span></>}
               </button>
-              
+
               <button type="button" onClick={closePopup}
                 className="w-full py-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-xs sm:text-sm font-medium transition-all">
                 Batal

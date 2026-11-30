@@ -68,7 +68,15 @@ async function validateExamPIN(pin: string, userKelas: string) {
     if (status === 'completed') {
       return {
         valid: true,
-        data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration, kelas: exam.kelas },
+        data: {
+          id: exam.exam_id,
+          subject: exam.subject,
+          duration: exam.duration,
+          kelas: exam.kelas,
+          startDate: exam.start_date,
+          endDate: exam.end_date,
+          serverNowIso: now.toISOString(),
+        },
         viewResultsOnly: true,
       };
     }
@@ -92,7 +100,15 @@ async function validateExamPIN(pin: string, userKelas: string) {
 
     return {
       valid: true,
-      data: { id: exam.exam_id, subject: exam.subject, duration: exam.duration, kelas: exam.kelas },
+      data: {
+        id: exam.exam_id,
+        subject: exam.subject,
+        duration: exam.duration,
+        kelas: exam.kelas,
+        startDate: exam.start_date,
+        endDate: exam.end_date,
+        serverNowIso: now.toISOString(),
+      },
     };
   }
 
@@ -116,6 +132,9 @@ type LoginExamData = {
   duration: number;
   kelas: string;
   totalQuestions?: number;
+  startDate?: string;
+  endDate?: string;
+  serverNowIso?: string;
 };
 
 async function attachQuestionCount(examData: LoginExamData | null | undefined): Promise<LoginExamData | null> {
