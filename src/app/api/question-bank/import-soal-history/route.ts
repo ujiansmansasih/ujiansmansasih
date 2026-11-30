@@ -138,7 +138,7 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false })
       .limit(fetchLimit) as any;
 
-    if (user.role !== 'Admin') {
+    if (user.role !== 'Admin' && user.role !== 'Kepala Sekolah') {
       query = query.eq('user_id', userID);
     }
 
