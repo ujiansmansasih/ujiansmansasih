@@ -140,7 +140,7 @@ export default function LoginPage() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [autoLogoutNotice, setAutoLogoutNotice] = useState(false);
+  const [autoLogoutReason, setAutoLogoutReason] = useState<'auto_logout' | 'browser_closed' | null>(null);
   const [resolvedCreds, setResolvedCreds] = useState<LoginCredentials | null>(null);
 
   // State popup: 'none' | 'tatatertib' | 'pin'
@@ -193,8 +193,9 @@ export default function LoginPage() {
 
     try {
       const searchParams = new URLSearchParams(window.location.search);
-      if (searchParams.get('reason') === 'auto_logout') {
-        setAutoLogoutNotice(true);
+      const reasonParam = searchParams.get('reason');
+      if (reasonParam === 'auto_logout' || reasonParam === 'browser_closed') {
+        setAutoLogoutReason(reasonParam);
         searchParams.delete('reason');
         const nextQuery = searchParams.toString();
         const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`;
@@ -316,7 +317,7 @@ export default function LoginPage() {
   async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
-    setAutoLogoutNotice(false);
+    setAutoLogoutReason(null);
 
     const formData = new FormData(e.currentTarget);
     const normalizedUserId = String(formData.get('userId') ?? userId).trim();
@@ -476,11 +477,13 @@ export default function LoginPage() {
             <p className="text-blue-300 text-xs sm:text-sm font-medium mt-0.5">{config.exam_name}</p>
           </div>
 
-          {autoLogoutNotice && (
+          {autoLogoutReason && (
             <div className="mb-4 p-3 bg-amber-950/60 border border-amber-500/40 rounded-xl flex items-start gap-2.5 text-amber-200 text-xs sm:text-sm">
               <i className="fas fa-clock flex-shrink-0 text-amber-400 mt-0.5" />
               <span>
-                Anda otomatis logout karena keluar dari tampilan aplikasi selama 15 detik. Silakan login ulang.
+                {autoLogoutReason === 'browser_closed'
+                  ? 'Sesi Anda otomatis berakhir karena browser ditutup tanpa logout. Silakan login ulang.'
+                  : 'Anda otomatis logout karena keluar dari tampilan aplikasi selama 15 detik. Silakan login ulang.'}
               </span>
             </div>
           )}

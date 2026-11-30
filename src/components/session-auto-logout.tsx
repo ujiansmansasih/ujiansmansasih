@@ -1,16 +1,19 @@
 'use client';
 // src/components/session-auto-logout.tsx
-// Menjalankan auto-logout otomatis apabila user yang sedang login keluar dari
-// tampilan aplikasi >= 15 detik tanpa melakukan logout secara sempurna.
-// Pengecualian: selama siswa berada di halaman pengerjaan ujian (/exam) dan
-// masih berada di dalam jadwal ujian aktif, keluar tab/aplikasi ditangani oleh
-// sistem kecurangan ujian. Begitu di luar jadwal ujian, auto-logout 15 detik aktif.
+// Menjalankan auto-logout otomatis apabila user non-staf (Siswa) yang sedang login
+// keluar dari tampilan aplikasi >= 15 detik tanpa melakukan logout secara sempurna.
+// Pengecualian:
+// 1. Role Super Admin, Admin, Kepala Sekolah, dan Guru tidak terkena aturan 15 detik,
+//    namun tetap otomatis logout apabila browser ditutup tanpa logout.
+// 2. Selama siswa berada di halaman pengerjaan ujian (/exam) dan masih berada di
+//    dalam jadwal ujian aktif, keluar tab/aplikasi ditangani oleh sistem kecurangan ujian.
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 const AUTO_LOGOUT_AFTER_HIDDEN_MS = 15_000;
 const EXAM_SCHEDULE_GRACE_MS = 15_000;
+const STAFF_BROWSER_RESTORE_GRACE_MS = 10_000;
 const HIDDEN_AT_STORAGE_KEY = 'simutu_hidden_at_ms';
 const PAGEHIDE_AT_STORAGE_KEY = 'simutu_pagehide_at_ms';
 const USER_VISIBLE_STATE_PREFIX = 'simutu_user_visible_state_';
@@ -62,15 +65,27 @@ type UserVisibleStatePayload = {
   lastActiveAt: number;
 };
 
+type LogoutReason = 'auto_logout' | 'browser_closed';
+
 type AutoLogoutBroadcastPayload = {
   at: number;
   token: string;
+  reason?: LogoutReason;
 };
 
 type ExamScheduleProtection = {
   active: boolean;
   endsAtMs: number | null;
 };
+
+function isStaffRole(role: string | undefined): boolean {
+  return (
+    role === 'Admin' ||
+    role === 'Super Admin' ||
+    role === 'Kepala Sekolah' ||
+    role === 'Guru'
+  );
+}
 
 function isExamExecutionPath(pathname: string | null | undefined): boolean {
   const clean = String(pathname || '').trim();
@@ -243,6 +258,7 @@ function evaluateIdleExitStatus(
 export default function SessionAutoLogoutGuard() {
   const pathname = usePathname();
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [logoutReason, setLogoutReason] = useState<LogoutReason>('auto_logout');
 
   const checkOnRouteRef = useRef<(() => void) | null>(null);
 
@@ -289,9 +305,12 @@ export default function SessionAutoLogoutGuard() {
       }
     };
 
-    const executeAutoLogout = async (source: 'timeout_or_resume' | 'cross_tab' = 'timeout_or_resume') => {
+    const executeAutoLogout = async (
+      source: 'timeout_or_resume' | 'cross_tab' = 'timeout_or_resume',
+      reason: LogoutReason = 'auto_logout'
+    ) => {
       if (loggingOut) return;
-      if (isAutoLogoutPaused()) {
+      if (reason !== 'browser_closed' && isAutoLogoutPaused()) {
         hiddenAt = null;
         clearPendingTimer();
         clearTimingStorage();
@@ -306,12 +325,20 @@ export default function SessionAutoLogoutGuard() {
         return;
       }
 
+      if (reason !== 'browser_closed' && isStaffRole(activeSession.role)) {
+        hiddenAt = null;
+        clearPendingTimer();
+        clearTimingStorage();
+        return;
+      }
+
       const protection = getExamScheduleProtection(window.location.pathname, activeSession, Date.now());
       if (protection.active) {
         return;
       }
 
       loggingOut = true;
+      setLogoutReason(reason);
       setIsRedirecting(true);
       clearPendingTimer();
       clearTimingStorage();
@@ -327,6 +354,7 @@ export default function SessionAutoLogoutGuard() {
           const broadcast: AutoLogoutBroadcastPayload = {
             at: Date.now(),
             token: activeSession.token,
+            reason,
           };
           localStorage.setItem(
             `${AUTO_LOGOUT_EVENT_PREFIX}${activeSession.userID}`,
@@ -375,7 +403,7 @@ export default function SessionAutoLogoutGuard() {
         }
       }
 
-      window.location.replace('/login?reason=auto_logout');
+      window.location.replace(`/login?reason=${reason}`);
     };
 
     const scheduleOrTriggerIfHidden = (initialHiddenAt?: number | null) => {
@@ -388,7 +416,7 @@ export default function SessionAutoLogoutGuard() {
       }
 
       const activeSession = readStoredSession();
-      if (!activeSession) {
+      if (!activeSession || isStaffRole(activeSession.role)) {
         hiddenAt = null;
         clearPendingTimer();
         clearTimingStorage();
@@ -425,12 +453,6 @@ export default function SessionAutoLogoutGuard() {
 
     const checkReturnAndMaybeLogout = () => {
       if (loggingOut) return;
-      if (isAutoLogoutPaused()) {
-        hiddenAt = null;
-        clearPendingTimer();
-        clearTimingStorage();
-        return;
-      }
 
       const activeSession = readStoredSession();
       if (!activeSession) {
@@ -441,6 +463,28 @@ export default function SessionAutoLogoutGuard() {
       }
 
       const now = Date.now();
+      if (isStaffRole(activeSession.role)) {
+        const storedPageHideAt = readTimestamp(PAGEHIDE_AT_STORAGE_KEY);
+        if (storedPageHideAt !== null && now - storedPageHideAt >= STAFF_BROWSER_RESTORE_GRACE_MS) {
+          void executeAutoLogout('timeout_or_resume', 'browser_closed');
+          return;
+        }
+        hiddenAt = null;
+        clearPendingTimer();
+        clearTimingStorage();
+        if (!document.hidden) {
+          markTabVisibleInSharedState(activeSession.userID, now);
+        }
+        return;
+      }
+
+      if (isAutoLogoutPaused()) {
+        hiddenAt = null;
+        clearPendingTimer();
+        clearTimingStorage();
+        return;
+      }
+
       const storedHiddenAt = readTimestamp(HIDDEN_AT_STORAGE_KEY);
       const storedPageHideAt = readTimestamp(PAGEHIDE_AT_STORAGE_KEY);
       const candidates = [hiddenAt, storedHiddenAt, storedPageHideAt].filter(
@@ -486,15 +530,25 @@ export default function SessionAutoLogoutGuard() {
     checkReturnAndMaybeLogout();
 
     const onVisibilityChange = () => {
-      if (isAutoLogoutPaused()) {
+      const activeSession = readStoredSession();
+      if (!activeSession) {
         hiddenAt = null;
         clearPendingTimer();
         clearTimingStorage();
         return;
       }
 
-      const activeSession = readStoredSession();
-      if (!activeSession) {
+      if (isStaffRole(activeSession.role)) {
+        const now = Date.now();
+        if (document.hidden) {
+          markTabHiddenInSharedState(activeSession.userID, now);
+        } else {
+          markTabVisibleInSharedState(activeSession.userID, now);
+        }
+        return;
+      }
+
+      if (isAutoLogoutPaused()) {
         hiddenAt = null;
         clearPendingTimer();
         clearTimingStorage();
@@ -510,12 +564,20 @@ export default function SessionAutoLogoutGuard() {
       }
     };
 
-    const onPageHide = () => {
-      if (isAutoLogoutPaused()) return;
+    const onPageHide = (e: PageTransitionEvent) => {
       const activeSession = readStoredSession();
       if (!activeSession) return;
       const now = Date.now();
       markTabHiddenInSharedState(activeSession.userID, now);
+
+      if (isStaffRole(activeSession.role)) {
+        if (!e.persisted) {
+          writeTimestamp(PAGEHIDE_AT_STORAGE_KEY, now);
+        }
+        return;
+      }
+
+      if (isAutoLogoutPaused()) return;
       writeTimestamp(PAGEHIDE_AT_STORAGE_KEY, now);
       if (hiddenAt === null) {
         hiddenAt = now;
@@ -523,7 +585,13 @@ export default function SessionAutoLogoutGuard() {
       }
     };
 
-    const onPageShowOrFocus = () => {
+    const onPageShowOrFocus = (e?: Event) => {
+      if (e && 'persisted' in e && (e as PageTransitionEvent).persisted) {
+        const activeSession = readStoredSession();
+        if (activeSession && isStaffRole(activeSession.role)) {
+          clearTimingStorage();
+        }
+      }
       checkReturnAndMaybeLogout();
     };
 
@@ -534,7 +602,8 @@ export default function SessionAutoLogoutGuard() {
         try {
           const parsed = JSON.parse(e.newValue) as Partial<AutoLogoutBroadcastPayload> | null;
           if (parsed?.token && parsed.token === activeSession.token) {
-            void executeAutoLogout('cross_tab');
+            const reason: LogoutReason = parsed.reason === 'browser_closed' ? 'browser_closed' : 'auto_logout';
+            void executeAutoLogout('cross_tab', reason);
           }
         } catch {
           // Abaikan payload broadcast rusak.
@@ -597,7 +666,9 @@ export default function SessionAutoLogoutGuard() {
         </div>
         <h2 className="text-base font-bold font-heading">Sesi Diakhiri Otomatis</h2>
         <p className="text-xs text-slate-300 leading-relaxed">
-          Anda meninggalkan tampilan aplikasi lebih dari 15 detik. Mengalihkan ke halaman login...
+          {logoutReason === 'browser_closed'
+            ? 'Browser sebelumnya ditutup tanpa logout. Mengalihkan ke halaman login...'
+            : 'Anda meninggalkan tampilan aplikasi lebih dari 15 detik. Mengalihkan ke halaman login...'}
         </p>
       </div>
     </div>
