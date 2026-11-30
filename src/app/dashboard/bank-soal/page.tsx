@@ -1782,6 +1782,57 @@ export default function BankSoalPage() {
 
     return cleaned;
   }
+  function normalizeAnswerCompare(raw: unknown): string {
+    return stripHtml(String(raw || ''))
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+  function isOptionCorrectKey(
+    optionHtml: string,
+    optionIndex: number,
+    correctAnswerRaw: unknown,
+    questionType: unknown
+  ): boolean {
+    const rawKeyStr = String(correctAnswerRaw || '').trim();
+    if (!rawKeyStr) return false;
+
+    const optRawNorm = normalizeAnswerCompare(optionHtml);
+    const optCleanNorm = normalizeAnswerCompare(stripOptionPrefixForDisplay(optionHtml));
+    const optLetter = String.fromCharCode(65 + optionIndex).toLowerCase();
+
+    const matchesSingleToken = (tokenRaw: string): boolean => {
+      const tokenNorm = normalizeAnswerCompare(tokenRaw);
+      if (!tokenNorm) return false;
+      const tokenCleanNorm = normalizeAnswerCompare(stripOptionPrefixForDisplay(tokenRaw));
+      if (tokenNorm === optLetter || tokenCleanNorm === optLetter) return true;
+      if (optRawNorm && (tokenNorm === optRawNorm || tokenCleanNorm === optRawNorm)) return true;
+      if (optCleanNorm && (tokenNorm === optCleanNorm || tokenCleanNorm === optCleanNorm)) return true;
+      return false;
+    };
+
+    if (matchesSingleToken(rawKeyStr)) return true;
+
+    const upperType = String(questionType || '').trim().toUpperCase();
+    if (upperType === 'PG_KOMPLEKS' || rawKeyStr.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(rawKeyStr);
+        if (Array.isArray(parsed)) {
+          return parsed.some((item) => matchesSingleToken(String(item || '')));
+        }
+      } catch {
+        // fallback split
+      }
+      const tokens = rawKeyStr
+        .split(/[,;\n|]+/)
+        .map((t) => t.trim())
+        .filter(Boolean);
+      if (tokens.some((token) => matchesSingleToken(token))) return true;
+    }
+
+    return false;
+  }
   function getQuestionOptions(raw: unknown): unknown[] {
     if (Array.isArray(raw)) return raw;
     if (typeof raw === 'string') {
@@ -2728,7 +2779,7 @@ export default function BankSoalPage() {
                                             {parsedOptions.map((opt, i) => {
                                               const optStr = String(opt || '');
                                               const optDisplay = stripOptionPrefixForDisplay(optStr);
-                                              const isKey = stripHtml(optStr).toLowerCase() === stripHtml(q.correct_answer).toLowerCase();
+                                              const isKey = isOptionCorrectKey(optStr, i, q.correct_answer, q.type);
                                               const letter = String.fromCharCode(65 + i);
 
                                               return (
@@ -4442,11 +4493,15 @@ export default function BankSoalPage() {
                             (options as unknown[]).map((opt, i) => {
                               const optionHtml = String(opt || '');
                               const optionHtmlDisplay = stripOptionPrefixForDisplay(optionHtml);
-                              const isKey = stripHtml(optionHtml).toLowerCase() === stripHtml(q.correct_answer).toLowerCase();
+                              const isKey = isOptionCorrectKey(optionHtml, i, q.correct_answer, q.type);
+                              const letter = String.fromCharCode(65 + i);
                               return (
                                 <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50 font-medium' : 'border-slate-200'}`}>
-                                  <span dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
-                                  {isKey && <i className="fas fa-check-circle text-green-500 ml-auto" />}
+                                  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${isKey ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                    {letter}
+                                  </span>
+                                  <span className="flex-1" dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
+                                  {isKey && <i className="fas fa-check-circle text-green-500 ml-auto flex-shrink-0" />}
                                 </div>
                               );
                             })
@@ -4911,11 +4966,15 @@ export default function BankSoalPage() {
                   (previewQ.options as string[]).map((opt, i) => {
                     const optionHtml = String(opt || '');
                     const optionHtmlDisplay = stripOptionPrefixForDisplay(optionHtml);
-                    const isKey = stripHtml(optionHtml).toLowerCase() === stripHtml(previewQ.correct_answer).toLowerCase();
+                    const isKey = isOptionCorrectKey(optionHtml, i, previewQ.correct_answer, previewQ.type);
+                    const letter = String.fromCharCode(65 + i);
                     return (
                       <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50 font-medium' : 'border-slate-200'}`}>
-                        <span dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
-                        {isKey && <i className="fas fa-check-circle text-green-500 ml-auto" />}
+                        <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${isKey ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                          {letter}
+                        </span>
+                        <span className="flex-1" dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
+                        {isKey && <i className="fas fa-check-circle text-green-500 ml-auto flex-shrink-0" />}
                       </div>
                     );
                   })
