@@ -17,7 +17,7 @@ function canAccessExam(
   exam: { subject: string | null; kelas: string | null } | null
 ): boolean {
   if (!exam) return false;
-  if (user.role === 'Admin') return true;
+  if (user.role === 'Admin' || user.role === 'Super Admin' || user.role === 'Kepala Sekolah') return true;
   if (user.role === 'Guru') {
     return canGuruAccessScope(user.kelas || '', exam.subject || '', exam.kelas || '');
   }

@@ -184,6 +184,13 @@ export default function HasilUjianPage() {
     try {
       const res = await fetch(`/api/responses/detail?responseId=${responseId}&userID=${session.userID}&token=${session.token}`);
       const data = await res.json();
+      if (!res.ok || !data?.response) {
+        setDetailData(null);
+        setEssayScores({});
+        alert(String(data?.error || data?.message || 'Gagal memuat detail jawaban siswa.'));
+        setShowDetail(false);
+        return;
+      }
       setDetailData(data);
 
       // Load nilai esai yang sudah tersimpan
@@ -1096,7 +1103,7 @@ ${htmlParts.join('')}
                 <i className="fas fa-circle-notch fa-spin text-2xl mb-2 block" />
                 Memuat detail jawaban...
               </div>
-            ) : detailData && (() => {
+            ) : detailData && detailData.response && Array.isArray(detailData.questions) && (() => {
               const p = getPredikat(detailData.response.score);
               const answers = detailData.response.answers_json as Record<string, unknown>;
               const objectiveSummary = buildObjectiveTypeSummary(detailData.questions, answers);
