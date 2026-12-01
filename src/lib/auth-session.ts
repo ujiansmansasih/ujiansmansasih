@@ -125,17 +125,89 @@ export async function findUserByIdForAuth(
   throw new Error(`Gagal mencari user auth: ${String(lastError)}`);
 }
 
+const STAFF_ROLES = new Set(['Admin', 'Super Admin', 'Kepala Sekolah', 'Guru']);
+const MAX_STAFF_SESSION_TOKENS = 5;
+
+export function isStaffRole(role: string | null | undefined): boolean {
+  return STAFF_ROLES.has(String(role || '').trim());
+}
+
+function normalizeRoleForAccess(role: string | null | undefined): string {
+  const clean = String(role || '').trim();
+  if (clean === 'Super Admin') return 'Admin';
+  return clean;
+}
+
+export function parseSessionTokens(raw: string | null | undefined): string[] {
+  return String(raw || '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+export function mergeStaffSessionToken(
+  existingRaw: string | null | undefined,
+  newToken: string
+): string {
+  const cleanNew = String(newToken || '').trim();
+  if (!cleanNew) return '';
+  const existing = parseSessionTokens(existingRaw).filter((t) => t !== cleanNew);
+  existing.push(cleanNew);
+  return existing.slice(-MAX_STAFF_SESSION_TOKENS).join(',');
+}
+
+export function removeSessionTokenFromList(
+  existingRaw: string | null | undefined,
+  tokenToRemove: string
+): string {
+  const cleanRemove = String(tokenToRemove || '').trim();
+  if (!cleanRemove) return String(existingRaw || '').trim();
+  return parseSessionTokens(existingRaw)
+    .filter((t) => t !== cleanRemove)
+    .join(',');
+}
+
+export function matchesSessionToken(
+  storedToken: string | null | undefined,
+  incomingToken: string,
+  role: string | null | undefined
+): boolean {
+  const cleanIncoming = String(incomingToken || '').trim();
+  if (!cleanIncoming) return false;
+  if (isStaffRole(role)) {
+    return parseSessionTokens(storedToken).includes(cleanIncoming);
+  }
+  return String(storedToken || '').trim() === cleanIncoming;
+}
+
 function isRoleAndStatusAllowed(user: SessionUser, options: VerifySessionOptions): VerifySessionFailureReason | null {
   if (options.requireActive && !user.is_active) return 'inactive';
-  if (options.requiredRole && user.role !== options.requiredRole) return 'role_denied';
-  if (options.allowRoles && !options.allowRoles.includes(user.role)) return 'role_denied';
-  if (options.denyRoles && options.denyRoles.includes(user.role)) return 'role_denied';
+  const normalizedUserRole = normalizeRoleForAccess(user.role);
+  if (options.requiredRole) {
+    const normalizedRequired = normalizeRoleForAccess(options.requiredRole);
+    if (user.role !== options.requiredRole && normalizedUserRole !== normalizedRequired) {
+      return 'role_denied';
+    }
+  }
+  if (options.allowRoles) {
+    const allowedNormalized = options.allowRoles.map(normalizeRoleForAccess);
+    if (!options.allowRoles.includes(user.role) && !allowedNormalized.includes(normalizedUserRole)) {
+      return 'role_denied';
+    }
+  }
+  if (options.denyRoles) {
+    const deniedNormalized = options.denyRoles.map(normalizeRoleForAccess);
+    if (options.denyRoles.includes(user.role) || deniedNormalized.includes(normalizedUserRole)) {
+      return 'role_denied';
+    }
+  }
   return null;
 }
 
 /**
  * Memverifikasi sesi user dalam 1 query per percobaan.
  * Retry hanya dilakukan saat terjadi error koneksi/database, bukan saat token berbeda.
+ * Untuk staf (Admin, Super Admin, Kepala Sekolah, Guru), mendukung multi-sesi hingga 5 token aktif.
  */
 export async function verifySessionUserDetailed(
   userID: string,
@@ -149,8 +221,8 @@ export async function verifySessionUserDetailed(
     return { valid: false, reason: 'missing_credentials', user: null };
   }
 
-  const maxAttempts = Math.max(1, options.attempts ?? 2);
-  const baseDelayMs = Math.max(120, options.baseDelayMs ?? 150);
+  const maxAttempts = Math.max(1, options.attempts ?? 3);
+  const baseDelayMs = Math.max(100, options.baseDelayMs ?? 120);
 
   let lastReadError: unknown = null;
 
@@ -167,7 +239,7 @@ export async function verifySessionUserDetailed(
         return { valid: false, reason: 'not_found', user: null };
       }
 
-      if (String(user.session_token || '').trim() !== tkn) {
+      if (!matchesSessionToken(user.session_token, tkn, user.role)) {
         return { valid: false, reason: 'token_mismatch', user };
       }
 
@@ -181,7 +253,7 @@ export async function verifySessionUserDetailed(
 
     lastReadError = error;
     if (attempt < maxAttempts) {
-      const jitterMs = Math.floor(Math.random() * 120);
+      const jitterMs = Math.floor(Math.random() * 100);
       const exponentialDelay = baseDelayMs * Math.pow(1.5, attempt - 1) + jitterMs;
       await delay(exponentialDelay);
     }

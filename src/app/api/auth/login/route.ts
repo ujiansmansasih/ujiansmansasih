@@ -6,7 +6,12 @@ import { DYNAMIC_PIN_LENGTH, matchesDynamicExamPin, normalizePinToken } from '@/
 import { getWibDateKey } from '@/lib/timezone';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
-import { findUserByIdForAuth } from '@/lib/auth-session';
+import {
+  findUserByIdForAuth,
+  isStaffRole,
+  matchesSessionToken,
+  mergeStaffSessionToken,
+} from '@/lib/auth-session';
 import {
   getCachedExamQuestionCount,
   getCachedExamWindow,
@@ -149,21 +154,34 @@ async function attachQuestionCount(examData: LoginExamData | null | undefined): 
   };
 }
 
-// Simpan token sesi dengan retry + verifikasi atomic select balik
-async function persistSessionToken(userID: string, token: string): Promise<boolean> {
+// Simpan token sesi dengan retry + verifikasi atomic select balik.
+// Untuk staf (Admin, Super Admin, Kepala Sekolah, Guru), pertahankan hingga 5 token aktif agar multi-tab/multi-perangkat tidak saling menendang.
+async function persistSessionToken(
+  userID: string,
+  token: string,
+  options: { allowMultiSession?: boolean; existingToken?: string | null } = {}
+): Promise<boolean> {
   const uid = String(userID || '').trim();
   const tkn = String(token || '').trim();
   if (!uid || !tkn) return false;
 
+  const allowMulti = Boolean(options.allowMultiSession);
+  let baseExisting = options.existingToken;
+
   for (let writeAttempt = 1; writeAttempt <= 3; writeAttempt++) {
+    const valueToPersist = allowMulti
+      ? mergeStaffSessionToken(baseExisting, tkn)
+      : tkn;
+
     const { data, error: writeError } = await supabaseAdmin
       .from('users')
-      .update({ session_token: tkn })
+      .update({ session_token: valueToPersist })
       .eq('user_id', uid)
       .select('session_token')
       .maybeSingle();
 
-    if (!writeError && data?.session_token === tkn) {
+    const checkRole = allowMulti ? 'Admin' : 'Siswa';
+    if (!writeError && matchesSessionToken(data?.session_token, tkn, checkRole)) {
       return true;
     }
 
@@ -174,8 +192,12 @@ async function persistSessionToken(userID: string, token: string): Promise<boole
         .eq('user_id', uid)
         .limit(1);
 
-      if (String(checkData?.[0]?.session_token || '') === tkn) {
+      const currentStored = String(checkData?.[0]?.session_token || '');
+      if (matchesSessionToken(currentStored, tkn, checkRole)) {
         return true;
+      }
+      if (allowMulti) {
+        baseExisting = currentStored;
       }
     }
 
@@ -227,8 +249,8 @@ export async function POST(request: NextRequest) {
     }
 
     const role = user.role;
-    const isStaffRole = role === 'Admin' || role === 'Guru' || role === 'Kepala Sekolah';
-    if (isAdminLogin && !isStaffRole) {
+    const isStaff = isStaffRole(role);
+    if (isAdminLogin && !isStaff) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 
@@ -336,7 +358,10 @@ export async function POST(request: NextRequest) {
     }
 
     const token = uuidv4();
-    const tokenSaved = await persistSessionToken(user.user_id, token);
+    const tokenSaved = await persistSessionToken(user.user_id, token, {
+      allowMultiSession: isStaff,
+      existingToken: user.session_token,
+    });
     if (!tokenSaved) {
       return NextResponse.json({ success: false, message: 'Gagal menyimpan sesi login. Silakan coba lagi.' });
     }

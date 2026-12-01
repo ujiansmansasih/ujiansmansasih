@@ -229,8 +229,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       router.replace('/dashboard');
       return;
     }
-    const isSuperAdmin = s.role === 'Admin' && s.userID?.trim().toLowerCase() === 'smansasihsmart';
-    if (s.role === 'Admin' && !isSuperAdmin && (pathname === '/dashboard/config' || pathname.startsWith('/dashboard/config/'))) {
+    const roleStr = String(s.role || '');
+    const isSuperAdmin =
+      (roleStr === 'Admin' || roleStr === 'Super Admin') &&
+      s.userID?.trim().toLowerCase() === 'smansasihsmart';
+    if (
+      (roleStr === 'Admin' || roleStr === 'Super Admin') &&
+      !isSuperAdmin &&
+      (pathname === '/dashboard/config' || pathname.startsWith('/dashboard/config/'))
+    ) {
       router.replace('/dashboard');
       return;
     }
@@ -314,7 +321,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       if (!force && now - lastPingAtRef.current < minIntervalMs) return;
       lastPingAtRef.current = now;
       try {
-        await fetch('/api/presence/ping', {
+        const res = await fetch('/api/presence/ping', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -325,12 +332,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           }),
           keepalive: true,
         });
+        if (res.status === 401 && active) {
+          try { sessionStorage.clear(); } catch { /* ignore */ }
+          router.replace('/login?reason=session_expired');
+        }
       } catch {
         // Abaikan error heartbeat non-kritis
       }
     }
 
-    const canViewOnline = session.role === 'Admin' || session.role === 'Kepala Sekolah';
+    const canViewOnline =
+      String(session.role || '') === 'Admin' ||
+      String(session.role || '') === 'Super Admin' ||
+      session.role === 'Kepala Sekolah';
 
     async function loadOnlineSummary() {
       if (!canViewOnline || !session?.userID || !session?.token || document.hidden) return;
@@ -339,6 +353,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           `/api/presence/online?userID=${encodeURIComponent(session.userID)}&token=${encodeURIComponent(session.token)}&summaryOnly=1`,
           { cache: 'no-store' }
         );
+        if (res.status === 401 && active) {
+          try { sessionStorage.clear(); } catch { /* ignore */ }
+          router.replace('/login?reason=session_expired');
+          return;
+        }
         if (!res.ok) return;
         const data = (await res.json()) as { counts?: { total?: unknown } };
         const total = Number(data?.counts?.total);
@@ -362,7 +381,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const summaryInterval = canViewOnline
       ? window.setInterval(() => {
           void loadOnlineSummary();
-        }, 20_000)
+        }, 30_000)
       : null;
 
     const handleVisibility = () => {
@@ -395,10 +414,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }
 
-  const isSuperAdmin = session?.role === 'Admin' && session?.userID?.trim().toLowerCase() === 'smansasihsmart';
+  const isAdminOrSuper =
+    String(session?.role || '') === 'Admin' ||
+    String(session?.role || '') === 'Super Admin';
+  const isSuperAdmin = isAdminOrSuper && session?.userID?.trim().toLowerCase() === 'smansasihsmart';
 
   const menu =
-    session?.role === 'Admin'
+    isAdminOrSuper
       ? (isSuperAdmin ? menuAdmin : menuAdmin.filter(m => m.href !== '/dashboard/config'))
       : session?.role === 'Kepala Sekolah'
         ? menuKepalaSekolah

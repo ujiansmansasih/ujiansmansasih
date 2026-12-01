@@ -464,11 +464,6 @@ export default function SessionAutoLogoutGuard() {
 
       const now = Date.now();
       if (isStaffRole(activeSession.role)) {
-        const storedPageHideAt = readTimestamp(PAGEHIDE_AT_STORAGE_KEY);
-        if (storedPageHideAt !== null && now - storedPageHideAt >= STAFF_BROWSER_RESTORE_GRACE_MS) {
-          void executeAutoLogout('timeout_or_resume', 'browser_closed');
-          return;
-        }
         hiddenAt = null;
         clearPendingTimer();
         clearTimingStorage();
@@ -564,16 +559,13 @@ export default function SessionAutoLogoutGuard() {
       }
     };
 
-    const onPageHide = (e: PageTransitionEvent) => {
+    const onPageHide = () => {
       const activeSession = readStoredSession();
       if (!activeSession) return;
       const now = Date.now();
       markTabHiddenInSharedState(activeSession.userID, now);
 
       if (isStaffRole(activeSession.role)) {
-        if (!e.persisted) {
-          writeTimestamp(PAGEHIDE_AT_STORAGE_KEY, now);
-        }
         return;
       }
 
