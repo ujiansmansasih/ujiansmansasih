@@ -16,6 +16,7 @@ type ExamScheduleRow = {
   status: string;
   start_date: string;
   end_date: string;
+  jenis_ujian?: string | null;
 };
 
 function parseKelasList(raw: unknown): string[] {
@@ -47,16 +48,19 @@ async function findClassScheduleConflict(params: {
   startDate: Date;
   endDate: Date;
   excludeExamId?: string;
+  jenisUjian?: string | null;
 }) {
-  const { kelas, startDate, endDate, excludeExamId } = params;
+  const { kelas, startDate, endDate, excludeExamId, jenisUjian } = params;
   const incomingKelas = parseKelasList(kelas);
   if (incomingKelas.length === 0) {
     return { hasConflict: false as const };
   }
 
+  const activePeriod = jenisUjian ?? (await getActiveJenisUjian());
+
   const { data: candidates, error } = await supabaseAdmin
     .from('exams')
-    .select('exam_id, subject, kelas, status, start_date, end_date')
+    .select('exam_id, subject, kelas, status, start_date, end_date, jenis_ujian')
     .lt('start_date', endDate.toISOString())
     .gt('end_date', startDate.toISOString())
     .order('start_date', { ascending: true });
@@ -66,6 +70,8 @@ async function findClassScheduleConflict(params: {
   const rows = (candidates || []) as ExamScheduleRow[];
   for (const row of rows) {
     if (excludeExamId && String(row.exam_id) === String(excludeExamId)) continue;
+    const rowPeriod = row.jenis_ujian || DEFAULT_JENIS_UJIAN;
+    if (rowPeriod !== activePeriod) continue;
 
     const rowStart = new Date(row.start_date);
     const rowEnd = new Date(row.end_date);
@@ -272,7 +278,11 @@ export async function PUT(request: NextRequest) {
 
     const access = await verifyAdminWriteAccess(userID, token);
     if (!access.allowed) {
-      return NextResponse.json({ success: false, message: access.message });
+      return NextResponse.json({ success: false, message: access.message }, { status: 403 });
+    }
+
+    if (!String(examId || '').trim()) {
+      return NextResponse.json({ success: false, message: 'ID ujian tidak valid.' }, { status: 400 });
     }
 
     const startDate = new Date(date);
@@ -288,21 +298,34 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Minimal pilih satu kelas ujian.' });
     }
 
+    const { data: existingExam } = await supabaseAdmin
+      .from('exams')
+      .select('jenis_ujian, status')
+      .eq('exam_id', examId)
+      .maybeSingle();
+
     const conflict = await findClassScheduleConflict({
       kelas,
       startDate,
       endDate: endDateObj,
       excludeExamId: String(examId || ''),
+      jenisUjian: existingExam?.jenis_ujian || null,
     });
     if (conflict.hasConflict) {
       return NextResponse.json({ success: false, message: conflict.message });
     }
 
     const now = new Date();
-    const newStatus = endDateObj > now ? 'Aktif' : 'Non-Aktif';
+    const newStatus =
+      existingExam?.status === 'Completed'
+        ? 'Completed'
+        : now >= startDate && now <= endDateObj
+          ? 'Aktif'
+          : 'Non-Aktif';
 
     const updatePayload: Record<string, unknown> = {
-      subject, kelas,
+      subject,
+      kelas,
       start_date: startDate.toISOString(),
       duration: parseInt(duration),
       end_date: endDateObj.toISOString(),
@@ -321,7 +344,7 @@ export async function PUT(request: NextRequest) {
     invalidateExamScheduleCache();
     return NextResponse.json({ success: true });
   } catch (err) {
-    return NextResponse.json({ success: false, message: 'Gagal update ujian: ' + String(err) });
+    return NextResponse.json({ success: false, message: 'Gagal update ujian: ' + String(err) }, { status: 500 });
   }
 }
 

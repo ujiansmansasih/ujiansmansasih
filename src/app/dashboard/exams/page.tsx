@@ -158,6 +158,7 @@ export default function ExamsPage() {
   const [editExam, setEditExam] = useState<Exam | null>(null);
   const [examForm, setExamForm] = useState(EMPTY_EXAM);
   const [saving, setSaving] = useState(false);
+  const [examModalError, setExamModalError] = useState<string | null>(null);
   const [activeExamId, setActiveExamId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [showQModal, setShowQModal] = useState(false);
@@ -296,6 +297,7 @@ export default function ExamsPage() {
 
   function openNewExam() {
     setEditExam(null);
+    setExamModalError(null);
     setExamForm({ ...EMPTY_EXAM, kelasList: [] });
     setShowExamModal(true);
   }
@@ -303,12 +305,14 @@ export default function ExamsPage() {
   const utcToWIBLocal = (d: string) => {
     if (!d) return '';
     const dt = new Date(d);
-    dt.setHours(dt.getHours() + 7);
-    return dt.toISOString().slice(0, 16);
+    if (Number.isNaN(dt.getTime())) return '';
+    const wib = new Date(dt.getTime() + 7 * 3600 * 1000);
+    return wib.toISOString().slice(0, 16);
   };
 
   function openEditExam(exam: Exam) {
     setEditExam(exam);
+    setExamModalError(null);
     const kelasList = String(exam.kelas || '')
       .split(',')
       .map((k) => k.trim())
@@ -333,44 +337,57 @@ export default function ExamsPage() {
   async function saveExam() {
     const s = getSession();
     if (!s) return;
+    setExamModalError(null);
     if (!examForm.subject) {
-      alert('Mata pelajaran wajib dipilih.');
+      setExamModalError('Mata pelajaran wajib dipilih.');
       return;
     }
     if (examForm.kelasList.length === 0) {
-      alert('Pilih minimal satu kelas.');
+      setExamModalError('Pilih minimal satu kelas.');
       return;
     }
     if (!examForm.date || !examForm.endDate) {
-      alert('Waktu mulai dan selesai wajib diisi.');
+      setExamModalError('Waktu mulai dan selesai wajib diisi.');
       return;
     }
     setSaving(true);
-    const toWIB = (dt: string) => (dt ? dt + ':00+07:00' : dt);
-    const payload = {
-      userID: s.userID,
-      token: s.token,
-      subject: examForm.subject,
-      kelas: examForm.kelasList.join(','),
-      date: toWIB(examForm.date),
-      endDate: toWIB(examForm.endDate),
-      duration: examForm.duration,
-      shuffleConfig: examForm.shuffleConfig,
-      ...(editExam ? { examId: editExam.exam_id } : {}),
-    };
-    const res = await fetch('/api/exams', {
-      method: editExam ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (data.success) {
-      setShowExamModal(false);
-      loadExams(s);
-    } else {
-      alert(data.message || 'Gagal menyimpan.');
+    try {
+      const toWIB = (dt: string) => (dt ? dt + ':00+07:00' : dt);
+      const payload = {
+        userID: s.userID,
+        token: s.token,
+        subject: examForm.subject,
+        kelas: examForm.kelasList.join(','),
+        date: toWIB(examForm.date),
+        endDate: toWIB(examForm.endDate),
+        duration: examForm.duration,
+        shuffleConfig: examForm.shuffleConfig,
+        ...(editExam ? { examId: editExam.exam_id } : {}),
+      };
+      const res = await fetch('/api/exams', {
+        method: editExam ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      let data: { success?: boolean; message?: string } = {};
+      try {
+        data = await res.json();
+      } catch {
+        data = {};
+      }
+      if (res.ok && data.success) {
+        setExamModalError(null);
+        setShowExamModal(false);
+        loadExams(s);
+      } else {
+        const errMsg = data.message || `Gagal menyimpan jadwal ujian (HTTP ${res.status}).`;
+        setExamModalError(errMsg);
+      }
+    } catch (err) {
+      setExamModalError(`Gagal terhubung ke server: ${String(err)}`);
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }
 
   // =========================================================================
@@ -1506,17 +1523,37 @@ export default function ExamsPage() {
 
       {/* MODAL 1: Buat / Edit Ujian */}
       {showExamModal && (
-        <ModalWrapper onClose={() => setShowExamModal(false)} fullScreen>
-          <div className="h-full overflow-y-auto p-4 sm:p-6 lg:p-8">
-            <div className="mx-auto w-full max-w-4xl space-y-6">
+        <ModalWrapper onClose={() => !saving && setShowExamModal(false)} maxWidth="860px">
+          <div className="flex flex-col max-h-[calc(100vh-48px)]">
+            {/* Header Modal dengan Tombol Kembali */}
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 bg-white flex-shrink-0">
               <div>
-                <h3 className="text-xl sm:text-2xl font-bold text-slate-800 font-heading">
+                <h3 className="text-lg sm:text-xl font-bold text-slate-800 font-heading">
                   {editExam ? 'Edit Jadwal Ujian' : 'Buat Jadwal Ujian Baru'}
                 </h3>
-                <p className="text-sm text-slate-500 mt-1">
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                   Atur mata pelajaran, alokasi kelas peserta, rentang jadwal, durasi, dan pengacakan soal.
                 </p>
               </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setShowExamModal(false)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold transition-colors flex-shrink-0 disabled:opacity-50"
+              >
+                <i className="fas fa-arrow-left" />
+                <span>Kembali</span>
+              </button>
+            </div>
+
+            {/* Body Form (Scrollable) */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+              {examModalError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-start gap-2.5">
+                  <i className="fas fa-exclamation-circle mt-0.5 flex-shrink-0" />
+                  <span className="whitespace-pre-line">{examModalError}</span>
+                </div>
+              )}
 
               <div className="bg-slate-50/50 rounded-2xl p-5 sm:p-6 border border-slate-200 space-y-5">
                 {/* Mata Pelajaran */}
@@ -1680,35 +1717,36 @@ export default function ExamsPage() {
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Tombol Simpan / Batal */}
-              <div className="flex flex-col-reverse sm:flex-row gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowExamModal(false)}
-                  className="w-full sm:flex-1 py-3 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 transition-colors text-sm"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  onClick={saveExam}
-                  disabled={saving}
-                  className="w-full sm:flex-1 btn-primary py-3 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 text-sm font-bold shadow-md shadow-blue-600/30"
-                >
-                  {saving ? (
-                    <>
-                      <i className="fas fa-circle-notch fa-spin" />
-                      <span>Menyimpan...</span>
-                    </>
-                  ) : (
-                    <>
-                      <i className="fas fa-save" />
-                      <span>Simpan Jadwal Ujian</span>
-                    </>
-                  )}
-                </button>
-              </div>
+            {/* Footer Sticky: Batal & Simpan */}
+            <div className="flex flex-col-reverse sm:flex-row gap-3 px-5 py-4 border-t border-slate-200 bg-white flex-shrink-0">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setShowExamModal(false)}
+                className="w-full sm:flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 transition-colors text-sm disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={saveExam}
+                disabled={saving}
+                className="w-full sm:flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 text-sm font-bold shadow-md shadow-blue-600/30"
+              >
+                {saving ? (
+                  <>
+                    <i className="fas fa-circle-notch fa-spin" />
+                    <span>Menyimpan...</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="fas fa-save" />
+                    <span>Simpan Jadwal Ujian</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </ModalWrapper>
