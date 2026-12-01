@@ -336,11 +336,39 @@ ${htmlContent}
     return Math.max(1, Math.ceil(point * (2 / 3)));
   }
 
+  type AnswerPreviewSegment = { text: string; color: string };
+  type AnswerPreviewResult = {
+    text: string;
+    color: string;
+    isCorrect: boolean;
+    segments?: AnswerPreviewSegment[];
+    separator?: string;
+  };
+
+  function escapeHtml(text: string): string {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderAnswerSegmentsHtml(ans: AnswerPreviewResult): string {
+    if (!ans.segments || ans.segments.length === 0) {
+      return escapeHtml(ans.text);
+    }
+    const sep = escapeHtml(ans.separator ?? ', ');
+    return ans.segments
+      .map(seg => `<span style="color:${seg.color};font-weight:600;">${escapeHtml(seg.text)}</span>`)
+      .join(`<span style="color:#94a3b8;">${sep}</span>`);
+  }
+
   function getAnswerPreview(
     q: DetailData['questions'][0],
     rawAns: unknown,
     allAnswers: Record<string, unknown> = {}
-  ): { text: string; color: string; isCorrect: boolean } {
+  ): AnswerPreviewResult {
     if (rawAns === undefined || rawAns === null || rawAns === '') {
       return { text: 'Tidak dijawab', color: '#94a3b8', isCorrect: false };
     }
@@ -358,7 +386,6 @@ ${htmlContent}
     if (q.type === 'PG_KOMPLEKS') {
       const arr = Array.isArray(rawAns) ? rawAns as string[] : [];
       if (arr.length === 0) return { text: 'Tidak dijawab', color: '#94a3b8', isCorrect: false };
-      const labels = arr.map(a => truncateText(String(a), 22));
       let keyTokens: string[] = [];
       try {
         const parsed = JSON.parse(String(q.correct_answer || ''));
@@ -369,7 +396,21 @@ ${htmlContent}
       const ansNorm = Array.from(new Set(arr.map(v => resolveOptionToken(q.options, String(v)))));
       const keyNorm = Array.from(new Set(keyTokens.map(v => resolveOptionToken(q.options, String(v)))));
       const ok = keyNorm.length > 0 && ansNorm.length === keyNorm.length && keyNorm.every(v => ansNorm.includes(v));
-      return { text: labels.join(', '), color: ok ? '#16a34a' : '#dc2626', isCorrect: ok };
+      const segments: AnswerPreviewSegment[] = arr.map(v => {
+        const tokenNorm = resolveOptionToken(q.options, String(v));
+        const itemOk = keyNorm.includes(tokenNorm);
+        return {
+          text: truncateText(String(v), 22),
+          color: itemOk ? '#16a34a' : '#dc2626',
+        };
+      });
+      return {
+        text: segments.map(s => s.text).join(', '),
+        color: ok ? '#16a34a' : '#dc2626',
+        isCorrect: ok,
+        segments,
+        separator: ', ',
+      };
     }
 
     if (q.type === 'BS') {
@@ -390,23 +431,59 @@ ${htmlContent}
         const k = normalizeBSValue(keyObj[i]);
         return !!a && !!k && a === k;
       });
-      const parts = Object.entries(ansObj).map(([idx, val]) => `${Number(idx) + 1}:${val}`);
+      const entries = Object.entries(ansObj);
+      if (entries.length === 0) {
+        return { text: 'Tidak dijawab', color: '#94a3b8', isCorrect: false };
+      }
+      const segments: AnswerPreviewSegment[] = entries.map(([idx, val]) => {
+        const a = normalizeBSValue(val);
+        const k = normalizeBSValue(keyObj[idx]);
+        const itemOk = !!a && !!k && a === k;
+        return {
+          text: `${Number(idx) + 1}:${val}`,
+          color: itemOk ? '#16a34a' : '#dc2626',
+        };
+      });
       return {
-        text: parts.length ? truncateText(parts.join(' | '), 56) : 'Tidak dijawab',
+        text: truncateText(segments.map(s => s.text).join(' | '), 56),
         color: ok ? '#16a34a' : '#dc2626',
         isCorrect: ok,
+        segments,
+        separator: ' | ',
       };
     }
 
     if (q.type === 'JODOH') {
       const ansObj = typeof rawAns === 'object' && rawAns ? rawAns as Record<string, string> : {};
       const pairs = Array.isArray(q.options) ? q.options as Array<{ q: string; a: string }> : [];
-      const ok = pairs.length > 0 && pairs.every(p => normalizeText(ansObj[p.q]) === normalizeText(p.a));
-      const parts = Object.entries(ansObj).map(([k, v]) => `${truncateText(k, 8)}->${truncateText(String(v), 8)}`);
+      const pairByNormQ = new Map(pairs.map(p => [normalizeText(p.q), p]));
+      const ansByNormK = new Map(Object.entries(ansObj).map(([k, v]) => [normalizeText(k), String(v ?? '')]));
+      const ok = pairs.length > 0 && pairs.every(p => {
+        const chosen = ansObj[p.q] !== undefined ? ansObj[p.q] : (ansByNormK.get(normalizeText(p.q)) ?? '');
+        return normalizeText(chosen) !== '' && normalizeText(chosen) === normalizeText(p.a);
+      });
+      const entries = Object.entries(ansObj);
+      if (entries.length === 0) {
+        return { text: 'Tidak dijawab', color: '#94a3b8', isCorrect: false };
+      }
+      const segments: AnswerPreviewSegment[] = entries.map(([k, v]) => {
+        const matchedPair = pairs.find(p => p.q === k) || pairByNormQ.get(normalizeText(k));
+        const itemOk = Boolean(
+          matchedPair &&
+          normalizeText(String(v)) !== '' &&
+          normalizeText(String(v)) === normalizeText(matchedPair.a)
+        );
+        return {
+          text: `${truncateText(k, 10)}->${truncateText(String(v), 10)}`,
+          color: itemOk ? '#16a34a' : '#dc2626',
+        };
+      });
       return {
-        text: parts.length ? truncateText(parts.join(', '), 56) : 'Tidak dijawab',
+        text: truncateText(segments.map(s => s.text).join(', '), 56),
         color: ok ? '#16a34a' : '#dc2626',
         isCorrect: ok,
+        segments,
+        separator: ', ',
       };
     }
 
@@ -586,12 +663,13 @@ ${htmlContent}
           .join('');
         const detailRows = (data.questions || []).map((q: DetailData['questions'][0], idx: number) => {
           const answerCell = getAnswerPreview(q, answers[q.question_id], answers);
+          const hasSegments = Boolean(answerCell.segments && answerCell.segments.length > 0);
           return `
             <tr style="background:${idx % 2 ? '#f8fafc' : 'white'};">
               <td style="padding:2px 4px;text-align:center;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:8px;color:#64748b;width:6%;">${idx + 1}</td>
               <td style="padding:2px 4px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:8px;color:#334155;width:12%;white-space:nowrap;">${typeLabel(q.type)}</td>
-              <td style="padding:2px 4px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:8px;color:#334155;width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${truncateText(q.content, 68)}</td>
-              <td style="padding:2px 4px;border-bottom:1px solid #e2e8f0;font-size:8px;color:${answerCell.color};width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${answerCell.text}</td>
+              <td style="padding:2px 4px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;font-size:8px;color:#334155;width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(truncateText(q.content, 68))}</td>
+              <td style="padding:2px 4px;border-bottom:1px solid #e2e8f0;font-size:8px;color:${answerCell.color};width:40%;${hasSegments ? 'white-space:normal;word-break:break-word;line-height:1.35;' : 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'}">${renderAnswerSegmentsHtml(answerCell)}</td>
             </tr>
           `;
         }).join('');
@@ -1444,8 +1522,27 @@ ${htmlParts.join('')}
                                 <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', fontSize: '8px', color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                   {truncateText(q.content, 68)}
                                 </td>
-                                <td style={{ padding: '2px 4px', borderBottom: '1px solid #e2e8f0', fontSize: '8px', color: ans.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  {ans.text}
+                                <td style={{
+                                  padding: '2px 4px',
+                                  borderBottom: '1px solid #e2e8f0',
+                                  fontSize: '8px',
+                                  color: ans.color,
+                                  whiteSpace: ans.segments?.length ? 'normal' : 'nowrap',
+                                  wordBreak: ans.segments?.length ? 'break-word' : undefined,
+                                  lineHeight: ans.segments?.length ? 1.35 : undefined,
+                                  overflow: ans.segments?.length ? undefined : 'hidden',
+                                  textOverflow: ans.segments?.length ? undefined : 'ellipsis',
+                                }}>
+                                  {ans.segments?.length ? (
+                                    ans.segments.map((seg, segIdx) => (
+                                      <span key={segIdx}>
+                                        {segIdx > 0 && <span style={{ color: '#94a3b8' }}>{ans.separator ?? ', '}</span>}
+                                        <span style={{ color: seg.color, fontWeight: 600 }}>{seg.text}</span>
+                                      </span>
+                                    ))
+                                  ) : (
+                                    ans.text
+                                  )}
                                 </td>
                               </tr>
                             );
