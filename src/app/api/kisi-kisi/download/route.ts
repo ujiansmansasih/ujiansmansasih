@@ -3,8 +3,18 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 import { matchesClassFilter, toJenjangClassLabel } from '@/lib/class-utils';
+import { normalizeQuestionMatchText } from '@/lib/kisi-sync';
+import sharp from 'sharp';
 import fs from 'fs/promises';
 import path from 'path';
+
+type DocxImageType = 'png' | 'jpg' | 'gif' | 'bmp';
+
+type BankImageRow = {
+  kelas: string;
+  content: string;
+  image_url: string | null;
+};
 
 type KisiKisiRow = {
   kisi_id: string;
@@ -24,6 +34,37 @@ type KisiKisiRow = {
 
 function normalizeText(raw: unknown): string {
   return String(raw || '').trim();
+}
+
+function cleanKisiText(raw: unknown): string {
+  const withoutTags = String(raw ?? '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/<img\b[^>]*>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|h[1-6]|tr)>/gi, '\n')
+    .replace(/<[^>]*>/g, '');
+
+  return withoutTags
+    .replace(/&nbsp;|&#160;|&#xA0;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function extractImageSourcesFromHtml(html: string): string[] {
+  const srcList: string[] = [];
+  const regex = /<img\b[^>]*\bsrc\s*=\s*(["'])(.*?)\1[^>]*>/gi;
+  let match: RegExpExecArray | null = null;
+  while ((match = regex.exec(String(html || ''))) !== null) {
+    const src = String(match[2] || '').trim();
+    if (src) srcList.push(src);
+  }
+  return Array.from(new Set(srcList));
 }
 
 function formatTanggalIndonesia(date = new Date()): string {
@@ -137,6 +178,22 @@ export async function POST(request: NextRequest) {
       .eq('user_id', user.user_id)
       .maybeSingle();
 
+    const { data: bankRows } = await supabaseAdmin
+      .from('question_bank')
+      .select('kelas, content, image_url')
+      .eq('subject', subject);
+
+    const bankImageBySoalNorm = new Map<string, string>();
+    for (const bRow of (bankRows || []) as BankImageRow[]) {
+      if (!matchesClassFilter(bRow.kelas, kelas)) continue;
+      const imgUrl = normalizeText(bRow.image_url);
+      if (!imgUrl) continue;
+      const key = normalizeQuestionMatchText(bRow.content);
+      if (key && !bankImageBySoalNorm.has(key)) {
+        bankImageBySoalNorm.set(key, imgUrl);
+      }
+    }
+
     const guruNama = normalizeText(profile?.nama) || user.user_id;
     const guruNip = normalizeText(profile?.nip) || '-';
     const kepalaSekolahNama = normalizeText(process.env.PRINCIPAL_NAME || 'Muhlas Fauzi, S.Pd., M.Pd');
@@ -178,11 +235,11 @@ export async function POST(request: NextRequest) {
       children.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          spacing: { after: 80 },
+          spacing: { after: 50 },
           children: [
             new ImageRun({
               data: logoBuffer,
-              transformation: { width: 74, height: 74 },
+              transformation: { width: 60, height: 60 },
               type: 'png',
             }),
           ],
@@ -193,13 +250,13 @@ export async function POST(request: NextRequest) {
     children.push(
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        spacing: { after: 80 },
-        children: [new TextRun({ text: 'KISI-KISI SOAL', bold: true, size: 28, font: 'Arial' })],
+        spacing: { after: 40 },
+        children: [new TextRun({ text: 'KISI-KISI SOAL', bold: true, size: 26, font: 'Arial' })],
       }),
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        spacing: { after: 220 },
-        children: [new TextRun({ text: 'SMA NEGERI 1 SUMBERASIH', bold: true, size: 24, font: 'Arial' })],
+        spacing: { after: 120 },
+        children: [new TextRun({ text: 'SMA NEGERI 1 SUMBERASIH', bold: true, size: 22, font: 'Arial' })],
       })
     );
 
@@ -235,12 +292,184 @@ export async function POST(request: NextRequest) {
           ],
         })),
       }),
-      new Paragraph({ spacing: { after: 180 }, children: [new TextRun('')] })
+      new Paragraph({ spacing: { before: 0, after: 80 }, children: [new TextRun('')] })
     );
+
+    const requestOrigin = request.nextUrl.origin;
+    const imageCache = new Map<string, { data: Buffer; type: DocxImageType; width: number; height: number } | null>();
+
+    const resolveScaledTableImage = async (
+      src: string,
+      maxWidthPx = 210,
+      maxHeightPx = 150,
+    ): Promise<{ data: Buffer; type: DocxImageType; width: number; height: number } | null> => {
+      const cleanSrc = normalizeText(src);
+      if (!cleanSrc) return null;
+      if (imageCache.has(cleanSrc)) return imageCache.get(cleanSrc) ?? null;
+
+      let rawBuffer: Buffer | null = null;
+      const dataUri = cleanSrc.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
+      if (dataUri) {
+        try {
+          rawBuffer = Buffer.from(dataUri[2], 'base64');
+        } catch {
+          rawBuffer = null;
+        }
+      } else {
+        try {
+          let absoluteUrl = cleanSrc;
+          if (cleanSrc.startsWith('//')) {
+            absoluteUrl = `https:${cleanSrc}`;
+          } else if (cleanSrc.startsWith('/')) {
+            absoluteUrl = new URL(cleanSrc, requestOrigin).toString();
+          } else {
+            try {
+              absoluteUrl = new URL(cleanSrc).toString();
+            } catch {
+              absoluteUrl = new URL(cleanSrc, requestOrigin).toString();
+            }
+          }
+
+          const res = await fetch(absoluteUrl, { cache: 'no-store' });
+          if (res.ok) {
+            rawBuffer = Buffer.from(await res.arrayBuffer());
+          }
+        } catch {
+          rawBuffer = null;
+        }
+      }
+
+      if (!rawBuffer || rawBuffer.length === 0) {
+        imageCache.set(cleanSrc, null);
+        return null;
+      }
+
+      try {
+        const meta = await sharp(rawBuffer).metadata();
+        const fmt = String(meta.format || '').toLowerCase();
+        let docxType: DocxImageType = 'png';
+        let finalBuffer = rawBuffer;
+
+        if (fmt === 'jpeg' || fmt === 'jpg') {
+          docxType = 'jpg';
+        } else if (fmt === 'png') {
+          docxType = 'png';
+        } else if (fmt === 'gif') {
+          docxType = 'gif';
+        } else {
+          // webp, avif, bmp, tiff, dll -> konversi ke PNG agar kompatibel di Word
+          finalBuffer = await sharp(rawBuffer).png().toBuffer();
+          docxType = 'png';
+        }
+
+        const origW = meta.width && meta.width > 0 ? meta.width : maxWidthPx;
+        const origH = meta.height && meta.height > 0 ? meta.height : maxHeightPx;
+        const scale = Math.min(maxWidthPx / origW, maxHeightPx / origH, 1);
+        const width = Math.max(24, Math.round(origW * scale));
+        const height = Math.max(24, Math.round(origH * scale));
+
+        const resolved = { data: finalBuffer, type: docxType, width, height };
+        imageCache.set(cleanSrc, resolved);
+        return resolved;
+      } catch {
+        imageCache.set(cleanSrc, null);
+        return null;
+      }
+    };
+
+    const buildMultilineParagraphs = (
+      rawText: string,
+      alignment: (typeof AlignmentType)[keyof typeof AlignmentType],
+      fontSize = 20,
+    ) => {
+      const cleaned = cleanKisiText(rawText) || '-';
+      const lines = cleaned.split('\n').map((l) => l.trimEnd());
+      return lines.map((lineText, idx) => new Paragraph({
+        alignment,
+        spacing: { after: idx < lines.length - 1 ? 30 : 0 },
+        children: [new TextRun({ text: lineText || ' ', font: 'Arial', size: fontSize })],
+      }));
+    };
 
     const headerCells = ['No', 'Tujuan', 'Materi', 'Indikator', 'Soal', 'Opsi Jawaban', 'Kunci'];
     // Total = 15398 dxa = 100% CONTENT_W (A4 Landscape full-width)
     const colWidths = [600, 2400, 2000, 2300, 3600, 3100, 1398];
+
+    const dataRows = await Promise.all(list.map(async (item, index) => {
+      const values = [
+        String(index + 1),
+        cleanKisiText(item.tujuan_pembelajaran) || '-',
+        cleanKisiText(item.materi_pokok) || '-',
+        cleanKisiText(item.indikator_soal) || '-',
+        cleanKisiText(item.soal) || '-',
+        cleanKisiText(item.opsi_jawaban) || '-',
+        cleanKisiText(item.kunci_jawaban) || '-',
+      ];
+
+      const opsiLines = parseOpsiLines(cleanKisiText(item.opsi_jawaban || ''));
+      const opsiParagraphs = opsiLines.length > 0
+        ? opsiLines.slice(0, 5).map((line, i) => new Paragraph({
+            alignment: AlignmentType.LEFT,
+            indent: { left: 300, hanging: 220 },
+            spacing: { after: 30 },
+            children: [
+              new TextRun({ text: `${optionLabelByIndex(i)}. `, font: 'Arial', size: 20, bold: true }),
+              new TextRun({ text: cleanOptionText(line) || '-', font: 'Arial', size: 20 }),
+            ],
+          }))
+        : [new Paragraph({ children: [new TextRun({ text: '-', font: 'Arial', size: 20 })] })];
+
+      const soalParagraphs = buildMultilineParagraphs(values[4], AlignmentType.LEFT, 20);
+      const inlineImages = extractImageSourcesFromHtml(item.soal || '');
+      const matchedBankImg = bankImageBySoalNorm.get(normalizeQuestionMatchText(item.soal));
+      const allImageSources = Array.from(new Set([
+        ...inlineImages,
+        ...(matchedBankImg ? [matchedBankImg] : []),
+      ]));
+
+      for (const imgSrc of allImageSources) {
+        const scaled = await resolveScaledTableImage(imgSrc, 210, 150);
+        if (scaled) {
+          soalParagraphs.push(
+            new Paragraph({
+              alignment: AlignmentType.LEFT,
+              spacing: { before: 60, after: 40 },
+              children: [
+                new ImageRun({
+                  data: scaled.data,
+                  type: scaled.type,
+                  transformation: { width: scaled.width, height: scaled.height },
+                }),
+              ],
+            }),
+          );
+        }
+      }
+
+      // Tanpa cantSplit agar baris tabel mengalir mulus mulai halaman pertama tanpa menyisakan halaman kosong
+      return new TableRow({
+        children: values.map((value, idx) => {
+          let cellChildren: InstanceType<typeof Paragraph>[];
+          if (idx === 4) {
+            cellChildren = soalParagraphs;
+          } else if (idx === 5) {
+            cellChildren = opsiParagraphs;
+          } else {
+            cellChildren = buildMultilineParagraphs(
+              value,
+              idx === 0 ? AlignmentType.CENTER : AlignmentType.LEFT,
+              20,
+            );
+          }
+          return new TableCell({
+            borders: borderAll,
+            width: { size: colWidths[idx], type: WidthType.DXA },
+            margins: { top: 70, bottom: 70, left: 80, right: 80 },
+            children: cellChildren,
+          });
+        }),
+      });
+    }));
 
     children.push(
       new Table({
@@ -262,58 +491,20 @@ export async function POST(request: NextRequest) {
               ],
             })),
           }),
-          ...list.map((item, index) => {
-            const values = [
-              String(index + 1),
-              item.tujuan_pembelajaran || '-',
-              item.materi_pokok || '-',
-              item.indikator_soal || '-',
-              item.soal || '-',
-              item.opsi_jawaban || '-',
-              item.kunci_jawaban || '-',
-            ];
-
-            const opsiLines = parseOpsiLines(item.opsi_jawaban || '');
-            const opsiParagraphs = opsiLines.length > 0
-              ? opsiLines.slice(0, 5).map((line, i) => new Paragraph({
-                  alignment: AlignmentType.LEFT,
-                  indent: { left: 300, hanging: 220 },
-                  spacing: { after: 40 },
-                  children: [
-                    new TextRun({ text: `${optionLabelByIndex(i)}. `, font: 'Arial', size: 20, bold: true }),
-                    new TextRun({ text: cleanOptionText(line) || '-', font: 'Arial', size: 20 }),
-                  ],
-                }))
-              : [new Paragraph({ children: [new TextRun({ text: '-', font: 'Arial', size: 20 })] })];
-
-            return new TableRow({
-              cantSplit: true,
-              children: values.map((value, idx) => {
-                const defaultParagraph = new Paragraph({
-                  alignment: idx === 0 ? AlignmentType.CENTER : AlignmentType.LEFT,
-                  children: [new TextRun({ text: value, font: 'Arial', size: 20 })],
-                });
-                return new TableCell({
-                  borders: borderAll,
-                  width: { size: colWidths[idx], type: WidthType.DXA },
-                  margins: { top: 80, bottom: 80, left: 80, right: 80 },
-                  children: idx === 5 ? opsiParagraphs : [defaultParagraph],
-                });
-              }),
-            });
-          }),
+          ...dataRows,
         ],
       })
     );
 
     children.push(
-      new Paragraph({ spacing: { before: 360, after: 80 }, children: [new TextRun('')] }),
+      new Paragraph({ spacing: { before: 200, after: 40 }, children: [new TextRun('')] }),
       new Table({
         width: { size: CONTENT_W, type: WidthType.DXA },
         layout: TableLayoutType.FIXED,
         columnWidths: [Math.floor(CONTENT_W * 0.5), CONTENT_W - Math.floor(CONTENT_W * 0.5)],
         rows: [
           new TableRow({
+            cantSplit: true,
             children: [
               new TableCell({
                 borders: borderNone,
