@@ -147,6 +147,7 @@ export async function POST(request: NextRequest) {
     const token = normalizeText(body.token);
     const teacherUserId = normalizeText(body.teacherUserId);
     const requestedKelas = normalizeText(body.selectedKelas);
+    const requestedMapel = normalizeText(body.selectedMapel);
 
     if (!userID || !token || !teacherUserId) {
       return NextResponse.json({ success: false, message: 'Parameter tidak lengkap.' }, { status: 400 });
@@ -191,16 +192,18 @@ export async function POST(request: NextRequest) {
     const finalTotal = componentScores.reduce((sum, component) => sum + component.total, 0);
     const finalMax = componentScores.reduce((sum, component) => sum + component.max, 0);
     const teacherIdentity = await loadTeacherIdentity(teacherUserId);
-    const savedMetaKelas =
+    const savedMeta =
       data.items_json &&
       typeof data.items_json === 'object' &&
-      !Array.isArray(data.items_json) &&
-      (data.items_json as { _meta?: { kelas?: unknown } })._meta?.kelas
-        ? normalizeText((data.items_json as { _meta?: { kelas?: unknown } })._meta?.kelas)
-        : '';
+      !Array.isArray(data.items_json)
+        ? (data.items_json as { _meta?: { kelas?: unknown; mapel?: unknown } })._meta
+        : undefined;
+    const savedMetaKelas = normalizeText(savedMeta?.kelas);
+    const savedMetaMapel = normalizeText(savedMeta?.mapel);
     const teacherName = teacherIdentity.nama || normalizeText(data.teacher_name) || teacherUserId;
     const teacherNip = teacherIdentity.nip || '-';
-    const teacherMapel = teacherIdentity.mapel || '-';
+    const explicitMapel = requestedMapel || savedMetaMapel;
+    const teacherMapel = explicitMapel || teacherIdentity.mapel || '-';
     const teacherKelas = requestedKelas || savedMetaKelas || teacherIdentity.kelas || '-';
     const assessorName = normalizeText(data.assessor_name) || normalizeText(data.assessor_user_id) || '-';
     const supervisiPlace = normalizeText(data.supervisi_place);
@@ -530,7 +533,12 @@ export async function POST(request: NextRequest) {
     for (let i = 0; i < buffer.length; i++) view[i] = buffer[i];
 
     const safeTeacher = sanitizeFilenamePart(teacherName || teacherUserId, teacherUserId);
-    const filename = `supervisi_soal_${safeTeacher}.docx`;
+    const safeMapel = explicitMapel && explicitMapel !== '-'
+      ? sanitizeFilenamePart(explicitMapel, '')
+      : '';
+    const filename = safeMapel
+      ? `supervisi_soal_${safeTeacher}_${safeMapel}.docx`
+      : `supervisi_soal_${safeTeacher}.docx`;
 
     return new NextResponse(ab, {
       status: 200,

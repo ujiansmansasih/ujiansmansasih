@@ -34,6 +34,7 @@ type SupervisiRecord = {
   total_score: number;
   max_score: number;
   supervisi_kelas?: string;
+  supervisi_mapel?: string;
   supervisi_place: string;
   supervisi_date: string | null;
   feedback_text: string;
@@ -112,7 +113,9 @@ export default function SupervisiUjianPage() {
   const [downloadingDoc, setDownloadingDoc] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [supervisiKelas, setSupervisiKelas] = useState('');
+  const [supervisiMapel, setSupervisiMapel] = useState('');
   const [configClasses, setConfigClasses] = useState<string[]>([]);
+  const [configSubjects, setConfigSubjects] = useState<string[]>([]);
   const [supervisiPlace, setSupervisiPlace] = useState('');
   const [supervisiDate, setSupervisiDate] = useState('');
   const [feedbackText, setFeedbackText] = useState('');
@@ -160,6 +163,13 @@ export default function SupervisiUjianPage() {
       return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
     });
   }, [selectedTeacher, configClasses]);
+  const mapelIdentityOptions = useMemo(() => {
+    const teacherRaw = selectedTeacher?.mapel && selectedTeacher.mapel !== '-' ? selectedTeacher.mapel : '';
+    const teacherMapels = parseClassCsv(teacherRaw);
+    return Array.from(new Set([...teacherMapels, ...configSubjects]))
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  }, [selectedTeacher, configSubjects]);
   const selectedRecord = selectedTeacherId ? recordsByTeacher[selectedTeacherId] || null : null;
   const componentScores = useMemo(() => {
     return SUPERVISI_COMPONENTS.map((component) => {
@@ -210,6 +220,7 @@ export default function SupervisiUjianPage() {
     if (!selectedTeacherId) {
       setFormItems(buildDefaultSupervisiItems());
       setSupervisiKelas('');
+      setSupervisiMapel('');
       setSupervisiPlace('');
       setSupervisiDate('');
       setFeedbackText('');
@@ -231,7 +242,12 @@ export default function SupervisiUjianPage() {
       existing?.supervisi_kelas ||
       (teacherJenjangList.length === 1 ? teacherJenjangList[0] : '') ||
       (teacherObj?.kelas && teacherObj.kelas !== '-' ? teacherObj.kelas : '');
+    const teacherMapels = parseClassCsv(teacherObj?.mapel && teacherObj.mapel !== '-' ? teacherObj.mapel : '');
+    const defaultMapel =
+      existing?.supervisi_mapel ||
+      (teacherMapels.length === 1 ? teacherMapels[0] : '');
     setSupervisiKelas(defaultKelas);
+    setSupervisiMapel(defaultMapel);
     setSupervisiPlace(existing?.supervisi_place || '');
     setSupervisiDate(existing?.supervisi_date || '');
     setFeedbackText(existing?.feedback_text || '');
@@ -260,6 +276,10 @@ export default function SupervisiUjianPage() {
           ? cfgPayload.listKelas
           : parseClassCsv(cfgMap.list_kelas || '');
         setConfigClasses(listKelasRaw.map((item: unknown) => String(item || '').trim()).filter(Boolean));
+        const listMapelRaw = Array.isArray(cfgPayload?.listMapel)
+          ? cfgPayload.listMapel
+          : parseClassCsv(cfgMap.list_mapel || '');
+        setConfigSubjects(listMapelRaw.map((item: unknown) => String(item || '').trim()).filter(Boolean));
       }
       const data = (await res.json()) as SupervisiLoadResponse;
       if (!res.ok || !data.success) {
@@ -342,6 +362,7 @@ export default function SupervisiUjianPage() {
           teacherUserId: selectedTeacherId,
           items: formItems,
           supervisiKelas,
+          supervisiMapel,
           supervisiPlace,
           supervisiDate,
           feedbackText,
@@ -383,6 +404,7 @@ export default function SupervisiUjianPage() {
           token: session.token,
           teacherUserId: selectedTeacherId,
           selectedKelas: supervisiKelas,
+          selectedMapel: supervisiMapel,
         }),
       });
       if (!res.ok) {
@@ -549,9 +571,29 @@ export default function SupervisiUjianPage() {
                 <span className="text-slate-500 font-semibold flex-shrink-0">NIP:</span>
                 <span className="text-slate-800 truncate">{selectedTeacher?.nip || '-'}</span>
               </div>
-              <div className="flex items-baseline gap-1.5 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-slate-500 font-semibold flex-shrink-0">Mapel:</span>
-                <span className="text-slate-800 truncate">{selectedTeacher?.mapel || '-'}</span>
+                {canEdit ? (
+                  <select
+                    aria-label="Pilih Mapel Identitas Supervisi"
+                    value={supervisiMapel}
+                    onChange={(e) => setSupervisiMapel(e.target.value)}
+                    className="input-modern h-7 text-xs py-0.5 px-2 max-w-[210px] font-medium"
+                  >
+                    <option value="">
+                      {selectedTeacher?.mapel && selectedTeacher.mapel !== '-'
+                        ? `Semua (${selectedTeacher.mapel})`
+                        : 'Pilih Mapel'}
+                    </option>
+                    {mapelIdentityOptions.map((mapelOpt) => (
+                      <option key={mapelOpt} value={mapelOpt}>
+                        {mapelOpt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="text-slate-800 truncate">{selectedRecord?.supervisi_mapel || selectedTeacher?.mapel || '-'}</span>
+                )}
               </div>
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-slate-500 font-semibold flex-shrink-0">Kelas:</span>

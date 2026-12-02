@@ -115,11 +115,11 @@ function normalizeDateOnly(raw: unknown): string | null {
   return value;
 }
 
-function extractSupervisiMetaKelas(itemsJson: unknown): string {
+function extractSupervisiMetaField(itemsJson: unknown, field: 'kelas' | 'mapel'): string {
   if (!itemsJson || typeof itemsJson !== 'object' || Array.isArray(itemsJson)) return '';
   const meta = (itemsJson as { _meta?: unknown })._meta;
   if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return '';
-  return normalizeText((meta as { kelas?: unknown }).kelas);
+  return normalizeText((meta as Record<string, unknown>)[field]);
 }
 
 function mapRecord(row: SupervisiRow) {
@@ -133,7 +133,8 @@ function mapRecord(row: SupervisiRow) {
     items,
     total_score: Number(row.total_score || summary.totalScore),
     max_score: Number(row.max_score || summary.maxScore),
-    supervisi_kelas: extractSupervisiMetaKelas(row.items_json),
+    supervisi_kelas: extractSupervisiMetaField(row.items_json, 'kelas'),
+    supervisi_mapel: extractSupervisiMetaField(row.items_json, 'mapel'),
     supervisi_place: normalizeText(row.supervisi_place),
     supervisi_date: normalizeDateOnly(row.supervisi_date),
     feedback_text: normalizeText(row.feedback_text),
@@ -223,6 +224,7 @@ export async function POST(request: NextRequest) {
     const teacherUserId = normalizeText(body.teacherUserId);
     const rawItems = body.items;
     const supervisiKelas = normalizeText(body.supervisiKelas);
+    const supervisiMapel = normalizeText(body.supervisiMapel);
     const supervisiPlace = normalizeText(body.supervisiPlace);
     const supervisiDate = normalizeDateOnly(body.supervisiDate);
     const feedbackText = normalizeText(body.feedbackText);
@@ -264,9 +266,13 @@ export async function POST(request: NextRequest) {
     const summary = computeSupervisiSummary(items);
     const now = new Date().toISOString();
 
+    const metaToStore: Record<string, string> = {};
+    if (supervisiKelas) metaToStore.kelas = supervisiKelas;
+    if (supervisiMapel) metaToStore.mapel = supervisiMapel;
+
     const itemsJsonToStore: Record<string, unknown> = {
       ...(items as Record<string, unknown>),
-      ...(supervisiKelas ? { _meta: { kelas: supervisiKelas } } : {}),
+      ...(Object.keys(metaToStore).length > 0 ? { _meta: metaToStore } : {}),
     };
 
     const payload = {
