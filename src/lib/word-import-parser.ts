@@ -167,7 +167,7 @@ export function htmlToImportLines(html: string): string[] {
 export function parseQuestionStart(rawLine: string): QuestionStartInfo | null {
   const line = normalizeInputLine(rawLine);
   if (!line) return null;
-  const typeCode = '(PG|KOMPLEKS|PG_KOMPLEKS|BS|JODOH|ESAI)';
+  const typeCode = '(PG(?:[\\s_]+KOMPLEKS)?|PILIHAN[\\s_]+GANDA(?:[\\s_]+KOMPLEKS)?|KOMPLEKS|BS|BENAR[\\s_]+SALAH|JODOH|MENJODOHKAN|ESAI|ESSAY|URAIAN)';
 
   // Format template baku:
   // 1 - PG
@@ -285,7 +285,7 @@ export function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
         continue;
       }
 
-      const tipeMatch = line.match(/^(?:Tipe|Jenis)(?:\s+Soal)?\s*[:=\-]?\s*(.+)$/i);
+      const tipeMatch = line.match(/^(?:Tipe|Jenis)(?:\s+Soal)?\s*[:=\-]\s*(.+)$/i);
       if (tipeMatch) {
         typeHint = resolveTypeHint(tipeMatch[1]) || typeHint;
         inContent = true;
@@ -294,7 +294,7 @@ export function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
         continue;
       }
 
-      const poinMatch = line.match(/^(?:Poin|Point|Nilai|Skor)\s*[:=\-]?\s*(.+)$/i);
+      const poinMatch = line.match(/^(?:Poin|Point|Nilai|Skor)(?:\s*[:=\-]\s*|\s+(?=\d))(.+)$/i);
       if (poinMatch) {
         const parsed = splitPoinAndInlineKunci(poinMatch[1]);
         point = parsed.point;
@@ -309,7 +309,7 @@ export function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
         continue;
       }
 
-      const soalMatch = line.match(/^(?:Soal|Pertanyaan|Question)\s*[:=\-]?\s*(.*)$/i);
+      const soalMatch = line.match(/^(?:Soal|Pertanyaan|Question)\s*[:=\-]\s*(.*)$/i);
       if (soalMatch) {
         content = soalMatch[1].trim();
         inContent = true;
@@ -318,7 +318,7 @@ export function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
         continue;
       }
 
-      const gambarMatch = line.match(/^(?:Gambar|Image|Img)\s*[:=\-]?\s*(.*)$/i);
+      const gambarMatch = line.match(/^(?:Gambar|Image|Img)\s*[:=\-]\s*(.*)$/i);
       if (gambarMatch) {
         const nextImg = gambarMatch[1].trim();
         if (nextImg && !imageUrl) {
@@ -331,7 +331,7 @@ export function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
         continue;
       }
 
-      const kunciMatch = line.match(/^(?:Kunci(?:\s+Jawaban)?|Jawaban)\s*[:=\-]?\s*(.*)$/i);
+      const kunciMatch = line.match(/^(?:Kunci(?:\s+Jawaban)?|Jawaban)\s*[:=\-]\s*(.*)$/i);
       if (kunciMatch) {
         const extracted = splitKunciAndInlinePoint(kunciMatch[1]);
         kunci = extracted.kunci;
@@ -344,20 +344,20 @@ export function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
         continue;
       }
 
-      const opsiBesarMatch = line.match(/^\(?([A-E])\)?(?:\s*[\.\):\-]\s*|\s+)(.*)$/);
+      const opsiBesarMatch = line.match(/^(?:\(([A-E])\)\s*[\.\):\-]?\s*|([A-E])\s*[\.\):\-]\s*)(.*)$/);
       if (opsiBesarMatch) {
-        const key = opsiBesarMatch[1].toUpperCase();
-        opsiBesar[key] = opsiBesarMatch[2].trim();
+        const key = (opsiBesarMatch[1] || opsiBesarMatch[2]).toUpperCase();
+        opsiBesar[key] = opsiBesarMatch[3].trim();
         inContent = false;
         lastTarget = { kind: 'opsiBesar', key };
         i++;
         continue;
       }
 
-      const opsiKecilMatch = line.match(/^\(?([a-e])\)?(?:\s*[\.\):\-]\s*|\s+)(.*)$/);
+      const opsiKecilMatch = line.match(/^(?:\(([a-e])\)\s*[\.\):\-]?\s*|([a-e])\s*[\.\):\-]\s*)(.*)$/);
       if (opsiKecilMatch) {
-        const key = opsiKecilMatch[1].toLowerCase();
-        opsiKecil[key] = opsiKecilMatch[2].trim();
+        const key = (opsiKecilMatch[1] || opsiKecilMatch[2]).toLowerCase();
+        opsiKecil[key] = opsiKecilMatch[3].trim();
         inContent = false;
         lastTarget = { kind: 'opsiKecil', key };
         i++;
@@ -396,7 +396,7 @@ export function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
       i++;
     }
 
-    if (content.trim()) {
+    if (content.trim() || imageUrl.trim()) {
       const tipe = inferQuestionType({
         typeHint,
         opsiBesar,

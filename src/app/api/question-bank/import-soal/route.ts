@@ -313,22 +313,6 @@ function summarizeValidation(
 
   for (let idx = 0; idx < blocks.length; idx++) {
     const block = blocks[idx];
-    const expectedNomor = idx + 1;
-    if (block.nomor !== expectedNomor) {
-      const message = `nomor soal harus berurutan (${expectedNomor}). Ditemukan: ${block.nomor}.`;
-      errors.push(`Soal ${block.nomor}: ${message}`);
-      invalid++;
-      details.push({
-        nomor: block.nomor,
-        tipe: block.tipe,
-        point: block.point,
-        content: block.content.replace(/\s+/g, ' ').trim().slice(0, 110),
-        status: 'invalid',
-        message,
-      });
-      continue;
-    }
-
     const built = buildQuestion(block, subject, kelas);
     const content = block.content.replace(/\s+/g, ' ').trim().slice(0, 110);
     if (!built.data) {

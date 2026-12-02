@@ -161,4 +161,77 @@ describe('word-import-parser', () => {
     assert.equal(built.data.correct_answer, 'E');
     assert.equal(built.data.point, 3);
   });
+
+  it('does not misclassify PG questions containing math variables like "a = 5" or "A dan B" as JODOH', () => {
+    const lines = [
+      '1.',
+      'Diketahui persamaan:',
+      'a = 5',
+      'A dan B adalah bilangan bulat.',
+      'A. 1',
+      'B. 2',
+      'C. 3',
+      'D. 4',
+      'E. 5',
+      'Kunci: E',
+    ];
+
+    const blocks = parseQuestionBlocks(lines);
+    assert.equal(blocks.length, 1);
+    assert.equal(blocks[0].tipe, 'PG');
+
+    const built = buildQuestion(blocks[0], 'Matematika', 'X-1');
+    assert.ok(built.data);
+    assert.equal(built.data.type, 'PG');
+    assert.equal(built.data.correct_answer, 'E');
+  });
+
+  it('supports extended type aliases in question headers and image-only questions', () => {
+    const lines = [
+      '1 - PILIHAN GANDA',
+      'Gambar: [[EMBEDDED_IMAGE:0]]',
+      'A. 1',
+      'B. 2',
+      'C. 3',
+      'D. 4',
+      'E. 5',
+      'Kunci: A',
+      '2 - ESSAY',
+      'Jelaskan gambar di atas.',
+    ];
+
+    const blocks = parseQuestionBlocks(lines);
+    assert.equal(blocks.length, 2);
+    assert.equal(blocks[0].tipe, 'PG');
+    assert.equal(blocks[0].imageUrl, '[[EMBEDDED_IMAGE:0]]');
+    assert.equal(blocks[1].tipe, 'Esai');
+  });
+
+  it('does not swallow question sentences starting with Nilai, Jenis, Tipe, Gambar, or Kunci without delimiter', () => {
+    const lines = [
+      '1 - PG',
+      'Nilai positif masyarakat desa yang ada dapat mempercepat pembangunan adalah ....',
+      'A. modal sosial',
+      'B. modal ekonomi',
+      'C. nilai budaya',
+      'D. kelembagaan sosial',
+      'E. kedisiplinan',
+      'Kunci: A, Poin: 3',
+      '2 - PG',
+      'Gambar di atas menunjukkan pola pemukiman ....',
+      'A. memanjang',
+      'B. memusat',
+      'C. menyebar',
+      'D. melingkar',
+      'E. radial',
+      'Kunci: B, Poin: 3',
+    ];
+
+    const blocks = parseQuestionBlocks(lines);
+    assert.equal(blocks.length, 2);
+    assert.equal(blocks[0].content, 'Nilai positif masyarakat desa yang ada dapat mempercepat pembangunan adalah ....');
+    assert.equal(blocks[0].point, 3);
+    assert.equal(blocks[1].content, 'Gambar di atas menunjukkan pola pemukiman ....');
+    assert.equal(blocks[1].imageUrl, '');
+  });
 });

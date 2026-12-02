@@ -442,6 +442,7 @@ export default function BankSoalPage() {
     height: number;
   } | null>(null);
   const imageFileRef = useRef<HTMLInputElement>(null);
+  const importSoalAbortRef = useRef<AbortController | null>(null);
 
   // FIX #3: State untuk toggle collapse per mata pelajaran
   const [collapsedMapel, setCollapsedMapel] = useState<Set<string>>(new Set());
@@ -1661,6 +1662,10 @@ export default function BankSoalPage() {
 
   async function requestImportSoal(mode: 'validate' | 'import', file: File) {
     if (!session) return null;
+    importSoalAbortRef.current?.abort();
+    const controller = new AbortController();
+    importSoalAbortRef.current = controller;
+
     const formData = new FormData();
     formData.append('userID', session.userID);
     formData.append('token', session.token);
@@ -1668,11 +1673,17 @@ export default function BankSoalPage() {
     formData.append('kelas', importSoalKelas);
     formData.append('mode', mode);
     formData.append('file', file);
-    const res = await fetch('/api/question-bank/import-soal', { method: 'POST', body: formData });
+    const res = await fetch('/api/question-bank/import-soal', {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
     return await res.json() as Record<string, unknown>;
   }
 
   function resetImportSoalState(closeModal = false) {
+    importSoalAbortRef.current?.abort();
+    importSoalAbortRef.current = null;
     setImportSoalResult(null);
     setImportSoalFile(null);
     setImportingSoal(false);
@@ -1697,9 +1708,11 @@ export default function BankSoalPage() {
       } else {
         alert('Validasi gagal: ' + String(data.message || 'Terjadi kesalahan.'));
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       alert('Terjadi kesalahan saat validasi file.');
     } finally {
+      importSoalAbortRef.current = null;
       setImportingSoal(false);
       if (importSoalFileRef.current) importSoalFileRef.current.value = '';
     }
@@ -1718,13 +1731,15 @@ export default function BankSoalPage() {
       const mapped = mapImportSoalResult(data);
       setImportSoalResult(mapped);
       if (data.success && mapped.imported > 0) {
-    loadQuestions(session, filterSubject, filterKelas, filterType);
+        loadQuestions(session, filterSubject, filterKelas, filterType);
       } else if (!data.success && !data.mode) {
         alert('Import gagal: ' + String(data.message || 'Terjadi kesalahan.'));
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       alert('Terjadi kesalahan saat menyimpan hasil impor.');
     } finally {
+      importSoalAbortRef.current = null;
       setImportingSoal(false);
       void fetchImportSoalHistory(session, { page: 1, append: false });
     }
@@ -4160,10 +4175,32 @@ export default function BankSoalPage() {
       {/* Modal impor soal */}
       {showImportSoal && (
         <ModalBox onClose={() => resetImportSoalState(true)} maxWidth="max-w-md">
-          <div className="p-6">
-            <h3 className="text-lg font-bold text-slate-800 font-heading mb-2 flex items-center gap-2">
-              <i className="fas fa-file-word text-blue-600" /> Impor Soal
-            </h3>
+          <div className="p-6 overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {importSoalResult && (
+                  <button
+                    type="button"
+                    onClick={() => resetImportSoalState(false)}
+                    title="Kembali"
+                    className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50 flex items-center justify-center flex-shrink-0"
+                  >
+                    <i className="fas fa-arrow-left text-xs" />
+                  </button>
+                )}
+                <h3 className="text-lg font-bold text-slate-800 font-heading flex items-center gap-2 truncate">
+                  <i className="fas fa-file-word text-blue-600" /> Impor Soal
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => resetImportSoalState(true)}
+                title="Tutup / Batal"
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center flex-shrink-0"
+              >
+                <i className="fas fa-times" />
+              </button>
+            </div>
             <p className="text-slate-500 text-sm mb-4">Upload file Word (.docx), validasi dulu, lalu simpan ke bank soal.</p>
 
             {!importSoalResult ? (
@@ -4278,11 +4315,23 @@ export default function BankSoalPage() {
                     </div>
                   ) : null}
                 </div>
-                <div className="flex gap-3">
-                  <button onClick={() => resetImportSoalState(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold text-sm">
-                    Pilih File Lain
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => resetImportSoalState(true)}
+                    className="py-2.5 px-4 rounded-xl border-2 border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50 font-semibold text-sm"
+                  >
+                    Batal
                   </button>
                   <button
+                    type="button"
+                    onClick={() => resetImportSoalState(false)}
+                    className="py-2.5 px-4 rounded-xl border-2 border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold text-sm flex items-center justify-center gap-1.5"
+                  >
+                    <i className="fas fa-arrow-left text-xs" /> Kembali
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleConfirmImportSoal}
                     disabled={!importSoalResult.canImport || importingSoal}
                     className="flex-1 btn-primary py-2.5 rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2"
