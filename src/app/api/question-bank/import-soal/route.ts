@@ -5,31 +5,69 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getActiveJenisUjian } from '@/lib/jenis-ujian';
 import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
+import { optimizeUploadedImage } from '@/lib/image-optimizer';
+import {
+  buildQuestion,
+  htmlToImportLines,
+  parseQuestionBlocks,
+  type InsertPayload,
+  type ParsedBlock,
+  type TipeSoal,
+} from '@/lib/word-import-parser';
 
-type TipeSoal = 'PG' | 'PG_KOMPLEKS' | 'BS' | 'JODOH' | 'Esai';
+const QUESTION_IMAGE_BUCKET = 'exam-images';
+const EMBEDDED_IMAGE_MARKER_RE = /^\[\[EMBEDDED_IMAGE:(\d+)\]\]$/;
 
-interface ParsedBlock {
-  nomor: number;
-  tipe: TipeSoal;
-  point: number | null;
-  content: string;
-  imageUrl: string;
-  opsiBesar: Record<string, string>;
-  opsiKecil: Record<string, string>;
-  kunci: string;
+interface EmbeddedWordImage {
+  buffer: Buffer;
+  contentType: string;
 }
 
-interface InsertPayload {
-  type: TipeSoal;
-  subject: string;
-  kelas: string;
-  content: string;
-  image_url: string;
-  options: unknown;
-  correct_answer: string;
-  is_required: boolean;
-  point: number;
-  tags: string[];
+function getExtensionForMime(contentType: string): string {
+  const mime = String(contentType || '').toLowerCase();
+  if (mime.includes('jpeg') || mime.includes('jpg')) return 'jpg';
+  if (mime.includes('png')) return 'png';
+  if (mime.includes('gif')) return 'gif';
+  if (mime.includes('webp')) return 'webp';
+  if (mime.includes('bmp')) return 'bmp';
+  if (mime.includes('tiff')) return 'tiff';
+  if (mime.includes('avif')) return 'avif';
+  return 'png';
+}
+
+async function uploadEmbeddedWordImage(
+  image: EmbeddedWordImage,
+  idx: number,
+): Promise<{ url: string; warning?: string }> {
+  const ext = getExtensionForMime(image.contentType);
+  const file = new File(
+    [new Uint8Array(image.buffer)],
+    `word-import-${idx}.${ext}`,
+    { type: image.contentType || 'image/png' },
+  );
+
+  const optimized = await optimizeUploadedImage(file, 'question');
+  if (!optimized.ok) {
+    return { url: '', warning: `gambar tidak dapat diproses (${optimized.message})` };
+  }
+
+  const filename = `soal-${Date.now()}-${Math.floor(Math.random() * 99999)}.${optimized.extension}`;
+  const path = `questions/${filename}`;
+
+  const { error } = await supabaseAdmin.storage
+    .from(QUESTION_IMAGE_BUCKET)
+    .upload(path, optimized.buffer, {
+      contentType: optimized.contentType,
+      cacheControl: '31536000',
+      upsert: false,
+    });
+
+  if (error) {
+    return { url: '', warning: `gagal upload gambar (${error.message})` };
+  }
+
+  const { data: urlData } = supabaseAdmin.storage.from(QUESTION_IMAGE_BUCKET).getPublicUrl(path);
+  return { url: urlData.publicUrl };
 }
 
 type DetailStatus = 'valid' | 'invalid' | 'duplicate' | 'imported' | 'failed';
@@ -86,11 +124,6 @@ interface ImportBatchLogPayload {
   message: string;
 }
 
-interface QuestionStartInfo {
-  nomor: number;
-  typeHint: TipeSoal | null;
-}
-
 async function verifySession(userID: string, token: string) {
   const user = await verifySessionUser(userID, token, {
     requireActive: true,
@@ -101,58 +134,6 @@ async function verifySession(userID: string, token: string) {
   return user?.role || null;
 }
 
-function normalizeType(raw: string): TipeSoal | null {
-  const clean = String(raw || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '_');
-  if (!clean) return null;
-
-  if (clean === 'pg' || clean === 'pilihan_ganda') return 'PG';
-  if (
-    clean === 'kompleks' ||
-    clean === 'pg_kompleks' ||
-    clean === 'pgkompleks' ||
-    clean === 'pilihan_ganda_kompleks'
-  ) return 'PG_KOMPLEKS';
-  if (clean === 'bs' || clean === 'benar_salah') return 'BS';
-  if (clean === 'jodoh' || clean === 'menjodohkan') return 'JODOH';
-  if (clean === 'esai' || clean === 'essay' || clean === 'uraian') return 'Esai';
-  return null;
-}
-
-function resolveTypeHint(raw: string): TipeSoal | null {
-  const direct = normalizeType(raw);
-  if (direct) return direct;
-
-  const inParen = String(raw || '').match(/\(([^)]+)\)/);
-  if (inParen) {
-    const byParen = normalizeType(inParen[1]);
-    if (byParen) return byParen;
-  }
-
-  const normalized = String(raw || '')
-    .replace(/[^\w\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return normalizeType(normalized);
-}
-
-function parsePoint(raw: string): number | null {
-  const value = String(raw || '').trim().replace(',', '.');
-  if (!value) return null;
-  const parsed = Number.parseFloat(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) return null;
-  return parsed;
-}
-
-const DEFAULT_IMPORT_POINT = 1;
-const PLACEHOLDER_PG_KEY = '__WAJIB_SET_KUNCI_PG__';
-
-function toBenarSalah(raw: string): 'Benar' | 'Salah' {
-  return raw.trim().toLowerCase() === 'benar' ? 'Benar' : 'Salah';
-}
-
 function normalizeTextForSignature(raw: string): string {
   return String(raw || '')
     .replace(/<br\s*\/?>/gi, '\n')
@@ -161,77 +142,6 @@ function normalizeTextForSignature(raw: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
-}
-
-function normalizeInputLine(raw: string): string {
-  return String(raw || '')
-    .replace(/\u00A0/g, ' ')
-    .replace(/[\u200B-\u200D\uFEFF]/g, '')
-    .replace(/^[\u2022\u25CF\u25AA\u25E6]+\s*/g, '')
-    .replace(/\t+/g, ' ')
-    .trim();
-}
-
-function parseQuestionStart(rawLine: string): QuestionStartInfo | null {
-  const line = normalizeInputLine(rawLine);
-  if (!line) return null;
-  const typeCode = '(PG|KOMPLEKS|PG_KOMPLEKS|BS|JODOH|ESAI)';
-
-  // Format template baku:
-  // 1 - PG
-  // 2 - KOMPLEKS
-  // 3.            (tipe boleh diisi lewat baris "Tipe:")
-  // 4. PG         (opsional)
-  const withDash = line.match(new RegExp(`^(\\d+)\\s*[-\\u2013\\u2014]\\s*${typeCode}\\s*$`, 'i'));
-  if (withDash) {
-    const nomor = Number.parseInt(withDash[1], 10);
-    if (!Number.isFinite(nomor) || nomor <= 0) return null;
-    return {
-      nomor,
-      typeHint: resolveTypeHint(withDash[2] || ''),
-    };
-  }
-
-  const withDot = line.match(new RegExp(`^(\\d+)\\s*[\\.\\)]\\s*(?:${typeCode})?\\s*$`, 'i'));
-  if (withDot) {
-    const nomor = Number.parseInt(withDot[1], 10);
-    if (!Number.isFinite(nomor) || nomor <= 0) return null;
-    return {
-      nomor,
-      typeHint: resolveTypeHint(withDot[2] || ''),
-    };
-  }
-
-  return null;
-}
-
-function inferQuestionType(input: {
-  typeHint: TipeSoal | null;
-  opsiBesar: Record<string, string>;
-  opsiKecil: Record<string, string>;
-  kunci: string;
-}): TipeSoal {
-  if (input.typeHint) return input.typeHint;
-
-  const upperCount = Object.keys(input.opsiBesar).length;
-  const lowerCount = Object.keys(input.opsiKecil).length;
-  if (upperCount === 0 && lowerCount === 0) return 'Esai';
-  if (upperCount > 0 && lowerCount > 0) return 'JODOH';
-
-  const key = String(input.kunci || '').trim();
-  if (key) {
-    if (/[A-E]/i.test(key) && /\b(?:benar|salah)\b/i.test(key)) return 'BS';
-    const chunks = key.split(/[,;]+/).map((item) => item.trim()).filter(Boolean);
-    if (chunks.length > 1) return 'PG_KOMPLEKS';
-  }
-
-  return 'PG';
-}
-
-function appendInline(current: string, fragment: string): string {
-  const next = fragment.trim();
-  if (!next) return current.trim();
-  return current ? `${current} ${next}`.trim() : next;
 }
 
 function normalizeMaybeJson(raw: unknown): unknown {
@@ -387,349 +297,6 @@ async function writeImportBatchLog(payload: ImportBatchLogPayload) {
   console.warn('Import Soal log warning:', first.error.message, second.error.message);
 }
 
-function parseQuestionBlocks(lines: string[]): ParsedBlock[] {
-  const blocks: ParsedBlock[] = [];
-  let i = 0;
-  let currentTypeFromHeader: TipeSoal | null = null;
-
-  while (i < lines.length) {
-    const headerTypeMatch = lines[i].match(/^(?:TIPE|JENIS)\s+SOAL\s*[:=\-]?\s*(.+)$/i);
-    if (headerTypeMatch) {
-      const resolvedType = resolveTypeHint(headerTypeMatch[1]);
-      if (resolvedType) currentTypeFromHeader = resolvedType;
-      i++;
-      continue;
-    }
-
-    const start = parseQuestionStart(lines[i]);
-    if (!start) {
-      i++;
-      continue;
-    }
-
-    const nomor = start.nomor || blocks.length + 1;
-    i++;
-
-    let typeHint: TipeSoal | null = start.typeHint || currentTypeFromHeader;
-    let point: number | null = null;
-    let content = '';
-    let imageUrl = '';
-    let kunci = '';
-    const opsiBesar: Record<string, string> = {};
-    const opsiKecil: Record<string, string> = {};
-    let inContent = true;
-    let lastTarget:
-      | { kind: 'content' }
-      | { kind: 'kunci' }
-      | { kind: 'image' }
-      | { kind: 'opsiBesar'; key: string }
-      | { kind: 'opsiKecil'; key: string }
-      | null = { kind: 'content' };
-
-    while (i < lines.length && !parseQuestionStart(lines[i])) {
-      const line = normalizeInputLine(lines[i]);
-      if (!line) {
-        i++;
-        continue;
-      }
-
-      const nextHeaderTypeMatch = line.match(/^(?:TIPE|JENIS)\s+SOAL\s*[:=\-]?\s*(.+)$/i);
-      if (nextHeaderTypeMatch) {
-        const resolvedType = resolveTypeHint(nextHeaderTypeMatch[1]);
-        if (resolvedType) {
-          typeHint = resolvedType;
-          currentTypeFromHeader = resolvedType;
-        }
-        inContent = false;
-        lastTarget = null;
-        i++;
-        continue;
-      }
-
-      const tipeMatch = line.match(/^(?:Tipe|Jenis)(?:\s+Soal)?\s*[:=\-]?\s*(.+)$/i);
-      if (tipeMatch) {
-        typeHint = resolveTypeHint(tipeMatch[1]) || typeHint;
-        inContent = true;
-        lastTarget = { kind: 'content' };
-        i++;
-        continue;
-      }
-
-      const poinMatch = line.match(/^(?:Poin|Point|Nilai|Skor)\s*[:=\-]?\s*(.+)$/i);
-      if (poinMatch) {
-        point = parsePoint(poinMatch[1]);
-        inContent = true;
-        lastTarget = { kind: 'content' };
-        i++;
-        continue;
-      }
-
-      const soalMatch = line.match(/^(?:Soal|Pertanyaan|Question)\s*[:=\-]?\s*(.*)$/i);
-      if (soalMatch) {
-        content = soalMatch[1].trim();
-        inContent = true;
-        lastTarget = { kind: 'content' };
-        i++;
-        continue;
-      }
-
-      const gambarMatch = line.match(/^(?:Gambar|Image|Img)\s*[:=\-]?\s*(.*)$/i);
-      if (gambarMatch) {
-        imageUrl = gambarMatch[1].trim();
-        inContent = false;
-        lastTarget = { kind: 'image' };
-        i++;
-        continue;
-      }
-
-      const kunciMatch = line.match(/^(?:Kunci(?:\s+Jawaban)?|Jawaban)\s*[:=\-]?\s*(.*)$/i);
-      if (kunciMatch) {
-        kunci = kunciMatch[1].trim();
-        inContent = false;
-        lastTarget = { kind: 'kunci' };
-        i++;
-        continue;
-      }
-
-      const opsiBesarMatch = line.match(/^\(?([A-E])\)?(?:\s*[\.\):\-]\s*|\s+)(.*)$/);
-      if (opsiBesarMatch) {
-        const key = opsiBesarMatch[1].toUpperCase();
-        opsiBesar[key] = opsiBesarMatch[2].trim();
-        inContent = false;
-        lastTarget = { kind: 'opsiBesar', key };
-        i++;
-        continue;
-      }
-
-      const opsiKecilMatch = line.match(/^\(?([a-e])\)?(?:\s*[\.\):\-]\s*|\s+)(.*)$/);
-      if (opsiKecilMatch) {
-        const key = opsiKecilMatch[1].toLowerCase();
-        opsiKecil[key] = opsiKecilMatch[2].trim();
-        inContent = false;
-        lastTarget = { kind: 'opsiKecil', key };
-        i++;
-        continue;
-      }
-
-      let usedAsContinuation = false;
-      if (lastTarget?.kind === 'opsiBesar') {
-        opsiBesar[lastTarget.key] = appendInline(opsiBesar[lastTarget.key] || '', line);
-        usedAsContinuation = true;
-      } else if (lastTarget?.kind === 'opsiKecil') {
-        opsiKecil[lastTarget.key] = appendInline(opsiKecil[lastTarget.key] || '', line);
-        usedAsContinuation = true;
-      } else if (lastTarget?.kind === 'kunci') {
-        kunci = appendInline(kunci, line);
-        usedAsContinuation = true;
-      } else if (lastTarget?.kind === 'image') {
-        imageUrl = appendInline(imageUrl, line);
-        usedAsContinuation = true;
-      }
-
-      if (usedAsContinuation) {
-        i++;
-        continue;
-      }
-
-      if (inContent) {
-        content = content ? `${content}\n${line}` : line;
-        lastTarget = { kind: 'content' };
-      }
-
-      i++;
-    }
-
-    if (content.trim()) {
-      const tipe = inferQuestionType({
-        typeHint,
-        opsiBesar,
-        opsiKecil,
-        kunci,
-      });
-      blocks.push({
-        nomor,
-        tipe,
-        point,
-        content: content.trim(),
-        imageUrl,
-        opsiBesar,
-        opsiKecil,
-        kunci,
-      });
-    }
-  }
-
-  return blocks;
-}
-
-function buildQuestion(block: ParsedBlock, subject: string, kelas: string): { data?: InsertPayload; error?: string; warning?: string } {
-  const warnings: string[] = [];
-  const isEssay = block.tipe === 'Esai';
-  const resolvedPoint = isEssay
-    ? 0
-    : block.point && block.point > 0
-      ? block.point
-      : DEFAULT_IMPORT_POINT;
-  if (!isEssay && (!block.point || block.point <= 0)) {
-    warnings.push(`poin kosong, otomatis pakai default ${DEFAULT_IMPORT_POINT}`);
-  }
-
-  const optionsBesarByLetter: Record<string, string> = {};
-  ['A', 'B', 'C', 'D', 'E'].forEach((letter) => {
-    if (block.opsiBesar[letter]) optionsBesarByLetter[letter] = block.opsiBesar[letter];
-  });
-  if (Object.keys(optionsBesarByLetter).length === 0 && block.tipe !== 'JODOH') {
-    ['a', 'b', 'c', 'd', 'e'].forEach((letter) => {
-      const val = block.opsiKecil[letter];
-      if (val) optionsBesarByLetter[letter.toUpperCase()] = val;
-    });
-    if (Object.keys(optionsBesarByLetter).length > 0) {
-      warnings.push('opsi ditulis huruf kecil (a-e), otomatis dibaca sebagai A-E');
-    }
-  }
-
-  const base: Omit<InsertPayload, 'options' | 'correct_answer'> = {
-    type: block.tipe,
-    subject,
-    kelas,
-    content: block.content.replace(/\n/g, '<br>'),
-    image_url: block.imageUrl,
-    is_required: block.tipe !== 'Esai',
-    point: resolvedPoint,
-    tags: [],
-  };
-
-  if (block.tipe === 'Esai') {
-    return {
-      data: { ...base, options: [], correct_answer: block.kunci || '' },
-      warning: warnings.length > 0 ? warnings.join('; ') : undefined,
-    };
-  }
-
-  if (block.tipe === 'PG' || block.tipe === 'PG_KOMPLEKS') {
-    const requiredLetters = ['A', 'B', 'C', 'D', 'E'];
-    const missingLetters = requiredLetters.filter((letter) => !String(optionsBesarByLetter[letter] || '').trim());
-    if (missingLetters.length > 0) {
-      return {
-        error: `PG/PG_KOMPLEKS wajib 5 opsi A-E. Opsi kosong: ${missingLetters.join(', ')}.`,
-      };
-    }
-    const options = requiredLetters.map((letter) => optionsBesarByLetter[letter].trim());
-    const findLetterFromToken = (rawToken: string): string | null => {
-      const token = String(rawToken || '').trim();
-      if (!token) return null;
-      const upper = token.toUpperCase();
-      if (/^[A-E]$/.test(upper)) return upper;
-
-      const normalizedToken = token.toLowerCase();
-      const matched = requiredLetters.find((letter) => (
-        String(optionsBesarByLetter[letter] || '').trim().toLowerCase() === normalizedToken
-      ));
-      return matched || null;
-    };
-
-    if (block.tipe === 'PG') {
-      const keyLetter = findLetterFromToken(block.kunci);
-      let correctAnswer = keyLetter || block.kunci.trim();
-      if (!correctAnswer) {
-        correctAnswer = PLACEHOLDER_PG_KEY;
-        warnings.push('kunci PG kosong, wajib diisi manual di Bank Soal');
-      }
-      return {
-        data: { ...base, options, correct_answer: correctAnswer },
-        warning: warnings.length > 0 ? warnings.join('; ') : undefined,
-      };
-    }
-
-    const rawKeys = block.kunci.split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
-    const correctLetters = Array.from(new Set(
-      rawKeys
-        .map((key) => findLetterFromToken(key))
-        .filter((key): key is string => Boolean(key))
-    ));
-    if (correctLetters.length === 0) {
-      warnings.push('kunci PG_KOMPLEKS kosong, wajib diisi manual di Bank Soal');
-    }
-
-    return {
-      data: { ...base, options, correct_answer: correctLetters.join(', ') },
-      warning: warnings.length > 0 ? warnings.join('; ') : undefined,
-    };
-  }
-
-  if (block.tipe === 'BS') {
-    const statements = ['A', 'B', 'C', 'D', 'E']
-      .map((letter) => optionsBesarByLetter[letter] || '')
-      .filter(Boolean);
-    if (statements.length < 2) return { error: 'minimal 2 pernyataan A-E harus diisi untuk BS.' };
-
-    const idxMap: Record<string, number> = { A: 0, B: 1, C: 2, D: 3, E: 4 };
-    const keyObj: Record<string, 'Benar' | 'Salah'> = {};
-    block.kunci.split(/[,;]+/).forEach((part) => {
-      const m = part.trim().match(/^([A-E])[\.:=\-\s]+(Benar|Salah)$/i);
-      if (!m) return;
-      const idx = idxMap[m[1].toUpperCase()];
-      if (idx === undefined) return;
-      keyObj[String(idx)] = toBenarSalah(m[2]);
-    });
-    if (Object.keys(keyObj).length === 0) {
-      warnings.push('kunci BS kosong, wajib diisi manual di Bank Soal');
-    }
-
-    return {
-      data: { ...base, options: statements, correct_answer: JSON.stringify(keyObj) },
-      warning: warnings.length > 0 ? warnings.join('; ') : undefined,
-    };
-  }
-
-  if (block.tipe === 'JODOH') {
-    const questions = Object.keys(block.opsiBesar)
-      .sort()
-      .map((letter) => ({ letter, text: block.opsiBesar[letter] }))
-      .filter((item) => item.text);
-
-    const answerMap = Object.keys(block.opsiKecil).reduce((acc: Record<string, string>, key) => {
-      acc[key.toLowerCase()] = block.opsiKecil[key];
-      return acc;
-    }, {});
-
-    const keyPairs: Record<string, string> = {};
-    block.kunci.split(/[,;]+/).forEach((part) => {
-      const m = part.trim().match(/^([A-E])[\.:=\-\s]+([a-e])$/i);
-      if (!m) return;
-      keyPairs[m[1].toUpperCase()] = m[2].toLowerCase();
-    });
-
-    const pairs: Array<{ q: string; a: string }> = [];
-    if (Object.keys(keyPairs).length > 0) {
-      questions.forEach((item) => {
-        const answerKey = keyPairs[item.letter];
-        const answerText = answerKey ? answerMap[answerKey] : '';
-        if (item.text && answerText) pairs.push({ q: item.text, a: answerText });
-      });
-    } else {
-      const answerList = Object.keys(answerMap)
-        .sort()
-        .map((key) => answerMap[key]);
-      questions.forEach((item, idx) => {
-        const answerText = answerList[idx] || '';
-        if (item.text && answerText) pairs.push({ q: item.text, a: answerText });
-      });
-      if (pairs.length > 0) {
-        warnings.push('kunci JODOH kosong, sementara dipasangkan otomatis berdasarkan urutan');
-      }
-    }
-
-    if (pairs.length < 2) return { error: 'format JODOH belum lengkap.' };
-    return {
-      data: { ...base, options: pairs, correct_answer: 'Auto-Check' },
-      warning: warnings.length > 0 ? warnings.join('; ') : undefined,
-    };
-  }
-
-  return { error: 'tipe soal tidak dikenali.' };
-}
-
 function summarizeValidation(
   blocks: ParsedBlock[],
   subject: string,
@@ -863,12 +430,22 @@ export async function POST(request: NextRequest) {
     if (!kelas) return NextResponse.json({ success: false, message: 'Kelas wajib diisi.' });
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const result = await mammoth.extractRawText({ buffer });
-    const lines = result.value
-      .replace(/\r/g, '')
-      .split('\n')
-      .map((line) => normalizeInputLine(line))
-      .filter(Boolean);
+    const embeddedImages: EmbeddedWordImage[] = [];
+    const result = await mammoth.convertToHtml(
+      { buffer },
+      {
+        convertImage: mammoth.images.imgElement(async (image) => {
+          const imgBuffer = await image.readAsBuffer();
+          const idx = embeddedImages.length;
+          embeddedImages.push({
+            buffer: imgBuffer,
+            contentType: image.contentType || 'image/png',
+          });
+          return { src: `[[EMBEDDED_IMAGE:${idx}]]` };
+        }),
+      },
+    );
+    const lines = htmlToImportLines(result.value);
 
     const blocks = parseQuestionBlocks(lines);
     if (blocks.length === 0) {
@@ -912,6 +489,22 @@ export async function POST(request: NextRequest) {
     const activeJenisUjian = await getActiveJenisUjian();
 
     for (const item of summary.validItems) {
+      let resolvedImageUrl = item.data.image_url || '';
+      let imageWarning: string | undefined;
+
+      const markerMatch = resolvedImageUrl.match(EMBEDDED_IMAGE_MARKER_RE);
+      if (markerMatch) {
+        const imgIdx = Number.parseInt(markerMatch[1], 10);
+        const embedded = embeddedImages[imgIdx];
+        if (embedded) {
+          const uploaded = await uploadEmbeddedWordImage(embedded, imgIdx);
+          resolvedImageUrl = uploaded.url;
+          imageWarning = uploaded.warning;
+        } else {
+          resolvedImageUrl = '';
+        }
+      }
+
       const bankId = `BNK-${Date.now()}-${Math.floor(Math.random() * 99999)}`;
       const { error } = await supabaseAdmin.from('question_bank').insert({
         bank_id: bankId,
@@ -919,7 +512,7 @@ export async function POST(request: NextRequest) {
         kelas: item.data.kelas,
         type: item.data.type,
         content: item.data.content,
-        image_url: item.data.image_url || '',
+        image_url: resolvedImageUrl,
         options: item.data.options,
         correct_answer: item.data.correct_answer,
         is_required: item.data.is_required,
@@ -943,7 +536,9 @@ export async function POST(request: NextRequest) {
         details[item.detailIndex] = {
           ...details[item.detailIndex],
           status: 'imported',
-          message: 'Berhasil disimpan.',
+          message: imageWarning
+            ? `Berhasil disimpan. Catatan gambar: ${imageWarning}.`
+            : 'Berhasil disimpan.',
         };
       }
 

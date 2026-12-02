@@ -40,7 +40,8 @@ export async function GET() {
       line('3. Khusus PG dan PG_KOMPLEKS (jenjang SMA): wajib isi 5 opsi A, B, C, D, E.'),
       line('4. Opsi boleh ditulis A. / A) / (A) / A: (huruf kecil juga tetap dibaca).'),
       line('5. Kunci dan poin opsional saat impor, bisa dilengkapi setelah tersimpan di Bank Soal.'),
-      line('6. Contoh field tambahan: Kunci: B, Poin: 2'),
+      line('6. Contoh field tambahan: Kunci: B, Poin: 2 (bisa ditulis sebaris atau di baris terpisah).'),
+      line('7. Gambar soal: tempel/sisipkan gambar langsung di bawah teks soal (atau tulis Gambar: <URL gambar>).'),
       spacer(),
 
       line('1 - PG', true),
@@ -50,7 +51,7 @@ export async function GET() {
       line('C. Surabaya'),
       line('D. Malang'),
       line('E. Probolinggo'),
-      line('Kunci: B'),
+      line('Kunci: B, Poin: 2'),
       spacer(),
 
       line('2 \u2013 KOMPLEKS', true),
