@@ -161,6 +161,8 @@ export default function ProgresPengumpulanSoalPage() {
   const [questions, setQuestions] = useState<ProgressQuestion[]>([]);
   const [listMapel, setListMapel] = useState<string[]>([]);
   const [listKelas, setListKelas] = useState<string[]>([]);
+  const [examClassesBySubject, setExamClassesBySubject] = useState<Record<string, string[]>>({});
+  const [onlyRelevantClasses, setOnlyRelevantClasses] = useState(true);
   const [filterSubject, setFilterSubject] = useState('');
   const [filterKelas, setFilterKelas] = useState('');
   const [activeJenisUjian, setActiveJenisUjian] = useState<string>('');
@@ -171,13 +173,32 @@ export default function ProgresPengumpulanSoalPage() {
     setErrorMessage('');
 
     try {
-      const [cfgRes, questionRes] = await Promise.all([
+      const authParams = new URLSearchParams({ userID: activeSession.userID, token: activeSession.token });
+      const bankParams = new URLSearchParams({ userID: activeSession.userID, token: activeSession.token, jenis_ujian: 'ACTIVE' });
+      const [cfgRes, questionRes, examsRes] = await Promise.all([
         fetch('/api/config', { cache: 'no-store' }),
-        fetch(`/api/question-bank?${new URLSearchParams({ userID: activeSession.userID, token: activeSession.token, jenis_ujian: 'ACTIVE' })}`),
+        fetch(`/api/question-bank?${bankParams.toString()}`),
+        fetch(`/api/exams?${authParams.toString()}`),
       ]);
 
       const cfgPayload: Record<string, unknown> = cfgRes.ok ? await cfgRes.json() as Record<string, unknown> : {};
       const questionPayload = questionRes.ok ? await questionRes.json() : [];
+      const examsPayload = examsRes.ok ? await examsRes.json() : [];
+
+      const nextExamClassesBySubject: Record<string, string[]> = {};
+      if (Array.isArray(examsPayload)) {
+        for (const exam of examsPayload) {
+          const raw = exam && typeof exam === 'object' ? exam as Record<string, unknown> : {};
+          const subjNorm = normalizeText(raw.subject);
+          if (!subjNorm) continue;
+          const examClasses = parseClassCsv(String(raw.kelas || '')).filter((k) => !isJenjangClass(k));
+          if (examClasses.length === 0) continue;
+          nextExamClassesBySubject[subjNorm] = uniqueSorted([
+            ...(nextExamClassesBySubject[subjNorm] || []),
+            ...examClasses,
+          ]);
+        }
+      }
 
       const currentActiveJenis = resolveActiveJenisUjian(cfgPayload);
       setActiveJenisUjian(currentActiveJenis);
@@ -233,6 +254,7 @@ export default function ProgresPengumpulanSoalPage() {
       setQuestions(parsedQuestions);
       setListMapel(nextMapel);
       setListKelas(nextKelas);
+      setExamClassesBySubject(nextExamClassesBySubject);
       if (activeSession.role === 'Guru' && nextMapel.length > 0) {
         setFilterSubject((prev) => prev || nextMapel[0]);
       }
@@ -291,7 +313,21 @@ export default function ProgresPengumpulanSoalPage() {
       const subjectNorm = normalizeText(subject);
       const subjectQuestions = questions.filter((row) => normalizeText(row.subject) === subjectNorm);
 
-      const classRows: ClassProgress[] = classTargets.map((kelas) => {
+      let effectiveClassTargets = classTargets;
+      if (!filterKelas && onlyRelevantClasses) {
+        const scheduledClasses = (examClassesBySubject[subjectNorm] || []).filter((k) =>
+          classOptions.length === 0 ? true : classOptions.some((opt) => normalizeText(opt) === normalizeText(k))
+        );
+        const filledClasses = classOptions.filter((kelas) =>
+          subjectQuestions.some((row) => matchesClassFilter(row.kelas, kelas))
+        );
+        const relevantClasses = uniqueSorted([...scheduledClasses, ...filledClasses]);
+        if (relevantClasses.length > 0) {
+          effectiveClassTargets = relevantClasses;
+        }
+      }
+
+      const classRows: ClassProgress[] = effectiveClassTargets.map((kelas) => {
         const matchedQuestions = kelas === 'Semua Kelas'
           ? subjectQuestions
           : subjectQuestions.filter((row) => matchesClassFilter(row.kelas, kelas));
@@ -322,7 +358,7 @@ export default function ProgresPengumpulanSoalPage() {
         classRows,
       };
     });
-  }, [classOptions, filterKelas, filterSubject, questions, subjectOptions]);
+  }, [classOptions, examClassesBySubject, filterKelas, filterSubject, onlyRelevantClasses, questions, subjectOptions]);
 
   const summary = useMemo(() => {
     const totalMapel = subjectProgressRows.length;
@@ -412,6 +448,23 @@ export default function ProgresPengumpulanSoalPage() {
 
           {/* Filter Tampilan seukuran teks di baris yang sama */}
           <div className="flex items-center gap-2 flex-wrap">
+            {!filterKelas && (
+              <button
+                type="button"
+                onClick={() => setOnlyRelevantClasses((prev) => !prev)}
+                title={onlyRelevantClasses
+                  ? 'Menampilkan kelas yang diujikan / memiliki soal pada mapel terkait. Klik untuk menampilkan semua kelas.'
+                  : 'Menampilkan seluruh kelas di sekolah untuk setiap mapel. Klik untuk hanya menghitung kelas yang diujikan/terisi.'}
+                className={`h-8 text-xs font-semibold rounded-lg border px-2.5 py-1 inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                  onlyRelevantClasses
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <i className={`fas ${onlyRelevantClasses ? 'fa-filter-circle-xmark' : 'fa-layer-group'} text-[11px]`} />
+                <span>{onlyRelevantClasses ? 'Kelas Diujikan/Terisi' : 'Semua Kelas'}</span>
+              </button>
+            )}
             <select
               aria-label="Filter Mapel"
               value={filterSubject}
