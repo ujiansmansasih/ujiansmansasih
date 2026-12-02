@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { fetchAllRows } from '@/lib/supabase-pagination';
+import { matchesClassFilter } from '@/lib/class-utils';
 
 type StudentStatus = 'In Progress' | 'Completed' | 'Curang' | 'Belum Mulai';
 
@@ -115,11 +116,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Ujian tidak ditemukan.' }, { status: 404 });
     }
 
-    const kelasList = String(exam.kelas || '')
-      .split(',')
-      .map((k) => k.trim())
-      .filter(Boolean);
-
     const [studentsRes, responsesRes, logsRes] = await Promise.all([
       fetchAllRows<StudentRow>((from, to) =>
         supabaseAdmin
@@ -127,7 +123,6 @@ export async function GET(request: NextRequest) {
           .select('user_id, nama, kelas')
           .eq('role', 'Siswa')
           .eq('is_active', true)
-          .in('kelas', kelasList)
           .order('user_id', { ascending: true })
           .range(from, to)
       ),
@@ -155,7 +150,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: `Gagal memuat audit: ${msg}` }, { status: 500 });
     }
 
-    const students = studentsRes.data;
+    const students = studentsRes.data.filter((s) => matchesClassFilter(s.kelas, exam.kelas));
     const responses = responsesRes.data;
     const logs = logsRes.data;
 

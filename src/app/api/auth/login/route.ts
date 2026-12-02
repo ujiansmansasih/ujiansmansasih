@@ -19,6 +19,7 @@ import {
 } from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
+import { parseClassCsv } from '@/lib/class-utils';
 
 // Validasi PIN dinamis 6 karakter untuk siswa.
 async function validateExamPIN(pin: string, userKelas: string) {
@@ -48,14 +49,14 @@ async function validateExamPIN(pin: string, userKelas: string) {
   let expiredMatchFound = false;
   let notTodayWibMatchFound = false;
 
-  const trimmedKelas = String(userKelas || '').trim();
+  const studentClasses = parseClassCsv(userKelas);
+  if (studentClasses.length === 0) {
+    return { valid: false, message: 'PIN salah, Kelas tidak sesuai, atau Ujian tidak aktif.' };
+  }
 
   for (const exam of exams) {
-    const allowedKelas = String(exam.kelas || '')
-      .split(',')
-      .map((c: string) => c.trim())
-      .filter(Boolean);
-    if (!allowedKelas.includes(trimmedKelas)) continue;
+    const allowedKelas = parseClassCsv(exam.kelas);
+    if (!studentClasses.some((cls) => allowedKelas.includes(cls))) continue;
 
     const pinMatched = matchesDynamicExamPin(normalizedPin, exam.pin, exam.exam_id, now, 1, exam.start_date);
     if (!pinMatched) continue;

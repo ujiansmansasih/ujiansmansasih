@@ -7,12 +7,10 @@ import { getDynamicPinInfo } from '@/lib/exam-pin';
 import { getWibDateKey } from '@/lib/timezone';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { getCachedExamWindow } from '@/lib/exam-schedule-cache';
+import { parseClassCsv } from '@/lib/class-utils';
 
 function parseKelasList(raw: unknown): string[] {
-  return String(raw || '')
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
+  return parseClassCsv(raw);
 }
 
 type StudentPinPhaseInfo =
@@ -40,8 +38,8 @@ type StudentPinPhaseInfo =
     };
 
 async function getStudentPinPhaseInfo(kelas: string): Promise<StudentPinPhaseInfo> {
-  const className = String(kelas || '').trim();
-  if (!className) return { mode: 'none' };
+  const studentClasses = parseKelasList(kelas);
+  if (studentClasses.length === 0) return { mode: 'none' };
 
   const now = new Date();
   const nowWibDate = getWibDateKey(now);
@@ -61,7 +59,8 @@ async function getStudentPinPhaseInfo(kelas: string): Promise<StudentPinPhaseInf
   });
 
   const byClassToday = exams.filter((exam) => {
-    const allowedClass = parseKelasList(exam.kelas).includes(className);
+    const examClasses = parseKelasList(exam.kelas);
+    const allowedClass = studentClasses.some((cls) => examClasses.includes(cls));
     if (!allowedClass) return false;
     const start = new Date(exam.start_date);
     if (Number.isNaN(start.getTime())) return false;
