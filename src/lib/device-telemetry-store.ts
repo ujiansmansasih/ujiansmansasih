@@ -80,14 +80,40 @@ export async function saveUserDeviceTelemetry(
   const uid = String(item.user_id || '').trim();
   if (!uid) return;
 
-  memoryTelemetryCache.set(uid, item);
+  // Pertahankan koordinat GPS valid terakhir jika request saat ini tidak membawa GPS (kecuali ditolak/fake)
+  const prevMem = memoryTelemetryCache.get(uid);
+  const keepPrevGps =
+    item.latitude === null &&
+    item.longitude === null &&
+    item.location_permission !== 'denied' &&
+    !item.is_mock_location &&
+    prevMem &&
+    prevMem.latitude !== null &&
+    prevMem.longitude !== null;
+
+  const mergedItem: StoredDeviceTelemetry = keepPrevGps
+    ? {
+        ...item,
+        latitude: prevMem.latitude,
+        longitude: prevMem.longitude,
+        accuracy_meters: prevMem.accuracy_meters,
+        distance_meters: prevMem.distance_meters,
+        location_permission: prevMem.location_permission,
+        geofence_status: prevMem.geofence_status,
+        address_text: item.address_text && item.address_text !== item.network_city
+          ? item.address_text
+          : prevMem.address_text || item.address_text,
+      }
+    : item;
+
+  memoryTelemetryCache.set(uid, mergedItem);
   if (memoryTelemetryCache.size > 1500) {
     memoryTelemetryCache.clear();
-    memoryTelemetryCache.set(uid, item);
+    memoryTelemetryCache.set(uid, mergedItem);
   }
 
   const now = Date.now();
-  const sig = buildTelemetrySignature(item);
+  const sig = buildTelemetrySignature(mergedItem);
   const prev = writeThrottleByUser.get(uid);
   if (!options.force && prev && prev.signature === sig && now - prev.at < 45_000) {
     return;
@@ -98,29 +124,29 @@ export async function saveUserDeviceTelemetry(
   if (now >= tableMissingUntilMs) {
     const { error } = await supabaseAdmin.rpc('upsert_user_device_telemetry_v1', {
       p_user_id: uid,
-      p_nama: item.nama,
-      p_role: item.role,
-      p_kelas: item.kelas,
-      p_device_category: item.device_category,
-      p_device_brand: item.device_brand,
-      p_device_model: item.device_model,
-      p_os_name: item.os_name,
-      p_browser_name: item.browser_name,
-      p_is_exam_browser: item.is_exam_browser,
-      p_is_standalone: item.is_standalone,
-      p_ip_address: item.ip_address,
-      p_network_city: item.network_city,
-      p_latitude: item.latitude,
-      p_longitude: item.longitude,
-      p_accuracy_meters: item.accuracy_meters,
-      p_distance_meters: item.distance_meters,
-      p_is_mock_location: item.is_mock_location,
-      p_location_permission: item.location_permission,
-      p_geofence_status: item.geofence_status,
-      p_address_text: item.address_text,
-      p_current_path: item.current_path,
-      p_exam_id: item.exam_id,
-      p_user_agent: item.user_agent,
+      p_nama: mergedItem.nama,
+      p_role: mergedItem.role,
+      p_kelas: mergedItem.kelas,
+      p_device_category: mergedItem.device_category,
+      p_device_brand: mergedItem.device_brand,
+      p_device_model: mergedItem.device_model,
+      p_os_name: mergedItem.os_name,
+      p_browser_name: mergedItem.browser_name,
+      p_is_exam_browser: mergedItem.is_exam_browser,
+      p_is_standalone: mergedItem.is_standalone,
+      p_ip_address: mergedItem.ip_address,
+      p_network_city: mergedItem.network_city,
+      p_latitude: mergedItem.latitude,
+      p_longitude: mergedItem.longitude,
+      p_accuracy_meters: mergedItem.accuracy_meters,
+      p_distance_meters: mergedItem.distance_meters,
+      p_is_mock_location: mergedItem.is_mock_location,
+      p_location_permission: mergedItem.location_permission,
+      p_geofence_status: mergedItem.geofence_status,
+      p_address_text: mergedItem.address_text,
+      p_current_path: mergedItem.current_path,
+      p_exam_id: mergedItem.exam_id,
+      p_user_agent: mergedItem.user_agent,
     });
 
     if (!error) return;
@@ -132,15 +158,51 @@ export async function saveUserDeviceTelemetry(
   }
 
   // Fallback ke tabel logs dengan upsert per user_id agar tidak menumpuk baris
+  // Jika latitude null dan bukan denied/mock, baca record lama di DB agar koordinat sebelumnya tidak tertimpa null.
+  let finalFallbackItem = mergedItem;
+  if (
+    finalFallbackItem.latitude === null &&
+    finalFallbackItem.longitude === null &&
+    finalFallbackItem.location_permission !== 'denied' &&
+    !finalFallbackItem.is_mock_location
+  ) {
+    try {
+      const { data: existingLog } = await supabaseAdmin
+        .from('logs')
+        .select('details')
+        .eq('log_id', `${TELEMETRY_LOG_PREFIX}${uid}`)
+        .maybeSingle();
+      const rawOld = String(existingLog?.details || '');
+      if (rawOld.startsWith(TELEMETRY_DETAILS_PREFIX)) {
+        const oldParsed = JSON.parse(rawOld.slice(TELEMETRY_DETAILS_PREFIX.length)) as StoredDeviceTelemetry;
+        if (oldParsed?.latitude !== null && oldParsed?.longitude !== null) {
+          finalFallbackItem = {
+            ...finalFallbackItem,
+            latitude: oldParsed.latitude,
+            longitude: oldParsed.longitude,
+            accuracy_meters: oldParsed.accuracy_meters,
+            distance_meters: oldParsed.distance_meters,
+            location_permission: oldParsed.location_permission,
+            geofence_status: oldParsed.geofence_status,
+            address_text: oldParsed.address_text || finalFallbackItem.address_text,
+          };
+          memoryTelemetryCache.set(uid, finalFallbackItem);
+        }
+      }
+    } catch {
+      // Abaikan
+    }
+  }
+
   try {
     await supabaseAdmin.from('logs').upsert(
       {
         log_id: `${TELEMETRY_LOG_PREFIX}${uid}`,
         user_id: uid,
-        exam_id: item.exam_id || 'GLOBAL',
+        exam_id: finalFallbackItem.exam_id || 'GLOBAL',
         violation_count: 0,
-        details: `${TELEMETRY_DETAILS_PREFIX}${JSON.stringify(item)}`,
-        created_at: item.updated_at,
+        details: `${TELEMETRY_DETAILS_PREFIX}${JSON.stringify(finalFallbackItem)}`,
+        created_at: finalFallbackItem.updated_at,
       },
       { onConflict: 'log_id' }
     );

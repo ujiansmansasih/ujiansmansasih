@@ -57,17 +57,18 @@ function readNativeBridge(): NativeBridgeInfo | null {
   }
 }
 
-async function collectClientHints(nativeInfo: NativeBridgeInfo | null): Promise<ClientHintsInput> {
+export async function collectClientHintsForClient(nativeInfo?: NativeBridgeInfo | null): Promise<ClientHintsInput> {
+  const resolvedNative = nativeInfo !== undefined ? nativeInfo : readNativeBridge();
   if (typeof window === 'undefined') return {};
   const nav = window.navigator as NavigatorWithUAData;
   const isStandalone = Boolean(
     window.matchMedia?.('(display-mode: standalone)')?.matches || nav.standalone === true
   );
 
-  let model = nativeInfo?.model || '';
+  let model = resolvedNative?.model || '';
   let platform = nav.userAgentData?.platform || '';
-  let platformVersion = nativeInfo?.osVersion || '';
-  const brand = nativeInfo?.brand || '';
+  let platformVersion = resolvedNative?.osVersion || '';
+  const brand = resolvedNative?.brand || '';
   const mobile = typeof nav.userAgentData?.mobile === 'boolean' ? nav.userAgentData.mobile : null;
 
   if (!model && nav.userAgentData?.getHighEntropyValues) {
@@ -95,26 +96,34 @@ async function collectClientHints(nativeInfo: NativeBridgeInfo | null): Promise<
   };
 }
 
-async function collectGpsLocation(nativeInfo: NativeBridgeInfo | null): Promise<{
+function requestSinglePosition(options: PositionOptions): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+  });
+}
+
+export async function collectGpsLocationForClient(nativeInfo?: NativeBridgeInfo | null): Promise<{
   latitude: number | null;
   longitude: number | null;
   accuracyMeters: number | null;
   isMockLocation: boolean;
   permissionStatus: LocationPermissionState;
+  errorDetail?: string;
 }> {
-  const isMockLocation = Boolean(nativeInfo?.isMockLocation);
+  const resolvedNative = nativeInfo !== undefined ? nativeInfo : readNativeBridge();
+  const isMockLocation = Boolean(resolvedNative?.isMockLocation);
 
   if (typeof window === 'undefined' || !('geolocation' in navigator)) {
     if (
-      nativeInfo &&
-      Number.isFinite(Number(nativeInfo.latitude)) &&
-      Number.isFinite(Number(nativeInfo.longitude))
+      resolvedNative &&
+      Number.isFinite(Number(resolvedNative.latitude)) &&
+      Number.isFinite(Number(resolvedNative.longitude))
     ) {
       return {
-        latitude: Number(nativeInfo.latitude),
-        longitude: Number(nativeInfo.longitude),
-        accuracyMeters: Number.isFinite(Number(nativeInfo.accuracyMeters))
-          ? Number(nativeInfo.accuracyMeters)
+        latitude: Number(resolvedNative.latitude),
+        longitude: Number(resolvedNative.longitude),
+        accuracyMeters: Number.isFinite(Number(resolvedNative.accuracyMeters))
+          ? Math.round(Number(resolvedNative.accuracyMeters))
           : null,
         isMockLocation,
         permissionStatus: 'granted',
@@ -126,74 +135,80 @@ async function collectGpsLocation(nativeInfo: NativeBridgeInfo | null): Promise<
       accuracyMeters: null,
       isMockLocation,
       permissionStatus: 'unavailable',
+      errorDetail: 'Browser/perangkat tidak mendukung Geolocation API.',
     };
   }
 
-  return new Promise((resolve) => {
-    let settled = false;
-    const finishWithNativeFallback = (permissionStatus: LocationPermissionState) => {
-      if (settled) return;
-      settled = true;
-      if (
-        nativeInfo &&
-        Number.isFinite(Number(nativeInfo.latitude)) &&
-        Number.isFinite(Number(nativeInfo.longitude))
-      ) {
-        resolve({
-          latitude: Number(nativeInfo.latitude),
-          longitude: Number(nativeInfo.longitude),
-          accuracyMeters: Number.isFinite(Number(nativeInfo.accuracyMeters))
-            ? Number(nativeInfo.accuracyMeters)
-            : null,
-          isMockLocation,
-          permissionStatus: 'granted',
-        });
-        return;
-      }
-      resolve({
+  // Tahap 1: High-accuracy (GPS HP). Jika timeout / unavailable (sering terjadi di laptop atau di dalam ruangan),
+  // lanjut otomatis ke Tahap 2 (Wi-Fi / OS Location Service dengan enableHighAccuracy: false).
+  try {
+    const pos = await requestSinglePosition({
+      enableHighAccuracy: true,
+      timeout: 6500,
+      maximumAge: 60_000,
+    });
+    return {
+      latitude: pos.coords.latitude,
+      longitude: pos.coords.longitude,
+      accuracyMeters: Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null,
+      isMockLocation,
+      permissionStatus: 'granted',
+    };
+  } catch (err1) {
+    const geoErr1 = err1 as GeolocationPositionError | undefined;
+    if (geoErr1?.code === 1) {
+      return {
         latitude: null,
         longitude: null,
         accuracyMeters: null,
         isMockLocation,
-        permissionStatus,
-      });
-    };
-
-    const timeoutGuard = window.setTimeout(() => {
-      finishWithNativeFallback('unavailable');
-    }, 9500);
+        permissionStatus: 'denied',
+        errorDetail: 'Izin lokasi ditolak oleh pengguna di browser.',
+      };
+    }
 
     try {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          window.clearTimeout(timeoutGuard);
-          if (settled) return;
-          settled = true;
-          resolve({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracyMeters: Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null,
-            isMockLocation,
-            permissionStatus: 'granted',
-          });
-        },
-        (err) => {
-          window.clearTimeout(timeoutGuard);
-          const perm: LocationPermissionState =
-            err?.code === 1 ? 'denied' : 'unavailable';
-          finishWithNativeFallback(perm);
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 8500,
-          maximumAge: 45_000,
-        }
-      );
-    } catch {
-      window.clearTimeout(timeoutGuard);
-      finishWithNativeFallback('unavailable');
+      const pos2 = await requestSinglePosition({
+        enableHighAccuracy: false,
+        timeout: 10_000,
+        maximumAge: 300_000,
+      });
+      return {
+        latitude: pos2.coords.latitude,
+        longitude: pos2.coords.longitude,
+        accuracyMeters: Number.isFinite(pos2.coords.accuracy) ? Math.round(pos2.coords.accuracy) : null,
+        isMockLocation,
+        permissionStatus: 'granted',
+      };
+    } catch (err2) {
+      const geoErr2 = err2 as GeolocationPositionError | undefined;
+      const perm: LocationPermissionState = geoErr2?.code === 1 ? 'denied' : 'unavailable';
+      if (
+        perm !== 'denied' &&
+        resolvedNative &&
+        Number.isFinite(Number(resolvedNative.latitude)) &&
+        Number.isFinite(Number(resolvedNative.longitude))
+      ) {
+        return {
+          latitude: Number(resolvedNative.latitude),
+          longitude: Number(resolvedNative.longitude),
+          accuracyMeters: Number.isFinite(Number(resolvedNative.accuracyMeters))
+            ? Math.round(Number(resolvedNative.accuracyMeters))
+            : null,
+          isMockLocation,
+          permissionStatus: 'granted',
+        };
+      }
+      return {
+        latitude: null,
+        longitude: null,
+        accuracyMeters: null,
+        isMockLocation,
+        permissionStatus: perm,
+        errorDetail: geoErr2?.message || geoErr1?.message || 'Lokasi perangkat belum dapat diambil.',
+      };
     }
-  });
+  }
 }
 
 export default function DeviceTelemetryReporter({
@@ -222,8 +237,8 @@ export default function DeviceTelemetryReporter({
       try {
         const nativeInfo = readNativeBridge();
         const [hints, location] = await Promise.all([
-          collectClientHints(nativeInfo),
-          collectGpsLocation(nativeInfo),
+          collectClientHintsForClient(nativeInfo),
+          collectGpsLocationForClient(nativeInfo),
         ]);
 
         const res = await fetch('/api/telemetry/report', {
@@ -269,8 +284,31 @@ export default function DeviceTelemetryReporter({
       }
     }, 120_000);
 
+    const handleNativeRefresh = () => {
+      void sendTelemetry(true);
+    };
+    window.addEventListener('simutu-refresh-telemetry', handleNativeRefresh);
+
+    let permissionStatusObj: PermissionStatus | null = null;
+    const handlePermChange = () => {
+      if (permissionStatusObj?.state === 'granted') {
+        void sendTelemetry(true);
+      }
+    };
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((status) => {
+          permissionStatusObj = status;
+          status.addEventListener('change', handlePermChange);
+        })
+        .catch(() => {});
+    }
+
     return () => {
       window.clearInterval(intervalId);
+      window.removeEventListener('simutu-refresh-telemetry', handleNativeRefresh);
+      permissionStatusObj?.removeEventListener('change', handlePermChange);
     };
   }, [userId, token, sendTelemetry, refreshSignal]);
 

@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { createAuthHeaders, isAdminOrKepsekRole } from '@/lib/role-access';
 import { formatDistanceLabel } from '@/lib/device-telemetry';
+import {
+  collectClientHintsForClient,
+  collectGpsLocationForClient,
+} from '@/components/device-telemetry-reporter';
 
 interface LocationMonitorItem {
   user_id: string;
@@ -112,6 +116,13 @@ function getGeofenceBadge(item: LocationMonitorItem): {
       icon: 'fa-location-slash',
     };
   }
+  if (item.geofence_status === 'unavailable') {
+    return {
+      label: 'GPS Perangkat Mati / Timeout',
+      cls: 'bg-amber-50 text-amber-800 border-amber-200',
+      icon: 'fa-location-crosshairs',
+    };
+  }
   if (item.latitude !== null && item.longitude !== null) {
     return {
       label: 'GPS Terdeteksi (Radius Belum Diatur)',
@@ -165,6 +176,8 @@ export default function PantauanLokasiPage() {
   const [deviceFilter, setDeviceFilter] = useState('');
   const [search, setSearch] = useState('');
   const [selectedUser, setSelectedUser] = useState<LocationMonitorItem | null>(null);
+  const [testingGps, setTestingGps] = useState(false);
+  const [gpsFeedback, setGpsFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
     try {
@@ -176,6 +189,48 @@ export default function PantauanLokasiPage() {
   }, []);
 
   const canAccess = isAdminOrKepsekRole(session?.role);
+
+  const testMyGpsNow = useCallback(async () => {
+    if (!session?.userID || !session?.token) return;
+    setTestingGps(true);
+    setGpsFeedback(null);
+    try {
+      const [hints, loc] = await Promise.all([
+        collectClientHintsForClient(),
+        collectGpsLocationForClient(),
+      ]);
+      await fetch('/api/telemetry/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          path: '/dashboard/pantauan-lokasi',
+          force: true,
+          hints,
+          location: loc,
+        }),
+      });
+      if (loc.latitude !== null && loc.longitude !== null) {
+        setGpsFeedback({
+          type: 'ok',
+          text: `GPS perangkat ini berhasil terbaca: ${loc.latitude.toFixed(6)}, ${loc.longitude.toFixed(6)} (±${loc.accuracyMeters ?? '-'} m).`,
+        });
+      } else {
+        setGpsFeedback({
+          type: 'err',
+          text:
+            loc.permissionStatus === 'denied'
+              ? 'Izin lokasi ditolak di browser. Klik ikon gembok/info di sebelah URL browser lalu izinkan Lokasi (Location).'
+              : `Lokasi GPS belum terbaca (${loc.errorDetail || 'timeout'}). Pastikan Layanan Lokasi (Location Services) di Windows/HP aktif.`,
+        });
+      }
+    } catch {
+      setGpsFeedback({ type: 'err', text: 'Gagal menguji lokasi perangkat.' });
+    } finally {
+      setTestingGps(false);
+    }
+  }, [session?.userID, session?.token]);
 
   const loadData = useCallback(
     async (silent = false) => {
@@ -313,6 +368,18 @@ export default function PantauanLokasiPage() {
           </label>
           <button
             type="button"
+            onClick={async () => {
+              await testMyGpsNow();
+              await loadData(true);
+            }}
+            disabled={testingGps}
+            className="h-8 px-3 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60"
+          >
+            <i className={`fas ${testingGps ? 'fa-circle-notch fa-spin' : 'fa-location-crosshairs'}`} />
+            <span>{testingGps ? 'Mendeteksi...' : 'Uji GPS Saya'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => void loadData(true)}
             disabled={refreshing}
             className="btn-primary h-8 px-3 text-xs flex items-center gap-1.5 disabled:opacity-60"
@@ -322,6 +389,21 @@ export default function PantauanLokasiPage() {
           </button>
         </div>
       </div>
+
+      {gpsFeedback && (
+        <div
+          className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
+            gpsFeedback.type === 'ok'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <span>{gpsFeedback.text}</span>
+          <button type="button" onClick={() => setGpsFeedback(null)} className="opacity-70 hover:opacity-100">
+            <i className="fas fa-times" />
+          </button>
+        </div>
+      )}
 
       {/* Info Status Geofence */}
       {schoolConfig && (

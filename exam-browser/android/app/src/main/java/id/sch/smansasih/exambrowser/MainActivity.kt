@@ -9,12 +9,14 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
@@ -52,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var lockOverlay: LinearLayout
     private lateinit var prefs: SharedPreferences
     private var latestVisitedUrl: String = ""
+    private var latestNativeLocation: Location? = null
 
     private val allowedHost: String by lazy {
         normalizeHost(Uri.parse(ExamConfig.EXAM_URL).host)
@@ -465,6 +468,73 @@ class MainActivity : AppCompatActivity() {
                 ),
                 REQ_LOCATION_PERMISSION
             )
+        } else {
+            requestFreshNativeLocation()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_LOCATION_PERMISSION) {
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            if (granted) {
+                requestFreshNativeLocation()
+                notifyWebViewTelemetryRefresh()
+            }
+        }
+    }
+
+    private fun notifyWebViewTelemetryRefresh() {
+        webView.post {
+            try {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('simutu-refresh-telemetry'));",
+                    null
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestFreshNativeLocation() {
+        try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+            val providers = listOfNotNull(
+                if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) LocationManager.GPS_PROVIDER else null,
+                if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) LocationManager.NETWORK_PROVIDER else null
+            )
+            for (provider in providers) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    lm.getCurrentLocation(provider, null, mainExecutor) { loc ->
+                        if (loc != null) {
+                            latestNativeLocation = loc
+                            notifyWebViewTelemetryRefresh()
+                        }
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    lm.requestSingleUpdate(
+                        provider,
+                        object : LocationListener {
+                            override fun onLocationChanged(location: Location) {
+                                latestNativeLocation = location
+                                notifyWebViewTelemetryRefresh()
+                            }
+                            @Deprecated("Deprecated in Java")
+                            override fun onStatusChanged(p: String?, status: Int, extras: Bundle?) {}
+                            override fun onProviderEnabled(p: String) {}
+                            override fun onProviderDisabled(p: String) {}
+                        },
+                        Looper.getMainLooper()
+                    )
+                }
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -481,13 +551,13 @@ class MainActivity : AppCompatActivity() {
         if (!fineGranted && !coarseGranted) return null
 
         return try {
-            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return latestNativeLocation
             val providers = listOfNotNull(
                 LocationManager.GPS_PROVIDER,
                 LocationManager.NETWORK_PROVIDER,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else null
             )
-            var best: Location? = null
+            var best: Location? = latestNativeLocation
             for (provider in providers) {
                 val loc = try {
                     lm.getLastKnownLocation(provider)
@@ -500,7 +570,7 @@ class MainActivity : AppCompatActivity() {
             }
             best
         } catch (_: Exception) {
-            null
+            latestNativeLocation
         }
     }
 
