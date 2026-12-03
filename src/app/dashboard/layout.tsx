@@ -46,6 +46,7 @@ const menuAdmin = [
   { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
+  { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian' },
   { href: '/dashboard/ujian-susulan', icon: 'fa-user-clock', label: 'Ujian Susulan' },
   { href: '/dashboard/remidi-ujian', icon: 'fa-redo-alt', label: 'Remidi Ujian' },
   { href: '/dashboard/config', icon: 'fa-cog', label: 'Pengaturan' },
@@ -70,6 +71,7 @@ const menuKepalaSekolah = [
   { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Ujian' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
+  { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian' },
 ];
 const GURU_BLOCKED_PATH_PREFIXES = [
   '/dashboard/exams',
@@ -79,6 +81,7 @@ const GURU_BLOCKED_PATH_PREFIXES = [
   '/dashboard/pengguna-online',
   '/dashboard/ujian-susulan',
   '/dashboard/remidi-ujian',
+  '/dashboard/analisis-ujian',
   '/dashboard/config',
 ];
 const KEPALA_SEKOLAH_BLOCKED_PATH_PREFIXES = [
@@ -87,6 +90,7 @@ const KEPALA_SEKOLAH_BLOCKED_PATH_PREFIXES = [
   '/dashboard/kartu-ujian',
   '/dashboard/ujian-susulan',
   '/dashboard/remidi-ujian',
+  '/dashboard/analisis-ujian',
   '/dashboard/config',
 ];
 
