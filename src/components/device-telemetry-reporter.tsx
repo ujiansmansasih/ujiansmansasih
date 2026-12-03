@@ -157,13 +157,35 @@ export async function collectGpsLocationForClient(nativeInfo?: NativeBridgeInfo 
   } catch (err1) {
     const geoErr1 = err1 as GeolocationPositionError | undefined;
     if (geoErr1?.code === 1) {
+      if (
+        resolvedNative &&
+        Number.isFinite(Number(resolvedNative.latitude)) &&
+        Number.isFinite(Number(resolvedNative.longitude))
+      ) {
+        return {
+          latitude: Number(resolvedNative.latitude),
+          longitude: Number(resolvedNative.longitude),
+          accuracyMeters: Number.isFinite(Number(resolvedNative.accuracyMeters))
+            ? Math.round(Number(resolvedNative.accuracyMeters))
+            : null,
+          isMockLocation,
+          permissionStatus: 'granted',
+        };
+      }
+      const rawMsg = String(geoErr1.message || '').trim();
+      let errorDetail = 'Izin lokasi ditolak di browser. Klik ikon info/gembok di sebelah URL lalu izinkan Lokasi.';
+      if (/permissions policy/i.test(rawMsg)) {
+        errorDetail = 'Header Permissions-Policy server memblokir geolocation.';
+      } else if (/secure origin|https/i.test(rawMsg)) {
+        errorDetail = 'Browser mewajibkan HTTPS (atau localhost) untuk membaca GPS.';
+      }
       return {
         latitude: null,
         longitude: null,
         accuracyMeters: null,
         isMockLocation,
         permissionStatus: 'denied',
-        errorDetail: 'Izin lokasi ditolak oleh pengguna di browser.',
+        errorDetail,
       };
     }
 

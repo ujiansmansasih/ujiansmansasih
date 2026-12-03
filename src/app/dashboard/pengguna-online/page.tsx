@@ -383,7 +383,8 @@ export default function PenggunaOnlinePage() {
           type: 'err',
           text:
             loc.permissionStatus === 'denied'
-              ? 'Izin lokasi ditolak di browser. Klik ikon info/gembok di sebelah URL browser lalu izinkan Lokasi (Location).'
+              ? loc.errorDetail ||
+                'Izin lokasi ditolak di browser. Klik ikon info/gembok di sebelah URL browser lalu izinkan Lokasi (Location).'
               : `Lokasi GPS belum terbaca (${loc.errorDetail || 'timeout'}). Pastikan Layanan Lokasi (Location Services) di Windows/HP aktif.`,
         });
       }
