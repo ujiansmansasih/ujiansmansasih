@@ -10,9 +10,9 @@ on:
       user_agent_token:
         description: 'Token Exam Browser (harus sama dengan Config Admin)'
         required: true
-        default: 'SIMUTU-ExamBrowser'
+        default: 'SMANSASIH-ExamBrowser'
       exit_pin:
-        description: 'PIN Pengawas untuk keluar aplikasi'
+        description: '200910'
         required: true
         default: '123456'
 
@@ -55,7 +55,7 @@ jobs:
           object ExamConfig {
               const val EXAM_URL = "${{ inputs.exam_url }}"
               const val USER_AGENT_TOKEN = "${{ inputs.user_agent_token }}"
-              const val EXAM_BROWSER_HEADER = "x-simutu-exam-browser"
+              const val EXAM_BROWSER_HEADER = "x-smansasih-exam-browser"
               const val EXIT_PIN = "${{ inputs.exit_pin }}"
               const val ENABLE_SCREEN_PINNING = true
           }
@@ -68,6 +68,6 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SIMUTU-ExamBrowser-Android
+          name: smansasih-ExamBrowser-Android
           path: exam-browser/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
