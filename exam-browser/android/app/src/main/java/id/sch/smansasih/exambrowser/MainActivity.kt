@@ -3,10 +3,15 @@ package id.sch.smansasih.exambrowser
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Color
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -34,6 +39,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var errorContainer: LinearLayout
     private lateinit var errorText: TextView
+    private lateinit var lockOverlay: LinearLayout
+    private lateinit var prefs: SharedPreferences
 
     private val allowedHost: String by lazy {
         normalizeHost(Uri.parse(ExamConfig.EXAM_URL).host)
@@ -43,9 +50,31 @@ class MainActivity : AppCompatActivity() {
         return rawHost.orEmpty().trim().lowercase().removePrefix("www.")
     }
 
+    private fun isExamPageActive(): Boolean {
+        val currentUrl = webView.url ?: return false
+        val path = Uri.parse(currentUrl).path.orEmpty().lowercase()
+        return path == "/exam" || path == "/exam/"
+    }
+
+    private fun isLockTaskActive(): Boolean {
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+            } else {
+                @Suppress("DEPRECATION")
+                am.isInLockTaskMode
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        prefs = getSharedPreferences("simutu_exam_prefs", Context.MODE_PRIVATE)
 
         // 1. Blokir screenshot, screen recording, dan tampilan pratinjau di Recent Apps
         window.setFlags(
@@ -61,6 +90,7 @@ class MainActivity : AppCompatActivity() {
 
         webView = WebView(this)
         errorContainer = buildErrorView()
+        lockOverlay = buildProctorLockOverlay()
 
         root.addView(
             webView,
@@ -70,6 +100,7 @@ class MainActivity : AppCompatActivity() {
             )
         )
         root.addView(errorContainer)
+        root.addView(lockOverlay)
         setContentView(root)
 
         configureWebView()
@@ -79,18 +110,53 @@ class MainActivity : AppCompatActivity() {
             tryStartLockTask()
         }
 
+        if (prefs.getBoolean(KEY_LOCKED_BY_LEAVE, false)) {
+            showProctorLockOverlay()
+        }
+
         loadExamHome()
     }
 
     override fun onResume() {
         super.onResume()
         applyImmersiveFullscreen()
+        if (prefs.getBoolean(KEY_LOCKED_BY_LEAVE, false)) {
+            showProctorLockOverlay()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyImmersiveFullscreen()
+        }
+    }
+
+    /**
+     * Terpanggil seketika saat siswa menekan tombol Home, menggeser ke atas 2x (Recent Apps),
+     * atau berpindah aplikasi selama halaman ujian (/exam) aktif.
+     */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (isExamPageActive()) {
+            prefs.edit().putBoolean(KEY_LOCKED_BY_LEAVE, true).apply()
+            playWarningBeep()
+            try {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('simutu-native-leave'));",
+                    null
+                )
+            } catch (_: Exception) {
+            }
+            showProctorLockOverlay()
+        }
+    }
+
+    private fun playWarningBeep() {
+        try {
+            val tg = ToneGenerator(AudioManager.STREAM_ALARM, 90)
+            tg.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600)
+        } catch (_: Exception) {
         }
     }
 
@@ -104,19 +170,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun tryStartLockTask() {
         try {
-            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
-                    startLockTask()
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                if (!am.isInLockTaskMode) {
-                    startLockTask()
-                }
+            if (!isLockTaskActive()) {
+                startLockTask()
             }
         } catch (_: Exception) {
-            // Abaikan jika perangkat menolak pinning otomatis
+            // Abaikan jika perangkat menolak pinning otomatis (misal App Pinning belum aktif di Setelan HP)
         }
     }
 
@@ -152,8 +210,6 @@ class MainActivity : AppCompatActivity() {
                 val targetUri = request?.url ?: return true
                 val host = normalizeHost(targetUri.host)
                 if (allowedHost.isNotEmpty() && host == allowedHost) {
-                    // Kembalikan false agar WebView menangani navigasi internal & redirect secara native
-                    // (User-Agent sudah membawa token Exam Browser pada semua request).
                     return false
                 }
                 Toast.makeText(
@@ -164,10 +220,20 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
 
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (ExamConfig.ENABLE_SCREEN_PINNING && isExamPageActive() && !isLockTaskActive()) {
+                    tryStartLockTask()
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 errorContainer.visibility = View.GONE
                 webView.visibility = View.VISIBLE
+                if (ExamConfig.ENABLE_SCREEN_PINNING && isExamPageActive() && !isLockTaskActive()) {
+                    tryStartLockTask()
+                }
             }
 
             override fun onReceivedError(
@@ -197,14 +263,21 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun showProctorLockOverlay() {
+        lockOverlay.visibility = View.VISIBLE
+    }
+
     private fun promptExitWithProctorPin() {
         val input = EditText(this).apply {
             hint = "Masukkan PIN Pengawas"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Keluar dari Exam Browser?")
-            .setMessage("Siswa dilarang keluar selama ujian berlangsung. Masukkan PIN Pengawas untuk menutup aplikasi atau pilih Muat Ulang.")
+            .setMessage(
+                "Siswa dilarang keluar selama ujian berlangsung.\n\n" +
+                    "Tips: Aktifkan 'Sematkan Aplikasi / App Pinning' di Setelan Keamanan HP agar tombol geser atas/Home ikut terkunci."
+            )
             .setView(input)
             .setNegativeButton("Lanjutkan Ujian", null)
             .setNeutralButton("Muat Ulang") { _, _ ->
@@ -212,6 +285,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setPositiveButton("Keluar") { _, _ ->
                 if (input.text.toString().trim() == ExamConfig.EXIT_PIN) {
+                    prefs.edit().putBoolean(KEY_LOCKED_BY_LEAVE, false).apply()
                     try {
                         stopLockTask()
                     } catch (_: Exception) {
@@ -221,7 +295,84 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "PIN Pengawas salah.", Toast.LENGTH_SHORT).show()
                 }
             }
-            .show()
+            .create()
+        dialog.show()
+    }
+
+    private fun buildProctorLockOverlay(): LinearLayout {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#7F1D1D"))
+            setPadding(56, 56, 56, 56)
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+        }
+
+        val title = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            gravity = Gravity.CENTER
+            text = "PERINGATAN: KELUAR DARI EXAM BROWSER"
+        }
+
+        val desc = TextView(this).apply {
+            setTextColor(Color.parseColor("#FECACA"))
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, 20, 0, 32)
+            text = "Aplikasi mendeteksi Anda menggeser keluar / menutup paksa Exam Browser saat ujian berlangsung. Pelanggaran telah dicatat ke pengawas.\n\nMasukkan PIN Pengawas untuk membuka kembali layar ujian."
+        }
+
+        val pinInput = EditText(this).apply {
+            hint = "PIN Pengawas"
+            setHintTextColor(Color.parseColor("#FCA5A5"))
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#450A0A"))
+            setPadding(32, 24, 32, 24)
+            gravity = Gravity.CENTER
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+
+        val unlockBtn = Button(this).apply {
+            text = "Buka Kunci Ujian"
+            setOnClickListener {
+                if (pinInput.text.toString().trim() == ExamConfig.EXIT_PIN) {
+                    pinInput.setText("")
+                    prefs.edit().putBoolean(KEY_LOCKED_BY_LEAVE, false).apply()
+                    lockOverlay.visibility = View.GONE
+                    if (ExamConfig.ENABLE_SCREEN_PINNING) {
+                        tryStartLockTask()
+                    }
+                } else {
+                    playWarningBeep()
+                    Toast.makeText(this@MainActivity, "PIN Pengawas salah!", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        val pinSettingsBtn = Button(this).apply {
+            text = "Aktifkan Sematkan Aplikasi (Setelan HP)"
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Buka Setelan → Keamanan → Sematkan Aplikasi secara manual.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
+        layout.addView(title)
+        layout.addView(desc)
+        layout.addView(pinInput)
+        layout.addView(unlockBtn)
+        layout.addView(pinSettingsBtn)
+        return layout
     }
 
     private fun buildErrorView(): LinearLayout {
@@ -250,5 +401,9 @@ class MainActivity : AppCompatActivity() {
         layout.addView(retryBtn)
         layout.addView(exitBtn)
         return layout
+    }
+
+    companion object {
+        private const val KEY_LOCKED_BY_LEAVE = "locked_by_leave"
     }
 }

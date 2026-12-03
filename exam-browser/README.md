@@ -23,8 +23,12 @@ Cara termudah adalah menggunakan **GitHub Actions** yang sudah disediakan:
 ### Fitur Keamanan Android APK
 - `FLAG_SECURE`: memblokir screenshot, screen recording, dan menyembunyikan layar di *Recent Apps*.
 - Mode layar penuh (*Immersive Fullscreen*) & anti-*split-screen* (`resizeableActivity="false"`).
-- *Screen Pinning* (`startLockTask`) & keluar aplikasi terkunci dengan **PIN Pengawas**.
+- *Screen Pinning* (`startLockTask`) & keluar via tombol Back terkunci dengan **PIN Pengawas**.
+- **Deteksi Keluar/Geser Atas (`onUserLeaveHint`)**: jika siswa menggeser ke atas (Home/Recent Apps) atau menutup paksa APK saat berada di halaman `/exam`, pelanggaran langsung dikirim ke server, berbunyi peringatan, dan layar APK terkunci merah meminta **PIN Pengawas** meskipun aplikasi dibuka ulang.
 - Penguncian host URL (tautan ke situs luar otomatis diblokir).
+
+> **Catatan Penting tentang "Geser ke Atas / Tombol Home" di Android:**
+> Pada HP Android pribadi siswa (bukan perangkat sekolah yang di-MDM), izin sistem Android hanya mengunci tombol geser ke atas/Home jika fitur bawaan HP **Sematkan Aplikasi (*App Pinning*)** diaktifkan di **Setelan → Keamanan → Sematkan Aplikasi** (serta centang *Minta PIN sebelum melepas sematan*). Jika fitur tersebut belum aktif di HP siswa, pengaman lapis kedua (*Deteksi Keluar + Kunci PIN Pengawas*) akan tetap langsung mengunci APK dan mencatat pelanggaran ketika siswa menggeser keluar.
 
 ## 3. Aplikasi iOS / iPhone (`exam-browser/ios`)
 Karena kebijakan Apple, file `.apk` tidak dapat dijalankan di iPhone. Anda memiliki 2 pilihan tanpa App Store:

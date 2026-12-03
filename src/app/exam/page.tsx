@@ -1200,11 +1200,23 @@ export default function ExamPage() {
       void requestExamFullscreen();
     };
 
+    const handleNativeLeave = () => {
+      if (submittingRef.current || kickedOutRef.current || forceSubmitByViolationRef.current) return;
+      void reportViolation({
+        reasonKey: 'native-app-leave',
+        eventType: 'VIOLATION_TAB_SWITCH',
+        warningMessage: 'Anda terdeteksi keluar/menggeser aplikasi Exam Browser saat ujian berlangsung!',
+        detailMessage: 'Keluar dari aplikasi Exam Browser (Home / Recent Apps / Force Close).',
+        throttleMs: 5000,
+      });
+    };
+
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     window.addEventListener('pointerdown', handleFirstGestureFullscreen, { once: true });
+    window.addEventListener('simutu-native-leave', handleNativeLeave);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
@@ -1212,6 +1224,7 @@ export default function ExamPage() {
       window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       window.removeEventListener('pointerdown', handleFirstGestureFullscreen);
+      window.removeEventListener('simutu-native-leave', handleNativeLeave);
       if (hiddenTimer) clearTimeout(hiddenTimer);
       if (blurTimer) clearTimeout(blurTimer);
       if (fullscreenExitTimer) clearTimeout(fullscreenExitTimer);
