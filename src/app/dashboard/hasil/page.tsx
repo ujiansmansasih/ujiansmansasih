@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, Exam } from '@/types';
-import { getPredikat } from '@/lib/scoring';
+import { getEffectiveEssayMaxPoint, getPredikat } from '@/lib/scoring';
 import { formatDateTimeWib } from '@/lib/timezone';
 import {
   extractConfigMap,
@@ -490,11 +490,15 @@ ${htmlContent}
     const ansText = truncateText(String(rawAns), 82);
     const scoreKey = `__essay_score__${q.question_id}`;
     const manualScoreRaw = allAnswers[scoreKey];
-    const manualScore = Number(manualScoreRaw);
+    const hasManualScore =
+      manualScoreRaw !== undefined &&
+      manualScoreRaw !== null &&
+      String(manualScoreRaw).trim() !== '';
+    const manualScore = hasManualScore ? Number(manualScoreRaw) : NaN;
 
     let ok: boolean;
     if (Number.isFinite(manualScore)) {
-      ok = manualScore >= getEssayPassThreshold(q.point);
+      ok = manualScore >= getEssayPassThreshold(getEffectiveEssayMaxPoint(q.point));
     } else if (String(q.correct_answer || '').trim()) {
       ok = normalizeText(rawAns) === normalizeText(q.correct_answer);
     } else {
@@ -1240,6 +1244,7 @@ ${htmlParts.join('')}
 
                       <div className="space-y-3">
                         {esaiQuestions.map((q, idx) => {
+                          const effectiveMax = getEffectiveEssayMaxPoint(q.point);
                           const jawabanSiswa = answers[q.question_id];
                           const currentScore = essayScores[q.question_id];
                           const safeCurrentScore = Number.isFinite(currentScore) ? currentScore : undefined;
@@ -1251,7 +1256,9 @@ ${htmlParts.join('')}
                                     <span className="text-xs font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded">
                                       Esai #{idx + 1}
                                     </span>
-                                    <span className="text-xs text-slate-400">Maks. {q.point} poin</span>
+                                    <span className="text-xs text-slate-400">
+                                      Maks. {effectiveMax} poin{Number(q.point) <= 0 ? ' (bawaan)' : ''}
+                                    </span>
                                   </div>
                                   <p className="text-[13px] text-slate-700 font-medium question-content whitespace-pre-line"
                                     dangerouslySetInnerHTML={{ __html: q.content }} />
@@ -1262,11 +1269,11 @@ ${htmlParts.join('')}
                                     <input
                                       type="number"
                                       min={0}
-                                      max={q.point}
+                                      max={effectiveMax}
                                       value={safeCurrentScore ?? ''}
                                       onChange={e => {
                                         const val = parseFloat(e.target.value);
-                                        if (!isNaN(val) && val >= 0 && val <= q.point) {
+                                        if (!isNaN(val) && val >= 0 && val <= effectiveMax) {
                                           setEssayScores(prev => ({ ...prev, [q.question_id]: val }));
                                         } else if (e.target.value === '') {
                                           setEssayScores(prev => {
@@ -1280,12 +1287,12 @@ ${htmlParts.join('')}
                                       style={{ userSelect: 'text' } as React.CSSProperties}
                                       placeholder="0"
                                     />
-                                    <span className="text-xs text-slate-400">/ {q.point}</span>
+                                    <span className="text-xs text-slate-400">/ {effectiveMax}</span>
                                   </div>
                                   {safeCurrentScore !== undefined && (
                                     <div className="text-xs font-bold"
-                                      style={{ color: safeCurrentScore >= q.point * 0.7 ? '#16a34a' : safeCurrentScore >= q.point * 0.4 ? '#d97706' : '#dc2626' }}>
-                                      {Math.round((safeCurrentScore / q.point) * 100)}%
+                                      style={{ color: safeCurrentScore >= effectiveMax * 0.7 ? '#16a34a' : safeCurrentScore >= effectiveMax * 0.4 ? '#d97706' : '#dc2626' }}>
+                                      {Math.round((safeCurrentScore / effectiveMax) * 100)}%
                                     </div>
                                   )}
                                 </div>

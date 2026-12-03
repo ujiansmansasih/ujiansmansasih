@@ -5,53 +5,25 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/supabase-pagination';
 import { isViolationEvent, parseExamLog } from '@/lib/exam-log';
 import { DEFAULT_JENIS_UJIAN, getActiveJenisUjian } from '@/lib/jenis-ujian';
+import {
+  getScorePredikat,
+  roundTo,
+  type AnalisisTab,
+  type DurationAnalysisItem,
+  type ExamAnalysisResult,
+  type ScoreAnalysisItem,
+  type ScoreSummaryMetrics,
+  type ViolationAnalysisItem,
+} from '@/lib/exam-analysis-utils';
 
-export type AnalisisTab = 'pelanggaran' | 'durasi' | 'nilai';
-
-export interface ViolationAnalysisItem {
-  userId: string;
-  nama: string;
-  kelas: string;
-  totalPelanggaran: number;
-  jumlahKejadian: number;
-  jumlahUjianMelanggar: number;
-  tabSwitchCount: number;
-  otherViolationCount: number;
-}
-
-export interface DurationAnalysisItem {
-  userId: string;
-  nama: string;
-  kelas: string;
-  jumlahUjian: number;
-  avgDurationMinutes: number | null;
-  minDurationMinutes: number | null;
-  maxDurationMinutes: number | null;
-  avgDurationPct: number | null;
-}
-
-export interface ScoreAnalysisItem {
-  userId: string;
-  nama: string;
-  kelas: string;
-  jumlahUjian: number;
-  avgScore: number | null;
-  minScore: number | null;
-  maxScore: number | null;
-  predikat: string;
-}
-
-export interface ExamAnalysisResult {
-  activeJenisUjian: string;
-  selectedJenisUjian: string;
-  selectedSubject: string;
-  classes: string[];
-  subjects: string[];
-  jenisUjianList: string[];
-  pelanggaran: ViolationAnalysisItem[];
-  durasi: DurationAnalysisItem[];
-  nilai: ScoreAnalysisItem[];
-}
+export type {
+  AnalisisTab,
+  DurationAnalysisItem,
+  ExamAnalysisResult,
+  ScoreAnalysisItem,
+  ScoreSummaryMetrics,
+  ViolationAnalysisItem,
+};
 
 type ExamRow = {
   exam_id: string;
@@ -82,6 +54,8 @@ type LogRow = {
   details: string | null;
 };
 
+const IN_FILTER_EXAM_LIMIT = 200;
+
 function isLegacyViolationDetails(details: string | null): boolean {
   const lower = String(details || '').toLowerCase();
   return (
@@ -93,17 +67,24 @@ function isLegacyViolationDetails(details: string | null): boolean {
   );
 }
 
-function getPredikat(score: number | null): string {
-  if (score === null || !Number.isFinite(score)) return '-';
-  if (score >= 90) return 'A';
-  if (score >= 80) return 'B';
-  if (score >= 75) return 'C';
-  return 'D';
-}
-
-function roundTo(val: number, decimals: number): number {
-  const factor = Math.pow(10, decimals);
-  return Math.round(val * factor) / factor;
+function summarizeScores(scores: number[] | undefined): ScoreSummaryMetrics {
+  if (!scores || scores.length === 0) {
+    return {
+      jumlahUjian: 0,
+      avgScore: null,
+      minScore: null,
+      maxScore: null,
+      predikat: '-',
+    };
+  }
+  const avg = roundTo(scores.reduce((a, b) => a + b, 0) / scores.length, 2);
+  return {
+    jumlahUjian: scores.length,
+    avgScore: avg,
+    minScore: roundTo(Math.min(...scores), 2),
+    maxScore: roundTo(Math.max(...scores), 2),
+    predikat: getScorePredikat(avg),
+  };
 }
 
 export async function computeExamAnalysis(options?: {
@@ -150,28 +131,40 @@ export async function computeExamAnalysis(options?: {
   for (const e of filteredExams) {
     examMap.set(e.exam_id, e);
   }
+  const examIds = Array.from(examMap.keys());
 
   const classSet = new Set<string>();
   for (const s of students) {
     if (s.kelas && s.kelas !== '-') classSet.add(s.kelas);
   }
 
-  const [responsesRes, logsRes] = await Promise.all([
-    fetchAllRows<ResponseRow>((from, to) =>
-      supabaseAdmin
-        .from('responses')
-        .select('user_id, exam_id, score, start_time, submit_time, status')
-        .in('status', ['Completed', 'Curang'])
-        .range(from, to)
-    ),
-    fetchAllRows<LogRow>((from, to) =>
-      supabaseAdmin
-        .from('logs')
-        .select('user_id, exam_id, violation_count, details')
-        .gt('violation_count', 0)
-        .range(from, to)
-    ),
-  ]);
+  const [responsesRes, logsRes] = examIds.length === 0
+    ? [
+        { data: [] as ResponseRow[], error: null },
+        { data: [] as LogRow[], error: null },
+      ]
+    : await Promise.all([
+        fetchAllRows<ResponseRow>((from, to) => {
+          let q = supabaseAdmin
+            .from('responses')
+            .select('user_id, exam_id, score, start_time, submit_time, status')
+            .in('status', ['Completed', 'completed', 'Selesai', 'selesai', 'Curang', 'curang']);
+          if (examIds.length <= IN_FILTER_EXAM_LIMIT) {
+            q = q.in('exam_id', examIds);
+          }
+          return q.order('response_id', { ascending: true }).range(from, to);
+        }),
+        fetchAllRows<LogRow>((from, to) => {
+          let q = supabaseAdmin
+            .from('logs')
+            .select('user_id, exam_id, violation_count, details')
+            .gt('violation_count', 0);
+          if (examIds.length <= IN_FILTER_EXAM_LIMIT) {
+            q = q.in('exam_id', examIds);
+          }
+          return q.order('log_id', { ascending: true }).range(from, to);
+        }),
+      ]);
 
   if (responsesRes.error) throw responsesRes.error;
   if (logsRes.error) throw logsRes.error;
@@ -224,17 +217,31 @@ export async function computeExamAnalysis(options?: {
 
   // Agregasi durasi & nilai per siswa
   const scoreAgg = new Map<string, number[]>();
+  const completedScoreAgg = new Map<string, number[]>();
+  const curangCountAgg = new Map<string, number>();
   const durationAgg = new Map<string, { minutes: number[]; pcts: number[] }>();
 
   for (const r of responsesRes.data) {
     const exam = examMap.get(r.exam_id);
     if (!exam) continue;
 
+    const statusNorm = String(r.status || '').trim().toLowerCase();
+    const isCurang = statusNorm === 'curang';
+    if (isCurang) {
+      curangCountAgg.set(r.user_id, (curangCountAgg.get(r.user_id) || 0) + 1);
+    }
+
     const scoreNum = Number(r.score);
     if (r.score !== null && Number.isFinite(scoreNum)) {
       const list = scoreAgg.get(r.user_id) || [];
       list.push(scoreNum);
       scoreAgg.set(r.user_id, list);
+
+      if (!isCurang) {
+        const completedList = completedScoreAgg.get(r.user_id) || [];
+        completedList.push(scoreNum);
+        completedScoreAgg.set(r.user_id, completedList);
+      }
     }
 
     if (r.start_time && r.submit_time) {
@@ -303,29 +310,15 @@ export async function computeExamAnalysis(options?: {
   });
 
   const nilai: ScoreAnalysisItem[] = students.map((s) => {
-    const scores = scoreAgg.get(s.user_id);
-    if (!scores || scores.length === 0) {
-      return {
-        userId: s.user_id,
-        nama: s.nama,
-        kelas: s.kelas,
-        jumlahUjian: 0,
-        avgScore: null,
-        minScore: null,
-        maxScore: null,
-        predikat: '-',
-      };
-    }
-    const avg = roundTo(scores.reduce((a, b) => a + b, 0) / scores.length, 2);
+    const allSummary = summarizeScores(scoreAgg.get(s.user_id));
+    const completedSummary = summarizeScores(completedScoreAgg.get(s.user_id));
     return {
       userId: s.user_id,
       nama: s.nama,
       kelas: s.kelas,
-      jumlahUjian: scores.length,
-      avgScore: avg,
-      minScore: roundTo(Math.min(...scores), 2),
-      maxScore: roundTo(Math.max(...scores), 2),
-      predikat: getPredikat(avg),
+      ...allSummary,
+      curangCount: curangCountAgg.get(s.user_id) || 0,
+      completedOnly: completedSummary,
     };
   });
 

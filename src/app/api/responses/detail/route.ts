@@ -1,7 +1,8 @@
 // src/app/api/responses/detail/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { calculateScore, normalizeQuestionType } from '@/lib/scoring';
+import { calculateScoreWithManualEssays, normalizeQuestionType } from '@/lib/scoring';
+import type { Question } from '@/types';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 
@@ -98,38 +99,32 @@ export async function PATCH(request: NextRequest) {
     const currentAnswers = (response.answers_json as Record<string, unknown>) || {};
     const updatedAnswers = { ...currentAnswers };
 
-    // Simpan nilai esai di answers_json dengan prefix __essay_score__
-    for (const [qid, val] of Object.entries(essayScores)) {
-      const score = parseFloat(String(val));
-      if (!isNaN(score) && score >= 0) {
-        updatedAnswers[`__essay_score__${qid}`] = score;
+    const essayQuestionIds = new Set(
+      questions
+        .filter((q) => normalizeQuestionType(q.type) === 'ESAI')
+        .map((q) => String(q.question_id))
+    );
+
+    // Sinkronkan nilai esai di answers_json (hapus skor lama jika input dikosongkan)
+    const essayScoreRecord = essayScores as Record<string, unknown>;
+    for (const qid of essayQuestionIds) {
+      const rawVal = essayScoreRecord[qid];
+      if (rawVal === undefined || rawVal === null || String(rawVal).trim() === '') {
+        delete updatedAnswers[`__essay_score__${qid}`];
+        continue;
+      }
+      const parsed = parseFloat(String(rawVal));
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        updatedAnswers[`__essay_score__${qid}`] = parsed;
       }
     }
 
-    // Hitung ulang score total (otomatis + esai manual)
-    const { maxPoints: nonEsaiMax, totalPoints: autoRawPoints } = calculateScore(questions as never[], currentAnswers);
-
-    // Hitung total poin esai yang dinilai manual
-    let esaiManualPoin = 0;
-    let esaiMaxPoin = 0;
-    for (const q of questions) {
-      if (normalizeQuestionType(q.type) === 'ESAI') {
-        const essayPoint = Number(q.point) > 0 ? Number(q.point) : 10;
-        esaiMaxPoin += essayPoint;
-        const manualVal = updatedAnswers[`__essay_score__${q.question_id}`];
-        if (manualVal !== undefined) {
-          const parsedVal = parseFloat(String(manualVal));
-          if (Number.isFinite(parsedVal) && parsedVal >= 0) {
-            esaiManualPoin += Math.min(essayPoint, parsedVal);
-          }
-        }
-      }
-    }
-
-    const totalMaxPoints = nonEsaiMax + esaiMaxPoin;
-    const finalScore = totalMaxPoints > 0
-      ? Math.min(100, Math.round(((autoRawPoints + esaiManualPoin) / totalMaxPoints) * 100))
-      : 0;
+    // Hitung ulang score total (otomatis + esai manual); fallback maks 10 poin per esai bila point=0
+    const {
+      score: finalScore,
+      esaiManualPoin,
+      nonEsaiMax,
+    } = calculateScoreWithManualEssays(questions as unknown as Question[], updatedAnswers);
 
     // Update ke database
     const { error } = await supabaseAdmin

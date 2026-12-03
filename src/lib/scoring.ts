@@ -308,6 +308,13 @@ export function normalizeQuestionType(rawType: unknown): 'PG' | 'PG_KOMPLEKS' | 
   return 'PG';
 }
 
+export const DEFAULT_ESSAY_MAX_POINT = 10;
+
+export function getEffectiveEssayMaxPoint(rawPoint: unknown): number {
+  const num = Number(rawPoint);
+  return Number.isFinite(num) && num > 0 ? num : DEFAULT_ESSAY_MAX_POINT;
+}
+
 export function evaluateQuestionScore(
   q: Question,
   userAns: unknown,
@@ -322,8 +329,8 @@ export function evaluateQuestionScore(
       ? Number(manualRaw)
       : NaN;
 
-    if (Number.isFinite(manualScore) && manualScore >= 0 && Number(q.point) > 0) {
-      const essayMax = Number(q.point);
+    if (Number.isFinite(manualScore) && manualScore >= 0) {
+      const essayMax = getEffectiveEssayMaxPoint(q.point);
       const earned = Math.min(essayMax, Math.max(0, manualScore));
       const ratio = earned / essayMax;
       return {
@@ -579,6 +586,61 @@ export function calculateScore(
 
   const score = maxPoints > 0 ? Math.round((totalPoints / maxPoints) * 100) : 0;
   return { score, maxPoints, totalPoints };
+}
+
+/**
+ * Menghitung skor gabungan soal non-Esai otomatis + soal Esai yang dinilai manual guru.
+ * Jika belum ada satu pun soal Esai yang memiliki nilai manual (`__essay_score__`),
+ * pembagi hanya memakai total poin non-Esai agar nilai akhir tidak terpotong.
+ */
+export function calculateScoreWithManualEssays(
+  questions: Question[],
+  answers: Record<string, unknown>
+): {
+  score: number;
+  nonEsaiMax: number;
+  autoRawPoints: number;
+  esaiManualPoin: number;
+  esaiMaxPoin: number;
+  hasScoredEssay: boolean;
+} {
+  const { maxPoints: nonEsaiMax, totalPoints: autoRawPoints } = calculateScore(questions, answers);
+
+  let esaiManualPoin = 0;
+  let esaiMaxPoin = 0;
+  let hasScoredEssay = false;
+
+  for (const q of questions) {
+    if (normalizeQuestionType(q.type) !== 'ESAI') continue;
+    const essayPoint = getEffectiveEssayMaxPoint(q.point);
+    esaiMaxPoin += essayPoint;
+    const manualRaw = answers[`__essay_score__${q.question_id}`];
+    if (manualRaw !== undefined && manualRaw !== null && String(manualRaw).trim() !== '') {
+      const parsedVal = parseFloat(String(manualRaw));
+      if (Number.isFinite(parsedVal) && parsedVal >= 0) {
+        hasScoredEssay = true;
+        esaiManualPoin += Math.min(essayPoint, parsedVal);
+      }
+    }
+  }
+
+  const totalMaxPoints = nonEsaiMax + (hasScoredEssay ? esaiMaxPoin : 0);
+  const score =
+    totalMaxPoints > 0
+      ? Math.min(
+          100,
+          Math.round(((autoRawPoints + (hasScoredEssay ? esaiManualPoin : 0)) / totalMaxPoints) * 100)
+        )
+      : 0;
+
+  return {
+    score,
+    nonEsaiMax,
+    autoRawPoints,
+    esaiManualPoin,
+    esaiMaxPoin: hasScoredEssay ? esaiMaxPoin : 0,
+    hasScoredEssay,
+  };
 }
 
 // ── Helper: konversi nilai ke predikat KKM ─────────────────

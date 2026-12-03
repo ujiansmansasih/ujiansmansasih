@@ -9,9 +9,14 @@ import type {
   AnalisisTab,
   DurationAnalysisItem,
   ExamAnalysisResult,
-  ScoreAnalysisItem,
   ViolationAnalysisItem,
 } from '@/lib/exam-analysis';
+import {
+  buildDisplayScoreItems,
+  sanitizeScaleOptions,
+  type DisplayScoreAnalysisItem,
+  type ScoreMode,
+} from '@/lib/exam-analysis-utils';
 
 type SortOption =
   | 'desc'
@@ -55,6 +60,10 @@ export default function AnalisisUjianPage() {
   const [filterClass, setFilterClass] = useState('');
   const [onlyViolators, setOnlyViolators] = useState(true);
   const [scoreStatusFilter, setScoreStatusFilter] = useState<'' | 'tuntas' | 'belum_tuntas'>('');
+  const [includeCurang, setIncludeCurang] = useState(true);
+  const [scoreMode, setScoreMode] = useState<ScoreMode>('raw');
+  const [targetMinInput, setTargetMinInput] = useState('0');
+  const [targetMaxInput, setTargetMaxInput] = useState('100');
   const [sortOrder, setSortOrder] = useState<SortOption>('desc');
   const [search, setSearch] = useState('');
 
@@ -137,6 +146,10 @@ export default function AnalisisUjianPage() {
     setSearch('');
     setOnlyViolators(true);
     setScoreStatusFilter('');
+    setIncludeCurang(true);
+    setScoreMode('raw');
+    setTargetMinInput('0');
+    setTargetMaxInput('100');
     setSortOrder(activeTab === 'nilai' ? 'class_desc' : 'desc');
     if (filterJenisUjian !== '' || filterSubject !== '') {
       setFilterJenisUjian('');
@@ -231,12 +244,45 @@ export default function AnalisisUjianPage() {
     });
   }, [data, filterClass, search, sortOrder]);
 
+  // Normalisasi / Katrol & Bounds per cohort (sebelum filter ketuntasan & pencarian)
+  const safeScale = useMemo(
+    () =>
+      sanitizeScaleOptions({
+        mode: scoreMode,
+        targetMin: targetMinInput.trim() === '' ? 0 : Number(targetMinInput),
+        targetMax: targetMaxInput.trim() === '' ? 100 : Number(targetMaxInput),
+      }),
+    [scoreMode, targetMinInput, targetMaxInput]
+  );
+
+  const nilaiScalingResult = useMemo(() => {
+    if (!data) {
+      return {
+        bounds: { actualMin: null, actualMax: null },
+        items: [] as DisplayScoreAnalysisItem[],
+      };
+    }
+    return buildDisplayScoreItems(data.nilai, {
+      filterClass,
+      includeCurang,
+      scale: safeScale,
+    });
+  }, [data, filterClass, includeCurang, safeScale]);
+
+  const cohortBounds = nilaiScalingResult.bounds;
+
+  const curangStudentCountInCohort = useMemo(() => {
+    if (!data) return 0;
+    return data.nilai.filter((item) => {
+      if (filterClass && item.kelas !== filterClass) return false;
+      return item.curangCount > 0;
+    }).length;
+  }, [data, filterClass]);
+
   // Filter & Sort: Rerata Nilai
   const filteredNilai = useMemo(() => {
-    if (!data) return [];
     const q = search.trim().toLowerCase();
-    const list = data.nilai.filter((item) => {
-      if (filterClass && item.kelas !== filterClass) return false;
+    const list = nilaiScalingResult.items.filter((item) => {
       if (scoreStatusFilter === 'tuntas' && (item.avgScore === null || item.avgScore < 75)) {
         return false;
       }
@@ -274,7 +320,7 @@ export default function AnalisisUjianPage() {
       }
       return bv - av || a.nama.localeCompare(b.nama, 'id');
     });
-  }, [data, filterClass, scoreStatusFilter, search, sortOrder]);
+  }, [nilaiScalingResult.items, scoreStatusFilter, search, sortOrder]);
 
   // Statistik per tab
   const stats = useMemo(() => {
@@ -419,15 +465,31 @@ export default function AnalisisUjianPage() {
       };
     }
 
+    const isKatrol = safeScale.mode !== 'raw';
+    const modeLabel =
+      safeScale.mode === 'proportional'
+        ? `Katrol Proporsional (Target Max ${safeScale.targetMax})`
+        : safeScale.mode === 'linear'
+          ? `Katrol Linear (${safeScale.targetMin} - ${safeScale.targetMax})`
+          : 'Nilai Murni (Skala 0-100)';
+    const nilaiFiltersSummary = [
+      ...filtersSummary,
+      { label: 'Status Ujian', value: includeCurang ? 'Completed & Curang' : 'Hanya Completed' },
+      { label: 'Mode Nilai', value: modeLabel },
+      ...(cohortBounds.actualMin !== null && cohortBounds.actualMax !== null
+        ? [{ label: 'Min/Max Riil', value: `${cohortBounds.actualMin} - ${cohortBounds.actualMax}` }]
+        : []),
+    ];
+
     const headers = [
       'No',
       'ID Siswa',
       'Nama Siswa',
       'Kelas',
       'Ujian Selesai',
-      'Rata-Rata Nilai',
-      'Nilai Terendah',
-      'Nilai Tertinggi',
+      isKatrol ? 'Rata-Rata (Katrol)' : 'Rata-Rata Nilai',
+      isKatrol ? 'Nilai Min (Katrol)' : 'Nilai Min (Riil)',
+      isKatrol ? 'Nilai Max (Katrol)' : 'Nilai Max (Riil)',
       'Predikat',
     ];
     const rows = filteredNilai.map((r, i) => [
@@ -443,10 +505,14 @@ export default function AnalisisUjianPage() {
     ]);
     return {
       title: 'ANALISIS RERATA NILAI UJIAN SISWA',
-      subtitle: 'Rata-rata nilai ujian per siswa (ujian berstatus Completed / Curang)',
+      subtitle: `${
+        includeCurang
+          ? 'Rata-rata nilai ujian per siswa (ujian berstatus Completed / Curang)'
+          : 'Rata-rata nilai ujian per siswa (hanya ujian berstatus Completed)'
+      } — ${modeLabel}`,
       sheetName: 'Rerata Nilai Ujian',
       fileName: 'analisis-rerata-nilai-ujian.xlsx',
-      filtersSummary,
+      filtersSummary: nilaiFiltersSummary,
       headers,
       rows,
     };
@@ -541,18 +607,19 @@ export default function AnalisisUjianPage() {
         footerNote: 'Gunakan dialog cetak browser untuk mencetak langsung atau memilih "Save as PDF".',
       });
     } else {
-      const cols: PrintReportColumn<ScoreAnalysisItem>[] = [
+      const isKatrol = safeScale.mode !== 'raw';
+      const cols: PrintReportColumn<DisplayScoreAnalysisItem>[] = [
         { header: 'No', align: 'center', width: '32px', render: (_, idx) => String(idx + 1) },
         { header: 'ID Siswa', width: '78px', render: (r) => r.userId },
         { header: 'Nama Siswa', render: (r) => r.nama },
         { header: 'Kelas', align: 'center', width: '90px', render: (r) => r.kelas },
         { header: 'Ujian', align: 'center', width: '48px', render: (r) => String(r.jumlahUjian) },
-        { header: 'Rata-Rata Nilai', align: 'center', width: '75px', render: (r) => (r.avgScore !== null ? String(r.avgScore) : '-') },
-        { header: 'Min', align: 'center', width: '50px', render: (r) => (r.minScore !== null ? String(r.minScore) : '-') },
-        { header: 'Max', align: 'center', width: '50px', render: (r) => (r.maxScore !== null ? String(r.maxScore) : '-') },
+        { header: isKatrol ? 'Rata (Katrol)' : 'Rata-Rata Nilai', align: 'center', width: '75px', render: (r) => (r.avgScore !== null ? String(r.avgScore) : '-') },
+        { header: isKatrol ? 'Min (Katrol)' : 'Min (Riil)', align: 'center', width: '54px', render: (r) => (r.minScore !== null ? String(r.minScore) : '-') },
+        { header: isKatrol ? 'Max (Katrol)' : 'Max (Riil)', align: 'center', width: '54px', render: (r) => (r.maxScore !== null ? String(r.maxScore) : '-') },
         { header: 'Predikat', align: 'center', width: '56px', render: (r) => r.predikat },
       ];
-      ok = openPrintableReport<ScoreAnalysisItem>({
+      ok = openPrintableReport<DisplayScoreAnalysisItem>({
         title: spec.title,
         subtitle: spec.subtitle,
         schoolName,
@@ -828,6 +895,160 @@ export default function AnalisisUjianPage() {
         </div>
       </div>
 
+      {/* Pengolahan & Katrol Nilai (khusus tab Rerata Nilai) */}
+      {activeTab === 'nilai' && (
+        <div className="flex-shrink-0 bg-indigo-50/70 rounded-xl border border-indigo-200/80 p-2.5 shadow-2xs space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-indigo-900/80 mb-1">
+                Cakupan Status Ujian
+              </label>
+              <select
+                value={includeCurang ? 'all' : 'completed_only'}
+                onChange={(e) => setIncludeCurang(e.target.value === 'all')}
+                className="w-full h-8 px-2.5 rounded-lg border border-indigo-200 text-xs bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="all">
+                  Completed + Curang {curangStudentCountInCohort > 0 ? `(${curangStudentCountInCohort} siswa curang)` : ''}
+                </option>
+                <option value="completed_only">Hanya Selesai Normal (Completed)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-indigo-900/80 mb-1">
+                Mode Tampilan Nilai
+              </label>
+              <select
+                value={scoreMode}
+                onChange={(e) => setScoreMode(e.target.value as ScoreMode)}
+                className="w-full h-8 px-2.5 rounded-lg border border-indigo-200 text-xs bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="raw">Nilai Murni (Skala 0–100)</option>
+                <option value="proportional">Katrol Proporsional (0 tetap 0 → Target Max)</option>
+                <option value="linear">Katrol Linear Min–Max (Target Min → Max)</option>
+              </select>
+            </div>
+
+            {scoreMode === 'linear' && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-semibold text-indigo-900/80">
+                    Target Nilai Min
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setTargetMinInput('75')}
+                    className="text-[10px] font-bold text-indigo-700 hover:underline"
+                    title="Gunakan batas KKM 75 sebagai Target Min"
+                  >
+                    Pakai KKM 75
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={safeScale.targetMax}
+                  value={targetMinInput}
+                  onChange={(e) => setTargetMinInput(e.target.value)}
+                  onBlur={() => setTargetMinInput(String(safeScale.targetMin))}
+                  className="w-full h-8 px-2.5 rounded-lg border border-indigo-200 text-xs bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            )}
+
+            {scoreMode !== 'raw' && (
+              <div>
+                <label className="block text-[11px] font-semibold text-indigo-900/80 mb-1">
+                  Target Nilai Max
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={targetMaxInput}
+                  onChange={(e) => setTargetMaxInput(e.target.value)}
+                  onBlur={() => setTargetMaxInput(String(safeScale.targetMax))}
+                  className="w-full h-8 px-2.5 rounded-lg border border-indigo-200 text-xs bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-indigo-950/80">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <i className="fas fa-circle-info text-indigo-600" />
+              {cohortBounds.actualMin !== null && cohortBounds.actualMax !== null ? (
+                scoreMode === 'raw' ? (
+                  <span>
+                    <strong>Nilai Min &amp; Max</strong> adalah skor riil terendah/tertinggi yang diraih tiap siswa
+                    (skala 0–100). Aktual tampil:{' '}
+                    <strong>
+                      Min {cohortBounds.actualMin} – Max {cohortBounds.actualMax}
+                    </strong>{' '}
+                    (Target Max: 100).
+                  </span>
+                ) : scoreMode === 'proportional' ? (
+                  cohortBounds.actualMax > 0 ? (
+                    <span>
+                      <strong>Katrol Proporsional aktif</strong> (tidak mengubah data ujian): nilai dikali{' '}
+                      <code>
+                        {safeScale.targetMax}/{cohortBounds.actualMax}
+                      </code>{' '}
+                      sehingga <strong>0 tetap 0</strong> dan nilai tertinggi{' '}
+                      <strong>
+                        {cohortBounds.actualMax} → {safeScale.targetMax}
+                      </strong>
+                      .
+                    </span>
+                  ) : (
+                    <span>
+                      <strong>Katrol Proporsional aktif</strong>: seluruh nilai aktual masih 0 sehingga tidak dapat diskalakan.
+                    </span>
+                  )
+                ) : (
+                  <span>
+                    <strong>Katrol Linear Min–Max aktif</strong> (tidak mengubah data ujian): rentang{' '}
+                    <strong>
+                      [{cohortBounds.actualMin}..{cohortBounds.actualMax}]
+                    </strong>{' '}
+                    dipetakan ke{' '}
+                    <strong>
+                      [{safeScale.targetMin}..{safeScale.targetMax}]
+                    </strong>
+                    .
+                    {safeScale.targetMin < cohortBounds.actualMin && (
+                      <span className="ml-1 text-amber-700 font-semibold">
+                        (Target Min lebih rendah dari Min riil {cohortBounds.actualMin}, sebagian nilai bisa turun.)
+                      </span>
+                    )}
+                  </span>
+                )
+              ) : (
+                <span>Belum ada data nilai ujian selesai pada filter saat ini.</span>
+              )}
+            </div>
+
+            {scoreMode === 'raw' &&
+              cohortBounds.actualMax !== null &&
+              cohortBounds.actualMax > 0 &&
+              cohortBounds.actualMax < 100 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScoreMode('proportional');
+                    setTargetMaxInput('100');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-semibold text-[11px] hover:bg-indigo-700 transition-colors flex-shrink-0"
+                >
+                  <i className="fas fa-wand-magic-sparkles" />
+                  Katrol Max {cohortBounds.actualMax} → 100
+                </button>
+              )}
+          </div>
+        </div>
+      )}
+
       {/* Error Banner */}
       {error && (
         <div className="flex-shrink-0 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
@@ -978,9 +1199,21 @@ export default function AnalisisUjianPage() {
                   <th className="px-3 py-2.5">Nama Siswa</th>
                   <th className="px-3 py-2.5 text-center">Kelas</th>
                   <th className="px-3 py-2.5 text-center">Ujian Selesai</th>
-                  <th className="px-3 py-2.5 text-center">Rata-Rata Nilai</th>
-                  <th className="px-3 py-2.5 text-center">Nilai Min</th>
-                  <th className="px-3 py-2.5 text-center">Nilai Max</th>
+                  <th className="px-3 py-2.5 text-center">
+                    {safeScale.mode === 'raw' ? 'Rata-Rata Nilai' : 'Rata-Rata (Katrol)'}
+                  </th>
+                  <th
+                    className="px-3 py-2.5 text-center"
+                    title="Nilai ujian terendah yang diraih siswa pada filter saat ini"
+                  >
+                    {safeScale.mode === 'raw' ? 'Nilai Min (Riil)' : 'Nilai Min (Katrol)'}
+                  </th>
+                  <th
+                    className="px-3 py-2.5 text-center"
+                    title="Nilai ujian tertinggi yang diraih siswa pada filter saat ini (bukan target skor maksimal 100)"
+                  >
+                    {safeScale.mode === 'raw' ? 'Nilai Max (Riil)' : 'Nilai Max (Katrol)'}
+                  </th>
                   <th className="px-3 py-2.5 text-center">Predikat</th>
                 </tr>
               </thead>
@@ -1006,7 +1239,14 @@ export default function AnalisisUjianPage() {
                           {row.kelas}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-center text-slate-700">{row.jumlahUjian}</td>
+                      <td className="px-3 py-2 text-center text-slate-700">
+                        <div>{row.jumlahUjian}</div>
+                        {!includeCurang && row.curangCount > 0 && (
+                          <div className="text-[10px] text-amber-600">
+                            {row.curangCount} curang dilewati
+                          </div>
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-center">
                         <span
                           className={`font-bold ${
@@ -1019,12 +1259,23 @@ export default function AnalisisUjianPage() {
                         >
                           {row.avgScore !== null ? row.avgScore.toFixed(2) : '-'}
                         </span>
+                        {safeScale.mode !== 'raw' && row.rawAvgScore !== null && (
+                          <div className="text-[10px] text-slate-400">
+                            murni: {row.rawAvgScore.toFixed(2)}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-center text-slate-600">
-                        {row.minScore !== null ? row.minScore : '-'}
+                        <div>{row.minScore !== null ? row.minScore : '-'}</div>
+                        {safeScale.mode !== 'raw' && row.rawMinScore !== null && (
+                          <div className="text-[10px] text-slate-400">murni: {row.rawMinScore}</div>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-center text-slate-600">
-                        {row.maxScore !== null ? row.maxScore : '-'}
+                        <div>{row.maxScore !== null ? row.maxScore : '-'}</div>
+                        {safeScale.mode !== 'raw' && row.rawMaxScore !== null && (
+                          <div className="text-[10px] text-slate-400">murni: {row.rawMaxScore}</div>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-center">
                         <span
