@@ -27,9 +27,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const messages = resolveActiveKepsekMessagesForViewer(parsedConfig, null);
+    // Pesan hanya tampil setelah pengguna login sesuai role.
     return NextResponse.json(
-      { success: true, messages },
+      { success: true, messages: [] },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   } catch {

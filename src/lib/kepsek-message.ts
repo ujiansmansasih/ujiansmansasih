@@ -79,7 +79,7 @@ export const KEPSEK_TARGET_OPTIONS: Array<{
     value: 'all',
     label: 'Seluruh User (Guru & Siswa)',
     shortLabel: 'Seluruh Guru & Siswa',
-    description: 'Tampil otomatis di halaman Get Started saat aplikasi pertama kali dibuka dan untuk seluruh pengguna.',
+    description: 'Tampil otomatis setelah login untuk seluruh pengguna (Guru, Siswa, Admin, maupun Kepala Sekolah).',
   },
   {
     value: 'all_guru',
@@ -378,9 +378,9 @@ export function matchesKepsekMessageRecipient(
   msg: Pick<KepsekMessageItem, 'targetType' | 'targetUserIds'>,
   viewer: { role?: string | null; userId?: string | null } | null
 ): boolean {
-  // Pengunjung belum login di Get Started hanya boleh melihat pesan target 'all'.
-  if (!viewer) {
-    return msg.targetType === 'all';
+  // Notif pesan hanya tampil setelah user berhasil login sesuai role masing-masing.
+  if (!viewer || !String(viewer.role || '').trim()) {
+    return false;
   }
 
   const role = String(viewer.role || '').trim();

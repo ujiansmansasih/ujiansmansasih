@@ -76,13 +76,13 @@ describe('kepsek-message helpers', () => {
       messages: [draft, scheduled, expired, active],
     };
 
-    const publicItems = resolveActiveKepsekMessagesForViewer(cfg, null, nowMs);
+    const publicItems = resolveActiveKepsekMessagesForViewer(cfg, { role: 'Siswa', userId: '2026001' }, nowMs);
     assert.equal(publicItems.length, 1);
     assert.equal(publicItems[0].id, 'act');
     assert.equal(publicItems[0].photoUrl, 'https://example.com/kepsek.webp');
   });
 
-  it('memfilter target secara ketat untuk Get Started, Guru, Guru Tertentu, Siswa, dan Siswa Tertentu', () => {
+  it('hanya menampilkan pesan setelah login dan memfilter target secara ketat sesuai role', () => {
     const nowMs = Date.parse('2026-12-03T08:00:00.000Z');
     const cfg: KepsekMessagesConfig = {
       photoMode: 'real',
@@ -98,9 +98,15 @@ describe('kepsek-message helpers', () => {
       ],
     };
 
-    // Pengunjung Get Started (belum login) hanya melihat 'all'
+    // Pengunjung yang belum login tidak menerima pesan apa pun
     assert.deepEqual(
       resolveActiveKepsekMessagesForViewer(cfg, null, nowMs).map((m) => m.id),
+      []
+    );
+
+    // Admin / Kepala Sekolah setelah login hanya menerima target 'all'
+    assert.deepEqual(
+      resolveActiveKepsekMessagesForViewer(cfg, { role: 'Admin', userId: 'admin1' }, nowMs).map((m) => m.id),
       ['m-all']
     );
 

@@ -669,15 +669,6 @@ export default function PesanUjianPage() {
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>{activeMessageCount} Aktif</span>
           </span>
-          <a
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-cyan-200 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 text-xs font-semibold transition-colors whitespace-nowrap"
-          >
-            <i className="fas fa-external-link-alt text-[10px]" />
-            <span>Buka Get Started</span>
-          </a>
           <button
             type="button"
             onClick={triggerPreviewFromDraft}
@@ -1286,9 +1277,9 @@ export default function PesanUjianPage() {
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200 tabular-nums">
                             {item.durationSeconds} dtk
                           </span>
-                          {status === 'active' && item.targetType === 'all' && (
+                          {status === 'active' && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                              Get Started
+                              Tampil Setelah Login
                             </span>
                           )}
                         </div>

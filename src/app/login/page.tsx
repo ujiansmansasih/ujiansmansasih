@@ -12,7 +12,7 @@ import {
 } from '@/lib/app-config-utils';
 import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 import { isStaffDashboardRole } from '@/lib/role-access';
-import { POST_LOGIN_KEPSEK_MSG_KEY } from '@/lib/kepsek-message';
+import { POST_LOGIN_KEPSEK_MSG_KEY, SEEN_KEPSEK_MSG_PREFIX } from '@/lib/kepsek-message';
 
 interface AppConfig {
   app_name: string;
@@ -401,6 +401,12 @@ export default function LoginPage() {
         : data;
       sessionStorage.setItem('ujianSession', JSON.stringify(normalizedSessionData));
       try {
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+          const storageKey = sessionStorage.key(i);
+          if (storageKey && storageKey.startsWith(SEEN_KEPSEK_MSG_PREFIX)) {
+            sessionStorage.removeItem(storageKey);
+          }
+        }
         if (Array.isArray(data.kepsekMessages) && data.kepsekMessages.length > 0) {
           sessionStorage.setItem(POST_LOGIN_KEPSEK_MSG_KEY, JSON.stringify(data.kepsekMessages));
         } else {

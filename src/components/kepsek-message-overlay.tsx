@@ -18,7 +18,7 @@ interface KepsekMessageOverlayProps {
 
 export default function KepsekMessageOverlay({
   messages,
-  context = 'get-started',
+  context = 'dashboard',
   recordSeenInSession = true,
   onAllDismissed,
 }: KepsekMessageOverlayProps) {
@@ -30,6 +30,8 @@ export default function KepsekMessageOverlay({
   const [remainingMs, setRemainingMs] = useState(0);
 
   const dismissCalledRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const isPreview = context === 'preview';
 
   const safeMessages = useMemo(
     () => (Array.isArray(messages) ? messages.filter((m) => Boolean(m?.message)) : []),
@@ -69,13 +71,14 @@ export default function KepsekMessageOverlay({
         dismissCalledRef.current = true;
         onAllDismissed?.();
       }
-    }, 450);
+    }, 350);
   }, [onAllDismissed]);
 
   const handleClose = useCallback(() => {
+    if (!isPreview) return;
     if (currentMsg) markSeen(currentMsg);
     finishAll();
-  }, [currentMsg, finishAll, markSeen]);
+  }, [currentMsg, finishAll, isPreview, markSeen]);
 
   const handleNextOrFinish = useCallback(() => {
     if (currentMsg) markSeen(currentMsg);
@@ -95,6 +98,33 @@ export default function KepsekMessageOverlay({
     setImgError(false);
     dismissCalledRef.current = false;
   }, [messagesSignature]);
+
+  // Kunci scroll & fokus layar selama notif pesan aktif tampil
+  useEffect(() => {
+    if (!currentMsg || closedAll || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus();
+
+    const blockKeyDown = (e: KeyboardEvent) => {
+      if (isPreview && e.key === 'Escape') {
+        e.preventDefault();
+        handleClose();
+        return;
+      }
+      // Nonaktifkan navigasi keyboard ke elemen di belakang layar saat notif tampil
+      if (['Tab', 'Escape', 'Enter', ' ', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(e.key)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    window.addEventListener('keydown', blockKeyDown, true);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', blockKeyDown, true);
+    };
+  }, [closedAll, currentMsg, handleClose, isPreview]);
 
   useEffect(() => {
     if (!currentMsg || closedAll) return;
@@ -138,20 +168,29 @@ export default function KepsekMessageOverlay({
 
   return (
     <div
-      role="status"
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
       aria-live="polite"
-      className={`fixed left-1/2 -translate-x-1/2 z-[70] pointer-events-none w-[calc(100%-1.25rem)] sm:w-[calc(100%-2rem)] ${
-        isCompactExam ? 'top-14 sm:top-16 max-w-lg' : 'top-4 sm:top-6 max-w-xl'
+      aria-label={currentMsg.title || 'Pesan Kepala Sekolah'}
+      tabIndex={-1}
+      onClick={(e) => {
+        e.stopPropagation();
+      }}
+      className={`fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-slate-950/80 backdrop-blur-md pointer-events-auto select-none outline-none transition-opacity duration-300 ${
+        entered && !exiting ? 'opacity-100' : 'opacity-0'
       }`}
     >
       <div
-        className={`pointer-events-auto relative overflow-hidden rounded-3xl border border-cyan-400/45 bg-[#091224]/[0.97] text-white shadow-[0_24px_64px_-12px_rgba(2,6,23,0.88),0_0_0_1px_rgba(34,211,238,0.18)] backdrop-blur-md transition-all duration-500 ease-out ${
+        className={`w-full ${
+          isCompactExam ? 'max-w-lg' : 'max-w-xl'
+        } relative overflow-hidden rounded-3xl border border-cyan-400/45 bg-[#091224]/[0.98] text-white shadow-[0_28px_80px_-12px_rgba(2,6,23,0.95),0_0_0_1px_rgba(34,211,238,0.22)] transition-all duration-300 ease-out ${
           entered && !exiting
             ? 'opacity-100 translate-y-0 scale-100'
-            : 'opacity-0 -translate-y-4 scale-95'
+            : 'opacity-0 translate-y-2 scale-95'
         }`}
       >
-        {/* Garis aksen atas & aura halus hanya di sisi avatar agar area teks tetap bersih dan kontras tinggi */}
+        {/* Garis aksen atas & aura halus di sisi avatar */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-14 -left-14 w-44 h-44 rounded-full bg-cyan-500/15 blur-2xl"
@@ -161,7 +200,7 @@ export default function KepsekMessageOverlay({
           className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400/70 via-blue-400/90 to-emerald-400/70"
         />
 
-        <div className="relative p-4 sm:p-5 flex items-start gap-3.5 sm:gap-4">
+        <div className="relative p-4 sm:p-6 flex items-start gap-3.5 sm:gap-4">
           {/* Bingkai Foto Wajah Asli / Avatar Kepala Sekolah */}
           <div className="relative flex-shrink-0 pt-0.5">
             <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-cyan-400/55 via-blue-500/35 to-emerald-400/55 blur-[3px] opacity-80" />
@@ -195,20 +234,22 @@ export default function KepsekMessageOverlay({
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span>{currentMsg.senderTitle || 'Kepala Sekolah'}</span>
                 </span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-800 text-slate-100 border border-white/20 truncate max-w-[175px]">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-800 text-slate-100 border border-white/20 truncate max-w-[190px]">
                   {getTargetShortLabel(currentMsg.targetType)}
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label="Tutup pesan Kepala Sekolah"
-                title="Tutup"
-                className="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-100 hover:text-white border border-white/15 flex items-center justify-center transition-colors flex-shrink-0"
-              >
-                <i className="fas fa-times text-xs" />
-              </button>
+              {isPreview && (
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label="Tutup preview pesan Kepala Sekolah"
+                  title="Tutup Preview"
+                  className="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-100 hover:text-white border border-white/15 flex items-center justify-center transition-colors flex-shrink-0"
+                >
+                  <i className="fas fa-times text-xs" />
+                </button>
+              )}
             </div>
 
             {currentMsg.title && (
@@ -217,13 +258,13 @@ export default function KepsekMessageOverlay({
               </h3>
             )}
 
-            <div className="rounded-2xl bg-slate-900/95 border border-white/15 px-3.5 py-2.5 shadow-inner">
+            <div className="rounded-2xl bg-slate-900/95 border border-white/15 px-3.5 py-3 shadow-inner max-h-[45vh] overflow-y-auto">
               <p className="text-[13.5px] sm:text-[15px] font-medium leading-[1.6] text-white antialiased whitespace-pre-line break-words">
                 {currentMsg.message}
               </p>
             </div>
 
-            <div className="mt-2.5 pt-2 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+            <div className="mt-3 pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
               <div className="flex items-center gap-1.5 min-w-0">
                 <i className="fas fa-signature text-cyan-300 text-[11px]" />
                 <span className="font-bold text-white truncate">
@@ -232,7 +273,7 @@ export default function KepsekMessageOverlay({
               </div>
 
               <div className="flex items-center gap-2 ml-auto">
-                {safeMessages.length > 1 && (
+                {safeMessages.length > 1 && isPreview && (
                   <div className="inline-flex items-center gap-1 bg-slate-800 rounded-full px-1.5 py-0.5 border border-white/20">
                     <button
                       type="button"
@@ -262,8 +303,14 @@ export default function KepsekMessageOverlay({
                   </div>
                 )}
 
+                {safeMessages.length > 1 && !isPreview && (
+                  <span className="text-[10.5px] font-bold tabular-nums px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-white/15">
+                    Pesan {activeIndex + 1}/{safeMessages.length}
+                  </span>
+                )}
+
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-cyan-500/20 text-cyan-100 border border-cyan-300/35 tabular-nums">
-                  <i className="fas fa-hourglass-half text-[9px] text-cyan-300" />
+                  <i className="fas fa-lock text-[9px] text-cyan-300" />
                   <span>{remainingSec} dtk</span>
                 </span>
               </div>
