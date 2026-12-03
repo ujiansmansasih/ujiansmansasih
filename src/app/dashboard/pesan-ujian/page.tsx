@@ -657,11 +657,20 @@ export default function PesanUjianPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>{activeMessageCount} Pesan Aktif</span>
           </span>
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-cyan-200 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 text-xs font-bold shadow-sm transition-colors"
+          >
+            <i className="fas fa-external-link-alt text-[11px]" />
+            <span>Buka Get Started</span>
+          </a>
           <button
             type="button"
             onClick={triggerPreviewFromDraft}
@@ -794,6 +803,17 @@ export default function PesanUjianPage() {
                       className="w-full h-full object-cover object-top"
                     />
                   </div>
+
+                  <p className={`mt-2 text-[11px] font-semibold px-3 py-2 rounded-xl border ${
+                    targetType === 'all'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                  }`}>
+                    <i className={`fas ${targetType === 'all' ? 'fa-globe' : 'fa-user-lock'} mr-1.5`} />
+                    {targetType === 'all'
+                      ? 'Target ini tampil langsung saat akses pertama di halaman Get Started (sebelum login) dan untuk seluruh pengguna.'
+                      : 'Target khusus hanya tampil setelah pengguna terkait login ke akunnya (tidak tampil di halaman Get Started sebelum login demi privasi). Pilih "Seluruh User (Guru & Siswa)" agar tampil di Get Started.'}
+                  </p>
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-2 w-full">
@@ -922,6 +942,17 @@ export default function PesanUjianPage() {
                       </button>
                     ))}
                   </div>
+
+                  <p className={`mt-2 text-[11px] font-semibold px-3 py-2 rounded-xl border ${
+                    targetType === 'all'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                  }`}>
+                    <i className={`fas ${targetType === 'all' ? 'fa-globe' : 'fa-user-lock'} mr-1.5`} />
+                    {targetType === 'all'
+                      ? 'Target ini tampil langsung saat akses pertama di halaman Get Started (sebelum login) dan untuk seluruh pengguna.'
+                      : 'Target khusus hanya tampil setelah pengguna terkait login ke akunnya (tidak tampil di halaman Get Started sebelum login demi privasi). Pilih "Seluruh User (Guru & Siswa)" agar tampil di Get Started.'}
+                  </p>
                 </div>
 
                 {/* Judul & Isi Pesan */}
@@ -969,6 +1000,17 @@ export default function PesanUjianPage() {
                       className="w-full p-3 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 resize-y"
                     />
                   </div>
+
+                  <p className={`mt-2 text-[11px] font-semibold px-3 py-2 rounded-xl border ${
+                    targetType === 'all'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                  }`}>
+                    <i className={`fas ${targetType === 'all' ? 'fa-globe' : 'fa-user-lock'} mr-1.5`} />
+                    {targetType === 'all'
+                      ? 'Target ini tampil langsung saat akses pertama di halaman Get Started (sebelum login) dan untuk seluruh pengguna.'
+                      : 'Target khusus hanya tampil setelah pengguna terkait login ke akunnya (tidak tampil di halaman Get Started sebelum login demi privasi). Pilih "Seluruh User (Guru & Siswa)" agar tampil di Get Started.'}
+                  </p>
                 </div>
 
                 {/* Filter Target Penerima */}
@@ -1016,6 +1058,17 @@ export default function PesanUjianPage() {
                       );
                     })}
                   </div>
+
+                  <p className={`mt-2 text-[11px] font-semibold px-3 py-2 rounded-xl border ${
+                    targetType === 'all'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                  }`}>
+                    <i className={`fas ${targetType === 'all' ? 'fa-globe' : 'fa-user-lock'} mr-1.5`} />
+                    {targetType === 'all'
+                      ? 'Target ini tampil langsung saat akses pertama di halaman Get Started (sebelum login) dan untuk seluruh pengguna.'
+                      : 'Target khusus hanya tampil setelah pengguna terkait login ke akunnya (tidak tampil di halaman Get Started sebelum login demi privasi). Pilih "Seluruh User (Guru & Siswa)" agar tampil di Get Started.'}
+                  </p>
                 </div>
 
                 {/* Picker Guru / Siswa Tertentu */}
@@ -1231,7 +1284,31 @@ export default function PesanUjianPage() {
                       />
                     </div>
                   </div>
+
+                  <p className={`mt-2 text-[11px] font-semibold px-3 py-2 rounded-xl border ${
+                    targetType === 'all'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                  }`}>
+                    <i className={`fas ${targetType === 'all' ? 'fa-globe' : 'fa-user-lock'} mr-1.5`} />
+                    {targetType === 'all'
+                      ? 'Target ini tampil langsung saat akses pertama di halaman Get Started (sebelum login) dan untuk seluruh pengguna.'
+                      : 'Target khusus hanya tampil setelah pengguna terkait login ke akunnya (tidak tampil di halaman Get Started sebelum login demi privasi). Pilih "Seluruh User (Guru & Siswa)" agar tampil di Get Started.'}
+                  </p>
                 </div>
+
+                {toast && (
+                  <div
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2 ${
+                      toast.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-rose-50 border-rose-200 text-rose-800'
+                    }`}
+                  >
+                    <i className={`fas ${toast.type === 'success' ? 'fa-check-circle text-emerald-600' : 'fa-exclamation-circle text-rose-600'}`} />
+                    <span>{toast.text}</span>
+                  </div>
+                )}
 
                 {/* Tombol Submit */}
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -1317,6 +1394,11 @@ export default function PesanUjianPage() {
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200 tabular-nums">
                               {item.durationSeconds} dtk
                             </span>
+                            {status === 'active' && item.targetType === 'all' && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                Tampil di Get Started
+                              </span>
+                            )}
                           </div>
                         </div>
 

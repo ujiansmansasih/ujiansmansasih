@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     const messages = resolveActiveKepsekMessagesForViewer(parsedConfig, null);
     return NextResponse.json(
       { success: true, messages },
-      { headers: { 'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=30' } }
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   } catch {
     return NextResponse.json({ success: false, messages: [] }, { status: 500 });

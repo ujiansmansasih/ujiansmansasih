@@ -4,7 +4,7 @@ import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import { getCachedLandingExams } from '@/lib/exam-schedule-cache';
 import GetStartedClock from './get-started-clock';
 import ExamScheduleCountdown from './exam-schedule-countdown';
-import KepsekMessageOverlay from '@/components/kepsek-message-overlay';
+import KepsekGetStartedBanner from '@/components/kepsek-get-started-banner';
 import {
   parseKepsekMessagesConfig,
   resolveActiveKepsekMessagesForViewer,
@@ -37,20 +37,20 @@ const DEFAULT_CONFIG: PageConfig = {
   kepsekMessages: [],
 };
 
+async function withTimeout<T>(promise: Promise<T>, fallback: T, ms = 1800): Promise<T> {
+  return Promise.race<T>([
+    promise,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
 async function getPageConfig(): Promise<PageConfig> {
   try {
-    const fetchPromise = Promise.all([
-      getCachedConfigMap(),
-      getCachedLandingExams(),
+    const [cfg, examRows] = await Promise.all([
+      withTimeout(getCachedConfigMap(), {} as Record<string, string>),
+      withTimeout(getCachedLandingExams(), []),
     ]);
-    const timeoutPromise = new Promise<null>((resolve) =>
-      setTimeout(() => resolve(null), 1800)
-    );
 
-    const res = await Promise.race([fetchPromise, timeoutPromise]);
-    if (!res) return DEFAULT_CONFIG;
-
-    const [cfg, examRows] = res;
     if (!cfg || Object.keys(cfg).length === 0) return DEFAULT_CONFIG;
 
     const activeJenisUjian = cfg.active_jenis_ujian || DEFAULT_CONFIG.activeJenisUjian;
@@ -127,11 +127,7 @@ export default async function GetStartedPage() {
 
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans flex flex-col justify-between">
-        <KepsekMessageOverlay
-          messages={kepsekMessages}
-          context="get-started"
-          recordSeenInSession={true}
-        />
+        <KepsekGetStartedBanner initialMessages={kepsekMessages} />
         {/* Background Visual Custom untuk Desktop (Full Edge-to-Edge) */}
         <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden hidden sm:block">
           <img
@@ -215,11 +211,7 @@ export default async function GetStartedPage() {
   // =========================================================================
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans">
-      <KepsekMessageOverlay
-        messages={kepsekMessages}
-        context="get-started"
-        recordSeenInSession={true}
-      />
+      <KepsekGetStartedBanner initialMessages={kepsekMessages} />
       {/* Background Decorative Gradients & Grid */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <div className="absolute top-[-10%] left-[-10%] w-[70vw] sm:w-[50vw] h-[70vw] sm:h-[50vw] rounded-full bg-blue-600/15 blur-[100px] sm:blur-[130px]" />

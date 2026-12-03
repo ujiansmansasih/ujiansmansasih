@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase';
 import { extractRequestCredentials, verifySessionUser } from '@/lib/auth-session';
 import { isKepalaSekolahRole, isSuperAdminAccount } from '@/lib/role-access';
@@ -62,6 +63,11 @@ async function writeStoredConfig(serialized: string) {
     throw new Error(error.message);
   }
   invalidateConfigCache();
+  try {
+    revalidatePath('/');
+  } catch {
+    // Abaikan jika dipanggil di luar konteks request Next.js
+  }
 }
 
 export async function POST(req: NextRequest) {

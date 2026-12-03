@@ -36,6 +36,14 @@ export default function KepsekMessageOverlay({
     [messages]
   );
 
+  const messagesSignature = useMemo(
+    () =>
+      safeMessages
+        .map((m) => `${m.id}:${m.updatedAt}:${m.activatedAt || ''}:${m.photoUrl}`)
+        .join('|'),
+    [safeMessages]
+  );
+
   const currentMsg = safeMessages[activeIndex] || null;
   const durationMs = currentMsg
     ? clampDurationSeconds(currentMsg.durationSeconds) * 1000
@@ -86,7 +94,7 @@ export default function KepsekMessageOverlay({
     setEntered(false);
     setImgError(false);
     dismissCalledRef.current = false;
-  }, [safeMessages]);
+  }, [messagesSignature]);
 
   useEffect(() => {
     if (!currentMsg || closedAll) return;
