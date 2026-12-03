@@ -484,9 +484,16 @@ export default function ExamPage() {
     const fetchQuestions = async (retryCount = 0): Promise<void> => {
       questionsFetchInFlightRef.current = true;
       try {
+        const isStandalone =
+          typeof window !== 'undefined' &&
+          (window.matchMedia?.('(display-mode: standalone)')?.matches ||
+            (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
         const res = await fetch(
           `/api/exams/questions?examID=${s.examData!.id}&userID=${s.userID}&token=${s.token}`,
-          { cache: 'no-store' }
+          {
+            cache: 'no-store',
+            headers: isStandalone ? { 'x-exam-standalone': 'true' } : undefined,
+          }
         );
 
         // Jika server sibuk / rate limited saat pembukaan soal serentak, retry otomatis dengan backoff
@@ -1540,7 +1547,10 @@ export default function ExamPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col pb-20 sm:pb-0 relative">
+    <div
+      className="min-h-screen bg-slate-50 flex flex-col pb-20 sm:pb-0 relative select-none"
+      style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }}
+    >
       <KepsekPostLoginBanner mode="exam" session={session} />
       <ExamWatermark
         username={session?.username}

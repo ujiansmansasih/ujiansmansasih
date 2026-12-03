@@ -377,9 +377,13 @@ export default function LoginPage() {
   async function doLogin(isAdminLogin: boolean, pinValue: string, creds?: LoginCredentials) {
     const finalCreds = creds ?? { userId: userId.trim(), password: password.trim() };
     try {
+      const isStandalone =
+        typeof window !== 'undefined' &&
+        (window.matchMedia?.('(display-mode: standalone)')?.matches ||
+          (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
       const res = await fetch('/api/auth/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...finalCreds, pin: pinValue, isAdminLogin }),
+        body: JSON.stringify({ ...finalCreds, pin: pinValue, isAdminLogin, isStandalone }),
       });
       const data = await res.json();
       if (!data.success) {

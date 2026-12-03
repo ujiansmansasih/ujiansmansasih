@@ -1,0 +1,63 @@
+name: Build Exam Browser APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      exam_url:
+        description: 'URL Login Aplikasi Ujian (contoh: https://ujian.sekolah.sch.id/login)'
+        required: true
+        default: 'https://ujian.sekolah-anda.sch.id/login'
+      user_agent_token:
+        description: 'Token Exam Browser (harus sama dengan Config Admin)'
+        required: true
+        default: 'SIMUTU-ExamBrowser'
+      exit_pin:
+        description: 'PIN Pengawas untuk keluar aplikasi'
+        required: true
+        default: '123456'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Configure ExamConfig.kt
+        run: |
+          cat << 'EOF' > exam-browser/android/app/src/main/java/id/sch/smansasih/exambrowser/ExamConfig.kt
+          package id.sch.smansasih.exambrowser
+
+          object ExamConfig {
+              const val EXAM_URL = "${{ inputs.exam_url }}"
+              const val USER_AGENT_TOKEN = "${{ inputs.user_agent_token }}"
+              const val EXAM_BROWSER_HEADER = "x-simutu-exam-browser"
+              const val EXIT_PIN = "${{ inputs.exit_pin }}"
+              const val ENABLE_SCREEN_PINNING = true
+          }
+          EOF
+
+      - name: Build Debug APK (siap install langsung tanpa Play Store)
+        working-directory: exam-browser/android
+        run: gradle assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SIMUTU-ExamBrowser-Android
+          path: exam-browser/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

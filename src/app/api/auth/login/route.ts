@@ -22,6 +22,11 @@ import {
   syncExamStatusFromLogin,
 } from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
+import {
+  EXAM_BROWSER_HEADER_NAME,
+  EXAM_STANDALONE_HEADER_NAME,
+  isExamBrowserAllowed,
+} from '@/lib/exam-browser';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { verifyPassword } from '@/lib/password';
 import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
@@ -291,6 +296,21 @@ export async function POST(request: NextRequest) {
 
       const cfgMap = await getCachedConfigMap();
       cachedCfgMap = cfgMap;
+
+      const browserCheck = isExamBrowserAllowed({
+        userAgent: request.headers.get('user-agent'),
+        browserHeader: request.headers.get(EXAM_BROWSER_HEADER_NAME),
+        isStandalone:
+          Boolean(body?.isStandalone) ||
+          request.headers.get(EXAM_STANDALONE_HEADER_NAME) === 'true',
+        configMap: cfgMap,
+      });
+      if (!browserCheck.allowed) {
+        return NextResponse.json({
+          success: false,
+          message: browserCheck.message,
+        });
+      }
 
       if (cfgMap.exam_ip_restriction_enabled === 'true' && cfgMap.exam_allowed_ips?.trim()) {
         const clientIp = getClientIp(request);

@@ -52,6 +52,9 @@ interface ConfigForm {
   exam_watermark_enabled: string;
   exam_ip_restriction_enabled: string;
   exam_allowed_ips: string;
+  exam_browser_required: string;
+  exam_browser_allowed_tokens: string;
+  exam_browser_allow_ios_pwa: string;
 }
 
 const DEFAULT_CONFIG: ConfigForm = {
@@ -72,6 +75,9 @@ const DEFAULT_CONFIG: ConfigForm = {
   exam_watermark_enabled: 'true',
   exam_ip_restriction_enabled: 'false',
   exam_allowed_ips: '',
+  exam_browser_required: 'false',
+  exam_browser_allowed_tokens: 'SIMUTU-ExamBrowser',
+  exam_browser_allow_ios_pwa: 'true',
 };
 
 const STAFF_ROLES: UserRole[] = ['Super Admin', 'Admin', 'Guru', 'Kepala Sekolah', 'Siswa'];
@@ -212,6 +218,9 @@ export default function ConfigPage() {
               exam_watermark_enabled: toSafeString(d.config.exam_watermark_enabled, 'true') === 'false' ? 'false' : 'true',
               exam_ip_restriction_enabled: toSafeString(d.config.exam_ip_restriction_enabled, 'false') === 'true' ? 'true' : 'false',
               exam_allowed_ips: toSafeString(d.config.exam_allowed_ips, ''),
+              exam_browser_required: toSafeString(d.config.exam_browser_required, 'false') === 'true' ? 'true' : 'false',
+              exam_browser_allowed_tokens: toSafeString(d.config.exam_browser_allowed_tokens, 'SIMUTU-ExamBrowser') || 'SIMUTU-ExamBrowser',
+              exam_browser_allow_ios_pwa: toSafeString(d.config.exam_browser_allow_ios_pwa, 'true') === 'false' ? 'false' : 'true',
             };
           });
         }
@@ -790,6 +799,71 @@ export default function ConfigPage() {
                 <p className="text-[11px] text-slate-500 leading-snug">
                   Mendukung IP spesifik (<code className="text-blue-600 font-mono">192.168.1.50</code>), wildcard (<code className="text-blue-600 font-mono">192.168.1.*</code>), atau CIDR (<code className="text-blue-600 font-mono">10.0.0.0/24</code>).
                 </p>
+              </div>
+            )}
+          </div>
+
+          {/* Toggle 3: Wajib Aplikasi Exam Browser Sekolah */}
+          <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200/80 bg-white space-y-2">
+            <div className="flex items-start sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <i className="fas fa-mobile-screen-button text-emerald-600" />
+                  <span>Wajib Aplikasi Exam Browser Sekolah (Anti-Screenshot HP)</span>
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                  Jika ON, siswa wajib masuk menggunakan aplikasi Exam Browser khusus milik sekolah (blokir Chrome/Safari biasa).
+                </p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0">
+                <input
+                  type="checkbox"
+                  checked={config.exam_browser_required === 'true'}
+                  onChange={e => setConfig(c => ({ ...c, exam_browser_required: e.target.checked ? 'true' : 'false' }))}
+                  className="sr-only peer"
+                />
+                <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
+              </label>
+            </div>
+
+            {config.exam_browser_required === 'true' && (
+              <div className="pt-2 border-t border-slate-100 space-y-2.5 fade-in">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Token / User-Agent Exam Browser yang Diizinkan:
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={config.exam_browser_allowed_tokens ?? 'SIMUTU-ExamBrowser'}
+                    onChange={e => setConfig(c => ({ ...c, exam_browser_allowed_tokens: e.target.value }))}
+                    placeholder="SIMUTU-ExamBrowser"
+                    className="input-modern text-xs font-mono"
+                    style={{ userSelect: 'text' } as React.CSSProperties}
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                    Sesuaikan dengan token <code className="text-emerald-700 font-mono">USER_AGENT_TOKEN</code> di source APK Android &amp; iOS sekolah (pisahkan koma/baris baru jika lebih dari satu).
+                  </p>
+                </div>
+
+                <div className="flex items-start sm:items-center justify-between gap-3 p-2 rounded-lg bg-slate-50 border border-slate-200/70">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-slate-700">
+                      Izinkan iPhone/iPad via PWA Layar Utama (Tanpa App Store)
+                    </p>
+                    <p className="text-[10.5px] text-slate-500 leading-snug">
+                      Siswa iPhone yang menginstal SIMUTU ke Layar Utama (mode standalone + Guided Access) tetap diizinkan, sementara tab Safari/Chrome biasa tetap ditolak.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={config.exam_browser_allow_ios_pwa === 'true'}
+                      onChange={e => setConfig(c => ({ ...c, exam_browser_allow_ios_pwa: e.target.checked ? 'true' : 'false' }))}
+                      className="sr-only peer"
+                    />
+                    <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
+                  </label>
+                </div>
               </div>
             )}
           </div>
