@@ -3,7 +3,12 @@ import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { SessionUser } from '@/types';
 import { canGuruAccessScope, parseGuruScopes } from '@/lib/guru-scope';
-import { buildClassOptionsWithJenjang, isJenjangClass, extractJenjangKelas } from '@/lib/class-utils';
+import {
+  buildClassOptionsWithJenjang,
+  isJenjangClass,
+  extractJenjangKelas,
+  normalizeClassToken,
+} from '@/lib/class-utils';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
 import { useAutoLogoutPause } from '@/components/session-auto-logout';
 import {
@@ -1067,7 +1072,9 @@ export default function BankSoalPage() {
   const balancePlan = useMemo(() => {
     if (!balanceSubject || !balanceKelas) return null;
     const targetQuestions = questions.filter(
-      (q) => q.subject === balanceSubject && String(q.kelas || '').trim() === balanceKelas
+      (q) =>
+        q.subject === balanceSubject &&
+        normalizeClassToken(q.kelas) === normalizeClassToken(balanceKelas)
     );
     return computeBalanceTo100Plan(
       targetQuestions.map((q) => ({
@@ -1092,7 +1099,9 @@ export default function BankSoalPage() {
       )
     ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
     const preferred =
-      appliedFilterKelas && !isJenjangClass(appliedFilterKelas) && subjectClasses.includes(appliedFilterKelas)
+      appliedFilterKelas &&
+      !isJenjangClass(appliedFilterKelas) &&
+      subjectClasses.some((c) => normalizeClassToken(c) === normalizeClassToken(appliedFilterKelas))
         ? appliedFilterKelas
         : subjectClasses[0] || '';
     setBalanceKelas(preferred);

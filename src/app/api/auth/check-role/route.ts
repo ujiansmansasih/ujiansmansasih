@@ -7,7 +7,7 @@ import { getDynamicPinInfo } from '@/lib/exam-pin';
 import { getWibDateKey } from '@/lib/timezone';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { getCachedExamWindow } from '@/lib/exam-schedule-cache';
-import { parseClassCsv } from '@/lib/class-utils';
+import { formatClassCsvDisplay, parseClassCsv } from '@/lib/class-utils';
 
 function parseKelasList(raw: unknown): string[] {
   return parseClassCsv(raw);
@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         role: user.role,
-        kelas: user.kelas || '',
+        kelas: formatClassCsvDisplay(user.kelas, ', ') || '',
         pinPhaseInfo,
       });
     }

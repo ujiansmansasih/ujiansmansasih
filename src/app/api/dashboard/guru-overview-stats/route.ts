@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
-import { parseClassCsv, isJenjangClass } from '@/lib/class-utils';
+import { parseClassCsv, isJenjangClass, isRegularRombelClass } from '@/lib/class-utils';
 import { filterRowsByGuruScope, parseGuruScopes } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { fetchAllRows } from '@/lib/supabase-pagination';
@@ -141,9 +141,15 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // Abaikan label jenjang (misal 'X') jika sudah ada kelas konkret ('X-A', 'X-B', dst.)
+  // Abaikan label jenjang (misal 'X') dan kelas khusus pemecahan ('XII-A1', 'XII-A2') bila ada rombel reguler
   const concreteClasses = Array.from(classSet).filter((k) => !isJenjangClass(k));
-  const finalClassCount = concreteClasses.length > 0 ? concreteClasses.length : classSet.size;
+  const regularClasses = concreteClasses.filter((k) => isRegularRombelClass(k));
+  const finalClassCount =
+    regularClasses.length > 0
+      ? regularClasses.length
+      : concreteClasses.length > 0
+        ? concreteClasses.length
+        : classSet.size;
 
   if (examIds.length === 0) {
     return NextResponse.json({

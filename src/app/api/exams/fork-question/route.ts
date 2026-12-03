@@ -7,6 +7,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { invalidateExamScheduleCache, invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
+import {
+  expandClassQueryAliases,
+  formatClassTokenDisplay,
+  normalizeClassToken,
+} from '@/lib/class-utils';
 
 function parseRequiredPoint(raw: unknown): number | null {
   const parsed = parseFloat(String(raw ?? '').replace(',', '.'));
@@ -56,8 +61,9 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const cleanForkClass = String(forkClass).trim();
-    if (!currentClasses.includes(cleanForkClass)) {
+    const cleanForkClass = formatClassTokenDisplay(forkClass);
+    const targetForkCanonical = normalizeClassToken(cleanForkClass);
+    if (!currentClasses.some((c) => normalizeClassToken(c) === targetForkCanonical)) {
       return NextResponse.json({
         success: false,
         message: `Kelas ${cleanForkClass} tidak terdaftar pada jadwal ujian sumber.`,
@@ -65,7 +71,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Pisahkan kelas sumber: kurangi forkClass dari ujian asal
-    const remainingClasses = currentClasses.filter((c) => c !== cleanForkClass);
+    const remainingClasses = currentClasses.filter((c) => normalizeClassToken(c) !== targetForkCanonical);
     const { error: updateSourceErr } = await supabaseAdmin
       .from('exams')
       .update({
@@ -204,7 +210,7 @@ export async function POST(request: NextRequest) {
       const { data: students } = await supabaseAdmin
         .from('users')
         .select('user_id')
-        .eq('kelas', cleanForkClass);
+        .in('kelas', expandClassQueryAliases(cleanForkClass));
 
       const studentIds = students?.map((s) => s.user_id) || [];
       if (studentIds.length > 0) {

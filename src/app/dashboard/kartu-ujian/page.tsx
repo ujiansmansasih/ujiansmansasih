@@ -5,6 +5,7 @@ import { useEffect, useState, useRef } from "react";
 import { SessionUser } from "@/types";
 import { compressImageClientSide } from "@/lib/client-image-compressor";
 import { resolveActiveJenisUjian, resolveExamShortName } from "@/lib/app-config-utils";
+import { formatClassListDisplay, normalizeClassToken, sortClassLabels } from "@/lib/class-utils";
 
 interface Student {
   user_id: string;
@@ -173,12 +174,15 @@ export default function KartuUjianPage() {
         const siswa = (Array.isArray(users) ? users : [])
           .filter((u: Student) => u.role === "Siswa" && u.is_active)
           .sort((a: Student, b: Student) => {
-            const kelasCmp = String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true, sensitivity: 'base' });
-            if (kelasCmp !== 0) return kelasCmp;
+            const kA = normalizeClassToken(a.kelas);
+            const kB = normalizeClassToken(b.kelas);
+            if (kA !== kB) {
+              return sortClassLabels([kA, kB])[0] === kA ? -1 : 1;
+            }
             return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
           });
         setStudents(siswa);
-        setListKelas(cfg.listKelas || []);
+        setListKelas(formatClassListDisplay(cfg.listKelas || []));
         if (savedTtdLocal && !cfg.config?.kartu_ttd_url) {
           setTtdUrl(savedTtdLocal);
         }
@@ -281,11 +285,14 @@ export default function KartuUjianPage() {
   }
 
   const filtered = students
-    .filter((s) => !filterKelas || s.kelas === filterKelas)
+    .filter((s) => !filterKelas || normalizeClassToken(s.kelas) === normalizeClassToken(filterKelas))
     .sort((a, b) => {
       if (!filterKelas) {
-        const kelasCmp = String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true, sensitivity: 'base' });
-        if (kelasCmp !== 0) return kelasCmp;
+        const kA = normalizeClassToken(a.kelas);
+        const kB = normalizeClassToken(b.kelas);
+        if (kA !== kB) {
+          return sortClassLabels([kA, kB])[0] === kA ? -1 : 1;
+        }
       }
       return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
     });
@@ -577,7 +584,7 @@ export default function KartuUjianPage() {
               <option value="">Semua Kelas ({students.length} siswa)</option>
               {listKelas.map((k) => (
                 <option key={k} value={k}>
-                  {k} ({students.filter((s) => s.kelas === k).length} siswa)
+                  {k} ({students.filter((s) => normalizeClassToken(s.kelas) === normalizeClassToken(k)).length} siswa)
                 </option>
               ))}
             </select>

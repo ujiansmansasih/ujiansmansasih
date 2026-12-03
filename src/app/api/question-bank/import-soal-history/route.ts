@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionUser } from '@/lib/auth-session';
 import { supabaseAdmin } from '@/lib/supabase';
+import { formatClassCsvDisplay, normalizeClassToken } from '@/lib/class-utils';
 
 interface ImportSoalHistoryItem {
   id: string;
@@ -66,7 +67,7 @@ function parseLogDetails(detailText: string) {
     const raw = JSON.parse(detailText.slice('IMPORT_SOAL|'.length)) as Record<string, unknown>;
     return {
       subject: String(raw.subject || '-'),
-      kelas: String(raw.kelas || '-'),
+      kelas: formatClassCsvDisplay(String(raw.kelas || '-'), ', ') || '-',
       fileName: String(raw.fileName || '-'),
       total: parseNumber(raw.total),
       valid: parseNumber(raw.valid),
@@ -167,7 +168,7 @@ export async function GET(request: NextRequest) {
 
     const filtered = history.filter((item) => {
       if (subjectFilter && normalizeFilterText(item.subject) !== subjectFilter) return false;
-      if (kelasFilter && normalizeFilterText(item.kelas) !== kelasFilter) return false;
+      if (kelasFilter && normalizeClassToken(item.kelas) !== normalizeClassToken(kelasFilter)) return false;
       if (statusFilter && statusFilter !== 'all' && normalizeFilterText(item.status) !== statusFilter) return false;
 
       if (dateFrom || dateTo) {

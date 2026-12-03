@@ -7,6 +7,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
+import { expandClassQueryAliases, normalizeClassToken } from '@/lib/class-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
       .from('question_bank')
       .select('*')
       .eq('subject', subject)
-      .eq('kelas', sourceKelas)
+      .in('kelas', expandClassQueryAliases(sourceKelas))
       .order('created_at', { ascending: true });
 
     if (sourceErr || !sourceQuestions || sourceQuestions.length === 0) {
@@ -59,8 +60,13 @@ export async function POST(request: NextRequest) {
     }
 
     const activeJenisUjian = await getActiveJenisUjian();
+    const sourceCanonical = normalizeClassToken(sourceKelas);
     const cleanTargets = Array.from(
-      new Set(targetClasses.map((k: unknown) => String(k || '').trim()).filter((k) => k && k !== sourceKelas))
+      new Set(
+        targetClasses
+          .map((k: unknown) => String(k || '').trim())
+          .filter((k) => k && normalizeClassToken(k) !== sourceCanonical)
+      )
     );
 
     if (cleanTargets.length === 0) {
@@ -76,7 +82,7 @@ export async function POST(request: NextRequest) {
         .from('question_bank')
         .delete()
         .eq('subject', subject)
-        .eq('kelas', tKelas);
+        .in('kelas', expandClassQueryAliases(tKelas));
 
       if (deleteErr) {
         throw new Error(`Gagal membersihkan soal lama di kelas ${tKelas}: ${deleteErr.message}`);

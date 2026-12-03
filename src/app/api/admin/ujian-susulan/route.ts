@@ -4,7 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
-import { matchesClassFilter } from '@/lib/class-utils';
+import { formatClassCsvDisplay, matchesClassFilter, sortClassLabels } from '@/lib/class-utils';
 import { DEFAULT_JENIS_UJIAN, getActiveJenisUjian } from '@/lib/jenis-ujian';
 import { formatDateTimeWib } from '@/lib/timezone';
 
@@ -113,21 +113,22 @@ export async function GET(request: NextRequest) {
           id: `${exam.exam_id}:::${student.user_id}`,
           examId: exam.exam_id,
           subject: exam.subject || '-',
-          examKelas: exam.kelas || '-',
+          examKelas: formatClassCsvDisplay(exam.kelas, ', ') || '-',
           examStatus: exam.status || '-',
           startDate: startFormatted,
           endDate: endFormatted,
           studentId: student.user_id,
           studentName: student.nama || student.user_id,
-          studentClass: student.kelas || '-',
+          studentClass: formatClassCsvDisplay(student.kelas, ', ') || '-',
           statusLabel: 'Belum Login / Tidak Ikut Ujian',
         });
       }
     }
 
     items.sort((a, b) => {
-      const clsCmp = a.studentClass.localeCompare(b.studentClass, 'id', { numeric: true, sensitivity: 'base' });
-      if (clsCmp !== 0) return clsCmp;
+      if (a.studentClass !== b.studentClass) {
+        return sortClassLabels([a.studentClass, b.studentClass])[0] === a.studentClass ? -1 : 1;
+      }
       const nameCmp = a.studentName.localeCompare(b.studentName, 'id', { sensitivity: 'base' });
       if (nameCmp !== 0) return nameCmp;
       return a.subject.localeCompare(b.subject, 'id', { sensitivity: 'base' });

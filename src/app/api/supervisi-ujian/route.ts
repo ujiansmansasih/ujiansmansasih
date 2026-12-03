@@ -6,6 +6,7 @@ import {
   normalizeSupervisiItems,
   SupervisiItemsMap,
 } from '@/lib/supervisi-instrumen';
+import { formatClassCsvDisplay, formatClassListDisplay } from '@/lib/class-utils';
 
 type SupervisiTeacher = {
   user_id: string;
@@ -92,9 +93,9 @@ function buildTeacherList(teacherRows: SupervisiTeacherRow[], kisiRows: KisiInfo
       ...fromKisi.map((item) => item.subject),
       ...assignmentPairs.map((item) => item.subject),
     ]);
-    const kelasList = uniqueSorted([
-      ...fromKisi.map((item) => item.kelas),
-      ...assignmentPairs.map((item) => item.kelas),
+    const kelasList = formatClassListDisplay([
+      ...fromKisi.flatMap((item) => item.kelas.split(/[,|;/]+/)),
+      ...assignmentPairs.flatMap((item) => item.kelas.split(/[,|;/]+/)),
     ]);
 
     return {
@@ -133,7 +134,7 @@ function mapRecord(row: SupervisiRow) {
     items,
     total_score: Number(row.total_score || summary.totalScore),
     max_score: Number(row.max_score || summary.maxScore),
-    supervisi_kelas: extractSupervisiMetaField(row.items_json, 'kelas'),
+    supervisi_kelas: formatClassCsvDisplay(extractSupervisiMetaField(row.items_json, 'kelas'), ', '),
     supervisi_mapel: extractSupervisiMetaField(row.items_json, 'mapel'),
     supervisi_place: normalizeText(row.supervisi_place),
     supervisi_date: normalizeDateOnly(row.supervisi_date),

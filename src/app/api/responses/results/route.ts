@@ -7,6 +7,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 import { formatDateTimeWib } from '@/lib/timezone';
 import { fetchAllRows } from '@/lib/supabase-pagination';
+import { formatClassCsvDisplay, sortClassLabels } from '@/lib/class-utils';
 
 async function verifySession(userID: string, token: string) {
   return verifySessionUser(userID, token, {
@@ -104,11 +105,12 @@ export async function GET(request: NextRequest) {
 
   const results = responses.map(r => {
     const info = userMap[r.user_id] || { nama: 'Unknown', kelas: '-' };
+    const displayClass = info.kelas === '-' ? '-' : formatClassCsvDisplay(info.kelas, ', ') || '-';
     return {
       responseId: r.response_id,
       studentId: r.user_id,
       name: info.nama,
-      class: info.kelas,
+      class: displayClass,
       examId: r.exam_id,
       answers: r.answers_json,
       score: r.score,
@@ -117,7 +119,9 @@ export async function GET(request: NextRequest) {
       status: r.status,
     };
   }).sort((a, b) => {
-    const classCmp = String(a.class || '').localeCompare(String(b.class || ''), 'id', { numeric: true, sensitivity: 'base' });
+    const classCmp = sortClassLabels([String(a.class || ''), String(b.class || '')])[0] === String(a.class || '')
+      ? (String(a.class || '') === String(b.class || '') ? 0 : -1)
+      : 1;
     if (classCmp !== 0) return classCmp;
     return String(a.name || '').localeCompare(String(b.name || ''), 'id', { sensitivity: 'base' });
   });

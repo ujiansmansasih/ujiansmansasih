@@ -3,7 +3,11 @@
 
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { SessionUser, User } from '@/types';
-import { buildClassOptionsWithJenjang } from '@/lib/class-utils';
+import {
+  buildClassOptionsWithJenjang,
+  formatClassTokenDisplay,
+  normalizeClassToken,
+} from '@/lib/class-utils';
 
 const EMPTY_USER: Partial<User> & { password: string; _oldUserId?: string } = {
   user_id: '', nama: '', password: '', role: 'Siswa', kelas: '-',
@@ -187,7 +191,7 @@ export default function UsersPage() {
       .map((token) => {
         const [subjectPart, ...kelasParts] = token.split(':');
         const kelasValue = kelasParts.join(':').trim();
-        return kelasValue || subjectPart.trim();
+        return formatClassTokenDisplay(kelasValue || subjectPart.trim());
       })
       .filter(v => v && v !== '-');
   }
@@ -530,7 +534,9 @@ export default function UsersPage() {
         || u.user_id?.toLowerCase().includes(searchLower)
         || u.role?.toLowerCase().includes(searchLower);
       const matchRole = filterRole === 'Semua' || u.role === filterRole;
-      const matchKelas = filterKelas === 'Semua' || splitUserKelas(u.kelas).includes(filterKelas);
+      const matchKelas =
+        filterKelas === 'Semua' ||
+        splitUserKelas(u.kelas).some((k) => normalizeClassToken(k) === normalizeClassToken(filterKelas));
       const matchStatus = filterStatus === 'Semua' || (filterStatus === 'Aktif' ? u.is_active : !u.is_active);
       return matchSearch && matchRole && matchKelas && matchStatus;
     }));

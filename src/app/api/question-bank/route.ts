@@ -3,7 +3,11 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope, filterRowsByGuruScope, parseGuruScopes } from '@/lib/guru-scope';
-import { matchesClassFilter } from '@/lib/class-utils';
+import {
+  expandClassQueryAliases,
+  formatClassCsvDisplay,
+  matchesClassFilter,
+} from '@/lib/class-utils';
 import {
   detectQuestionDifficulty,
   detectQuestionLevel,
@@ -137,6 +141,7 @@ export async function GET(request: NextRequest) {
       const tags = normalizeTagList(row.tags);
       return {
         ...row,
+        kelas: formatClassCsvDisplay(row.kelas, ', ') || row.kelas,
         tags: removeWorkflowMetaTags(tags),
         question_level: detectQuestionLevel(tags),
         question_difficulty: detectQuestionDifficulty(tags),
@@ -460,7 +465,7 @@ export async function PUT(request: NextRequest) {
               .from('question_bank')
               .select('bank_id, content')
               .eq('subject', subject || existing.subject)
-              .eq('kelas', otherClass);
+              .in('kelas', expandClassQueryAliases(otherClass));
 
             if (classRows && classRows.length > 0) {
               const matched = classRows.find((r) => {

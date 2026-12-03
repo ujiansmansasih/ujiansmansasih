@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { fetchAllRows } from '@/lib/supabase-pagination';
 import { invalidateActiveStudentsCache } from '@/lib/monitor-cache';
+import { formatClassCsvDisplay, formatGuruAssignmentDisplay } from '@/lib/class-utils';
 
 const ROLE_PRIORITY: Record<string, number> = {
   Admin: 0,
@@ -104,7 +105,14 @@ export async function GET(request: NextRequest) {
   );
 
   if (error) return NextResponse.json({ error: 'Gagal memuat data.' }, { status: 500 });
-  return NextResponse.json(sortUsersDefaultOrder(data || []));
+  const formatted = (data || []).map((row) => ({
+    ...row,
+    kelas:
+      row.role === 'Guru'
+        ? formatGuruAssignmentDisplay(row.kelas)
+        : formatClassCsvDisplay(row.kelas, String(row.kelas || '').includes(', ') ? ', ' : ','),
+  }));
+  return NextResponse.json(sortUsersDefaultOrder(formatted));
 }
 
 // POST: Tambah user baru

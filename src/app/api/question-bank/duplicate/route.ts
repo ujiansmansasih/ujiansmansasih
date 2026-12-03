@@ -8,6 +8,7 @@ import { canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
 import { buildQuestionMatchKey } from '@/lib/question-match';
+import { expandClassQueryAliases, normalizeClassToken } from '@/lib/class-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -129,7 +130,7 @@ export async function POST(request: NextRequest) {
           .from('question_bank')
           .select('*')
           .ilike('subject', finalSubj)
-          .ilike('kelas', tKelas);
+          .in('kelas', expandClassQueryAliases(tKelas));
 
         const existingByKey = new Map<string, (typeof subjQuestions)[number][]>();
         for (const r of existingRows || []) {
@@ -145,7 +146,7 @@ export async function POST(request: NextRequest) {
         for (const sourceQ of subjQuestions) {
           // Jika kelas tujuan sama persis dengan kelas asal soal dan mapel sama, lewati agar tidak menduplikasi diri sendiri
           if (
-            String(sourceQ.kelas || '').trim().toLowerCase() === tKelas.toLowerCase() &&
+            normalizeClassToken(sourceQ.kelas) === normalizeClassToken(tKelas) &&
             String(sourceQ.subject || '').trim().toLowerCase() === finalSubj.toLowerCase()
           ) {
             skippedSameClassCount++;
@@ -241,7 +242,7 @@ export async function POST(request: NextRequest) {
         .from('question_bank')
         .select('type, point')
         .eq('subject', primarySubject)
-        .eq('kelas', tKelas);
+        .in('kelas', expandClassQueryAliases(tKelas));
 
       const tot = (qList || []).reduce(
         (sum, q) => sum + (q.type === 'Esai' ? 0 : Number(q.point || 0)),

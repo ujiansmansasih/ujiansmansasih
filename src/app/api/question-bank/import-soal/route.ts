@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { getActiveJenisUjian } from '@/lib/jenis-ujian';
 import { syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
 import { optimizeUploadedImage } from '@/lib/image-optimizer';
+import { expandClassQueryAliases } from '@/lib/class-utils';
 import {
   buildQuestion,
   htmlToImportLines,
@@ -234,7 +235,7 @@ async function loadExistingSignatureMap(subject: string, kelas: string) {
     .from('question_bank')
     .select('bank_id, subject, kelas, type, content, options, correct_answer, point')
     .eq('subject', subject)
-    .eq('kelas', kelas);
+    .in('kelas', expandClassQueryAliases(kelas));
 
   if (error) {
     throw new Error(`Gagal membaca data bank soal untuk validasi duplikat: ${error.message}`);

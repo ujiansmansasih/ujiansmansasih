@@ -7,6 +7,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { DEFAULT_JENIS_UJIAN, getActiveJenisUjian } from '@/lib/jenis-ujian';
 import { formatDateTimeWib } from '@/lib/timezone';
 import { computeHardDeadline, parseAnswersJson } from '@/lib/exam-deadline';
+import { formatClassCsvDisplay, sortClassLabels } from '@/lib/class-utils';
 
 type ExamRow = {
   exam_id: string;
@@ -175,10 +176,10 @@ export async function GET(request: NextRequest) {
         responseId: resp.response_id,
         examId: exam.exam_id,
         subject: exam.subject || '-',
-        examKelas: exam.kelas || '-',
+        examKelas: formatClassCsvDisplay(exam.kelas, ', ') || '-',
         studentId: student.user_id,
         studentName: student.nama || student.user_id,
-        studentClass: student.kelas || '-',
+        studentClass: formatClassCsvDisplay(student.kelas, ', ') || '-',
         rawStatus: resp.status || '-',
         category,
         categoryLabel,
@@ -190,8 +191,9 @@ export async function GET(request: NextRequest) {
     }
 
     items.sort((a, b) => {
-      const clsCmp = a.studentClass.localeCompare(b.studentClass, 'id', { numeric: true, sensitivity: 'base' });
-      if (clsCmp !== 0) return clsCmp;
+      if (a.studentClass !== b.studentClass) {
+        return sortClassLabels([a.studentClass, b.studentClass])[0] === a.studentClass ? -1 : 1;
+      }
       const nameCmp = a.studentName.localeCompare(b.studentName, 'id', { sensitivity: 'base' });
       if (nameCmp !== 0) return nameCmp;
       return a.subject.localeCompare(b.subject, 'id', { sensitivity: 'base' });

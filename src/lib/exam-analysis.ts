@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/supabase-pagination';
 import { isViolationEvent, parseExamLog } from '@/lib/exam-log';
 import { DEFAULT_JENIS_UJIAN, getActiveJenisUjian } from '@/lib/jenis-ujian';
+import { formatClassCsvDisplay, sortClassLabels } from '@/lib/class-utils';
 import {
   getScorePredikat,
   roundTo,
@@ -133,9 +134,15 @@ export async function computeExamAnalysis(options?: {
   }
   const examIds = Array.from(examMap.keys());
 
+  const displayKelas = (raw: unknown) => {
+    const formatted = formatClassCsvDisplay(raw, ', ');
+    return formatted || '-';
+  };
+
   const classSet = new Set<string>();
   for (const s of students) {
-    if (s.kelas && s.kelas !== '-') classSet.add(s.kelas);
+    const k = displayKelas(s.kelas);
+    if (k && k !== '-') classSet.add(k);
   }
 
   const [responsesRes, logsRes] = examIds.length === 0
@@ -266,7 +273,7 @@ export async function computeExamAnalysis(options?: {
     return {
       userId: s.user_id,
       nama: s.nama,
-      kelas: s.kelas,
+      kelas: displayKelas(s.kelas),
       totalPelanggaran: v ? v.total : 0,
       jumlahKejadian: v ? v.kejadian : 0,
       jumlahUjianMelanggar: v ? v.examIds.size : 0,
@@ -281,7 +288,7 @@ export async function computeExamAnalysis(options?: {
       return {
         userId: s.user_id,
         nama: s.nama,
-        kelas: s.kelas,
+        kelas: displayKelas(s.kelas),
         jumlahUjian: 0,
         avgDurationMinutes: null,
         minDurationMinutes: null,
@@ -300,7 +307,7 @@ export async function computeExamAnalysis(options?: {
     return {
       userId: s.user_id,
       nama: s.nama,
-      kelas: s.kelas,
+      kelas: displayKelas(s.kelas),
       jumlahUjian: d.minutes.length,
       avgDurationMinutes: roundTo(avg, 1),
       minDurationMinutes: roundTo(min, 1),
@@ -315,7 +322,7 @@ export async function computeExamAnalysis(options?: {
     return {
       userId: s.user_id,
       nama: s.nama,
-      kelas: s.kelas,
+      kelas: displayKelas(s.kelas),
       ...allSummary,
       curangCount: curangCountAgg.get(s.user_id) || 0,
       completedOnly: completedSummary,
@@ -326,7 +333,7 @@ export async function computeExamAnalysis(options?: {
     activeJenisUjian,
     selectedJenisUjian,
     selectedSubject,
-    classes: Array.from(classSet).sort((a, b) => a.localeCompare(b, 'id')),
+    classes: sortClassLabels(Array.from(classSet)),
     subjects: Array.from(subjectSet).sort((a, b) => a.localeCompare(b, 'id')),
     jenisUjianList: Array.from(jenisSet).sort((a, b) => a.localeCompare(b, 'id')),
     pelanggaran,

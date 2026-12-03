@@ -2,6 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, UserRole } from '@/types';
+import {
+  countRegisteredRombelClasses,
+  formatClassListDisplay,
+  isSpecialSplitClass,
+} from '@/lib/class-utils';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
 import {
   DEFAULT_JENIS_UJIAN,
@@ -157,6 +162,7 @@ export default function ConfigPage() {
   const [listMapel, setListMapel] = useState<string[]>([]);
   const [newKelas, setNewKelas] = useState('');
   const [newMapel, setNewMapel] = useState('');
+  const [masterListDirty, setMasterListDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [uploading, setUploading] = useState<Record<ConfigKey, boolean>>({
@@ -240,9 +246,11 @@ export default function ConfigPage() {
     }
   }
 
-  const sortedKelas = useMemo(
-    () => [...listKelas].sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' })),
-    [listKelas]
+  const sortedKelas = useMemo(() => formatClassListDisplay(listKelas), [listKelas]);
+  const registeredRombelCount = useMemo(() => countRegisteredRombelClasses(sortedKelas), [sortedKelas]);
+  const specialSplitClasses = useMemo(
+    () => sortedKelas.filter((k) => isSpecialSplitClass(k)),
+    [sortedKelas]
   );
   const sortedMapel = useMemo(
     () => [...listMapel].sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' })),
@@ -271,8 +279,7 @@ export default function ConfigPage() {
         token: session.token,
         session_token: session.token,
         updates: normalizedUpdates,
-        listKelas: sortedKelas,
-        listMapel: sortedMapel,
+        ...(masterListDirty ? { listKelas: sortedKelas, listMapel: sortedMapel } : {}),
       }),
     });
     const data = await res.json();
@@ -289,15 +296,18 @@ export default function ConfigPage() {
 
   function addListItem(kind: 'kelas' | 'mapel') {
     if (kind === 'kelas') {
-      const v = newKelas.trim();
+      const normalizedList = formatClassListDisplay([newKelas]);
+      const v = normalizedList[0];
       if (!v) return;
-      setListKelas(prev => Array.from(new Set([...prev, v])));
+      setListKelas(prev => formatClassListDisplay([...prev, v]));
+      setMasterListDirty(true);
       setNewKelas('');
       return;
     }
     const v = newMapel.trim();
     if (!v) return;
     setListMapel(prev => Array.from(new Set([...prev, v])));
+    setMasterListDirty(true);
     setNewMapel('');
   }
 
@@ -791,16 +801,29 @@ export default function ConfigPage() {
         </h2>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <ListEditor
-            title="Daftar Kelas"
-            values={sortedKelas}
-            value={newKelas}
-            onChange={setNewKelas}
-            onAdd={() => addListItem('kelas')}
-            onRemove={item => setListKelas(prev => prev.filter(v => v !== item))}
-            placeholder="Tambah kelas baru..."
-            badgeClass="bg-blue-100 text-blue-700"
-          />
+          <div className="space-y-2">
+            <ListEditor
+              title="Daftar Kelas"
+              values={sortedKelas}
+              value={newKelas}
+              onChange={setNewKelas}
+              onAdd={() => addListItem('kelas')}
+              onRemove={item => {
+                setListKelas(prev => formatClassListDisplay(prev).filter(v => v !== item));
+                setMasterListDirty(true);
+              }}
+              placeholder="Tambah kelas baru..."
+              badgeClass="bg-blue-100 text-blue-700"
+            />
+            <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex flex-wrap items-center gap-2">
+              <span className="font-bold text-slate-700">{registeredRombelCount} rombel reguler terdaftar</span>
+              {specialSplitClasses.length > 0 && (
+                <span className="text-amber-700 font-medium">
+                  ({specialSplitClasses.join(', ')} = kelas pemecahan XII-A, tidak dihitung sebagai rombel reguler)
+                </span>
+              )}
+            </div>
+          </div>
 
           <ListEditor
             title="Daftar Mata Pelajaran"

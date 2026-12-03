@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { filterRowsByGuruScope, canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
-import { parseClassCsv } from '@/lib/class-utils';
+import { formatClassTokenDisplay, normalizeClassToken, parseClassCsv } from '@/lib/class-utils';
 import { fetchAllRows } from '@/lib/supabase-pagination';
 
 type ExamRow = {
@@ -194,10 +194,11 @@ export async function GET(request: NextRequest) {
     if (score === null) continue;
 
     const studentId = normalizeText(row.user_id);
-    const studentClass = studentClassMap.get(studentId) || parseClassCsv(exam.kelas)[0] || '-';
+    const rawStudentClass = studentClassMap.get(studentId) || parseClassCsv(exam.kelas)[0] || '-';
+    const studentClass = formatClassTokenDisplay(rawStudentClass);
 
     // Jika filter kelas diberikan pada query parameter
-    if (filterKelasParam && studentClass.toLowerCase() !== filterKelasParam.toLowerCase()) {
+    if (filterKelasParam && normalizeClassToken(studentClass) !== normalizeClassToken(filterKelasParam)) {
       continue;
     }
 

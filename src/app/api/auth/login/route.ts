@@ -19,7 +19,11 @@ import {
 } from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
-import { parseClassCsv } from '@/lib/class-utils';
+import {
+  formatClassCsvDisplay,
+  formatGuruAssignmentDisplay,
+  parseClassCsv,
+} from '@/lib/class-utils';
 
 // Validasi PIN dinamis 6 karakter untuk siswa.
 async function validateExamPIN(pin: string, userKelas: string) {
@@ -78,7 +82,7 @@ async function validateExamPIN(pin: string, userKelas: string) {
           id: exam.exam_id,
           subject: exam.subject,
           duration: exam.duration,
-          kelas: exam.kelas,
+          kelas: formatClassCsvDisplay(exam.kelas, ', ') || exam.kelas,
           startDate: exam.start_date,
           endDate: exam.end_date,
           serverNowIso: now.toISOString(),
@@ -110,7 +114,7 @@ async function validateExamPIN(pin: string, userKelas: string) {
         id: exam.exam_id,
         subject: exam.subject,
         duration: exam.duration,
-        kelas: exam.kelas,
+        kelas: formatClassCsvDisplay(exam.kelas, ', ') || exam.kelas,
         startDate: exam.start_date,
         endDate: exam.end_date,
         serverNowIso: now.toISOString(),
@@ -321,7 +325,8 @@ export async function POST(request: NextRequest) {
           const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
           const uid = user.user_id;
           const nama = user.nama;
-          const kelas = user.kelas || '-';
+          const displayStudentKelas = formatClassCsvDisplay(user.kelas, ', ');
+          const kelas = displayStudentKelas || '-';
           const examIdVal = examData?.id || '';
           const examSubjectVal = examData?.subject || '';
 
@@ -348,7 +353,7 @@ export async function POST(request: NextRequest) {
             username: user.nama,
             nip: user.nip || '',
             nis: user.nis || '',
-            kelas: user.kelas || '',
+            kelas: displayStudentKelas || '',
             examData,
             viewResultsOnly: true,
             responseId: resp.response_id,
@@ -370,7 +375,11 @@ export async function POST(request: NextRequest) {
     const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
     const uid = user.user_id;
     const nama = user.nama;
-    const kelas = user.kelas || '-';
+    const displayUserKelas =
+      role === 'Guru'
+        ? formatGuruAssignmentDisplay(user.kelas)
+        : formatClassCsvDisplay(user.kelas, ', ');
+    const kelas = displayUserKelas || '-';
     const examIdVal = examData?.id || '';
     const examSubjectVal = examData?.subject || '';
 
@@ -397,7 +406,7 @@ export async function POST(request: NextRequest) {
       username: user.nama,
       nip: user.nip || '',
       nis: user.nis || '',
-      kelas: user.kelas || '',
+      kelas: displayUserKelas || '',
       examData,
     });
   } catch (err) {

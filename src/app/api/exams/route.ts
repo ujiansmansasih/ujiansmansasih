@@ -8,6 +8,7 @@ import { getDynamicPinInfo, normalizePinSeed } from '@/lib/exam-pin';
 import { filterRowsByGuruScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { invalidateExamScheduleCache, invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
+import { formatClassCsvDisplay, formatClassTokenDisplay, parseClassCsv } from '@/lib/class-utils';
 
 type ExamScheduleRow = {
   exam_id: string;
@@ -20,14 +21,7 @@ type ExamScheduleRow = {
 };
 
 function parseKelasList(raw: unknown): string[] {
-  return Array.from(
-    new Set(
-      String(raw || '')
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean)
-    )
-  );
+  return parseClassCsv(raw);
 }
 
 function formatDateTimeId(iso: string): string {
@@ -80,7 +74,9 @@ async function findClassScheduleConflict(params: {
     if (!overlapsInTime) continue;
 
     const rowKelas = parseKelasList(row.kelas);
-    const kelasBentrok = incomingKelas.filter((k) => rowKelas.includes(k));
+    const kelasBentrok = incomingKelas
+      .filter((k) => rowKelas.includes(k))
+      .map((k) => formatClassTokenDisplay(k));
     if (kelasBentrok.length === 0) continue;
 
     const msg =
@@ -115,6 +111,7 @@ function mapExamWithDynamicPin(exam: Record<string, unknown>, now: Date) {
   const info = getDynamicPinInfo(exam.pin, exam.exam_id, now, exam.start_date);
   return {
     ...exam,
+    kelas: formatClassCsvDisplay(exam.kelas, ', ') || String(exam.kelas || ''),
     dynamic_pin: info.token,
     dynamic_pin_phase: info.phase,
     initial_pin: info.initial_token,
@@ -411,7 +408,7 @@ export async function DELETE(request: NextRequest) {
       invalidateExamScheduleCache();
       invalidateQuestionCountCache(examId);
 
-      return NextResponse.json({ success: true, message: `Mapel ujian "${exam.subject}" (Kelas ${exam.kelas}) berhasil dihapus.` });
+      return NextResponse.json({ success: true, message: `Mapel ujian "${exam.subject}" (Kelas ${formatClassCsvDisplay(exam.kelas, ', ') || exam.kelas}) berhasil dihapus.` });
     }
 
     return NextResponse.json({ success: false, message: 'Parameter ID ujian atau nama mapel tidak valid.' }, { status: 400 });

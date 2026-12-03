@@ -7,6 +7,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { formatDateTimeWib } from '@/lib/timezone';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import { getActiveJenisUjian, getJenisUjianShortLabel } from '@/lib/jenis-ujian';
+import { formatClassCsvDisplay } from '@/lib/class-utils';
 
 type ResponseRow = {
   response_id: string;
@@ -85,7 +86,10 @@ export async function GET(request: NextRequest) {
 
     const userMap: Record<string, { nama: string; kelas: string }> = {};
     for (const u of users) {
-      userMap[u.user_id] = { nama: u.nama || u.user_id, kelas: u.kelas || '-' };
+      userMap[u.user_id] = {
+        nama: u.nama || u.user_id,
+        kelas: formatClassCsvDisplay(u.kelas, ', ') || '-',
+      };
     }
 
     const rows = responseList.map((r) => {
@@ -158,7 +162,8 @@ export async function GET(request: NextRequest) {
     };
 
     ws.mergeCells('A1:I1');
-    ws.getCell('A1').value = `REKAP NILAI ${shortKegiatan} - ${String(exam.subject || '').toUpperCase()} ${String(exam.kelas || '').toUpperCase()}`;
+    const displayExamKelas = formatClassCsvDisplay(exam.kelas, ', ') || String(exam.kelas || '');
+    ws.getCell('A1').value = `REKAP NILAI ${shortKegiatan} - ${String(exam.subject || '').toUpperCase()} ${displayExamKelas.toUpperCase()}`;
     ws.getCell('A1').font = { bold: true, size: 12, name: 'Arial' };
     ws.getCell('A1').alignment = { horizontal: 'left', vertical: 'middle' };
 
@@ -255,7 +260,7 @@ export async function GET(request: NextRequest) {
 
     const buffer = await wb.xlsx.writeBuffer();
     const safeSubject = String(exam.subject || 'ujian').toLowerCase().replace(/\s+/g, '_');
-    const safeKelas = String(exam.kelas || 'kelas').toLowerCase().replace(/\s+/g, '_');
+    const safeKelas = (formatClassCsvDisplay(exam.kelas, ',') || String(exam.kelas || 'kelas')).toLowerCase().replace(/\s+/g, '_');
     const filename = `rekap_nilai_${safeSubject}_${safeKelas}.xlsx`;
 
     return new NextResponse(buffer, {

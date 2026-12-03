@@ -7,6 +7,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { getOrComputeOnlinePresence } from '@/lib/monitor-cache';
 import { fetchAllRows } from '@/lib/supabase-pagination';
 import { isMissingPresenceRelationError, ONLINE_WINDOW_SECONDS } from '@/lib/presence';
+import { formatClassCsvDisplay, formatGuruAssignmentDisplay } from '@/lib/class-utils';
 
 export type OnlineUserItem = {
   user_id: string;
@@ -176,7 +177,7 @@ async function fetchFallbackSnapshot(nowIso: string): Promise<OnlinePresenceSnap
         nama: String(u.nama || uid),
         role,
         is_super_admin: isSuperAdmin,
-        kelas: String(u.kelas || '-'),
+        kelas: role === 'Guru' ? formatGuruAssignmentDisplay(u.kelas) || '-' : formatClassCsvDisplay(u.kelas, ', ') || '-',
         activity: activeResp ? 'Sedang Ujian' : role === 'Siswa' ? 'Sesi Login Aktif' : 'Dashboard / Panel',
         current_path: activeResp ? '/exam' : role === 'Siswa' ? '/exam' : '/dashboard',
         exam_id: activeResp?.exam_id || '',
@@ -260,7 +261,7 @@ export async function GET(request: NextRequest) {
           nama: String(row.nama || uid),
           role,
           is_super_admin: role === 'Admin' && uid.toLowerCase() === 'smansasihsmart',
-          kelas: String(row.kelas || '-'),
+          kelas: role === 'Guru' ? formatGuruAssignmentDisplay(row.kelas) || '-' : formatClassCsvDisplay(row.kelas, ', ') || '-',
           activity: String(row.activity || 'Online'),
           current_path: String(row.current_path || ''),
           exam_id: String(row.exam_id || ''),

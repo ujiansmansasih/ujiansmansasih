@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { isViolationEvent, parseExamLog } from '@/lib/exam-log';
-import { matchesClassFilter } from '@/lib/class-utils';
+import { formatClassCsvDisplay, matchesClassFilter } from '@/lib/class-utils';
 import { getCachedExamQuestionCount } from '@/lib/exam-schedule-cache';
 import { getCachedActiveStudents, getOrComputeMonitorStudents } from '@/lib/monitor-cache';
 import { fetchAllRows, isMissingRpcError } from '@/lib/supabase-pagination';
@@ -172,13 +172,14 @@ export async function GET(request: NextRequest) {
       // Gabungkan data siswa + response
       const result = allStudents.map((student) => {
         const resp = responseMap[student.user_id];
+        const displayKelas = formatClassCsvDisplay(student.kelas, ', ') || student.kelas;
 
         if (!resp) {
           return {
             response_id: '',
             user_id: student.user_id,
             nama: student.nama,
-            kelas: student.kelas,
+            kelas: displayKelas,
             exam_id: examId,
             status: 'Belum Mulai' as const,
             start_time: '',
@@ -194,7 +195,7 @@ export async function GET(request: NextRequest) {
           response_id: resp.response_id,
           user_id: student.user_id,
           nama: student.nama,
-          kelas: student.kelas,
+          kelas: displayKelas,
           exam_id: examId,
           status: resp.status as 'In Progress' | 'Completed' | 'Curang',
           start_time: resp.start_time || '',

@@ -5,6 +5,7 @@ import { calculateScoreWithManualEssays, normalizeQuestionType } from '@/lib/sco
 import type { Question } from '@/types';
 import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
+import { formatClassCsvDisplay } from '@/lib/class-utils';
 
 async function verifySession(userID: string, token: string) {
   return verifySessionUser(userID, token, {
@@ -58,7 +59,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Akses ditolak. Data ujian di luar assignment.' }, { status: 403 });
   }
 
-  return NextResponse.json({ response, student, questions: questions || [], exam });
+  return NextResponse.json({
+    response,
+    student: student
+      ? { ...student, kelas: formatClassCsvDisplay(student.kelas, ', ') || student.kelas }
+      : student,
+    questions: questions || [],
+    exam: exam
+      ? { ...exam, kelas: formatClassCsvDisplay(exam.kelas, ', ') || exam.kelas }
+      : exam,
+  });
 }
 
 // PATCH: Simpan nilai esai manual dari guru

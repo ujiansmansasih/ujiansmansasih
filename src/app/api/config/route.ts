@@ -7,6 +7,7 @@ import {
   getCachedMasterDataRows,
   invalidateConfigCache,
 } from '@/lib/exam-config-cache';
+import { formatClassListDisplay } from '@/lib/class-utils';
 
 const CONFIG_QUERY_TIMEOUT_MS = 2500;
 
@@ -90,7 +91,7 @@ export async function GET() {
   return NextResponse.json(
     {
       config,
-      listKelas: consensus.listKelas,
+      listKelas: formatClassListDisplay(consensus.listKelas),
       listMapel: consensus.listMapel,
     },
     {

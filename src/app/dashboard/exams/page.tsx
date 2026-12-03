@@ -4,7 +4,12 @@ import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SessionUser, Exam, Question, ShuffleConfig, JodohPair } from '@/types';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
-import { extractJenjangKelas } from '@/lib/class-utils';
+import {
+  extractJenjangKelas,
+  formatClassTokenDisplay,
+  matchesClassFilter,
+  parseClassCsv,
+} from '@/lib/class-utils';
 import { useAutoLogoutPause } from '@/components/session-auto-logout';
 
 type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
@@ -990,11 +995,8 @@ export default function ExamsPage() {
           return false;
         }
         // 2. Class Filter
-        if (classFilter !== 'ALL') {
-          const rowKelas = String(exam.kelas || '')
-            .split(',')
-            .map((k) => k.trim());
-          if (!rowKelas.includes(classFilter)) return false;
+        if (classFilter !== 'ALL' && !matchesClassFilter(exam.kelas, classFilter)) {
+          return false;
         }
         // 3. Search Query
         if (searchQuery.trim()) {
@@ -1017,7 +1019,7 @@ export default function ExamsPage() {
   const availableBankClasses = useMemo(() => {
     const map = new Map<string, number>();
     for (const bq of bankQuestions) {
-      const k = String(bq.kelas || '').trim();
+      const k = formatClassTokenDisplay(bq.kelas);
       if (k) map.set(k, (map.get(k) || 0) + 1);
     }
     return Array.from(map.entries()).map(([kelas, count]) => ({ kelas, count }));
@@ -1034,7 +1036,7 @@ export default function ExamsPage() {
   // Filter Bank Soal dalam modal import
   const filteredBankQuestions = useMemo(() => {
     return bankQuestions.filter((q) => {
-      if (bankClassFilter !== 'ALL' && q.kelas !== bankClassFilter) return false;
+      if (bankClassFilter !== 'ALL' && !matchesClassFilter(q.kelas, bankClassFilter)) return false;
       if (bankTypeFilter !== 'ALL' && q.type !== bankTypeFilter) return false;
       return true;
     });
@@ -1048,9 +1050,8 @@ export default function ExamsPage() {
       if (!sub) continue;
       const existing = map.get(sub) || { subject: sub, count: 0, classes: new Set<string>() };
       existing.count += 1;
-      String(e.kelas || '')
-        .split(',')
-        .map((k) => k.trim())
+      parseClassCsv(e.kelas)
+        .map((k) => formatClassTokenDisplay(k))
         .filter(Boolean)
         .forEach((k) => existing.classes.add(k));
       map.set(sub, existing);

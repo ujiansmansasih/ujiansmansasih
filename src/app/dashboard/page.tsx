@@ -5,7 +5,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
-import { isJenjangClass } from '@/lib/class-utils';
+import {
+  countRegisteredRombelClasses,
+  filterRegularRombelClasses,
+  formatClassCsvDisplay,
+  formatClassTokenDisplay,
+  isJenjangClass,
+  isRegularRombelClass,
+  parseClassCsv,
+} from '@/lib/class-utils';
 import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 import ExamScheduleCountdown from '@/app/exam-schedule-countdown';
 
@@ -387,9 +395,17 @@ export default function DashboardPage() {
 
       // 4. Guru Overview Stats
       const guruScopes = isGuru ? parseGuruScopes(s.kelas || '') : [];
-      const guruAssignedClasses = Array.from(
-        new Set(guruScopes.flatMap((scope) => scope.kelas).filter(Boolean))
+      const guruConcreteClasses = Array.from(
+        new Set(
+          guruScopes
+            .flatMap((scope) => scope.kelas)
+            .flatMap((k) => parseClassCsv(k))
+            .filter(Boolean)
+        )
       ).filter((k) => !isJenjangClass(k));
+      const guruRegularClasses = guruConcreteClasses.filter((k) => isRegularRombelClass(k));
+      const guruAssignedClasses =
+        guruRegularClasses.length > 0 ? guruRegularClasses : guruConcreteClasses;
 
       let totalParticipants = latestGuruOverviewRef.current.totalParticipants;
       let overviewClasses = latestGuruOverviewRef.current.totalClasses;
@@ -454,12 +470,8 @@ export default function DashboardPage() {
 
       const nowMs = Date.now();
       const uniqueSubjects = new Set(examRows.map((item) => item.subject.toLowerCase()).filter(Boolean));
-      const uniqueClasses = new Set(
-        examRows
-          .flatMap((item) => parseClassList(item.kelas))
-          .map((item) => item.toLowerCase())
-          .filter(Boolean)
-      );
+      const scheduledRombelClasses = filterRegularRombelClasses(examRows.map((item) => item.kelas));
+      const registeredRombelCount = countRegisteredRombelClasses(listKelas);
 
       let activeExams = 0;
       let scheduledExams = 0;
@@ -493,8 +505,8 @@ export default function DashboardPage() {
         isGuru && guruAssignedClasses.length > 0
           ? guruAssignedClasses.length
           : listKelas.length > 0
-            ? listKelas.length
-            : uniqueClasses.size;
+            ? registeredRombelCount
+            : scheduledRombelClasses.length;
       const totalClasses = isGuru ? Math.max(baseTotalClasses, overviewClasses) : baseTotalClasses;
 
       setExamList(examRows);
@@ -511,7 +523,7 @@ export default function DashboardPage() {
         activeUsers,
         totalSubjects,
         totalClasses,
-        scheduledClasses: uniqueClasses.size,
+        scheduledClasses: scheduledRombelClasses.length,
         totalParticipants,
       });
       setReferenceTimeMs(nowMs);
@@ -1700,7 +1712,8 @@ export default function DashboardPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {prioritizedExams.map(({ exam, phase }) => {
-                  const kelasList = parseClassList(exam.kelas);
+                  const formattedExamKelas = formatClassCsvDisplay(exam.kelas, ', ');
+                  const kelasList = parseClassList(formattedExamKelas);
                   const kelasDisplay =
                     kelasList.length <= 3
                       ? kelasList.join(', ') || '—'
@@ -1722,7 +1735,7 @@ export default function DashboardPage() {
                       <td className="py-2.5 px-4 font-semibold text-slate-800 whitespace-nowrap">
                         {exam.subject || exam.exam_id}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-600 max-w-[200px] truncate" title={exam.kelas}>
+                      <td className="py-2.5 px-3 text-slate-600 max-w-[200px] truncate" title={formattedExamKelas}>
                         {kelasDisplay}
                       </td>
                       <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap tabular-nums">
@@ -1792,7 +1805,7 @@ export default function DashboardPage() {
                     </h3>
                     {selectedMapelGraph.kelas && (
                       <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-brand border border-blue-200">
-                        Kelas {selectedMapelGraph.kelas}
+                        Kelas {formatClassTokenDisplay(selectedMapelGraph.kelas)}
                       </span>
                     )}
                     {Boolean(selectedMapelGraph.count) && (

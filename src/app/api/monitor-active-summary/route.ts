@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
-import { matchesClassFilter } from '@/lib/class-utils';
+import { formatClassCsvDisplay, matchesClassFilter } from '@/lib/class-utils';
 import { getCachedActiveStudents, getOrComputeMonitorActiveSummary } from '@/lib/monitor-cache';
 import { fetchAllRows } from '@/lib/supabase-pagination';
 
@@ -142,7 +142,7 @@ export async function GET(request: NextRequest) {
         return {
           exam_id: exam.exam_id,
           subject: exam.subject,
-          kelas: exam.kelas,
+          kelas: formatClassCsvDisplay(exam.kelas, ', ') || exam.kelas,
           status: exam.status,
           start_date: exam.start_date,
           end_date: exam.end_date,

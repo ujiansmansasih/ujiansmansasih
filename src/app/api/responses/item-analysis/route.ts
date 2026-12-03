@@ -8,6 +8,7 @@ import { canGuruAccessScope } from '@/lib/guru-scope';
 import { Question } from '@/types';
 import { computeItemAnalysis, StudentExamResponse } from '@/lib/item-analysis';
 import { fetchAllRows } from '@/lib/supabase-pagination';
+import { formatClassCsvDisplay, matchesClassFilter } from '@/lib/class-utils';
 
 export async function GET(request: NextRequest) {
   try {
@@ -125,7 +126,7 @@ export async function GET(request: NextRequest) {
           responseId: r.response_id,
           userId: r.user_id,
           nama: u.nama,
-          kelas: u.kelas,
+          kelas: formatClassCsvDisplay(u.kelas, ', ') || u.kelas,
           score: Number(r.score || 0),
           answers: answersObj,
         };
@@ -133,7 +134,7 @@ export async function GET(request: NextRequest) {
 
     // Filter per kelas jika dipilih
     if (classFilter) {
-      studentResponses = studentResponses.filter(r => r.kelas.trim().toLowerCase() === classFilter.trim().toLowerCase());
+      studentResponses = studentResponses.filter(r => matchesClassFilter(r.kelas, classFilter));
     }
 
     // Hitung psikometri & analisis butir soal
@@ -143,7 +144,7 @@ export async function GET(request: NextRequest) {
       exam: {
         id: exam.exam_id,
         subject: exam.subject,
-        kelas: exam.kelas,
+        kelas: formatClassCsvDisplay(exam.kelas, ', ') || exam.kelas,
         duration: exam.duration,
       },
       classFilter,

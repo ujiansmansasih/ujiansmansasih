@@ -7,6 +7,7 @@ import {
   normalizeSupervisiItems,
   SUPERVISI_COMPONENTS,
 } from '@/lib/supervisi-instrumen';
+import { formatClassCsvDisplay, formatClassListDisplay } from '@/lib/class-utils';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -105,9 +106,9 @@ async function loadTeacherIdentity(teacherUserId: string) {
     ...inputRows.map((item) => item.subject),
     ...assignmentPairs.map((item) => item.subject),
   ]);
-  const kelasList = uniqueSorted([
-    ...inputRows.map((item) => item.kelas),
-    ...assignmentPairs.map((item) => item.kelas),
+  const kelasList = formatClassListDisplay([
+    ...inputRows.flatMap((item) => item.kelas.split(/[,|;/]+/)),
+    ...assignmentPairs.flatMap((item) => item.kelas.split(/[,|;/]+/)),
   ]);
 
   return {
@@ -204,7 +205,7 @@ export async function POST(request: NextRequest) {
     const teacherNip = teacherIdentity.nip || '-';
     const explicitMapel = requestedMapel || savedMetaMapel;
     const teacherMapel = explicitMapel || teacherIdentity.mapel || '-';
-    const teacherKelas = requestedKelas || savedMetaKelas || teacherIdentity.kelas || '-';
+    const teacherKelas = formatClassCsvDisplay(requestedKelas || savedMetaKelas || teacherIdentity.kelas, ', ') || '-';
     const assessorName = normalizeText(data.assessor_name) || normalizeText(data.assessor_user_id) || '-';
     const supervisiPlace = normalizeText(data.supervisi_place);
     const supervisiDate = normalizeDateOnly(data.supervisi_date);

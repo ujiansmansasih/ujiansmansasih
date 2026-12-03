@@ -4,6 +4,7 @@ import { verifySessionUser } from '@/lib/auth-session';
 import { canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian } from '@/lib/jenis-ujian';
 import { invalidateKisiSyncThrottle, syncBankQuestionsToKisiKisi } from '@/lib/kisi-sync';
+import { formatClassTokenDisplay } from '@/lib/class-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -123,7 +124,7 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    const kelasLabel = String(kelas || existingRows[0]?.kelas || '').trim();
+    const kelasLabel = formatClassTokenDisplay(String(kelas || existingRows[0]?.kelas || '').trim());
     return NextResponse.json({
       success: true,
       updatedCount,

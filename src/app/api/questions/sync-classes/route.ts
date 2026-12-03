@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { invalidateExamScheduleCache, invalidateQuestionCountCache } from '@/lib/exam-schedule-cache';
 import { buildQuestionMatchKey } from '@/lib/question-match';
+import { normalizeClassToken, parseClassCsv } from '@/lib/class-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,10 +67,11 @@ export async function POST(request: NextRequest) {
     }
 
     for (const targetClass of cleanTargets) {
+      const targetCanonical = normalizeClassToken(targetClass);
       // Cari apakah ada jadwal ujian untuk kelas target ini
       const targetExam = siblingExams?.find((e: { exam_id: string; kelas: string }) => {
-        const kList = (e.kelas || '').split(',').map((k: string) => k.trim());
-        return kList.includes(targetClass);
+        const kList = parseClassCsv(e.kelas);
+        return kList.includes(targetCanonical);
       });
 
       if (targetExam) {
@@ -158,7 +160,7 @@ export async function POST(request: NextRequest) {
           .map((k: string) => k.trim())
           .filter(Boolean);
 
-        if (!currentClasses.includes(targetClass)) {
+        if (!currentClasses.some((c: string) => normalizeClassToken(c) === targetCanonical)) {
           currentClasses.push(targetClass);
           await supabaseAdmin
             .from('exams')

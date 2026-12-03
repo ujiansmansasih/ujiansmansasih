@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { fetchAllRows } from '@/lib/supabase-pagination';
-import { matchesClassFilter } from '@/lib/class-utils';
+import { formatClassCsvDisplay, matchesClassFilter } from '@/lib/class-utils';
 
 type StudentStatus = 'In Progress' | 'Completed' | 'Curang' | 'Belum Mulai';
 
@@ -198,7 +198,7 @@ export async function GET(request: NextRequest) {
       return {
         user_id: s.user_id,
         nama: s.nama,
-        kelas: s.kelas,
+        kelas: formatClassCsvDisplay(s.kelas, ', ') || s.kelas,
         status,
         start_time: response?.start_time || '',
         has_audit: Boolean(audit),
