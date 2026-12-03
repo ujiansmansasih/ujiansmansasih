@@ -2,14 +2,13 @@
 // GET: Data Analisis Ujian (Pelanggaran Ujian, Durasi Ujian, Rerata Nilai Ujian) - Admin & Kepala Sekolah
 
 import { NextRequest, NextResponse } from 'next/server';
-import { verifySessionUser } from '@/lib/auth-session';
+import { extractRequestCredentials, verifySessionUser } from '@/lib/auth-session';
 import { computeExamAnalysis } from '@/lib/exam-analysis';
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const userID = searchParams.get('userID') || '';
-    const token = searchParams.get('token') || '';
+    const { userID, token } = extractRequestCredentials(request);
     const jenisUjian = searchParams.get('jenisUjian') || '';
     const subject = searchParams.get('subject') || '';
 

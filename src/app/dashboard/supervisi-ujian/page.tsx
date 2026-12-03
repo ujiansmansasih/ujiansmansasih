@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { extractJenjangKelas, parseClassCsv } from '@/lib/class-utils';
+import { isSuperAdminAccount } from '@/lib/role-access';
 import {
   extractConfigMap,
   getJenisUjianShortLabel,
@@ -123,7 +124,8 @@ export default function SupervisiUjianPage() {
   const [examShortLabel, setExamShortLabel] = useState('');
   const [schoolName, setSchoolName] = useState('SMA NEGERI 1 SUMBERASIH');
 
-  const isKepalaSekolah = session?.role === 'Kepala Sekolah';
+  const isKepalaSekolah =
+    session?.role === 'Kepala Sekolah' || isSuperAdminAccount(session?.role, session?.userID);
   const canEdit = isKepalaSekolah;
   const selectedTeacher = useMemo(
     () => teachers.find((teacher) => teacher.user_id === selectedTeacherId) || null,
@@ -209,7 +211,11 @@ export default function SupervisiUjianPage() {
 
   useEffect(() => {
     if (!session) return;
-    if (session.role !== 'Guru' && session.role !== 'Kepala Sekolah') {
+    if (
+      session.role !== 'Guru' &&
+      session.role !== 'Kepala Sekolah' &&
+      !isSuperAdminAccount(session.role, session.userID)
+    ) {
       setLoading(false);
       return;
     }
@@ -446,10 +452,10 @@ export default function SupervisiUjianPage() {
     );
   }
 
-  if (session.role !== 'Guru' && session.role !== 'Kepala Sekolah') {
+  if (session.role !== 'Guru' && !isKepalaSekolah) {
     return (
       <div className="dash-card p-6 text-center text-slate-500">
-        Menu Supervisi Soal hanya tersedia untuk role Kepala Sekolah dan Guru.
+        Menu Supervisi Soal hanya tersedia untuk Super Admin, Kepala Sekolah, dan Guru.
       </div>
     );
   }

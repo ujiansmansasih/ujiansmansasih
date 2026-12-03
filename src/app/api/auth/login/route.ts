@@ -18,6 +18,8 @@ import {
   syncExamStatusFromLogin,
 } from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { verifyPassword } from '@/lib/password';
 import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
 import {
   formatClassCsvDisplay,
@@ -226,6 +228,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'User ID dan Password wajib diisi.' });
     }
 
+    const clientIp = getClientIp(request);
+    const loginRate = checkRateLimit(`${clientIp}:${normalizedUserId.toLowerCase()}`, {
+      prefix: 'auth-login',
+      windowMs: 60000,
+      max: 15,
+    });
+    if (!loginRate.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Terlalu banyak percobaan login untuk akun ini. Coba lagi dalam ${loginRate.retryAfterSeconds} detik.`,
+        },
+        { status: 429, headers: { 'Retry-After': String(loginRate.retryAfterSeconds) } }
+      );
+    }
+
     // Cari user di database dengan lookup terindeks (fallback escaped ILIKE hanya untuk mixed-case)
     let user = null;
     try {
@@ -245,7 +263,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
 
-    if (user.password !== normalizedPassword) {
+    if (!verifyPassword(normalizedPassword, user.password)) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
 

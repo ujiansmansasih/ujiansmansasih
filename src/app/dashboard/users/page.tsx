@@ -8,6 +8,12 @@ import {
   formatClassTokenDisplay,
   normalizeClassToken,
 } from '@/lib/class-utils';
+import {
+  createAuthHeaders,
+  isAdminOrSuperRole,
+  isProtectedAccount,
+  isSuperAdminAccount,
+} from '@/lib/role-access';
 
 const EMPTY_USER: Partial<User> & { password: string; _oldUserId?: string } = {
   user_id: '', nama: '', password: '', role: 'Siswa', kelas: '-',
@@ -15,10 +21,11 @@ const EMPTY_USER: Partial<User> & { password: string; _oldUserId?: string } = {
 };
 
 const ROLE_PRIORITY: Record<string, number> = {
-  Admin: 0,
-  'Kepala Sekolah': 1,
-  Guru: 2,
-  Siswa: 3,
+  'Super Admin': 0,
+  Admin: 1,
+  'Kepala Sekolah': 2,
+  Guru: 3,
+  Siswa: 4,
 };
 
 function normalizeStringList(raw: unknown): string[] {
@@ -94,7 +101,7 @@ export default function UsersPage() {
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    if (s.role !== 'Admin') return;
+    if (!isAdminOrSuperRole(s.role)) return;
     void loadUsers(s);
 
     async function loadConfig() {
@@ -114,7 +121,7 @@ export default function UsersPage() {
 
   async function loadUsers(s: SessionUser) {
     setLoading(true);
-    const res = await fetch(`/api/users?userID=${s.userID}&token=${s.token}`);
+    const res = await fetch('/api/users', { headers: createAuthHeaders(s) });
     const data = await res.json();
     setUsers(Array.isArray(data) ? sortUsersAlphabet(data) : []);
     setSelectedUserIds(new Set());
@@ -196,10 +203,10 @@ export default function UsersPage() {
       .filter(v => v && v !== '-');
   }
 
-  const isSuperAdmin = session?.role === 'Admin' && session?.userID?.trim().toLowerCase() === 'smansasihsmart';
+  const isSuperAdmin = isSuperAdminAccount(session?.role, session?.userID);
 
   function isProtectedUser(u: { user_id: string; role: string }) {
-    return u.user_id.toLowerCase() === 'smansasihsmart' || u.role === 'Kepala Sekolah';
+    return isProtectedAccount(u.role, u.user_id);
   }
 
   function openNew() {
@@ -234,8 +241,9 @@ export default function UsersPage() {
       setSaving(false);
       return;
     }
-    // Selain Admin, password otomatis diisi 'smansasih' jika kosong
-    const autoPassword = form.role !== 'Admin' ? 'smansasih' : '';
+    // Hanya akun baru non-Admin/Super Admin yang otomatis diisi 'smansasih' jika password dikosongkan.
+    // Saat mengedit akun, password kosong berarti mempertahankan password lama di database.
+    const autoPassword = !editUser && form.role !== 'Admin' && form.role !== 'Super Admin' ? 'smansasih' : '';
     const finalPassword = form.password || autoPassword || '';
     const normalizedKelas = form.role === 'Guru'
       ? (formatGuruAssignmentPairs(parseGuruAssignmentPairs(form.kelas)) || '-')
@@ -436,6 +444,7 @@ export default function UsersPage() {
   function normalizeImportRole(raw: string) {
     const value = String(raw || '').trim().toLowerCase();
     if (!value) return '';
+    if (['super admin', 'superadmin', 'super_admin'].includes(value)) return 'Super Admin';
     if (value === 'admin') return 'Admin';
     if (['kepala sekolah', 'kepsek', 'headmaster', 'principal'].includes(value)) return 'Kepala Sekolah';
     if (['guru', 'teacher', 'pengajar'].includes(value)) return 'Guru';
@@ -559,6 +568,7 @@ export default function UsersPage() {
   const hasActiveFilter = search !== '' || filterRole !== 'Semua' || filterKelas !== 'Semua' || filterStatus !== 'Semua';
 
   const roleBadge = (role: string) => ({
+    'Super Admin': 'bg-slate-900 text-white',
     Admin: 'bg-purple-100 text-purple-700',
     'Kepala Sekolah': 'bg-indigo-100 text-indigo-700',
     Guru: 'bg-blue-100 text-blue-700',
@@ -613,7 +623,7 @@ export default function UsersPage() {
     );
   }
 
-  if (session.role !== 'Admin') {
+  if (!isAdminOrSuperRole(session.role)) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center text-slate-400">
@@ -676,6 +686,7 @@ export default function UsersPage() {
               className="h-8 lg:col-span-2 text-xs rounded-lg border border-slate-300 bg-white px-2 text-slate-700 focus:outline-none focus:border-indigo-500"
             >
               <option value="Semua">Semua Role</option>
+              <option value="Super Admin">Super Admin</option>
               <option value="Admin">Admin</option>
               <option value="Kepala Sekolah">Kepala Sekolah</option>
               <option value="Guru">Guru</option>
@@ -978,7 +989,7 @@ export default function UsersPage() {
               <div className="sm:col-span-2">
                 <label className="block text-sm font-semibold text-slate-600 mb-1">
                   Password
-                  {form.role !== 'Admin' && !editUser && <span className="text-slate-400 font-normal ml-1">(default: smansasih)</span>}
+                  {form.role !== 'Admin' && form.role !== 'Super Admin' && !editUser && <span className="text-slate-400 font-normal ml-1">(default: smansasih)</span>}
                   {editUser && <span className="text-slate-400 font-normal ml-1">(kosongkan jika tidak diubah)</span>}
                 </label>
                 <input type="text" value={form.password || ''}
@@ -1012,6 +1023,7 @@ export default function UsersPage() {
                   <option value="Guru">Guru</option>
                   {isSuperAdmin && <option value="Kepala Sekolah">Kepala Sekolah</option>}
                   {isSuperAdmin && <option value="Admin">Admin</option>}
+                  {isSuperAdmin && <option value="Super Admin">Super Admin</option>}
                 </select>
               </div>
               <div className={form.role === 'Guru' ? 'sm:col-span-2' : ''}>

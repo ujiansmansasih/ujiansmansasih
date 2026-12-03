@@ -270,3 +270,49 @@ export async function verifySessionUser(
   const result = await verifySessionUserDetailed(userID, token, options);
   return result.valid ? result.user : null;
 }
+
+function readNonEmptyString(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+}
+
+function extractBearerToken(headerValue: string | null): string {
+  const raw = String(headerValue || '').trim();
+  if (!raw) return '';
+  if (/^bearer\s+/i.test(raw)) {
+    return raw.replace(/^bearer\s+/i, '').trim();
+  }
+  return '';
+}
+
+export function extractRequestCredentials(
+  request: Request,
+  body?: Record<string, unknown> | null
+): { userID: string; token: string } {
+  const url = new URL(request.url);
+  const bearer = extractBearerToken(request.headers.get('authorization'));
+  const headerToken = readNonEmptyString(request.headers.get('x-session-token'));
+  const headerUser =
+    readNonEmptyString(request.headers.get('x-user-id')) ||
+    readNonEmptyString(request.headers.get('x-admin-id'));
+
+  const bodyUser = body
+    ? readNonEmptyString(body.userID ?? body.adminID ?? body.userId ?? body.user_id)
+    : '';
+  const bodyToken = body
+    ? readNonEmptyString(body.token ?? body.session_token ?? body.sessionToken)
+    : '';
+
+  const queryUser =
+    readNonEmptyString(url.searchParams.get('userID')) ||
+    readNonEmptyString(url.searchParams.get('adminID')) ||
+    readNonEmptyString(url.searchParams.get('userId'));
+  const queryToken =
+    readNonEmptyString(url.searchParams.get('token')) ||
+    readNonEmptyString(url.searchParams.get('session_token')) ||
+    readNonEmptyString(url.searchParams.get('sessionToken'));
+
+  return {
+    userID: headerUser || bodyUser || queryUser,
+    token: bearer || headerToken || bodyToken || queryToken,
+  };
+}

@@ -7,6 +7,9 @@ import { getDynamicPinInfo } from '@/lib/exam-pin';
 import { getWibDateKey } from '@/lib/timezone';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { getCachedExamWindow } from '@/lib/exam-schedule-cache';
+import { getClientIp } from '@/lib/ip-check';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { verifyPassword } from '@/lib/password';
 import { formatClassCsvDisplay, parseClassCsv } from '@/lib/class-utils';
 
 function parseKelasList(raw: unknown): string[] {
@@ -120,6 +123,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'User ID dan Password wajib diisi.' });
     }
 
+    const clientIp = getClientIp(request);
+    const rate = checkRateLimit(`${clientIp}:${normalizedUserId.toLowerCase()}`, {
+      prefix: 'auth-check-role',
+      windowMs: 60000,
+      max: 20,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Terlalu banyak percobaan login. Coba lagi dalam ${rate.retryAfterSeconds} detik.`,
+        },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
+
     // Retry hingga 3x hanya jika terjadi error koneksi/database
     let user = null;
     try {
@@ -133,7 +152,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
 
-    if (user.password !== normalizedPassword) {
+    if (!verifyPassword(normalizedPassword, user.password)) {
       return NextResponse.json({ success: false, message: 'User ID atau Password salah.' });
     }
 

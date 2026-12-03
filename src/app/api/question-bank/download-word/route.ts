@@ -7,10 +7,19 @@ import fs from 'fs/promises';
 import path from 'path';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import { getActiveJenisUjian, getJenisUjianShortLabel } from '@/lib/jenis-ujian';
+import { verifySessionUser } from '@/lib/auth-session';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const { userID, token } = body as { userID?: string; token?: string };
+    const sessionUser = await verifySessionUser(String(userID || ''), String(token || ''), {
+      requireActive: true,
+      denyRoles: ['Siswa'],
+    });
+    if (!sessionUser) {
+      return NextResponse.json({ success: false, message: 'Akses ditolak. Sesi tidak valid.' }, { status: 403 });
+    }
     const { subject, kelas, questions, userName, userNip, kegiatan } = body as {
       subject: string;
       kelas: string;

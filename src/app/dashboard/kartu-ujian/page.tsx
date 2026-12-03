@@ -6,6 +6,7 @@ import { SessionUser } from "@/types";
 import { compressImageClientSide } from "@/lib/client-image-compressor";
 import { resolveActiveJenisUjian, resolveExamShortName } from "@/lib/app-config-utils";
 import { formatClassListDisplay, normalizeClassToken, sortClassLabels } from "@/lib/class-utils";
+import { createAuthHeaders, isAdminOrSuperRole } from "@/lib/role-access";
 
 interface Student {
   user_id: string;
@@ -158,14 +159,14 @@ export default function KartuUjianPage() {
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    if (s.role !== "Admin") return;
+    if (!isAdminOrSuperRole(s.role)) return;
     const savedTtdLocal = localStorage.getItem("kartu_ttd_url") || "";
 
     async function loadInitialData() {
       try {
-        const usersRes = await fetch(
-          `/api/users?userID=${s.userID}&token=${s.token}`,
-        );
+        const usersRes = await fetch("/api/users", {
+          headers: createAuthHeaders(s),
+        });
         const users = await usersRes.json();
         const cfgRes = await fetch("/api/config", { cache: "no-store" });
         const cfg = await cfgRes.json();
@@ -385,7 +386,7 @@ export default function KartuUjianPage() {
     }, 500);
   }
 
-  if (session?.role !== "Admin") {
+  if (!isAdminOrSuperRole(session?.role)) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center text-slate-400">

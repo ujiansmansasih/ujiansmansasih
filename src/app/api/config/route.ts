@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { isSuperAdminAccount } from '@/lib/role-access';
 import {
   getCachedConfigMap,
   getCachedMasterDataRows,
@@ -128,11 +129,11 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' });
     }
 
-    // Hanya Admin Utama (smansasihsmart) yang dapat mengubah konfigurasi sistem
-    if (adminID.trim().toLowerCase() !== 'smansasihsmart') {
+    // Hanya Super Admin yang dapat mengubah konfigurasi sistem
+    if (!isSuperAdminAccount(user.role, user.user_id)) {
       return NextResponse.json({
         success: false,
-        message: 'Akses ditolak. Hanya Admin Utama (smansasihsmart) yang berhak mengubah Pengaturan Sistem.',
+        message: 'Akses ditolak. Hanya Super Admin yang berhak mengubah Pengaturan Sistem.',
       }, { status: 403 });
     }
     if (updates && typeof updates === 'object' && !Array.isArray(updates)) {

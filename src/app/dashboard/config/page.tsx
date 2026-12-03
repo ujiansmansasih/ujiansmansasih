@@ -7,6 +7,7 @@ import {
   formatClassListDisplay,
   isSpecialSplitClass,
 } from '@/lib/class-utils';
+import { isSuperAdminAccount } from '@/lib/role-access';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
 import {
   DEFAULT_JENIS_UJIAN,
@@ -73,7 +74,7 @@ const DEFAULT_CONFIG: ConfigForm = {
   exam_allowed_ips: '',
 };
 
-const STAFF_ROLES: UserRole[] = ['Admin', 'Guru', 'Kepala Sekolah', 'Siswa'];
+const STAFF_ROLES: UserRole[] = ['Super Admin', 'Admin', 'Guru', 'Kepala Sekolah', 'Siswa'];
 
 function isUserRole(value: string): value is UserRole {
   return STAFF_ROLES.includes(value as UserRole);
@@ -178,7 +179,7 @@ export default function ConfigPage() {
     const raw = sessionStorage.getItem('ujianSession');
     const nextSession = normalizeSessionFromStorage(raw);
     if (!nextSession) return;
-    if (nextSession.userID?.trim().toLowerCase() !== 'smansasihsmart') {
+    if (!isSuperAdminAccount(nextSession.role, nextSession.userID)) {
       window.location.href = '/dashboard';
       return;
     }
@@ -361,12 +362,12 @@ export default function ConfigPage() {
     }
   }
 
-  if (session?.role !== 'Admin') {
+  if (!session || !isSuperAdminAccount(session.role, session.userID)) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center text-slate-400">
           <i className="fas fa-lock text-5xl mb-3 block" />
-          Halaman ini hanya untuk Admin.
+          Halaman ini hanya untuk Super Admin.
         </div>
       </div>
     );

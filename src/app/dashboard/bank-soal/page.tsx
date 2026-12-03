@@ -9,6 +9,7 @@ import {
   extractJenjangKelas,
   normalizeClassToken,
 } from '@/lib/class-utils';
+import { createAuthHeaders, isAdminOrKepsekRole } from '@/lib/role-access';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
 import { useAutoLogoutPause } from '@/components/session-auto-logout';
 import {
@@ -467,7 +468,7 @@ export default function BankSoalPage() {
   const [deletingDuplicates, setDeletingDuplicates] = useState(false);
   const [duplicateDeleteProgress, setDuplicateDeleteProgress] = useState('');
 
-  const isAdmin = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
+  const isAdmin = isAdminOrKepsekRole(session?.role);
 
   useAutoLogoutPause(showModal || showImportSoal || showDuplicateModal);
 
@@ -624,7 +625,7 @@ export default function BankSoalPage() {
       setBlueprintKelas(nextBlueprintKelas);
 
       await loadQuestions(s, defaultSubjectFilter, defaultKelasFilter, defaultTypeFilter, 'ACTIVE');
-      if (s.role === 'Admin' || s.role === 'Kepala Sekolah') {
+      if (isAdminOrKepsekRole(s.role)) {
         await reloadExams(s);
       } else {
         setExams([]);
@@ -636,7 +637,7 @@ export default function BankSoalPage() {
 
   const reloadExams = useCallback(async (s: SessionUser) => {
     try {
-      const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
+      const res = await fetch('/api/exams', { headers: createAuthHeaders(s) });
       const data = await res.json();
       setExams(Array.isArray(data) ? data : []);
     } catch {

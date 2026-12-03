@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionUser } from '@/lib/auth-session';
 import { supabaseAdmin } from '@/lib/supabase';
 import { formatClassCsvDisplay, normalizeClassToken } from '@/lib/class-utils';
+import { isAdminOrKepsekRole } from '@/lib/role-access';
 
 interface ImportSoalHistoryItem {
   id: string;
@@ -139,7 +140,7 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false })
       .limit(fetchLimit) as any;
 
-    if (user.role !== 'Admin' && user.role !== 'Kepala Sekolah') {
+    if (!isAdminOrKepsekRole(user.role)) {
       query = query.eq('user_id', userID);
     }
 

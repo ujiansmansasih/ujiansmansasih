@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { openPrintableReport, PrintReportColumn } from '@/lib/admin-report-print';
 import { extractConfigMap, pickNonEmptyString } from '@/lib/app-config-utils';
+import { createAuthHeaders, isAdminOrKepsekRole } from '@/lib/role-access';
 import type {
   AnalisisTab,
   DurationAnalysisItem,
@@ -72,15 +73,16 @@ export default function AnalisisUjianPage() {
       setLoading(true);
       setError('');
       try {
-        const params = new URLSearchParams({
-          userID: s.userID,
-          token: s.token,
-        });
+        const params = new URLSearchParams();
         if (jenisUjian) params.set('jenisUjian', jenisUjian);
         if (subject) params.set('subject', subject);
+        const queryString = params.toString();
 
         const [res, cfgRes] = await Promise.all([
-          fetch(`/api/analisis-ujian?${params.toString()}`, { cache: 'no-store' }),
+          fetch(`/api/analisis-ujian${queryString ? `?${queryString}` : ''}`, {
+            cache: 'no-store',
+            headers: createAuthHeaders(s),
+          }),
           fetch('/api/config', { cache: 'no-store' }),
         ]);
 
@@ -113,8 +115,8 @@ export default function AnalisisUjianPage() {
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    if (s.role !== 'Admin' && s.role !== 'Kepala Sekolah') {
-      setError('Akses ditolak. Menu ini khusus Admin dan Kepala Sekolah.');
+    if (!isAdminOrKepsekRole(s.role)) {
+      setError('Akses ditolak. Menu ini khusus Super Admin, Admin, dan Kepala Sekolah.');
       setLoading(false);
       return;
     }

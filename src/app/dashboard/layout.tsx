@@ -12,6 +12,14 @@ import {
   pickNonEmptyString,
 } from '@/lib/app-config-utils';
 import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
+import {
+  canAccessDashboardPath,
+  createAuthHeaders,
+  isAdminOrKepsekRole,
+  isAdminOrSuperRole,
+  isKepalaSekolahRole,
+  isSuperAdminAccount,
+} from '@/lib/role-access';
 
 interface SidebarBrandConfig {
   appTitle: string;
@@ -72,35 +80,6 @@ const menuKepalaSekolah: SidebarMenuItem[] = [
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai', section: 'Evaluasi' },
   { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian', section: 'Evaluasi' },
 ];
-const GURU_BLOCKED_PATH_PREFIXES = [
-  '/dashboard/exams',
-  '/dashboard/users',
-  '/dashboard/kartu-ujian',
-  '/dashboard/monitor',
-  '/dashboard/pengguna-online',
-  '/dashboard/ujian-susulan',
-  '/dashboard/remidi-ujian',
-  '/dashboard/analisis-ujian',
-  '/dashboard/config',
-];
-const KEPALA_SEKOLAH_BLOCKED_PATH_PREFIXES = [
-  '/dashboard/exams',
-  '/dashboard/users',
-  '/dashboard/kartu-ujian',
-  '/dashboard/ujian-susulan',
-  '/dashboard/remidi-ujian',
-  '/dashboard/analisis-ujian',
-  '/dashboard/config',
-];
-
-function isPathBlockedForGuru(path: string): boolean {
-  return GURU_BLOCKED_PATH_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
-}
-
-function isPathBlockedForKepalaSekolah(path: string): boolean {
-  return KEPALA_SEKOLAH_BLOCKED_PATH_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
-}
-
 interface SidebarMenuItem {
   href: string;
   icon: string;
@@ -112,6 +91,7 @@ interface DashboardSidebarContentProps {
   collapsed: boolean;
   brandConfig: SidebarBrandConfig;
   role: SessionUser['role'] | undefined;
+  userId?: string;
   username: string | undefined;
   userInitials: string;
   menu: SidebarMenuItem[];
@@ -124,6 +104,7 @@ function DashboardSidebarContent({
   collapsed,
   brandConfig,
   role,
+  userId,
   username,
   userInitials,
   menu,
@@ -152,11 +133,13 @@ function DashboardSidebarContent({
                 {brandConfig.appTitle || DEFAULT_SIDEBAR_BRAND_CONFIG.appTitle}
               </p>
               <p className="text-indigo-200/90 text-[11px] sidebar-header-text">
-                {role === 'Admin'
-                  ? 'Admin Panel'
-                  : role === 'Kepala Sekolah'
-                    ? 'Panel Kepala Sekolah'
-                    : 'Panel Guru'}
+                {isSuperAdminAccount(role, userId)
+                  ? 'Super Admin Panel'
+                  : role === 'Admin'
+                    ? 'Admin Panel'
+                    : isKepalaSekolahRole(role)
+                      ? 'Panel Kepala Sekolah'
+                      : 'Panel Guru'}
               </p>
             </div>
           )}
@@ -243,23 +226,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (!raw) { router.replace('/login'); return; }
     const s: SessionUser = JSON.parse(raw);
     if (s.role === 'Siswa') { router.replace('/exam'); return; }
-    if (s.role === 'Guru' && isPathBlockedForGuru(pathname)) {
-      router.replace('/dashboard');
-      return;
-    }
-    if (s.role === 'Kepala Sekolah' && isPathBlockedForKepalaSekolah(pathname)) {
-      router.replace('/dashboard');
-      return;
-    }
-    const roleStr = String(s.role || '');
-    const isSuperAdmin =
-      (roleStr === 'Admin' || roleStr === 'Super Admin') &&
-      s.userID?.trim().toLowerCase() === 'smansasihsmart';
-    if (
-      (roleStr === 'Admin' || roleStr === 'Super Admin') &&
-      !isSuperAdmin &&
-      (pathname === '/dashboard/config' || pathname.startsWith('/dashboard/config/'))
-    ) {
+    if (!canAccessDashboardPath(s.role, s.userID, pathname)) {
       router.replace('/dashboard');
       return;
     }
@@ -363,18 +330,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       }
     }
 
-    const canViewOnline =
-      String(session.role || '') === 'Admin' ||
-      String(session.role || '') === 'Super Admin' ||
-      session.role === 'Kepala Sekolah';
+    const canViewOnline = isAdminOrKepsekRole(session.role);
 
     async function loadOnlineSummary() {
       if (!canViewOnline || !session?.userID || !session?.token || document.hidden) return;
       try {
-        const res = await fetch(
-          `/api/presence/online?userID=${encodeURIComponent(session.userID)}&token=${encodeURIComponent(session.token)}&summaryOnly=1`,
-          { cache: 'no-store' }
-        );
+        const res = await fetch('/api/presence/online?summaryOnly=1', {
+          cache: 'no-store',
+          headers: createAuthHeaders(session),
+        });
         if (res.status === 401 && active) {
           try { sessionStorage.clear(); } catch { /* ignore */ }
           router.replace('/login?reason=session_expired');
@@ -436,15 +400,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }
 
-  const isAdminOrSuper =
-    String(session?.role || '') === 'Admin' ||
-    String(session?.role || '') === 'Super Admin';
-  const isSuperAdmin = isAdminOrSuper && session?.userID?.trim().toLowerCase() === 'smansasihsmart';
+  const isAdminOrSuper = isAdminOrSuperRole(session?.role);
+  const isSuperAdmin = isSuperAdminAccount(session?.role, session?.userID);
 
   const menu =
     isAdminOrSuper
       ? (isSuperAdmin ? menuAdmin : menuAdmin.filter(m => m.href !== '/dashboard/config'))
-      : session?.role === 'Kepala Sekolah'
+      : isKepalaSekolahRole(session?.role)
         ? menuKepalaSekolah
         : menuGuru;
   const userInitials = getUserInitials(session?.username);
@@ -465,6 +427,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           collapsed={collapsed}
           brandConfig={brandConfig}
           role={session.role}
+          userId={session.userID}
           username={session.username}
           userInitials={userInitials}
           menu={menu}
@@ -483,6 +446,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               collapsed={false}
               brandConfig={brandConfig}
               role={session.role}
+              userId={session.userID}
               username={session.username}
               userInitials={userInitials}
               menu={menu}
@@ -519,7 +483,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 ml-auto min-w-0">
-            {(session.role === 'Admin' || session.role === 'Kepala Sekolah') && (
+            {isAdminOrKepsekRole(session.role) && (
               <Link
                 href="/dashboard/pengguna-online"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 shadow-sm transition-colors flex-shrink-0"

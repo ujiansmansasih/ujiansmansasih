@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, ExamResult, Exam } from '@/types';
 import { getPredikat } from '@/lib/scoring';
+import { createAuthHeaders, isAdminOrKepsekRole } from '@/lib/role-access';
 
 export default function ResultsPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
@@ -18,7 +19,7 @@ export default function ResultsPage() {
   const [kkm, setKkm] = useState<number>(75);
   const [showDayaSerap, setShowDayaSerap] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const isAdmin = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
+  const isAdmin = isAdminOrKepsekRole(session?.role);
   
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -28,7 +29,7 @@ export default function ResultsPage() {
 
     async function loadExams() {
       try {
-        const res = await fetch(`/api/exams?userID=${s.userID}&token=${s.token}`);
+        const res = await fetch('/api/exams', { headers: createAuthHeaders(s) });
         const data = await res.json();
         const sorted = (Array.isArray(data) ? data : []).sort((a: Exam, b: Exam) => {
           const subCmp = String(a.subject || '').localeCompare(String(b.subject || ''), 'id', { sensitivity: 'base' });

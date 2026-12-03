@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx",
+    "typecheck": "tsc --noEmit",
+    "test": "node -r sucrase/register --test src/lib/__tests__/*.test.ts",
     "clean:local": "node scripts/clean-local-cache.mjs",
     "load:test:exam": "node scripts/load-test-exam.mjs"
   },

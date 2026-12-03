@@ -1,6 +1,6 @@
 // src/types/index.ts
 
-export type UserRole = 'Admin' | 'Guru' | 'Kepala Sekolah' | 'Siswa';
+export type UserRole = 'Super Admin' | 'Admin' | 'Guru' | 'Kepala Sekolah' | 'Siswa';
 
 export interface User {
   id?: string;

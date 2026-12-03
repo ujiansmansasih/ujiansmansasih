@@ -3,8 +3,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { invalidateActiveStudentsCache } from '@/lib/monitor-cache';
+import { hashPassword } from '@/lib/password';
+import { isProtectedAccount, isSuperAdminAccount } from '@/lib/role-access';
 
-type NormalizedRole = 'Admin' | 'Guru' | 'Kepala Sekolah' | 'Siswa';
+type NormalizedRole = 'Super Admin' | 'Admin' | 'Guru' | 'Kepala Sekolah' | 'Siswa';
 
 function normalizeGuruAssignment(value: string | undefined) {
   const entries = String(value || '')
@@ -26,6 +28,7 @@ function normalizeGuruAssignment(value: string | undefined) {
 function normalizeRole(value: unknown): NormalizedRole | null {
   const raw = String(value || '').trim().toLowerCase();
   if (!raw) return null;
+  if (['super admin', 'superadmin', 'super_admin'].includes(raw)) return 'Super Admin';
   if (['admin'].includes(raw)) return 'Admin';
   if (['kepala sekolah', 'kepsek', 'headmaster', 'principal'].includes(raw)) return 'Kepala Sekolah';
   if (['guru', 'teacher', 'pengajar'].includes(raw)) return 'Guru';
@@ -75,19 +78,28 @@ export async function POST(request: NextRequest) {
         continue;
       }
       if (!role) {
-        errors.push(`${rowLabel}: Role tidak valid untuk user ${userId}. Gunakan Admin/Kepala Sekolah/Guru/Siswa.`);
+        errors.push(`${rowLabel}: Role tidak valid untuk user ${userId}. Gunakan Super Admin/Admin/Kepala Sekolah/Guru/Siswa.`);
         skipped++;
         continue;
       }
 
-      // Selain admin, password otomatis jadi 'smansasih' jika kosong.
-      const autoPassword = role !== 'Admin' ? 'smansasih' : '';
+      const importerIsSuper = isSuperAdminAccount(admin.role, admin.user_id);
+      if (!importerIsSuper && isProtectedAccount(role, userId)) {
+        errors.push(`${rowLabel}: Hanya Super Admin yang berhak mengimpor akun ${role} (${userId}).`);
+        skipped++;
+        continue;
+      }
+
+      // Selain admin/super admin, password otomatis jadi 'smansasih' jika kosong.
+      const autoPassword = role !== 'Admin' && role !== 'Super Admin' ? 'smansasih' : '';
       const finalPassword = String(passwordRaw || autoPassword).trim();
       if (!finalPassword) {
         errors.push(`${rowLabel}: Password kosong untuk user ${userId}. Isi password atau NIP/NIS.`);
         skipped++;
         continue;
       }
+
+      const storedPassword = role === 'Siswa' ? finalPassword : hashPassword(finalPassword);
 
       const normalizedKelas = role === 'Guru'
         ? (normalizeGuruAssignment(kelasRaw) || '-')
@@ -102,7 +114,7 @@ export async function POST(request: NextRequest) {
       const { error } = await supabaseAdmin.from('users').insert({
         user_id:    userId,
         nama,
-        password:   finalPassword,
+        password:   storedPassword,
         role,
         kelas:      normalizedKelas,
         nip:        nipVal,

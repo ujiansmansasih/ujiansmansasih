@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionUser } from '@/lib/auth-session';
 import { supabaseAdmin } from '@/lib/supabase';
+import { isSuperAdminAccount } from '@/lib/role-access';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import { getActiveJenisUjian, getJenisUjianShortLabel } from '@/lib/jenis-ujian';
 import {
@@ -155,7 +156,8 @@ export async function POST(request: NextRequest) {
     }
 
     const sessionUser = await verifyNonSiswa(userID, token);
-    if (!sessionUser || (sessionUser.role !== 'Guru' && sessionUser.role !== 'Kepala Sekolah')) {
+    const isSuper = sessionUser ? isSuperAdminAccount(sessionUser.role, sessionUser.user_id) : false;
+    if (!sessionUser || (!isSuper && sessionUser.role !== 'Guru' && sessionUser.role !== 'Kepala Sekolah')) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' }, { status: 403 });
     }
     if (sessionUser.role === 'Guru' && sessionUser.user_id !== teacherUserId) {

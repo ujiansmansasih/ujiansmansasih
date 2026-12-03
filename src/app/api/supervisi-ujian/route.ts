@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionUser } from '@/lib/auth-session';
 import { supabaseAdmin } from '@/lib/supabase';
+import { isSuperAdminAccount } from '@/lib/role-access';
 import {
   computeSupervisiSummary,
   normalizeSupervisiItems,
@@ -232,9 +233,9 @@ export async function POST(request: NextRequest) {
     const followUpText = normalizeText(body.followUpText);
 
     const sessionUser = await verifyNonSiswa(userID, token);
-    if (!sessionUser || sessionUser.role !== 'Kepala Sekolah') {
+    if (!sessionUser || (sessionUser.role !== 'Kepala Sekolah' && !isSuperAdminAccount(sessionUser.role, sessionUser.user_id))) {
       return NextResponse.json(
-        { success: false, message: 'Hanya role Kepala Sekolah yang dapat mengisi instrumen supervisi.' },
+        { success: false, message: 'Hanya Kepala Sekolah atau Super Admin yang dapat mengisi instrumen supervisi.' },
         { status: 403 }
       );
     }

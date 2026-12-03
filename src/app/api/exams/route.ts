@@ -3,7 +3,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { verifySessionUser } from '@/lib/auth-session';
+import { extractRequestCredentials, verifySessionUser } from '@/lib/auth-session';
 import { getDynamicPinInfo, normalizePinSeed } from '@/lib/exam-pin';
 import { filterRowsByGuruScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
@@ -122,9 +122,7 @@ function mapExamWithDynamicPin(exam: Record<string, unknown>, now: Date) {
 
 // GET: Daftar ujian
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const userID = searchParams.get('userID');
-  const token = searchParams.get('token');
+  const { userID, token } = extractRequestCredentials(request);
 
   if (!userID || !token) return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
 

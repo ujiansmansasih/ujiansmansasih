@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { openPrintableReport } from '@/lib/admin-report-print';
 import { extractConfigMap, pickNonEmptyString } from '@/lib/app-config-utils';
+import { isAdminOrSuperRole } from '@/lib/role-access';
 
 interface UjianSusulanItem {
   id: string;
@@ -68,7 +69,7 @@ export default function UjianSusulanPage() {
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    if (s.role !== 'Admin') {
+    if (!isAdminOrSuperRole(s.role)) {
       setError('Akses ditolak. Menu ini khusus Admin.');
       setLoading(false);
       return;
@@ -186,7 +187,7 @@ export default function UjianSusulanPage() {
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          {session?.role === 'Admin' && (
+          {session && isAdminOrSuperRole(session.role) && (
             <button
               onClick={() => void loadData(session)}
               disabled={loading}

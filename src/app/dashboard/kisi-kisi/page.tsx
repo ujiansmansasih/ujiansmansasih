@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
 import { buildJenjangClassOptions, matchesClassFilter, toJenjangClassLabel } from '@/lib/class-utils';
+import { isAdminOrSuperRole } from '@/lib/role-access';
 
 type KisiKisiItem = {
   kisi_id: string;
@@ -710,7 +711,7 @@ export default function KisiKisiPage() {
   }
 
   async function normalizeKelasJenjangNow() {
-    if (!session || session.role !== 'Admin') return;
+    if (!session || !isAdminOrSuperRole(session.role)) return;
     if (!confirm('Normalisasi kelas kisi-kisi ke jenjang (X/XI/XII) sekarang?')) return;
 
     setNormalizingJenjang(true);
@@ -797,7 +798,7 @@ export default function KisiKisiPage() {
               {showForm && !editingId ? 'Tutup Form' : 'Tambah Kisi-Kisi'}
             </button>
           )}
-          {session.role === 'Admin' && (
+          {isAdminOrSuperRole(session.role) && (
             <button
               onClick={normalizeKelasJenjangNow}
               disabled={normalizingJenjang}

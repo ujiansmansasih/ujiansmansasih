@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SessionUser } from '@/types';
+import { createAuthHeaders, isAdminOrKepsekRole, isAdminOrSuperRole } from '@/lib/role-access';
 
 interface OnlineUserItem {
   user_id: string;
@@ -80,7 +81,7 @@ function getDeviceIcon(deviceLabel: string): string {
 }
 
 function getRoleBadgeMeta(item: OnlineUserItem): { label: string; className: string } {
-  if (item.is_super_admin) {
+  if (item.is_super_admin || item.role === 'Super Admin') {
     return {
       label: 'Super Admin',
       className: 'bg-blue-950 text-white border-blue-900',
@@ -134,7 +135,7 @@ export default function PenggunaOnlinePage() {
 
   const fetchOnlineUsers = useCallback(async (opts?: { silent?: boolean }) => {
     const s = sessionRef.current;
-    if (!s || (s.role !== 'Admin' && s.role !== 'Kepala Sekolah')) return;
+    if (!s || !isAdminOrKepsekRole(s.role)) return;
     if (inFlightRef.current) return;
 
     inFlightRef.current = true;
@@ -143,10 +144,10 @@ export default function PenggunaOnlinePage() {
     }
 
     try {
-      const res = await fetch(
-        `/api/presence/online?userID=${encodeURIComponent(s.userID)}&token=${encodeURIComponent(s.token)}`,
-        { cache: 'no-store' }
-      );
+      const res = await fetch('/api/presence/online', {
+        cache: 'no-store',
+        headers: createAuthHeaders(s),
+      });
       const data = (await res.json()) as OnlineApiResponse;
 
       if (!mountedRef.current) return;
@@ -193,7 +194,7 @@ export default function PenggunaOnlinePage() {
     const timer = window.setTimeout(() => {
       if (!mountedRef.current) return;
       setSession(parsed);
-      if (!parsed || (parsed.role !== 'Admin' && parsed.role !== 'Kepala Sekolah')) {
+      if (!parsed || !isAdminOrKepsekRole(parsed.role)) {
         setLoading(false);
         return;
       }
@@ -207,7 +208,7 @@ export default function PenggunaOnlinePage() {
   }, [fetchOnlineUsers]);
 
   useEffect(() => {
-    if (!session || (session.role !== 'Admin' && session.role !== 'Kepala Sekolah')) return;
+    if (!session || !isAdminOrKepsekRole(session.role)) return;
     if (autoRefreshSec <= 0) return;
 
     const resetTimer = window.setTimeout(() => setCountdown(autoRefreshSec), 0);
@@ -252,9 +253,9 @@ export default function PenggunaOnlinePage() {
     const q = search.trim().toLowerCase();
     return users.filter((u) => {
       if (roleFilter === 'MANAJEMEN') {
-        if (u.role !== 'Admin' && u.role !== 'Kepala Sekolah') return false;
+        if (!isAdminOrKepsekRole(u.role)) return false;
       } else if (roleFilter === 'ADMIN') {
-        if (u.role !== 'Admin') return false;
+        if (!isAdminOrSuperRole(u.role)) return false;
       } else if (roleFilter && u.role !== roleFilter) {
         return false;
       }
@@ -275,7 +276,7 @@ export default function PenggunaOnlinePage() {
     });
   }, [users, roleFilter, kelasFilter, search]);
 
-  const isAuthorized = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
+  const isAuthorized = isAdminOrKepsekRole(session?.role);
   const managementTotal = counts.superAdmin + counts.admin + counts.kepalaSekolah;
 
   if (!loading && !isAuthorized) {

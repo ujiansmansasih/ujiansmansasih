@@ -3,11 +3,12 @@
 
 import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { verifySessionUser } from '@/lib/auth-session';
+import { extractRequestCredentials, verifySessionUser } from '@/lib/auth-session';
 import { getOrComputeOnlinePresence } from '@/lib/monitor-cache';
 import { fetchAllRows } from '@/lib/supabase-pagination';
 import { isMissingPresenceRelationError, ONLINE_WINDOW_SECONDS } from '@/lib/presence';
 import { formatClassCsvDisplay, formatGuruAssignmentDisplay } from '@/lib/class-utils';
+import { isSuperAdminAccount } from '@/lib/role-access';
 
 export type OnlineUserItem = {
   user_id: string;
@@ -168,7 +169,7 @@ async function fetchFallbackSnapshot(nowIso: string): Promise<OnlinePresenceSnap
     .map((u) => {
       const uid = String(u.user_id || '').trim();
       const role = String(u.role || '').trim();
-      const isSuperAdmin = role === 'Admin' && uid.toLowerCase() === 'smansasihsmart';
+      const isSuperAdmin = isSuperAdminAccount(role, uid);
       const activeResp = inProgressByUser.get(uid);
       const examSubject = activeResp ? examSubjectMap.get(activeResp.exam_id) || '' : '';
 
@@ -200,9 +201,8 @@ async function fetchFallbackSnapshot(nowIso: string): Promise<OnlinePresenceSnap
 
 export async function GET(request: NextRequest) {
   try {
+    const { userID, token } = extractRequestCredentials(request);
     const { searchParams } = new URL(request.url);
-    const userID = String(searchParams.get('userID') || '').trim();
-    const token = String(searchParams.get('token') || '').trim();
     const summaryOnly = searchParams.get('summaryOnly') === '1';
 
     if (!userID || !token) {
@@ -260,7 +260,7 @@ export async function GET(request: NextRequest) {
           user_id: uid,
           nama: String(row.nama || uid),
           role,
-          is_super_admin: role === 'Admin' && uid.toLowerCase() === 'smansasihsmart',
+          is_super_admin: isSuperAdminAccount(role, uid),
           kelas: role === 'Guru' ? formatGuruAssignmentDisplay(row.kelas) || '-' : formatClassCsvDisplay(row.kelas, ', ') || '-',
           activity: String(row.activity || 'Online'),
           current_path: String(row.current_path || ''),

@@ -11,6 +11,7 @@ import {
   resolveExamDisplayName,
 } from '@/lib/app-config-utils';
 import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
+import { isStaffDashboardRole } from '@/lib/role-access';
 
 interface AppConfig {
   app_name: string;
@@ -209,7 +210,7 @@ export default function LoginPage() {
       const session = sessionStorage.getItem('ujianSession');
       if (session) {
         const s = JSON.parse(session) as { role?: string; userID?: string; token?: string } | null;
-        if (s?.role === 'Admin' || s?.role === 'Guru' || s?.role === 'Kepala Sekolah') {
+        if (isStaffDashboardRole(s?.role)) {
           router.replace('/dashboard');
           return;
         }

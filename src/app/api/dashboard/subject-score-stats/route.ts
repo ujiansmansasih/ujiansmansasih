@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { verifySessionUser } from '@/lib/auth-session';
+import { extractRequestCredentials, verifySessionUser } from '@/lib/auth-session';
 import { filterRowsByGuruScope, canGuruAccessScope } from '@/lib/guru-scope';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { formatClassTokenDisplay, normalizeClassToken, parseClassCsv } from '@/lib/class-utils';
@@ -58,8 +58,7 @@ function parseScore(raw: unknown): number | null {
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const userID = searchParams.get('userID');
-  const token = searchParams.get('token');
+  const { userID, token } = extractRequestCredentials(request);
   const filterKelasParam = normalizeText(searchParams.get('kelas'));
   const groupByParam = normalizeText(searchParams.get('groupBy'));
 

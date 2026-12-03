@@ -16,6 +16,13 @@ import {
 } from '@/lib/class-utils';
 import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 import ExamScheduleCountdown from '@/app/exam-schedule-countdown';
+import {
+  createAuthHeaders,
+  isAdminOrKepsekRole,
+  isAdminOrSuperRole,
+  isGuruRole,
+  isKepalaSekolahRole,
+} from '@/lib/role-access';
 
 interface ExamSummary {
   exam_id: string;
@@ -295,22 +302,25 @@ export default function DashboardPage() {
     }
 
     try {
-      const isGuru = s.role === 'Guru';
-      const isAdminOrKepsek = s.role === 'Admin' || s.role === 'Kepala Sekolah';
+      const isGuru = isGuruRole(s.role);
+      const isAdminOrKepsek = isAdminOrKepsekRole(s.role);
       const guruAssignedSubjects = isGuru ? extractGuruAssignedSubjects(s.kelas || '') : [];
       const encodedUser = encodeURIComponent(s.userID);
       const encodedToken = encodeURIComponent(s.token);
+      const authHeaders = createAuthHeaders(s);
 
       const [examsRes, configRes, scoreStatsRes, userSummaryRes, guruOverviewRes] =
         await Promise.allSettled([
-          fetch(`/api/exams?userID=${encodedUser}&token=${encodedToken}`, { cache: 'no-store' }),
+          fetch('/api/exams', { cache: 'no-store', headers: authHeaders }),
           isGuru ? Promise.resolve(null) : fetchAppConfigClient({ force: Boolean(opts?.manual) }),
-          fetch(`/api/dashboard/subject-score-stats?userID=${encodedUser}&token=${encodedToken}`, {
+          fetch('/api/dashboard/subject-score-stats', {
             cache: 'no-store',
+            headers: authHeaders,
           }),
           isAdminOrKepsek
-            ? fetch(`/api/dashboard/user-summary?userID=${encodedUser}&token=${encodedToken}`, {
+            ? fetch('/api/dashboard/user-summary', {
                 cache: 'no-store',
+                headers: authHeaders,
               })
             : Promise.resolve(null),
           isGuru
@@ -597,8 +607,8 @@ export default function DashboardPage() {
   }, [loadDashboardData]);
 
   const role = session?.role;
-  const isAdmin = role === 'Admin';
-  const isKepalaSekolah = role === 'Kepala Sekolah';
+  const isAdmin = isAdminOrSuperRole(role);
+  const isKepalaSekolah = isKepalaSekolahRole(role);
   const isAdminLike = isAdmin || isKepalaSekolah;
 
   const subjectExecution = useMemo(

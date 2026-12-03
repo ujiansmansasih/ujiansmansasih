@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { SessionUser, Question } from '@/types';
+import { isAdminOrKepsekRole } from '@/lib/role-access';
 
 interface ExamMonitor {
   exam_id: string;
@@ -128,14 +129,14 @@ export default function MonitorPage() {
 
   const requestSeqRef = useRef(0);
   const inFlightRef = useRef(false);
-  const canMonitorAdminAccess = session?.role === 'Admin' || session?.role === 'Kepala Sekolah';
+  const canMonitorAdminAccess = isAdminOrKepsekRole(session?.role);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
     if (!raw) return;
     const s = JSON.parse(raw) as SessionUser;
     setSession(s);
-    if (s.role !== 'Admin' && s.role !== 'Kepala Sekolah') return;
+    if (!isAdminOrKepsekRole(s.role)) return;
     void loadExams(s);
   }, []);
 

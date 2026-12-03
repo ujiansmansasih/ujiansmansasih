@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
+import { isSuperAdminAccount } from '@/lib/role-access';
 import { optimizeUploadedImage, type OptimizeProfile } from '@/lib/image-optimizer';
 import { invalidateConfigCache } from '@/lib/exam-config-cache';
 
@@ -101,11 +102,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Akses ditolak.' }, { status: 403 });
     }
 
-    // Hanya Admin Utama (smansasihsmart) yang dapat mengunggah aset sistem
-    if (adminID.trim().toLowerCase() !== 'smansasihsmart') {
+    // Hanya Super Admin yang dapat mengunggah aset sistem
+    if (!isSuperAdminAccount(user.role, user.user_id)) {
       return NextResponse.json({
         success: false,
-        message: 'Akses ditolak. Hanya Admin Utama (smansasihsmart) yang berhak mengunggah aset sistem.',
+        message: 'Akses ditolak. Hanya Super Admin yang berhak mengunggah aset sistem.',
       }, { status: 403 });
     }
 

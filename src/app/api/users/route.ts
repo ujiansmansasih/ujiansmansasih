@@ -3,32 +3,33 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { verifySessionUser } from '@/lib/auth-session';
+import { extractRequestCredentials, verifySessionUser } from '@/lib/auth-session';
 import { fetchAllRows } from '@/lib/supabase-pagination';
 import { invalidateActiveStudentsCache } from '@/lib/monitor-cache';
 import { formatClassCsvDisplay, formatGuruAssignmentDisplay } from '@/lib/class-utils';
+import { hashPassword } from '@/lib/password';
+import { isProtectedAccount, isSuperAdminAccount } from '@/lib/role-access';
 
 const ROLE_PRIORITY: Record<string, number> = {
-  Admin: 0,
-  'Kepala Sekolah': 1,
-  Guru: 2,
-  Siswa: 3,
+  'Super Admin': 0,
+  Admin: 1,
+  'Kepala Sekolah': 2,
+  Guru: 3,
+  Siswa: 4,
 };
 
 async function verifyAdmin(userID: string, token: string) {
-  const user = await verifySessionUser(userID, token, {
+  return verifySessionUser(userID, token, {
     requireActive: true,
     requiredRole: 'Admin',
   });
-  return Boolean(user);
 }
 
 async function verifyAdminOrKepalaSekolah(userID: string, token: string) {
-  const user = await verifySessionUser(userID, token, {
+  return verifySessionUser(userID, token, {
     requireActive: true,
     allowRoles: ['Admin', 'Kepala Sekolah'],
   });
-  return Boolean(user);
 }
 
 function normalizeGuruAssignment(value: string | undefined) {
@@ -76,14 +77,12 @@ function sortUsersDefaultOrder<T extends { role?: string; nama?: string; user_id
 
 // GET: Daftar semua user
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const userID = searchParams.get('userID');
-  const token = searchParams.get('token');
+  const { userID, token } = extractRequestCredentials(request);
 
   if (!userID || !token) return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
 
-  const allowed = await verifyAdminOrKepalaSekolah(userID, token);
-  if (!allowed) return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
+  const requester = await verifyAdminOrKepalaSekolah(userID, token);
+  if (!requester) return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
 
   const { data, error } = await fetchAllRows<{
     user_id: string;
@@ -107,6 +106,8 @@ export async function GET(request: NextRequest) {
   if (error) return NextResponse.json({ error: 'Gagal memuat data.' }, { status: 500 });
   const formatted = (data || []).map((row) => ({
     ...row,
+    // Jangan kirim password/hash akun staf ke browser; password Siswa tetap disediakan untuk cetak Kartu Login.
+    password: row.role === 'Siswa' ? row.password : '',
     kelas:
       row.role === 'Guru'
         ? formatGuruAssignmentDisplay(row.kelas)
@@ -121,18 +122,18 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { adminID, token, userId, newUserId, nama, password, role, kelas, nip, nis, isActive } = body;
 
-    const isAdmin = await verifyAdmin(adminID, token);
-    if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+    const actor = await verifyAdmin(adminID, token);
+    if (!actor) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
 
     if (role === 'Guru' && !normalizeGuruAssignment(kelas)) {
       return NextResponse.json({ success: false, message: 'Assignment Guru wajib format Mapel:Kelas dan minimal 1 data.' });
     }
 
-    const isSuperAdmin = String(adminID || '').trim().toLowerCase() === 'smansasihsmart';
-    if (!isSuperAdmin && (role === 'Kepala Sekolah' || userId.trim().toLowerCase() === 'smansasihsmart')) {
+    const isSuperAdmin = isSuperAdminAccount(actor.role, actor.user_id);
+    if (!isSuperAdmin && isProtectedAccount(role, userId)) {
       return NextResponse.json({
         success: false,
-        message: 'Hanya Admin Utama (smansasihsmart) yang berhak membuat akun Kepala Sekolah atau Admin Utama.',
+        message: 'Hanya Super Admin yang berhak membuat akun Super Admin atau Kepala Sekolah.',
       });
     }
 
@@ -145,10 +146,13 @@ export async function POST(request: NextRequest) {
 
     if (existing) return NextResponse.json({ success: false, message: 'User ID sudah digunakan.' });
 
+    const cleanPassword = String(password || '').trim();
+    const storedPassword = role === 'Siswa' ? cleanPassword : hashPassword(cleanPassword);
+
     const { error } = await supabaseAdmin.from('users').insert({
       user_id: userId,
       nama,
-      password,
+      password: storedPassword,
       role,
       kelas: normalizeKelasByRole(role, kelas),
       nip: nip || '',
@@ -170,14 +174,14 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const { adminID, token, userId, newUserId, nama, password, role, kelas, nip, nis, isActive } = body;
 
-    const isAdmin = await verifyAdmin(adminID, token);
-    if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+    const actor = await verifyAdmin(adminID, token);
+    if (!actor) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
 
     if (String(role || '') === 'Guru' && !normalizeGuruAssignment(kelas)) {
       return NextResponse.json({ success: false, message: 'Assignment Guru wajib format Mapel:Kelas dan minimal 1 data.' });
     }
 
-    const isSuperAdmin = String(adminID || '').trim().toLowerCase() === 'smansasihsmart';
+    const isSuperAdmin = isSuperAdminAccount(actor.role, actor.user_id);
 
     // Cek target user yang mau diedit
     const { data: targetUser } = await supabaseAdmin
@@ -187,35 +191,37 @@ export async function PUT(request: NextRequest) {
       .single();
 
     if (targetUser) {
-      const isTargetProtected =
-        targetUser.user_id.toLowerCase() === 'smansasihsmart' ||
-        targetUser.role === 'Kepala Sekolah';
+      const isTargetProtected = isProtectedAccount(targetUser.role, targetUser.user_id);
 
       if (isTargetProtected && !isSuperAdmin) {
         return NextResponse.json({
           success: false,
-          message: 'Hanya Admin Utama (smansasihsmart) yang berhak mengedit akun Admin Utama atau Kepala Sekolah.',
+          message: 'Hanya Super Admin yang berhak mengedit akun Super Admin atau Kepala Sekolah.',
         });
       }
     }
 
-    if (!isSuperAdmin && (role === 'Kepala Sekolah' || (newUserId && newUserId.toLowerCase() === 'smansasihsmart'))) {
+    if (!isSuperAdmin && isProtectedAccount(role, newUserId || userId)) {
       return NextResponse.json({
         success: false,
-        message: 'Hanya Admin Utama (smansasihsmart) yang berhak mengatur akun Kepala Sekolah.',
+        message: 'Hanya Super Admin yang berhak mengatur akun Super Admin atau Kepala Sekolah.',
       });
     }
 
+    const effectiveRole = String(role || targetUser?.role || '').trim();
     const updates: Record<string, unknown> = {};
     if (typeof nama === 'string') updates.nama = nama;
     if (typeof role === 'string') updates.role = role;
     if (typeof role === 'string' || typeof kelas === 'string') {
-      updates.kelas = normalizeKelasByRole(String(role || ''), kelas);
+      updates.kelas = normalizeKelasByRole(effectiveRole, kelas);
     }
     if (nip !== undefined) updates.nip = String(nip || '');
     if (nis !== undefined) updates.nis = String(nis || '');
     if (isActive !== undefined) updates.is_active = isActive !== false;
-    if (password) updates.password = password;
+    const cleanPass = typeof password === 'string' ? password.trim() : '';
+    if (cleanPass) {
+      updates.password = effectiveRole === 'Siswa' ? cleanPass : hashPassword(cleanPass);
+    }
 
     // Jika user_id diubah, cascade update ke semua tabel terkait dahulu
     if (newUserId && newUserId !== userId) {
@@ -246,8 +252,8 @@ export async function DELETE(request: NextRequest) {
   try {
     const { adminID, token, userId, userIds } = await request.json();
 
-    const isAdmin = await verifyAdmin(adminID, token);
-    if (!isAdmin) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
+    const actor = await verifyAdmin(adminID, token);
+    if (!actor) return NextResponse.json({ success: false, message: 'Akses ditolak.' });
 
     const normalizedSingle = typeof userId === 'string' ? userId.trim() : '';
     const normalizedMany = Array.isArray(userIds)
@@ -259,13 +265,14 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Pilih user yang akan dihapus.' });
     }
 
-    const deletableIds = ids.filter(id => id !== adminID);
+    const actorLower = actor.user_id.trim().toLowerCase();
+    const deletableIds = ids.filter(id => id.trim().toLowerCase() !== actorLower);
     const skippedSelf = ids.length - deletableIds.length;
     if (deletableIds.length === 0) {
       return NextResponse.json({ success: false, message: 'Tidak bisa menghapus akun sendiri.' });
     }
 
-    const isSuperAdmin = String(adminID || '').trim().toLowerCase() === 'smansasihsmart';
+    const isSuperAdmin = isSuperAdminAccount(actor.role, actor.user_id);
 
     if (!isSuperAdmin) {
       const { data: protectedUsers } = await supabaseAdmin
@@ -274,13 +281,13 @@ export async function DELETE(request: NextRequest) {
         .in('user_id', deletableIds);
 
       const hasProtected = (protectedUsers || []).some(
-        u => u.user_id.toLowerCase() === 'smansasihsmart' || u.role === 'Kepala Sekolah'
+        u => isProtectedAccount(u.role, u.user_id)
       );
 
       if (hasProtected) {
         return NextResponse.json({
           success: false,
-          message: 'Hanya Admin Utama (smansasihsmart) yang berhak menghapus akun Admin Utama atau Kepala Sekolah.',
+          message: 'Hanya Super Admin yang berhak menghapus akun Super Admin atau Kepala Sekolah.',
         });
       }
     }

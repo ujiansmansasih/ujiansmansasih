@@ -11,6 +11,7 @@ import {
 } from '@/lib/app-config-utils';
 import ItemAnalysisView from './item-analysis-view';
 import AuditTrailModal from './audit-trail-modal';
+import { createAuthHeaders } from '@/lib/role-access';
 
 interface StudentResult {
   responseId: string;
@@ -79,7 +80,7 @@ export default function HasilUjianPage() {
     async function loadExams() {
       try {
         const [res, cfgRes] = await Promise.all([
-          fetch(`/api/exams?userID=${s.userID}&token=${s.token}`),
+          fetch('/api/exams', { headers: createAuthHeaders(s) }),
           fetch('/api/config', { cache: 'no-store' }),
         ]);
         const data = await res.json();
