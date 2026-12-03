@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   clampDurationSeconds,
+  DEFAULT_KEPSEK_AVATAR_URL,
   getKepsekMessageStatus,
   KEPSEK_MESSAGES_CONFIG_KEY,
   KEPSEK_MESSAGE_TEMPLATES,
   parseKepsekMessagesConfig,
   resolveActiveKepsekMessagesForViewer,
+  resolveEffectiveKepsekPhotoUrl,
   serializeKepsekMessagesConfig,
   type KepsekMessageItem,
   type KepsekMessagesConfig,
@@ -67,6 +69,7 @@ describe('kepsek-message helpers', () => {
     assert.equal(getKepsekMessageStatus(active, nowMs), 'active');
 
     const cfg: KepsekMessagesConfig = {
+      photoMode: 'real',
       photoUrl: 'https://example.com/kepsek.webp',
       senderName: 'Drs. Ahmad',
       senderTitle: 'Kepala Sekolah',
@@ -82,6 +85,7 @@ describe('kepsek-message helpers', () => {
   it('memfilter target secara ketat untuk Get Started, Guru, Guru Tertentu, Siswa, dan Siswa Tertentu', () => {
     const nowMs = Date.parse('2026-12-03T08:00:00.000Z');
     const cfg: KepsekMessagesConfig = {
+      photoMode: 'real',
       photoUrl: '/kepsek.webp',
       senderName: 'Kepala Sekolah',
       senderTitle: 'Kepala Sekolah',
@@ -131,6 +135,7 @@ describe('kepsek-message helpers', () => {
     assert.equal(clampDurationSeconds('abc'), 8);
 
     const cfg: KepsekMessagesConfig = {
+      photoMode: 'real',
       photoUrl: 'https://cdn.example/avatar.webp',
       senderName: 'Budi Santoso, M.Pd.',
       senderTitle: 'Kepala Sekolah',
@@ -138,8 +143,19 @@ describe('kepsek-message helpers', () => {
     };
     const serialized = serializeKepsekMessagesConfig(cfg);
     const parsed = parseKepsekMessagesConfig({ [KEPSEK_MESSAGES_CONFIG_KEY]: serialized });
+    assert.equal(parsed.photoMode, 'real');
     assert.equal(parsed.photoUrl, 'https://cdn.example/avatar.webp');
     assert.equal(parsed.senderName, 'Budi Santoso, M.Pd.');
     assert.equal(parsed.messages[0].durationSeconds, 25);
+
+    // Mendukung pergantian mode Foto Avatar vs Foto Riil tanpa menghapus URL foto riil
+    assert.equal(
+      resolveEffectiveKepsekPhotoUrl({ photoMode: 'avatar', photoUrl: 'https://cdn.example/avatar.webp' }),
+      DEFAULT_KEPSEK_AVATAR_URL
+    );
+    assert.equal(
+      resolveEffectiveKepsekPhotoUrl({ photoMode: 'real', photoUrl: 'https://cdn.example/avatar.webp' }),
+      'https://cdn.example/avatar.webp'
+    );
   });
 });

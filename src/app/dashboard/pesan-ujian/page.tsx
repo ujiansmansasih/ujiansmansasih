@@ -7,6 +7,7 @@ import { formatDateTimeWib } from '@/lib/timezone';
 import KepsekMessageOverlay from '@/components/kepsek-message-overlay';
 import {
   clampDurationSeconds,
+  DEFAULT_KEPSEK_AVATAR_URL,
   DEFAULT_KEPSEK_DURATION_SECONDS,
   getKepsekMessageStatus,
   getTargetShortLabel,
@@ -16,10 +17,12 @@ import {
   MAX_KEPSEK_MESSAGE_LENGTH,
   MAX_KEPSEK_TITLE_LENGTH,
   MIN_KEPSEK_DURATION_SECONDS,
+  resolveEffectiveKepsekPhotoUrl,
   type KepsekMessageItem,
   type KepsekMessagesConfig,
   type KepsekMessageStatus,
   type KepsekMessageTarget,
+  type KepsekPhotoMode,
   type PublicKepsekMessageItem,
 } from '@/lib/kepsek-message';
 
@@ -86,6 +89,7 @@ export default function PesanUjianPage() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [config, setConfig] = useState<KepsekMessagesConfig>({
+    photoMode: 'avatar',
     photoUrl: '',
     senderName: '',
     senderTitle: 'Kepala Sekolah',
@@ -312,13 +316,13 @@ export default function PesanUjianPage() {
         return;
       }
 
-      setConfig((prev) => ({ ...prev, photoUrl: data.url || '' }));
+      setConfig((prev) => ({ ...prev, photoMode: 'real', photoUrl: data.url || '' }));
       if (data.info) {
         setPhotoInfoText(
           `Foto dioptimasi ke ${data.info.compressedKB ?? '?'} KB WebP (${data.info.width ?? '?'}×${data.info.height ?? '?'} px)`
         );
       }
-      showToast('success', 'Foto asli Kepala Sekolah berhasil diperbarui.');
+      showToast('success', 'Foto riil Kepala Sekolah berhasil diperbarui dan diaktifkan.');
     } catch {
       showToast('error', 'Terjadi kesalahan saat mengunggah foto.');
     } finally {
@@ -341,13 +345,58 @@ export default function PesanUjianPage() {
         showToast('error', data.message || 'Gagal menghapus foto.');
         return;
       }
-      setConfig((prev) => ({ ...prev, photoUrl: '' }));
+      setConfig((prev) => ({ ...prev, photoMode: 'avatar', photoUrl: '' }));
       setPhotoInfoText('');
-      showToast('success', 'Foto berhasil dihapus dari Storage.');
+      showToast('success', 'Foto riil dihapus. Tampilan otomatis memakai Foto Avatar.');
     } catch {
       showToast('error', 'Terjadi kesalahan saat menghapus foto.');
     } finally {
       setUploadingPhoto(false);
+    }
+  }
+
+  async function handleSelectPhotoMode(nextMode: KepsekPhotoMode) {
+    if (!session) return;
+    if (nextMode === 'real' && !config.photoUrl) {
+      fileInputRef.current?.click();
+      return;
+    }
+    if (config.photoMode === nextMode) return;
+    setSavingProfile(true);
+    try {
+      const res = await fetch('/api/pesan-ujian', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...createAuthHeaders(session),
+        },
+        body: JSON.stringify({
+          action: 'update_profile',
+          photoMode: nextMode,
+          senderName: senderNameInput.trim(),
+          senderTitle: senderTitleInput.trim() || 'Kepala Sekolah',
+        }),
+      });
+      const data = (await res.json()) as {
+        success?: boolean;
+        message?: string;
+        config?: KepsekMessagesConfig;
+      };
+      if (!res.ok || !data.success || !data.config) {
+        showToast('error', data.message || 'Gagal mengganti mode foto.');
+        return;
+      }
+      setConfig(data.config);
+      showToast(
+        'success',
+        nextMode === 'avatar'
+          ? 'Berhasil beralih ke Foto Avatar (Pria Berdasi & Berkacamata).'
+          : 'Berhasil beralih ke Foto Riil Kepala Sekolah.'
+      );
+    } catch {
+      showToast('error', 'Gagal mengganti mode foto.');
+    } finally {
+      setSavingProfile(false);
     }
   }
 
@@ -363,6 +412,7 @@ export default function PesanUjianPage() {
         },
         body: JSON.stringify({
           action: 'update_profile',
+          photoMode: config.photoMode,
           senderName: senderNameInput.trim(),
           senderTitle: senderTitleInput.trim() || 'Kepala Sekolah',
         }),
@@ -558,7 +608,7 @@ export default function PesanUjianPage() {
         updatedAt: new Date().toISOString(),
         senderName: senderNameInput.trim() || config.senderName || 'Kepala Sekolah',
         senderTitle: senderTitleInput.trim() || config.senderTitle || 'Kepala Sekolah',
-        photoUrl: config.photoUrl || '',
+        photoUrl: resolveEffectiveKepsekPhotoUrl(config),
       },
     ]);
   }
@@ -575,7 +625,7 @@ export default function PesanUjianPage() {
         updatedAt: item.updatedAt,
         senderName: item.senderName || config.senderName || 'Kepala Sekolah',
         senderTitle: item.senderTitle || config.senderTitle || 'Kepala Sekolah',
-        photoUrl: config.photoUrl || '',
+        photoUrl: resolveEffectiveKepsekPhotoUrl(config),
       },
     ]);
   }
@@ -650,37 +700,103 @@ export default function PesanUjianPage() {
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
           {/* Kolom Kiri: Profil & Foto Asli Kepala Sekolah + Composer */}
           <div className="xl:col-span-7 space-y-4">
-            {/* Profil & Foto Asli Kepala Sekolah */}
+            {/* Profil & Pilihan Foto (Foto Avatar vs Foto Riil) */}
             <section className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
                   <i className="fas fa-id-badge text-cyan-600 text-sm" />
                   <h2 className="text-sm font-bold text-slate-800 font-heading">
-                    Foto Wajah Asli &amp; Identitas Pengirim
+                    Foto Profil &amp; Identitas Pengirim
                   </h2>
                 </div>
-                <span className="text-[11px] text-slate-500">Hemat Storage: WebP &le; 48 KB</span>
+                <span className="text-[11px] font-semibold text-cyan-700 bg-cyan-50 border border-cyan-200 px-2.5 py-0.5 rounded-full">
+                  Aktif: {config.photoMode === 'avatar' ? 'Foto Avatar' : 'Foto Riil'}
+                </span>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                <div className="relative flex-shrink-0">
-                  <div className="w-24 h-24 rounded-2xl overflow-hidden bg-slate-100 border-2 border-cyan-200 shadow-sm flex items-center justify-center">
+              {/* Pilihan Mode Foto: Avatar vs Foto Riil */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={savingProfile || uploadingPhoto}
+                  onClick={() => void handleSelectPhotoMode('avatar')}
+                  className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all ${
+                    config.photoMode === 'avatar'
+                      ? 'border-cyan-500 bg-cyan-50/70 ring-1 ring-cyan-500/30'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <img
+                    src={DEFAULT_KEPSEK_AVATAR_URL}
+                    alt="Avatar Kepala Sekolah Pria Berdasi & Berkacamata"
+                    className="w-12 h-12 rounded-xl object-cover object-top border border-cyan-200 flex-shrink-0 bg-slate-900"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-slate-800">Foto Avatar</span>
+                      {config.photoMode === 'avatar' && (
+                        <span className="text-[10px] font-bold text-cyan-700 bg-white px-2 py-0.5 rounded-full border border-cyan-200">
+                          Dipilih
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                      Pria berdasi &amp; berkacamata (0 KB kuota Storage).
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={savingProfile || uploadingPhoto}
+                  onClick={() => void handleSelectPhotoMode('real')}
+                  className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all ${
+                    config.photoMode === 'real'
+                      ? 'border-blue-500 bg-blue-50/70 ring-1 ring-blue-500/30'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center flex-shrink-0">
                     {config.photoUrl ? (
                       <img
                         src={config.photoUrl}
-                        alt="Foto Asli Kepala Sekolah"
+                        alt="Foto Riil Kepala Sekolah"
                         className="w-full h-full object-cover object-top"
                       />
                     ) : (
-                      <div className="text-center text-slate-400 px-2">
-                        <i className="fas fa-user-tie text-2xl mb-1 block" />
-                        <span className="text-[10px] font-medium">Belum ada foto</span>
-                      </div>
+                      <i className="fas fa-camera text-slate-400 text-base" />
                     )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-slate-800">Foto Riil / Asli</span>
+                      {config.photoMode === 'real' && (
+                        <span className="text-[10px] font-bold text-blue-700 bg-white px-2 py-0.5 rounded-full border border-blue-200">
+                          Dipilih
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                      {config.photoUrl
+                        ? 'Foto wajah asli Kepala Sekolah (terkompres WebP).'
+                        : 'Klik untuk unggah foto wajah asli Kepala Sekolah.'}
+                    </p>
+                  </div>
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 pt-1">
+                <div className="relative flex-shrink-0">
+                  <div className="w-20 h-20 rounded-2xl overflow-hidden bg-slate-900 border-2 border-cyan-200 shadow-sm flex items-center justify-center">
+                    <img
+                      src={resolveEffectiveKepsekPhotoUrl(config)}
+                      alt="Preview Foto Kepala Sekolah"
+                      className="w-full h-full object-cover object-top"
+                    />
                   </div>
                 </div>
 
-                <div className="flex-1 min-w-0 space-y-2.5 w-full">
+                <div className="flex-1 min-w-0 space-y-2 w-full">
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       ref={fileInputRef}
@@ -696,7 +812,7 @@ export default function PesanUjianPage() {
                       className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition-colors"
                     >
                       <i className={`fas ${uploadingPhoto ? 'fa-circle-notch fa-spin' : 'fa-camera'}`} />
-                      <span>{config.photoUrl ? 'Ganti Foto Asli' : 'Upload Foto Asli'}</span>
+                      <span>{config.photoUrl ? 'Ganti Foto Riil' : 'Upload Foto Riil'}</span>
                     </button>
 
                     {config.photoUrl && (
@@ -707,13 +823,13 @@ export default function PesanUjianPage() {
                         className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors"
                       >
                         <i className="fas fa-trash-alt text-[11px]" />
-                        <span>Hapus Foto</span>
+                        <span>Hapus Foto Riil</span>
                       </button>
                     )}
                   </div>
 
                   <p className="text-[11px] text-slate-500 leading-relaxed">
-                    Gunakan foto wajah asli Kepala Sekolah (rasio potret/persegi). Foto otomatis dikompres ke WebP ringan dan file lama otomatis terhapus saat diganti.
+                    Anda bebas berganti antara <strong>Foto Avatar</strong> dan <strong>Foto Riil</strong> kapan saja. Foto riil otomatis dikompres ke WebP (&le; 48 KB) &amp; foto lama dihapus otomatis.
                   </p>
                   {photoInfoText && (
                     <p className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 inline-block">

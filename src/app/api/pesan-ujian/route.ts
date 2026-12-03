@@ -13,6 +13,7 @@ import {
   MAX_KEPSEK_MESSAGE_LENGTH,
   MAX_KEPSEK_TITLE_LENGTH,
   normalizeOptionalIso,
+  normalizePhotoMode,
   normalizeTargetType,
   normalizeTargetUserIds,
   parseKepsekMessagesConfig,
@@ -165,8 +166,16 @@ export async function POST(request: NextRequest) {
     if (action === 'update_profile') {
       const senderName = String(body.senderName ?? current.senderName).trim().slice(0, 100);
       const senderTitle = String(body.senderTitle ?? current.senderTitle).trim().slice(0, 80) || 'Kepala Sekolah';
+      const photoMode = normalizePhotoMode(body.photoMode ?? current.photoMode, current.photoUrl);
+      if (photoMode === 'real' && !current.photoUrl) {
+        return NextResponse.json(
+          { success: false, message: 'Unggah foto riil terlebih dahulu sebelum memilih mode Foto Riil.' },
+          { status: 400 }
+        );
+      }
       const saved = await saveStoredConfig({
         ...current,
+        photoMode,
         senderName,
         senderTitle,
       });

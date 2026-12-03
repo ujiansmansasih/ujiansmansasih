@@ -8,6 +8,9 @@ export const DEFAULT_KEPSEK_DURATION_SECONDS = 8;
 
 export const POST_LOGIN_KEPSEK_MSG_KEY = 'simutu_postlogin_kepsek_messages';
 export const SEEN_KEPSEK_MSG_PREFIX = 'simutu_seen_kepsek_msg_';
+export const DEFAULT_KEPSEK_AVATAR_URL = '/avatar-kepsek-pria.webp';
+
+export type KepsekPhotoMode = 'real' | 'avatar';
 
 export type KepsekMessageTarget =
   | 'all'
@@ -37,6 +40,7 @@ export interface KepsekMessageItem {
 }
 
 export interface KepsekMessagesConfig {
+  photoMode: KepsekPhotoMode;
   photoUrl: string;
   senderName: string;
   senderTitle: string;
@@ -253,11 +257,32 @@ function normalizeMessageItem(raw: unknown): KepsekMessageItem | null {
 
 export function createEmptyKepsekMessagesConfig(): KepsekMessagesConfig {
   return {
+    photoMode: 'avatar',
     photoUrl: '',
     senderName: '',
     senderTitle: 'Kepala Sekolah',
     messages: [],
   };
+}
+
+export function normalizePhotoMode(raw: unknown, photoUrl?: string): KepsekPhotoMode {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (clean === 'avatar') return 'avatar';
+  if (clean === 'real') return 'real';
+  return photoUrl ? 'real' : 'avatar';
+}
+
+export function resolveEffectiveKepsekPhotoUrl(
+  config: Pick<KepsekMessagesConfig, 'photoMode' | 'photoUrl'>
+): string {
+  const realUrl = cleanText(config.photoUrl, 500);
+  if (config.photoMode === 'avatar') {
+    return DEFAULT_KEPSEK_AVATAR_URL;
+  }
+  if (realUrl) {
+    return realUrl;
+  }
+  return DEFAULT_KEPSEK_AVATAR_URL;
 }
 
 /**
@@ -298,8 +323,10 @@ export function parseKepsekMessagesConfig(rawOrConfigMap: unknown): KepsekMessag
     .filter((item): item is KepsekMessageItem => Boolean(item))
     .slice(0, MAX_KEPSEK_MESSAGES);
 
+  const photoUrl = cleanText(parsedObj.photoUrl, 500);
   return {
-    photoUrl: cleanText(parsedObj.photoUrl, 500),
+    photoMode: normalizePhotoMode(parsedObj.photoMode, photoUrl),
+    photoUrl,
     senderName: cleanText(parsedObj.senderName, 100),
     senderTitle: cleanText(parsedObj.senderTitle, 80) || 'Kepala Sekolah',
     messages,
@@ -307,8 +334,10 @@ export function parseKepsekMessagesConfig(rawOrConfigMap: unknown): KepsekMessag
 }
 
 export function serializeKepsekMessagesConfig(config: KepsekMessagesConfig): string {
+  const photoUrl = cleanText(config.photoUrl, 500);
   const normalized: KepsekMessagesConfig = {
-    photoUrl: cleanText(config.photoUrl, 500),
+    photoMode: normalizePhotoMode(config.photoMode, photoUrl),
+    photoUrl,
     senderName: cleanText(config.senderName, 100),
     senderTitle: cleanText(config.senderTitle, 80) || 'Kepala Sekolah',
     messages: (config.messages || [])
@@ -404,6 +433,8 @@ export function resolveActiveKepsekMessagesForViewer(
     .filter((msg) => matchesKepsekMessageRecipient(msg, viewer))
     .sort((a, b) => getSortTimestampMs(b) - getSortTimestampMs(a));
 
+  const effectivePhotoUrl = resolveEffectiveKepsekPhotoUrl(config);
+
   return matching.map((msg) => ({
     id: msg.id,
     title: msg.title || 'Pesan Kepala Sekolah',
@@ -414,7 +445,7 @@ export function resolveActiveKepsekMessagesForViewer(
     updatedAt: msg.updatedAt,
     senderName: msg.senderName || config.senderName || 'Kepala Sekolah',
     senderTitle: msg.senderTitle || config.senderTitle || 'Kepala Sekolah',
-    photoUrl: config.photoUrl || '',
+    photoUrl: effectivePhotoUrl,
   }));
 }
 

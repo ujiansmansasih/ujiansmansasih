@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clampDurationSeconds,
+  DEFAULT_KEPSEK_AVATAR_URL,
   getKepsekMessageSeenKey,
   getTargetShortLabel,
   type PublicKepsekMessageItem,
@@ -124,7 +125,8 @@ export default function KepsekMessageOverlay({
     durationMs > 0 ? Math.max(0, Math.min(100, (remainingMs / durationMs) * 100)) : 0;
 
   const isCompactExam = context === 'exam';
-  const showPhoto = Boolean(currentMsg.photoUrl) && !imgError;
+  const displayPhotoUrl = currentMsg.photoUrl || DEFAULT_KEPSEK_AVATAR_URL;
+  const showPhoto = Boolean(displayPhotoUrl) && !imgError;
 
   return (
     <div
@@ -135,61 +137,57 @@ export default function KepsekMessageOverlay({
       }`}
     >
       <div
-        className={`pointer-events-auto relative overflow-hidden rounded-3xl border border-cyan-300/35 bg-slate-950/92 text-white shadow-[0_24px_60px_-15px_rgba(6,182,212,0.42),0_14px_34px_-12px_rgba(15,23,42,0.85)] backdrop-blur-2xl transition-all duration-500 ease-out ${
+        className={`pointer-events-auto relative overflow-hidden rounded-3xl border border-cyan-400/45 bg-[#091224]/[0.97] text-white shadow-[0_24px_64px_-12px_rgba(2,6,23,0.88),0_0_0_1px_rgba(34,211,238,0.18)] backdrop-blur-md transition-all duration-500 ease-out ${
           entered && !exiting
             ? 'opacity-100 translate-y-0 scale-100'
             : 'opacity-0 -translate-y-4 scale-95'
         }`}
       >
-        {/* Aura dekoratif modern */}
+        {/* Garis aksen atas & aura halus hanya di sisi avatar agar area teks tetap bersih dan kontras tinggi */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -left-16 w-48 h-48 rounded-full bg-cyan-500/20 blur-3xl"
+          className="pointer-events-none absolute -top-14 -left-14 w-44 h-44 rounded-full bg-cyan-500/15 blur-2xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-16 -right-12 w-48 h-48 rounded-full bg-blue-600/20 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-300/80 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400/70 via-blue-400/90 to-emerald-400/70"
         />
 
-        <div className="relative p-3.5 sm:p-4 flex items-start gap-3.5 sm:gap-4">
-          {/* Bingkai Foto Wajah Asli Kepala Sekolah */}
-          <div className="relative flex-shrink-0">
-            <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-cyan-400/60 via-blue-500/40 to-emerald-400/60 blur-[3px] opacity-80" />
-            <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-slate-900 ring-2 ring-white/25 shadow-xl flex items-center justify-center">
+        <div className="relative p-4 sm:p-5 flex items-start gap-3.5 sm:gap-4">
+          {/* Bingkai Foto Wajah Asli / Avatar Kepala Sekolah */}
+          <div className="relative flex-shrink-0 pt-0.5">
+            <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-cyan-400/55 via-blue-500/35 to-emerald-400/55 blur-[3px] opacity-80" />
+            <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-slate-900 ring-2 ring-cyan-200/45 shadow-xl flex items-center justify-center">
               {showPhoto ? (
                 <img
-                  src={currentMsg.photoUrl}
+                  src={displayPhotoUrl}
                   alt={currentMsg.senderName || 'Foto Kepala Sekolah'}
                   className="w-full h-full object-cover object-top"
                   onError={() => setImgError(true)}
                 />
               ) : (
-                <div className="w-full h-full bg-gradient-to-br from-blue-600/40 via-slate-800 to-cyan-700/40 flex items-center justify-center text-cyan-200">
+                <div className="w-full h-full bg-gradient-to-br from-blue-700/60 via-slate-800 to-cyan-700/50 flex items-center justify-center text-cyan-200">
                   <i className="fas fa-user-tie text-2xl sm:text-3xl" />
                 </div>
               )}
             </div>
             <span
               title="Pesan Resmi Terverifikasi"
-              className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-slate-950 flex items-center justify-center ring-2 ring-slate-950 shadow-md"
+              className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-gradient-to-br from-emerald-400 to-cyan-400 text-slate-950 flex items-center justify-center ring-2 ring-[#091224] shadow-md"
             >
               <i className="fas fa-check text-[10px] font-black" />
             </span>
           </div>
 
-          {/* Konten Pesan */}
+          {/* Konten Pesan Berkontras Tinggi */}
           <div className="flex-1 min-w-0">
-            <div className="flex items-start justify-between gap-2 mb-1">
+            <div className="flex items-start justify-between gap-2 mb-1.5">
               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-cyan-400/15 text-cyan-200 border border-cyan-400/30">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider bg-cyan-400/20 text-cyan-100 border border-cyan-300/40">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span>{currentMsg.senderTitle || 'Kepala Sekolah'}</span>
                 </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/10 text-slate-200 border border-white/15 truncate max-w-[165px]">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-800 text-slate-100 border border-white/20 truncate max-w-[175px]">
                   {getTargetShortLabel(currentMsg.targetType)}
                 </span>
               </div>
@@ -199,33 +197,35 @@ export default function KepsekMessageOverlay({
                 onClick={handleClose}
                 aria-label="Tutup pesan Kepala Sekolah"
                 title="Tutup"
-                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white flex items-center justify-center transition-colors flex-shrink-0"
+                className="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-100 hover:text-white border border-white/15 flex items-center justify-center transition-colors flex-shrink-0"
               >
                 <i className="fas fa-times text-xs" />
               </button>
             </div>
 
             {currentMsg.title && (
-              <h3 className="text-xs sm:text-sm font-extrabold text-white font-heading leading-snug mb-1 truncate">
+              <h3 className="text-sm sm:text-base font-extrabold text-cyan-200 font-heading leading-snug mb-2">
                 {currentMsg.title}
               </h3>
             )}
 
-            <p className="text-xs sm:text-[13.5px] leading-relaxed text-slate-100/95 whitespace-pre-line break-words">
-              {currentMsg.message}
-            </p>
+            <div className="rounded-2xl bg-slate-900/95 border border-white/15 px-3.5 py-2.5 shadow-inner">
+              <p className="text-[13.5px] sm:text-[15px] font-medium leading-[1.6] text-white antialiased whitespace-pre-line break-words">
+                {currentMsg.message}
+              </p>
+            </div>
 
-            <div className="mt-2.5 pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <div className="flex items-center gap-1.5 min-w-0 text-slate-300">
-                <i className="fas fa-signature text-cyan-300 text-[10px]" />
-                <span className="font-semibold text-white truncate">
+            <div className="mt-2.5 pt-2 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <i className="fas fa-signature text-cyan-300 text-[11px]" />
+                <span className="font-bold text-white truncate">
                   {currentMsg.senderName || 'Kepala Sekolah'}
                 </span>
               </div>
 
               <div className="flex items-center gap-2 ml-auto">
                 {safeMessages.length > 1 && (
-                  <div className="inline-flex items-center gap-1 bg-white/10 rounded-full px-1.5 py-0.5 border border-white/10">
+                  <div className="inline-flex items-center gap-1 bg-slate-800 rounded-full px-1.5 py-0.5 border border-white/20">
                     <button
                       type="button"
                       onClick={() => {
@@ -237,7 +237,7 @@ export default function KepsekMessageOverlay({
                     >
                       <i className="fas fa-chevron-left" />
                     </button>
-                    <span className="text-[10px] font-bold tabular-nums px-0.5">
+                    <span className="text-[10.5px] font-bold tabular-nums px-0.5 text-white">
                       {activeIndex + 1}/{safeMessages.length}
                     </span>
                     <button
@@ -254,8 +254,8 @@ export default function KepsekMessageOverlay({
                   </div>
                 )}
 
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-200/90 tabular-nums">
-                  <i className="fas fa-hourglass-half text-[9px]" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-cyan-500/20 text-cyan-100 border border-cyan-300/35 tabular-nums">
+                  <i className="fas fa-hourglass-half text-[9px] text-cyan-300" />
                   <span>{remainingSec} dtk</span>
                 </span>
               </div>
@@ -264,7 +264,7 @@ export default function KepsekMessageOverlay({
         </div>
 
         {/* Progress Bar Auto-Hide */}
-        <div className="h-1 w-full bg-white/10 overflow-hidden">
+        <div className="h-1.5 w-full bg-slate-800 overflow-hidden">
           <div
             className="h-full bg-gradient-to-r from-cyan-400 via-blue-400 to-emerald-400 transition-[width] duration-100 ease-linear"
             style={{ width: `${progressPct}%` }}

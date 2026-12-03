@@ -118,6 +118,7 @@ export async function POST(req: NextRequest) {
 
     const updatedCfg = {
       ...currentCfg,
+      photoMode: 'real' as const,
       photoUrl: urlData.publicUrl,
     };
     await writeStoredConfig(serializeKepsekMessagesConfig(updatedCfg));
@@ -159,6 +160,7 @@ export async function DELETE(req: NextRequest) {
     await writeStoredConfig(
       serializeKepsekMessagesConfig({
         ...currentCfg,
+        photoMode: 'avatar',
         photoUrl: '',
       })
     );
