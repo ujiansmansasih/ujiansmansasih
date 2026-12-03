@@ -1,11 +1,15 @@
 package id.sch.smansasih.exambrowser
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.location.Location
+import android.location.LocationManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
@@ -17,6 +21,8 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -31,9 +37,12 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -108,6 +117,7 @@ class MainActivity : AppCompatActivity() {
 
         configureWebView()
         registerBackHandler()
+        requestLocationPermissionIfNeeded()
 
         if (ExamConfig.ENABLE_SCREEN_PINNING) {
             tryStartLockTask()
@@ -208,17 +218,28 @@ class MainActivity : AppCompatActivity() {
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
         settings.mediaPlaybackRequiresUserGesture = false
+        settings.setGeolocationEnabled(true)
 
         // Tambahkan token sekolah di User-Agent agar dikenali server SIMUTU
         val defaultUa = settings.userAgentString ?: "Mozilla/5.0"
         settings.userAgentString = "$defaultUa ${ExamConfig.USER_AGENT_TOKEN}/1.0"
+
+        // Bridge native untuk info merk/type HP asli & deteksi Fake GPS (Mock Location)
+        webView.addJavascriptInterface(SimutuNativeBridge(), "SimutuNativeBridge")
 
         // Nonaktifkan long-press copy / simpan gambar di dalam WebView
         webView.isLongClickable = false
         webView.setOnLongClickListener { true }
         webView.isHapticFeedbackEnabled = false
 
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+            ) {
+                callback?.invoke(origin, true, false)
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
@@ -426,7 +447,98 @@ class MainActivity : AppCompatActivity() {
         return layout
     }
 
+    private fun requestLocationPermissionIfNeeded() {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                REQ_LOCATION_PERMISSION
+            )
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun getBestNativeLocation(): Location? {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) return null
+
+        return try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+            val providers = listOfNotNull(
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else null
+            )
+            var best: Location? = null
+            for (provider in providers) {
+                val loc = try {
+                    lm.getLastKnownLocation(provider)
+                } catch (_: Exception) {
+                    null
+                } ?: continue
+                if (best == null || loc.time > best.time) {
+                    best = loc
+                }
+            }
+            best
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isLocationMocked(loc: Location?): Boolean {
+        if (loc == null) return false
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                loc.isMock
+            } else {
+                @Suppress("DEPRECATION")
+                loc.isFromMockProvider
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    inner class SimutuNativeBridge {
+        @JavascriptInterface
+        fun getDeviceInfoJson(): String {
+            val loc = getBestNativeLocation()
+            val mocked = isLocationMocked(loc)
+            val json = JSONObject()
+            json.put("brand", Build.MANUFACTURER ?: "")
+            json.put("model", Build.MODEL ?: "")
+            json.put("osVersion", Build.VERSION.RELEASE ?: "")
+            json.put("isMockLocation", mocked)
+            if (loc != null) {
+                json.put("latitude", loc.latitude)
+                json.put("longitude", loc.longitude)
+                json.put("accuracyMeters", loc.accuracy.toDouble())
+            }
+            return json.toString()
+        }
+    }
+
     companion object {
         private const val KEY_LOCKED_BY_LEAVE = "locked_by_leave"
+        private const val REQ_LOCATION_PERMISSION = 1001
     }
 }

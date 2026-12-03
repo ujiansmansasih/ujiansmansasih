@@ -160,9 +160,12 @@ export async function GET(request: NextRequest) {
     }),
   ]);
 
+  const browserHeader =
+    request.headers.get(EXAM_BROWSER_HEADER_NAME) ||
+    request.headers.get('x-smansasih-exam-browser');
   const browserCheck = isExamBrowserAllowed({
     userAgent: request.headers.get('user-agent'),
-    browserHeader: request.headers.get(EXAM_BROWSER_HEADER_NAME),
+    browserHeader,
     isStandalone: request.headers.get(EXAM_STANDALONE_HEADER_NAME) === 'true',
     configMap: cfgMap,
   });

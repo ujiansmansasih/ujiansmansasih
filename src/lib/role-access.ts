@@ -6,6 +6,7 @@ export const GURU_BLOCKED_PATH_PREFIXES = [
   '/dashboard/kartu-ujian',
   '/dashboard/monitor',
   '/dashboard/pengguna-online',
+  '/dashboard/pantauan-lokasi',
   '/dashboard/ujian-susulan',
   '/dashboard/remidi-ujian',
   '/dashboard/analisis-ujian',

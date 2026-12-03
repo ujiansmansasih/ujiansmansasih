@@ -59,6 +59,7 @@ describe('role-access untuk Super Admin & Kepala Sekolah', () => {
       '/dashboard',
       '/dashboard/users',
       '/dashboard/pengguna-online',
+      '/dashboard/pantauan-lokasi',
       '/dashboard/kartu-ujian',
       '/dashboard/bank-soal',
       '/dashboard/bank-soal/progres-pengumpulan-soal',
@@ -88,6 +89,7 @@ describe('role-access untuk Super Admin & Kepala Sekolah', () => {
       '/dashboard/bank-soal/progres-pengumpulan-soal',
       '/dashboard/monitor',
       '/dashboard/pengguna-online',
+      '/dashboard/pantauan-lokasi',
       '/dashboard/hasil',
       '/dashboard/results',
       '/dashboard/analisis-ujian',
@@ -102,6 +104,8 @@ describe('role-access untuk Super Admin & Kepala Sekolah', () => {
     assert.equal(canAccessDashboardPath('Admin', 'admin_biasa', '/dashboard/config'), false);
     assert.equal(canAccessDashboardPath('Admin', 'admin_biasa', '/dashboard/pesan-ujian'), false);
     assert.equal(canAccessDashboardPath('Guru', 'guru1', '/dashboard/pesan-ujian'), false);
+    assert.equal(canAccessDashboardPath('Guru', 'guru1', '/dashboard/pantauan-lokasi'), false);
+    assert.equal(canAccessDashboardPath('Admin', 'admin_biasa', '/dashboard/pantauan-lokasi'), true);
     assert.equal(canAccessDashboardPath('Siswa', '12345', '/dashboard'), false);
   });
 });

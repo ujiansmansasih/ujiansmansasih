@@ -55,6 +55,11 @@ interface ConfigForm {
   exam_browser_required: string;
   exam_browser_allowed_tokens: string;
   exam_browser_allow_ios_pwa: string;
+  exam_geofence_enabled: string;
+  exam_school_lat: string;
+  exam_school_lng: string;
+  exam_geofence_radius_m: string;
+  exam_geofence_mode: string;
 }
 
 const DEFAULT_CONFIG: ConfigForm = {
@@ -78,6 +83,11 @@ const DEFAULT_CONFIG: ConfigForm = {
   exam_browser_required: 'false',
   exam_browser_allowed_tokens: 'SIMUTU-ExamBrowser',
   exam_browser_allow_ios_pwa: 'true',
+  exam_geofence_enabled: 'false',
+  exam_school_lat: '',
+  exam_school_lng: '',
+  exam_geofence_radius_m: '150',
+  exam_geofence_mode: 'monitor',
 };
 
 const STAFF_ROLES: UserRole[] = ['Super Admin', 'Admin', 'Guru', 'Kepala Sekolah', 'Siswa'];
@@ -221,6 +231,11 @@ export default function ConfigPage() {
               exam_browser_required: toSafeString(d.config.exam_browser_required, 'false') === 'true' ? 'true' : 'false',
               exam_browser_allowed_tokens: toSafeString(d.config.exam_browser_allowed_tokens, 'SIMUTU-ExamBrowser') || 'SIMUTU-ExamBrowser',
               exam_browser_allow_ios_pwa: toSafeString(d.config.exam_browser_allow_ios_pwa, 'true') === 'false' ? 'false' : 'true',
+              exam_geofence_enabled: toSafeString(d.config.exam_geofence_enabled, 'false') === 'true' ? 'true' : 'false',
+              exam_school_lat: toSafeString(d.config.exam_school_lat, ''),
+              exam_school_lng: toSafeString(d.config.exam_school_lng, ''),
+              exam_geofence_radius_m: toSafeString(d.config.exam_geofence_radius_m, '150') || '150',
+              exam_geofence_mode: toSafeString(d.config.exam_geofence_mode, 'monitor') === 'block' ? 'block' : 'monitor',
             };
           });
         }
@@ -236,6 +251,30 @@ export default function ConfigPage() {
   }, []);
 
   const [fetchingIp, setFetchingIp] = useState(false);
+  const [fetchingSchoolCoords, setFetchingSchoolCoords] = useState(false);
+
+  function fillCurrentSchoolLocation() {
+    if (typeof window === 'undefined' || !('geolocation' in navigator)) {
+      alert('Browser Anda tidak mendukung GPS.');
+      return;
+    }
+    setFetchingSchoolCoords(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setConfig((c) => ({
+          ...c,
+          exam_school_lat: pos.coords.latitude.toFixed(6),
+          exam_school_lng: pos.coords.longitude.toFixed(6),
+        }));
+        setFetchingSchoolCoords(false);
+      },
+      () => {
+        alert('Gagal mengambil koordinat lokasi. Pastikan izin lokasi diaktifkan di browser.');
+        setFetchingSchoolCoords(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
 
   async function insertMyIp() {
     setFetchingIp(true);
@@ -863,6 +902,113 @@ export default function ConfigPage() {
                     />
                     <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
                   </label>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Toggle 4: Pelacakan & Geofencing Lokasi Sekolah (GPS) */}
+          <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200/80 bg-white space-y-2">
+            <div className="flex items-start sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <i className="fas fa-location-dot text-rose-500" />
+                  <span>Geofencing Lokasi Sekolah (GPS Anti-Joki Luar Ruangan)</span>
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                  Mendeteksi jarak posisi HP/laptop siswa dari sekolah secara real-time di menu Pantauan Lokasi &amp; Perangkat (berfungsi baik saat Exam Browser ON maupun OFF).
+                </p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0">
+                <input
+                  type="checkbox"
+                  checked={config.exam_geofence_enabled === 'true'}
+                  onChange={e => setConfig(c => ({ ...c, exam_geofence_enabled: e.target.checked ? 'true' : 'false' }))}
+                  className="sr-only peer"
+                />
+                <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-rose-600" />
+              </label>
+            </div>
+
+            {config.exam_geofence_enabled === 'true' && (
+              <div className="pt-2 border-t border-slate-100 space-y-2.5 fade-in">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-700">
+                    Koordinat Titik Pusat Sekolah &amp; Radius Jangkauan:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={fillCurrentSchoolLocation}
+                    disabled={fetchingSchoolCoords}
+                    className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11px] font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg transition-all border border-rose-200 self-start sm:self-auto"
+                  >
+                    <i className="fas fa-crosshairs text-[10px]" />
+                    <span>{fetchingSchoolCoords ? 'Mengambil GPS...' : 'Ambil Koordinat Lokasi Saat Ini'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[10.5px] font-semibold text-slate-600 mb-0.5">Latitude Sekolah</label>
+                    <input
+                      type="text"
+                      value={config.exam_school_lat ?? ''}
+                      onChange={e => setConfig(c => ({ ...c, exam_school_lat: e.target.value }))}
+                      placeholder="-7.768123"
+                      className="input-modern text-xs font-mono"
+                      style={{ userSelect: 'text' } as React.CSSProperties}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10.5px] font-semibold text-slate-600 mb-0.5">Longitude Sekolah</label>
+                    <input
+                      type="text"
+                      value={config.exam_school_lng ?? ''}
+                      onChange={e => setConfig(c => ({ ...c, exam_school_lng: e.target.value }))}
+                      placeholder="113.149456"
+                      className="input-modern text-xs font-mono"
+                      style={{ userSelect: 'text' } as React.CSSProperties}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10.5px] font-semibold text-slate-600 mb-0.5">Radius Sekolah (Meter)</label>
+                    <input
+                      type="number"
+                      min={30}
+                      max={10000}
+                      value={config.exam_geofence_radius_m ?? '150'}
+                      onChange={e => setConfig(c => ({ ...c, exam_geofence_radius_m: e.target.value }))}
+                      className="input-modern text-xs font-mono"
+                      style={{ userSelect: 'text' } as React.CSSProperties}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfig(c => ({ ...c, exam_geofence_mode: 'monitor' }))}
+                    className={`p-2 rounded-lg border text-left transition-all ${
+                      config.exam_geofence_mode !== 'block'
+                        ? 'border-blue-500 bg-blue-50/70 text-blue-900'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    <p className="text-[11px] font-bold">Mode Pantau &amp; Tandai Merah</p>
+                    <p className="text-[10.5px] opacity-80">Siswa tetap bisa ujian, namun lokasi di luar sekolah langsung ditandai merah di radar Admin.</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfig(c => ({ ...c, exam_geofence_mode: 'block' }))}
+                    className={`p-2 rounded-lg border text-left transition-all ${
+                      config.exam_geofence_mode === 'block'
+                        ? 'border-rose-500 bg-rose-50/70 text-rose-900'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    <p className="text-[11px] font-bold">Mode Blokir Ketat</p>
+                    <p className="text-[10.5px] opacity-80">Menahan akses soal jika siswa berada di luar radius sekolah, memakai Fake GPS, atau menolak izin lokasi.</p>
+                  </button>
                 </div>
               </div>
             )}

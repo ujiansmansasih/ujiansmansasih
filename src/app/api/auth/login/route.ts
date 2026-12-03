@@ -27,6 +27,8 @@ import {
   EXAM_STANDALONE_HEADER_NAME,
   isExamBrowserAllowed,
 } from '@/lib/exam-browser';
+import { extractNetworkLocation, parseDeviceDetails } from '@/lib/device-telemetry';
+import { saveUserDeviceTelemetry } from '@/lib/device-telemetry-store';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { verifyPassword } from '@/lib/password';
 import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
@@ -297,9 +299,12 @@ export async function POST(request: NextRequest) {
       const cfgMap = await getCachedConfigMap();
       cachedCfgMap = cfgMap;
 
+      const browserHeader =
+        request.headers.get(EXAM_BROWSER_HEADER_NAME) ||
+        request.headers.get('x-smansasih-exam-browser');
       const browserCheck = isExamBrowserAllowed({
         userAgent: request.headers.get('user-agent'),
-        browserHeader: request.headers.get(EXAM_BROWSER_HEADER_NAME),
+        browserHeader,
         isStandalone:
           Boolean(body?.isStandalone) ||
           request.headers.get(EXAM_STANDALONE_HEADER_NAME) === 'true',
@@ -433,6 +438,23 @@ export async function POST(request: NextRequest) {
     const examIdVal = examData?.id || '';
     const examSubjectVal = examData?.subject || '';
 
+    const cfgMap = cachedCfgMap || (await getCachedConfigMap());
+    const loginUa = request.headers.get('user-agent') || '';
+    const loginBrowserHeader =
+      request.headers.get(EXAM_BROWSER_HEADER_NAME) ||
+      request.headers.get('x-smansasih-exam-browser') ||
+      '';
+    const loginStandalone =
+      Boolean(body?.isStandalone) ||
+      request.headers.get(EXAM_STANDALONE_HEADER_NAME) === 'true';
+    const parsedLoginDevice = parseDeviceDetails({
+      userAgent: loginUa,
+      browserHeader: loginBrowserHeader,
+      allowedExamTokens: cfgMap.exam_browser_allowed_tokens,
+      hints: { isStandalone: loginStandalone },
+    });
+    const loginNet = extractNetworkLocation(request);
+
     after(async () => {
       await touchUserPresence({
         userId: uid,
@@ -446,9 +468,35 @@ export async function POST(request: NextRequest) {
         deviceLabel,
         force: true,
       });
+      await saveUserDeviceTelemetry({
+        user_id: uid,
+        nama: String(nama || uid),
+        role,
+        kelas,
+        device_category: parsedLoginDevice.deviceCategory,
+        device_brand: parsedLoginDevice.deviceBrand,
+        device_model: parsedLoginDevice.deviceModel,
+        os_name: parsedLoginDevice.osName,
+        browser_name: parsedLoginDevice.browserName,
+        is_exam_browser: parsedLoginDevice.isExamBrowser,
+        is_standalone: parsedLoginDevice.isStandalone,
+        ip_address: loginNet.ipAddress,
+        network_city: loginNet.networkCity,
+        latitude: null,
+        longitude: null,
+        accuracy_meters: null,
+        distance_meters: null,
+        is_mock_location: false,
+        location_permission: 'unknown',
+        geofence_status: 'unconfigured',
+        address_text: loginNet.networkCity,
+        current_path: role === 'Siswa' ? '/exam' : '/dashboard',
+        exam_id: examIdVal,
+        user_agent: loginUa.slice(0, 300),
+        updated_at: new Date().toISOString(),
+      });
     });
 
-    const cfgMap = cachedCfgMap || (await getCachedConfigMap());
     const kepsekMessages = resolveActiveKepsekMessagesForViewer(
       parseKepsekMessagesConfig(cfgMap),
       { role, userId: user.user_id }

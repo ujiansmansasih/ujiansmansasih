@@ -21,6 +21,7 @@ import {
   isSuperAdminAccount,
 } from '@/lib/role-access';
 import KepsekPostLoginBanner from '@/components/kepsek-post-login-banner';
+import DeviceTelemetryReporter from '@/components/device-telemetry-reporter';
 
 interface SidebarBrandConfig {
   appTitle: string;
@@ -48,6 +49,7 @@ const menuAdmin: SidebarMenuItem[] = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard', section: 'Utama' },
   { href: '/dashboard/users', icon: 'fa-users', label: 'Data Pengguna', section: 'Pengguna & Akses' },
   { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online', section: 'Pengguna & Akses' },
+  { href: '/dashboard/pantauan-lokasi', icon: 'fa-map-location-dot', label: 'Lokasi & Perangkat', section: 'Pengguna & Akses' },
   { href: '/dashboard/kartu-ujian', icon: 'fa-id-card', label: 'Kartu Login', section: 'Pengguna & Akses' },
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal', section: 'Soal & Pelaksanaan' },
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal', section: 'Soal & Pelaksanaan' },
@@ -78,6 +80,7 @@ const menuKepalaSekolah: SidebarMenuItem[] = [
   { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal', section: 'Materi & Supervisi' },
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian', section: 'Pemantauan' },
   { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online', section: 'Pemantauan' },
+  { href: '/dashboard/pantauan-lokasi', icon: 'fa-map-location-dot', label: 'Lokasi & Perangkat', section: 'Pemantauan' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Koreksi & Jawaban', section: 'Evaluasi' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai', section: 'Evaluasi' },
   { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian', section: 'Evaluasi' },
@@ -427,6 +430,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <div className="flex h-screen bg-transparent overflow-hidden">
       <KepsekPostLoginBanner mode="dashboard" session={session} />
+      <DeviceTelemetryReporter session={session} currentPath={pathname || '/dashboard'} />
       {/* Desktop sidebar */}
       <aside
         className={`relative sidebar-bg hidden lg:flex flex-col flex-shrink-0 overflow-hidden transition-all duration-300 ${collapsed ? 'w-[72px] sidebar-collapsed' : 'w-56'}`}

@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { SessionUser } from '@/types';
 import ExamWatermark from './exam-watermark';
 import KepsekPostLoginBanner from '@/components/kepsek-post-login-banner';
+import DeviceTelemetryReporter from '@/components/device-telemetry-reporter';
+import type { GeofenceEvaluation } from '@/lib/device-telemetry';
 import {
   EXAM_BLUR_VIOLATION_GRACE_MS,
   EXAM_HIDDEN_VIOLATION_GRACE_MS,
@@ -291,6 +293,8 @@ export default function ExamPage() {
   }>({ show: false, count: 0, message: '' });
   const [fullscreenSupported, setFullscreenSupported] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [geofenceBlockMessage, setGeofenceBlockMessage] = useState('');
+  const [telemetryRefreshSeq, setTelemetryRefreshSeq] = useState(0);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const syncRef = useRef<NodeJS.Timeout | null>(null);
@@ -1565,6 +1569,43 @@ export default function ExamPage() {
       style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }}
     >
       <KepsekPostLoginBanner mode="exam" session={session} />
+      <DeviceTelemetryReporter
+        session={session}
+        currentPath="/exam"
+        refreshSignal={telemetryRefreshSeq}
+        onGeofenceUpdate={(gf: GeofenceEvaluation) => {
+          if (gf.blocked) {
+            setGeofenceBlockMessage(
+              gf.message || 'Lokasi Anda berada di luar area sekolah yang diizinkan.'
+            );
+          } else {
+            setGeofenceBlockMessage('');
+          }
+        }}
+      />
+      {geofenceBlockMessage && (
+        <div className="fixed inset-0 z-[9998] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border-2 border-rose-200">
+            <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-4 text-2xl">
+              <i className="fas fa-location-crosshairs" />
+            </div>
+            <h3 className="text-lg font-extrabold text-slate-800 mb-2 font-heading">
+              Verifikasi Lokasi Sekolah Diperlukan
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 mb-5 leading-relaxed">
+              {geofenceBlockMessage}
+            </p>
+            <button
+              type="button"
+              onClick={() => setTelemetryRefreshSeq((v) => v + 1)}
+              className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs sm:text-sm transition-all shadow-md shadow-rose-600/20"
+            >
+              <i className="fas fa-rotate-right mr-1.5" />
+              Periksa Ulang Lokasi GPS
+            </button>
+          </div>
+        </div>
+      )}
       <ExamWatermark
         username={session?.username}
         userId={session?.userID}
