@@ -6,6 +6,12 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { parseExamLog } from '@/lib/exam-log';
 import { formatDateTimeWib } from '@/lib/timezone';
+import { getCachedExamQuestionCount } from '@/lib/exam-schedule-cache';
+import {
+  evaluateExamIntegrityAnomaly,
+  RawExamLogEntry,
+  summarizeStudentExamLogs,
+} from '@/lib/exam-security';
 
 export interface AuditEventItem {
   id: string;
@@ -41,11 +47,12 @@ export async function GET(request: NextRequest) {
     }
 
     // Ambil metadata siswa & ujian
-    const [userRes, examRes, responseRes, logsRes] = await Promise.all([
+    const [userRes, examRes, responseRes, logsRes, totalQuestions] = await Promise.all([
       supabaseAdmin.from('users').select('user_id, nama, kelas').eq('user_id', studentID).maybeSingle(),
       supabaseAdmin.from('exams').select('exam_id, subject, kelas, duration').eq('exam_id', examID).maybeSingle(),
       supabaseAdmin.from('responses').select('response_id, start_time, submit_time, score, status, answers_json').eq('user_id', studentID).eq('exam_id', examID).maybeSingle(),
-      supabaseAdmin.from('logs').select('*').eq('user_id', studentID).eq('exam_id', examID).order('created_at', { ascending: true }),
+      supabaseAdmin.from('logs').select('*').eq('user_id', studentID).eq('exam_id', examID).not('log_id', 'like', 'LOG-AUDIT-DIST-%').order('created_at', { ascending: true }),
+      getCachedExamQuestionCount(examID),
     ]);
 
     const student = userRes.data || { user_id: studentID, nama: studentID, kelas: '-' };
@@ -146,6 +153,19 @@ export async function GET(request: NextRequest) {
     // Sort chronologically
     events.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
+    const logSummary = summarizeStudentExamLogs(rawLogs as RawExamLogEntry[]);
+    const integrity = response
+      ? evaluateExamIntegrityAnomaly({
+          startTime: response.start_time,
+          submitTime: response.submit_time,
+          status: response.status,
+          score: response.score,
+          durationMinutes: exam.duration,
+          totalQuestions,
+          logSummary,
+        })
+      : null;
+
     return NextResponse.json({
       student,
       exam,
@@ -156,6 +176,7 @@ export async function GET(request: NextRequest) {
         submitTime: response.submit_time,
         answeredCount: Object.keys(response.answers_json || {}).length,
       } : null,
+      integrity,
       events,
     });
   } catch (err) {

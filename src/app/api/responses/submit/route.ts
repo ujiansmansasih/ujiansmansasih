@@ -17,7 +17,9 @@ import { getCachedExamRuntimeConfig, getCachedScoringQuestions } from '@/lib/exa
 import { encodeExamLog } from '@/lib/exam-log';
 import { invalidateMonitorCache } from '@/lib/monitor-cache';
 import { recordDbFailure, recordDbSuccess } from '@/lib/server-resilience';
-import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
+import { formatDeviceLabel, removeUserPresence, touchUserPresence } from '@/lib/presence';
+import { getClientIp } from '@/lib/ip-check';
+import { MAX_EXAM_VIOLATIONS, RawExamLogEntry, summarizeStudentExamLogs } from '@/lib/exam-security';
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,7 +29,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Parameter tidak lengkap.' });
     }
 
-    const [session, exam, existingRes, cachedQuestions] = await Promise.all([
+    const [session, exam, existingRes, cachedQuestions, logsRes] = await Promise.all([
       verifySessionUser(String(userID), String(token), {
         attempts: 3,
         baseDelayMs: 160,
@@ -42,6 +44,14 @@ export async function POST(request: NextRequest) {
         .eq('exam_id', examID)
         .maybeSingle(),
       getCachedScoringQuestions(String(examID)),
+      supabaseAdmin
+        .from('logs')
+        .select('log_id, created_at, details, violation_count')
+        .eq('user_id', userID)
+        .eq('exam_id', examID)
+        .not('log_id', 'like', 'LOG-AUDIT-DIST-%')
+        .order('created_at', { ascending: false })
+        .limit(50),
     ]);
 
     if (!session) {
@@ -81,7 +91,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Gagal memuat soal untuk penilaian.' });
     }
 
-    const finalStatus = customStatus === 'Curang' ? 'Curang' : 'Completed';
+    const logSummary = summarizeStudentExamLogs((logsRes.data || []) as RawExamLogEntry[]);
+    const serverReachedViolationLimit = logSummary.activeViolationCount >= MAX_EXAM_VIOLATIONS;
+    const finalStatus = (customStatus === 'Curang' || serverReachedViolationLimit) ? 'Curang' : 'Completed';
+
+    const startMs = existing.start_time ? new Date(existing.start_time).getTime() : NaN;
+    const elapsedSeconds = Number.isFinite(startMs) ? Math.max(0, Math.round((Date.now() - startMs) / 1000)) : null;
+    const clientIp = getClientIp(request);
 
     // Hard deadline server dengan grace period 15 detik khusus untuk submit akhir
     // (mengakomodasi jitter auto-submit & retry jaringan di detik ke-0 habis waktu).
@@ -100,6 +116,18 @@ export async function POST(request: NextRequest) {
         status: finalStatus,
         questions,
       });
+      if (finalStatus === 'Curang') {
+        await Promise.allSettled([
+          supabaseAdmin.from('users').update({ session_token: '' }).eq('user_id', userID),
+          removeUserPresence(String(userID)),
+        ]);
+        return NextResponse.json({
+          success: false,
+          code: 'EXAM_ACCESS_BLOCKED',
+          score: finalized.score,
+          message: 'Akses ujian ditutup karena pelanggaran melebihi batas. Hubungi pengawas.',
+        });
+      }
       return NextResponse.json({
         success: true,
         score: finalized.score,
@@ -148,22 +176,31 @@ export async function POST(request: NextRequest) {
 
     invalidateMonitorCache(String(examID));
 
+    if (finalStatus === 'Curang') {
+      await Promise.allSettled([
+        supabaseAdmin.from('users').update({ session_token: '' }).eq('user_id', userID),
+        removeUserPresence(String(userID)),
+      ]);
+    }
+
     // Tulis audit log setelah response submit dikirim agar siswa langsung mendapat konfirmasi nilai
     const answeredCount = Object.keys(safeAnswers).filter(k => safeAnswers[k] !== undefined && safeAnswers[k] !== '').length;
     const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
     const examSubject = String(exam.subject || '').trim();
     after(async () => {
-      await touchUserPresence({
-        userId: String(userID),
-        role: 'Siswa',
-        kelas: session.kelas || '-',
-        activity: 'Selesai Mengumpulkan Ujian',
-        currentPath: '/exam/result',
-        examId: String(examID),
-        examSubject,
-        deviceLabel,
-        force: true,
-      });
+      if (finalStatus !== 'Curang') {
+        await touchUserPresence({
+          userId: String(userID),
+          role: 'Siswa',
+          kelas: session.kelas || '-',
+          activity: 'Selesai Mengumpulkan Ujian',
+          currentPath: '/exam/result',
+          examId: String(examID),
+          examSubject,
+          deviceLabel,
+          force: true,
+        });
+      }
       try {
         await supabaseAdmin.from('logs').insert({
           log_id: `LOG-SUBMIT-${Date.now()}-${randomUUID().slice(0, 8)}`,
@@ -171,15 +208,21 @@ export async function POST(request: NextRequest) {
           exam_id: examID,
           violation_count: 0,
           details: encodeExamLog({
-            eventType: 'EXAM_SUBMIT',
-            source: 'student-submit',
-            message: `Siswa menyelesaikan dan mengumpulkan ujian. Nilai: ${score}. Terjawab: ${answeredCount}/${questions.length}.`,
+            eventType: finalStatus === 'Curang' ? 'MONITOR_FORCE_SUBMIT' : 'EXAM_SUBMIT',
+            source: finalStatus === 'Curang' ? 'violation-auto-submit' : 'student-submit',
+            message: finalStatus === 'Curang'
+              ? `Ujian dihentikan karena mencapai batas pelanggaran. Nilai auto-score: ${score}. Terjawab: ${answeredCount}/${questions.length}.`
+              : `Siswa menyelesaikan dan mengumpulkan ujian. Nilai: ${score}. Terjawab: ${answeredCount}/${questions.length}.`,
             meta: {
               score,
               answeredCount,
               totalQuestions: questions.length,
               submitTime,
               status: finalStatus,
+              elapsedSeconds,
+              activeViolationCount: logSummary.activeViolationCount,
+              clientIp,
+              deviceLabel,
             },
           }),
         });
@@ -189,6 +232,14 @@ export async function POST(request: NextRequest) {
     });
 
     recordDbSuccess();
+    if (finalStatus === 'Curang') {
+      return NextResponse.json({
+        success: false,
+        code: 'EXAM_ACCESS_BLOCKED',
+        score,
+        message: `Batas pelanggaran (${MAX_EXAM_VIOLATIONS}x) tercapai. Ujian dihentikan dan dilaporkan ke pengawas.`,
+      });
+    }
     return NextResponse.json({ success: true, score });
   } catch (err) {
     recordDbFailure('responses/submit', err);

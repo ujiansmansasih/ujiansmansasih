@@ -2,6 +2,7 @@
 // src/app/dashboard/hasil/audit-trail-modal.tsx
 import { useState, useEffect } from 'react';
 import { SessionUser } from '@/types';
+import type { ExamIntegritySummary } from '@/lib/exam-security';
 
 interface AuditEventItem {
   id: string;
@@ -29,6 +30,7 @@ export default function AuditTrailModal({ examId, studentId, session, onClose }:
     student: { user_id: string; nama: string; kelas: string };
     exam: { exam_id: string; subject: string; kelas: string; duration: number };
     response: { score: number; status: string; startTime: string; submitTime: string; answeredCount: number } | null;
+    integrity?: ExamIntegritySummary | null;
     events: AuditEventItem[];
   } | null>(null);
   const [error, setError] = useState('');
@@ -167,12 +169,35 @@ export default function AuditTrailModal({ examId, studentId, session, onClose }:
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 font-bold block">TOTAL AKTIVITAS</span>
+                <span className="text-[10px] text-slate-400 font-bold block">DURASI / AKTIVITAS</span>
                 <span className="text-sm font-bold text-indigo-600 block mt-0.5">
-                  {data.events.length} Catatan
+                  {data.integrity?.elapsedLabel && data.integrity.elapsedLabel !== '-' ? `${data.integrity.elapsedLabel} • ` : ''}
+                  {data.events.length} Log
                 </span>
               </div>
             </div>
+
+            {data.integrity && data.integrity.flags.length > 0 && (
+              <div className={`rounded-2xl border p-3 space-y-1.5 ${
+                data.integrity.riskLevel === 'high'
+                  ? 'bg-rose-50 border-rose-200'
+                  : 'bg-amber-50 border-amber-200'
+              }`}>
+                <p className={`text-xs font-extrabold flex items-center gap-1.5 ${
+                  data.integrity.riskLevel === 'high' ? 'text-rose-700' : 'text-amber-700'
+                }`}>
+                  <i className="fas fa-shield-exclamation" />
+                  Indikator Anomali Integritas ({data.integrity.riskLevel === 'high' ? 'Risiko Tinggi' : 'Perlu Perhatian'})
+                </p>
+                <div className="space-y-1">
+                  {data.integrity.flags.map((flag) => (
+                    <div key={flag.code} className="text-[11px] text-slate-700">
+                      <span className="font-bold">{flag.label}:</span> {flag.detail}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Linimasa / Timeline Visual */}
             <div className="space-y-3 pt-2">

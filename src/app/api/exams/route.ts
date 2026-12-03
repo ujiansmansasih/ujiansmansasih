@@ -126,9 +126,12 @@ export async function GET(request: NextRequest) {
 
   if (!userID || !token) return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
 
-  const user = await verifySessionUser(userID, token);
+  const user = await verifySessionUser(userID, token, {
+    requireActive: true,
+    denyRoles: ['Siswa'],
+  });
   if (!user) {
-    return NextResponse.json([], { status: 200 }); // Kembalikan array kosong bukan 401
+    return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
   }
 
   const now = new Date();

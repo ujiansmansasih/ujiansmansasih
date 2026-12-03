@@ -13,6 +13,7 @@ import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 import { isMissingRpcError } from '@/lib/supabase-pagination';
 import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
 import { isDegradedMode, recordDbFailure, recordDbSuccess } from '@/lib/server-resilience';
+import { MAX_EXAM_VIOLATIONS, RawExamLogEntry, summarizeStudentExamLogs } from '@/lib/exam-security';
 
 type AuditDistribution = {
   type: 'AUDIT_DISTRIBUSI_SOAL_V1';
@@ -393,6 +394,25 @@ export async function GET(request: NextRequest) {
   }
 
   recordDbSuccess();
+  let activeViolationCount = 0;
+  if (existingAuditDetails) {
+    try {
+      const { data: vioLogs } = await supabaseAdmin
+        .from('logs')
+        .select('log_id, created_at, details, violation_count')
+        .eq('user_id', userID)
+        .eq('exam_id', examID)
+        .not('log_id', 'like', 'LOG-AUDIT-DIST-%')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (vioLogs) {
+        activeViolationCount = summarizeStudentExamLogs(vioLogs as RawExamLogEntry[]).activeViolationCount;
+      }
+    } catch {
+      // Abaikan kegagalan lookup log non-kritis saat pemuatan ulang soal.
+    }
+  }
+
   const deviceLabel = formatDeviceLabel(request.headers.get('user-agent'));
   const examSubject = String(exam.subject || '').trim();
   if (!isDegradedMode()) {
@@ -414,6 +434,8 @@ export async function GET(request: NextRequest) {
     questions: finalQuestions,
     savedAnswers,
     remainingSeconds: deadlineInfo.remainingSeconds,
+    violationCount: activeViolationCount,
+    maxViolations: MAX_EXAM_VIOLATIONS,
     watermarkEnabled: cfgMap.exam_watermark_enabled !== 'false',
     examSchedule: {
       startDate: exam.start_date || '',

@@ -8,6 +8,12 @@ import { canGuruAccessScope } from '@/lib/guru-scope';
 import { formatDateTimeWib } from '@/lib/timezone';
 import { fetchAllRows } from '@/lib/supabase-pagination';
 import { formatClassCsvDisplay, sortClassLabels } from '@/lib/class-utils';
+import { getCachedExamQuestionCount } from '@/lib/exam-schedule-cache';
+import {
+  evaluateExamIntegrityAnomaly,
+  RawExamLogEntry,
+  summarizeStudentExamLogs,
+} from '@/lib/exam-security';
 
 async function verifySession(userID: string, token: string) {
   return verifySessionUser(userID, token, {
@@ -53,11 +59,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Parameter tidak lengkap.' }, { status: 400 });
   }
 
-  const [user, examRes, responsesRes] = await Promise.all([
+  const [user, examRes, responsesRes, totalQuestions, securityLogsRes] = await Promise.all([
     verifySession(userID, token),
     supabaseAdmin
       .from('exams')
-      .select('subject, kelas')
+      .select('subject, kelas, duration')
       .eq('exam_id', examID)
       .maybeSingle(),
     fetchAllRows<{
@@ -75,6 +81,16 @@ export async function GET(request: NextRequest) {
         .select('response_id, user_id, exam_id, answers_json, score, start_time, submit_time, status')
         .eq('exam_id', examID)
         .order('response_id', { ascending: true })
+        .range(from, to)
+    ),
+    getCachedExamQuestionCount(examID),
+    fetchAllRows<RawExamLogEntry & { user_id: string }>((from, to) =>
+      supabaseAdmin
+        .from('logs')
+        .select('log_id, user_id, violation_count, details, created_at')
+        .eq('exam_id', examID)
+        .or('violation_count.gt.0,log_id.like.LOG-RESET-%')
+        .order('created_at', { ascending: true })
         .range(from, to)
     ),
   ]);
@@ -102,10 +118,28 @@ export async function GET(request: NextRequest) {
   );
 
   const userMap = studentIds.length > 0 ? await fetchUsersByIds(studentIds) : {};
+  const logsByStudent = new Map<string, RawExamLogEntry[]>();
+  for (const logRow of securityLogsRes.data || []) {
+    const uid = String(logRow.user_id || '').trim();
+    if (!uid) continue;
+    const list = logsByStudent.get(uid) || [];
+    list.push(logRow);
+    logsByStudent.set(uid, list);
+  }
 
   const results = responses.map(r => {
     const info = userMap[r.user_id] || { nama: 'Unknown', kelas: '-' };
     const displayClass = info.kelas === '-' ? '-' : formatClassCsvDisplay(info.kelas, ', ') || '-';
+    const studentLogSummary = summarizeStudentExamLogs(logsByStudent.get(r.user_id) || []);
+    const integrity = evaluateExamIntegrityAnomaly({
+      startTime: r.start_time,
+      submitTime: r.submit_time,
+      status: r.status,
+      score: r.score,
+      durationMinutes: exam.duration,
+      totalQuestions,
+      logSummary: studentLogSummary,
+    });
     return {
       responseId: r.response_id,
       studentId: r.user_id,
@@ -117,6 +151,7 @@ export async function GET(request: NextRequest) {
       startTime: formatDateTimeWib(r.start_time),
       submitTime: formatDateTimeWib(r.submit_time),
       status: r.status,
+      integrity,
     };
   }).sort((a, b) => {
     const classCmp = sortClassLabels([String(a.class || ''), String(b.class || '')])[0] === String(a.class || '')

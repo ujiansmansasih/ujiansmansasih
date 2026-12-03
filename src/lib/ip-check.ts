@@ -2,15 +2,22 @@
 import { NextRequest } from 'next/server';
 
 export function getClientIp(request: NextRequest): string {
+  // Prioritaskan header yang ditimpa oleh platform/reverse proxy (Vercel / Cloudflare)
+  // sebelum x-forwarded-for agar tidak mudah di-spoof melalui header klien.
+  const vercelIp = request.headers.get('x-vercel-forwarded-for');
+  if (vercelIp) {
+    const first = vercelIp.split(',')[0].trim();
+    if (first) return first;
+  }
+  const cfIp = request.headers.get('cf-connecting-ip');
+  if (cfIp) return cfIp.trim();
+  const realIp = request.headers.get('x-real-ip');
+  if (realIp) return realIp.trim();
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
     const first = forwarded.split(',')[0].trim();
     if (first) return first;
   }
-  const realIp = request.headers.get('x-real-ip');
-  if (realIp) return realIp.trim();
-  const cfIp = request.headers.get('cf-connecting-ip');
-  if (cfIp) return cfIp.trim();
   return '127.0.0.1';
 }
 
@@ -36,11 +43,18 @@ function isIpInCidr(ip: string, cidr: string): boolean {
   return (ipNum & mask) === (rangeNum & mask);
 }
 
-export function isIpAllowed(clientIp: string, allowedListRaw: string): boolean {
+export function isIpAllowed(
+  clientIp: string,
+  allowedListRaw: string,
+  options: { allowLocalhost?: boolean } = {}
+): boolean {
   if (!allowedListRaw || !allowedListRaw.trim()) return true;
 
   const cleanClient = clientIp.replace(/^::ffff:/, '').trim();
-  if (cleanClient === '127.0.0.1' || cleanClient === '::1') return true;
+  const allowLocalhost = options.allowLocalhost ?? (process.env.NODE_ENV !== 'production');
+  if (allowLocalhost && (cleanClient === '127.0.0.1' || cleanClient === '::1')) {
+    return true;
+  }
 
   const entries = allowedListRaw
     .split(/[\n,;]+/)

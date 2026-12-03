@@ -6,6 +6,11 @@ import { useRouter } from 'next/navigation';
 import { SessionUser } from '@/types';
 import ExamWatermark from './exam-watermark';
 import KepsekPostLoginBanner from '@/components/kepsek-post-login-banner';
+import {
+  EXAM_BLUR_VIOLATION_GRACE_MS,
+  EXAM_HIDDEN_VIOLATION_GRACE_MS,
+  MAX_EXAM_VIOLATIONS,
+} from '@/lib/exam-security';
 
 interface Question {
   question_id: string;
@@ -19,7 +24,7 @@ interface Question {
 
 type Answers = Record<string, unknown>;
 
-const MAX_VIOLATIONS = 3;
+const MAX_VIOLATIONS = MAX_EXAM_VIOLATIONS;
 // Further optimized intervals to resolve Supabase "exhausting resources" warning
 // Changed from 25-45s → 60-90s → 90-120s to reduce connection pool pressure
 // Reduces database queries by ~85% while maintaining data integrity via offline cache
@@ -279,6 +284,13 @@ export default function ExamPage() {
     unansweredNums: number[];
     firstUnanswered: number;
   }>({ show: false, unansweredCount: 0, unansweredNums: [], firstUnanswered: 0 });
+  const [violationModal, setViolationModal] = useState<{
+    show: boolean;
+    count: number;
+    message: string;
+  }>({ show: false, count: 0, message: '' });
+  const [fullscreenSupported, setFullscreenSupported] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const syncRef = useRef<NodeJS.Timeout | null>(null);
@@ -292,6 +304,8 @@ export default function ExamPage() {
   const fiveMinAlertHandledRef = useRef(false);
   const violationThrottleRef = useRef<Record<string, number>>({});
   const forceSubmitByViolationRef = useRef(false);
+  const wasInFullscreenRef = useRef(false);
+  const fullscreenAttemptedRef = useRef(false);
   const kickedOutRef = useRef(false);
   const invalidSessionFailuresRef = useRef(0);
   const invalidSessionNoticeShownRef = useRef(false);
@@ -518,6 +532,25 @@ export default function ExamPage() {
         lastServerValidationAtRef.current = Date.now();
         if (d.watermarkEnabled !== undefined && !isCancelled) {
           setWatermarkEnabled(Boolean(d.watermarkEnabled));
+        }
+        const serverViolations = Number(d.violationCount);
+        if (Number.isFinite(serverViolations) && serverViolations > 0 && !isCancelled) {
+          const syncedCount = Math.max(violationsRef.current, serverViolations);
+          violationsRef.current = syncedCount;
+          setViolations(syncedCount);
+          try {
+            localStorage.setItem(keys.violationCountKey, String(syncedCount));
+          } catch {
+            // Abaikan kegagalan storage.
+          }
+          if (syncedCount >= MAX_VIOLATIONS) {
+            forceSubmitByViolationRef.current = true;
+            forceLogoutToLogin(
+              `Batas pelanggaran (${MAX_VIOLATIONS}x) tercapai. Akses ujian Anda telah dihentikan.`,
+              'blocked_curang'
+            );
+            return;
+          }
         }
         const freshQuestions = Array.isArray(d.questions) ? d.questions as Question[] : [];
         if (!isCancelled) setQuestions(freshQuestions);
@@ -889,6 +922,18 @@ export default function ExamPage() {
     }, ANSWER_BATCH_SYNC_DELAY_MS);
   }, [syncToServer]);
 
+  const requestExamFullscreen = useCallback(async () => {
+    if (typeof document === 'undefined' || !document.fullscreenEnabled) return;
+    if (document.fullscreenElement) return;
+    try {
+      await document.documentElement.requestFullscreen();
+      wasInFullscreenRef.current = true;
+      setIsFullscreen(true);
+    } catch {
+      // Browser dapat menolak requestFullscreen otomatis tanpa gestur pengguna.
+    }
+  }, []);
+
   async function reportViolation(params: {
     reasonKey: string;
     eventType: 'VIOLATION_TAB_SWITCH' | 'VIOLATION_OTHER';
@@ -898,7 +943,7 @@ export default function ExamPage() {
   }) {
     const s = sessionRef.current;
     if (!s?.examData) return;
-    if (forceSubmitByViolationRef.current) return;
+    if (forceSubmitByViolationRef.current || submittingRef.current || kickedOutRef.current) return;
 
     const throttleMs = Math.max(800, Number(params.throttleMs || 3000));
     const nowMs = Date.now();
@@ -916,8 +961,11 @@ export default function ExamPage() {
       // Abaikan jika storage gagal.
     }
 
+    let serverBlocked = false;
+    let effectiveViolation = nextViolation;
+
     try {
-      await fetch('/api/responses/violation', {
+      const res = await fetch('/api/responses/violation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -927,20 +975,53 @@ export default function ExamPage() {
           count: nextViolation,
           eventType: params.eventType,
           details: `${params.detailMessage} (pelanggaran ke-${nextViolation})`,
+          answers: answersRef.current,
         }),
       });
+      const resData = await res.json().catch(() => null) as {
+        blocked?: boolean;
+        serverViolationCount?: number;
+      } | null;
+
+      if (resData && Number.isFinite(Number(resData.serverViolationCount)) && Number(resData.serverViolationCount) > 0) {
+        effectiveViolation = Math.max(nextViolation, Number(resData.serverViolationCount));
+        violationsRef.current = effectiveViolation;
+        setViolations(effectiveViolation);
+        try {
+          const keys = getExamStorageKeys(s.examData.id, s.userID);
+          localStorage.setItem(keys.violationCountKey, String(effectiveViolation));
+        } catch {
+          // Abaikan jika storage gagal.
+        }
+      }
+      if (resData?.blocked) {
+        serverBlocked = true;
+      }
     } catch {
       // Abaikan kegagalan log, hitungan lokal tetap berjalan.
     }
 
     playWarningSound('warning');
-    if (nextViolation >= MAX_VIOLATIONS) {
+    if (serverBlocked) {
+      forceSubmitByViolationRef.current = true;
+      forceLogoutToLogin(
+        `Batas pelanggaran (${MAX_VIOLATIONS}x) tercapai. Ujian Anda dihentikan oleh sistem dan dilaporkan ke pengawas.`,
+        'blocked_curang'
+      );
+      return;
+    }
+
+    if (effectiveViolation >= MAX_VIOLATIONS) {
       forceSubmitByViolationRef.current = true;
       await logAndForceSubmit();
       return;
     }
 
-    alert(`[Peringatan] ${nextViolation}/${MAX_VIOLATIONS}: ${params.warningMessage}`);
+    setViolationModal({
+      show: true,
+      count: effectiveViolation,
+      message: params.warningMessage,
+    });
   }
 
   useEffect(() => {
@@ -1020,31 +1101,115 @@ export default function ExamPage() {
   useEffect(() => {
     if (!session) return;
     let hiddenTimer: NodeJS.Timeout | null = null;
+    let blurTimer: NodeJS.Timeout | null = null;
+    let fullscreenExitTimer: NodeJS.Timeout | null = null;
+
+    if (typeof document !== 'undefined') {
+      const supported = Boolean(document.fullscreenEnabled);
+      setFullscreenSupported(supported);
+      setIsFullscreen(Boolean(document.fullscreenElement));
+      if (document.fullscreenElement) {
+        wasInFullscreenRef.current = true;
+      }
+    }
 
     const handleVisibility = () => {
       if (document.hidden) {
+        if (blurTimer) {
+          clearTimeout(blurTimer);
+          blurTimer = null;
+        }
         if (hiddenTimer) clearTimeout(hiddenTimer);
         hiddenTimer = setTimeout(() => {
           void reportViolation({
             reasonKey: 'tab-switch',
             eventType: 'VIOLATION_TAB_SWITCH',
-            warningMessage: 'Jangan berpindah tab/aplikasi saat ujian berlangsung.',
-            detailMessage: 'Pindah tab lebih dari 10 detik.',
-            throttleMs: 9000,
+            warningMessage: 'Jangan berpindah tab atau aplikasi saat ujian berlangsung.',
+            detailMessage: 'Pindah tab/aplikasi saat ujian.',
+            throttleMs: 8000,
           });
-        }, 10000);
+        }, EXAM_HIDDEN_VIOLATION_GRACE_MS);
       } else if (hiddenTimer) {
         clearTimeout(hiddenTimer);
         hiddenTimer = null;
       }
     };
 
+    const handleWindowBlur = () => {
+      // Jika tab tersembunyi, biarkan visibilitychange yang menangani agar tidak double-count.
+      if (document.hidden) return;
+      if (submittingRef.current || kickedOutRef.current || forceSubmitByViolationRef.current) return;
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        if (!document.hidden && !document.hasFocus()) {
+          void reportViolation({
+            reasonKey: 'window-blur',
+            eventType: 'VIOLATION_TAB_SWITCH',
+            warningMessage: 'Fokus jendela ujian hilang (split-screen / aplikasi lain terdeteksi). Tetap fokus pada layar ujian.',
+            detailMessage: 'Fokus jendela ujian hilang (kemungkinan split-screen atau pindah jendela).',
+            throttleMs: 8000,
+          });
+        }
+      }, EXAM_BLUR_VIOLATION_GRACE_MS);
+    };
+
+    const handleWindowFocus = () => {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
+      }
+    };
+
+    const handleFullscreenChange = () => {
+      const inFs = Boolean(document.fullscreenElement);
+      setIsFullscreen(inFs);
+      if (inFs) {
+        wasInFullscreenRef.current = true;
+        if (fullscreenExitTimer) {
+          clearTimeout(fullscreenExitTimer);
+          fullscreenExitTimer = null;
+        }
+        return;
+      }
+      if (wasInFullscreenRef.current && !submittingRef.current && !kickedOutRef.current && !forceSubmitByViolationRef.current) {
+        if (fullscreenExitTimer) clearTimeout(fullscreenExitTimer);
+        fullscreenExitTimer = setTimeout(() => {
+          if (!document.fullscreenElement && !submittingRef.current && !kickedOutRef.current) {
+            void reportViolation({
+              reasonKey: 'fullscreen-exit',
+              eventType: 'VIOLATION_OTHER',
+              warningMessage: 'Anda keluar dari mode layar penuh saat ujian berlangsung.',
+              detailMessage: 'Keluar dari mode layar penuh (Fullscreen).',
+              throttleMs: 8000,
+            });
+          }
+        }, 2500);
+      }
+    };
+
+    const handleFirstGestureFullscreen = () => {
+      if (fullscreenAttemptedRef.current) return;
+      fullscreenAttemptedRef.current = true;
+      void requestExamFullscreen();
+    };
+
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    window.addEventListener('pointerdown', handleFirstGestureFullscreen, { once: true });
+
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      window.removeEventListener('pointerdown', handleFirstGestureFullscreen);
       if (hiddenTimer) clearTimeout(hiddenTimer);
+      if (blurTimer) clearTimeout(blurTimer);
+      if (fullscreenExitTimer) clearTimeout(fullscreenExitTimer);
     };
-  }, [session]);
+  }, [session, requestExamFullscreen]);
 
   useEffect(() => {
     if (!session) return;
@@ -1075,6 +1240,9 @@ export default function ExamPage() {
       e.preventDefault();
       logBehaviorViolation('context-menu', 'Klik kanan/menu konteks tidak diizinkan saat ujian.', 'Mencoba membuka context menu.', 2500);
     };
+    const onDragStart = (e: DragEvent) => {
+      e.preventDefault();
+    };
 
     const onKeyDown = (e: KeyboardEvent) => {
       const key = String(e.key || '').toLowerCase();
@@ -1102,6 +1270,7 @@ export default function ExamPage() {
     document.addEventListener('cut', onCut);
     document.addEventListener('paste', onPaste);
     document.addEventListener('contextmenu', onContextMenu);
+    document.addEventListener('dragstart', onDragStart);
     window.addEventListener('keydown', onKeyDown, true);
 
     return () => {
@@ -1109,6 +1278,7 @@ export default function ExamPage() {
       document.removeEventListener('cut', onCut);
       document.removeEventListener('paste', onPaste);
       document.removeEventListener('contextmenu', onContextMenu);
+      document.removeEventListener('dragstart', onDragStart);
       window.removeEventListener('keydown', onKeyDown, true);
     };
   }, [session]);
@@ -1395,6 +1565,17 @@ export default function ExamPage() {
               {syncStatus === 'offline' && <><i className="fas fa-wifi text-amber-300" /> Offline - tersimpan lokal</>}
               {violations > 0 && <><i className="fas fa-exclamation-triangle text-amber-300" /> Pelanggaran {violations}/{MAX_VIOLATIONS}</>}
             </div>
+            {fullscreenSupported && !isFullscreen && (
+              <button
+                type="button"
+                onClick={() => { void requestExamFullscreen(); }}
+                title="Aktifkan Mode Layar Penuh"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 border border-amber-300/30 text-xs font-semibold transition-all"
+              >
+                <i className="fas fa-expand" />
+                <span>Layar Penuh</span>
+              </button>
+            )}
             <ExamCountdownTimer
               active={Boolean(session && !loading)}
               stopped={timerStopped}
@@ -1728,6 +1909,40 @@ export default function ExamPage() {
                 Ya, Akhiri
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal peringatan pelanggaran anti-curang */}
+      {violationModal.show && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm fade-in">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 text-center border-2 border-rose-200">
+            <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-4 text-2xl">
+              <i className="fas fa-shield-exclamation" />
+            </div>
+            <span className="inline-block px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-extrabold mb-2">
+              Pelanggaran {violationModal.count} / {MAX_VIOLATIONS}
+            </span>
+            <h3 className="text-lg font-bold text-slate-800 mb-2 font-heading">
+              Peringatan Pengawasan Ujian
+            </h3>
+            <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+              {violationModal.message}
+            </p>
+            <p className="text-[11px] text-rose-600 font-semibold mb-5">
+              Jika mencapai {MAX_VIOLATIONS} pelanggaran, ujian akan dihentikan otomatis dan akun dikunci.
+            </p>
+            <button
+              onClick={() => {
+                setViolationModal((prev) => ({ ...prev, show: false }));
+                if (fullscreenSupported && !document.fullscreenElement) {
+                  void requestExamFullscreen();
+                }
+              }}
+              className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition-all shadow-md shadow-rose-600/20"
+            >
+              {fullscreenSupported && !isFullscreen ? 'Kembali ke Layar Penuh & Lanjutkan' : 'Saya Mengerti, Lanjutkan Ujian'}
+            </button>
           </div>
         </div>
       )}

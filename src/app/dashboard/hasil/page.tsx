@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { SessionUser, Exam } from '@/types';
+import type { ExamIntegritySummary } from '@/lib/exam-security';
 import { getEffectiveEssayMaxPoint, getPredikat } from '@/lib/scoring';
 import { formatDateTimeWib } from '@/lib/timezone';
 import {
@@ -23,6 +24,7 @@ interface StudentResult {
   submitTime: string;
   status: string;
   examId: string;
+  integrity?: ExamIntegritySummary;
 }
 
 interface DetailData {
@@ -599,6 +601,11 @@ ${htmlContent}
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [results]);
 
+  const anomalyCount = useMemo(
+    () => results.filter((r) => r.integrity && r.integrity.riskLevel !== 'normal').length,
+    [results]
+  );
+
   const normalizedSearch = search.trim().toLowerCase();
   const filtered = useMemo(() => {
     return results
@@ -609,7 +616,11 @@ ${htmlContent}
           r.studentId?.toLowerCase().includes(normalizedSearch) ||
           r.class?.toLowerCase().includes(normalizedSearch);
         const matchClass = !filterClass || r.class === filterClass;
-        const matchStatus = !filterStatus || r.status === filterStatus;
+        const matchStatus =
+          !filterStatus ||
+          (filterStatus === '__ANOMALY__'
+            ? Boolean(r.integrity && r.integrity.riskLevel !== 'normal')
+            : r.status === filterStatus);
         return matchSearch && matchClass && matchStatus;
       })
       .sort((a, b) => {
@@ -929,6 +940,9 @@ ${htmlParts.join('')}
                   <option value="Completed">Selesai</option>
                   <option value="In Progress">Sedang Ujian</option>
                   <option value="Curang">Curang</option>
+                  {anomalyCount > 0 && (
+                    <option value="__ANOMALY__">Perlu Audit / Anomali ({anomalyCount})</option>
+                  )}
                 </select>
                 {mainTab === 'rekap' && (
                   <div className="relative min-w-[160px] flex-1 sm:flex-none">
@@ -1034,7 +1048,10 @@ ${htmlParts.join('')}
 
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="text-slate-600">Kelas <span className="font-semibold">{r.class}</span></span>
-                          <span className="text-slate-400 truncate">{r.submitTime || '-'}</span>
+                          <span className="text-slate-400 truncate">
+                            {r.integrity?.elapsedLabel && r.integrity.elapsedLabel !== '-' ? `Durasi ${r.integrity.elapsedLabel} • ` : ''}
+                            {r.submitTime || '-'}
+                          </span>
                         </div>
 
                         <div className="flex items-center gap-2 flex-wrap">
@@ -1049,6 +1066,20 @@ ${htmlParts.join('')}
                             style={{ background: p.bg, color: p.color, border: `1px solid ${p.border}` }}>
                             {p.label}
                           </span>
+                          {r.integrity?.flags?.filter((f) => f.code !== 'STATUS_CURANG').map((flag) => (
+                            <span
+                              key={flag.code}
+                              title={flag.detail}
+                              className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
+                                flag.severity === 'high'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              <i className="fas fa-triangle-exclamation" />
+                              {flag.label}
+                            </span>
+                          ))}
                         </div>
 
                         <div className="grid grid-cols-2 gap-1.5">
@@ -1116,15 +1147,36 @@ ${htmlParts.join('')}
                               </span>
                             </td>
                             <td>
-                              <span className={`badge ${
-                                r.status === 'Completed' ? 'bg-green-100 text-green-700' :
-                                r.status === 'Curang' ? 'bg-red-100 text-red-700' :
-                                'bg-amber-100 text-amber-700'
-                              }`}>
-                                {r.status}
-                              </span>
+                              <div className="flex flex-col gap-1 items-start">
+                                <span className={`badge ${
+                                  r.status === 'Completed' ? 'bg-green-100 text-green-700' :
+                                  r.status === 'Curang' ? 'bg-red-100 text-red-700' :
+                                  'bg-amber-100 text-amber-700'
+                                }`}>
+                                  {r.status}
+                                </span>
+                                {r.integrity?.flags?.filter((f) => f.code !== 'STATUS_CURANG').map((flag) => (
+                                  <span
+                                    key={flag.code}
+                                    title={flag.detail}
+                                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${
+                                      flag.severity === 'high'
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                                    }`}
+                                  >
+                                    <i className="fas fa-triangle-exclamation" />
+                                    {flag.label}
+                                  </span>
+                                ))}
+                              </div>
                             </td>
-                            <td className="text-xs text-slate-500">{r.submitTime || '-'}</td>
+                            <td className="text-xs text-slate-500">
+                              <div>{r.submitTime || '-'}</div>
+                              {r.integrity?.elapsedLabel && r.integrity.elapsedLabel !== '-' && (
+                                <div className="text-[11px] text-slate-400">Durasi: {r.integrity.elapsedLabel}</div>
+                              )}
+                            </td>
                             <td className="whitespace-nowrap">
                               <div className="flex items-center gap-1.5">
                                 <button onClick={() => loadDetail(r.responseId)}

@@ -1,5 +1,6 @@
 // src/types/index.ts
 import type { PublicKepsekMessageItem } from '@/lib/kepsek-message';
+import type { ExamIntegritySummary } from '@/lib/exam-security';
 
 export type UserRole = 'Super Admin' | 'Admin' | 'Guru' | 'Kepala Sekolah' | 'Siswa';
 
@@ -147,4 +148,5 @@ export interface ExamResult {
   startTime: string;
   submitTime: string;
   status: string;
+  integrity?: ExamIntegritySummary;
 }
