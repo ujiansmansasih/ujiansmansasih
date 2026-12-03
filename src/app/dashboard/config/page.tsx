@@ -916,7 +916,7 @@ export default function ConfigPage() {
                   <span>Geofencing Lokasi Sekolah (GPS Anti-Joki Luar Ruangan)</span>
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                  Mendeteksi jarak posisi HP/laptop siswa dari sekolah secara real-time di menu Pantauan Lokasi &amp; Perangkat (berfungsi baik saat Exam Browser ON maupun OFF).
+                  Mendeteksi jarak posisi HP/laptop siswa dari sekolah secara real-time di menu Pengguna Online (fitur Detail) — berfungsi baik saat Exam Browser ON maupun OFF.
                 </p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0">

@@ -1,9 +1,44 @@
 'use client';
-// src/app/dashboard/pengguna-online/page.tsx - Pemantauan Pengguna Online Realtime (Super Admin, Admin, Kepala Sekolah)
+// src/app/dashboard/pengguna-online/page.tsx - Pemantauan Pengguna Online, Perangkat & Lokasi Realtime (Super Admin, Admin, Kepala Sekolah)
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SessionUser } from '@/types';
 import { createAuthHeaders, isAdminOrKepsekRole, isAdminOrSuperRole } from '@/lib/role-access';
+import { formatDistanceLabel } from '@/lib/device-telemetry';
+import {
+  collectClientHintsForClient,
+  collectGpsLocationForClient,
+} from '@/components/device-telemetry-reporter';
+
+interface DeviceTelemetryInfo {
+  user_id: string;
+  nama: string;
+  role: string;
+  is_super_admin?: boolean;
+  kelas: string;
+  device_category: string;
+  device_brand: string;
+  device_model: string;
+  os_name: string;
+  browser_name: string;
+  is_exam_browser: boolean;
+  is_standalone: boolean;
+  ip_address: string;
+  network_city: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracy_meters: number | null;
+  distance_meters: number | null;
+  is_mock_location: boolean;
+  location_permission: string;
+  geofence_status: string;
+  address_text: string;
+  current_path: string;
+  exam_id: string;
+  user_agent: string;
+  updated_at: string;
+  maps_url: string | null;
+}
 
 interface OnlineUserItem {
   user_id: string;
@@ -18,6 +53,7 @@ interface OnlineUserItem {
   device_label: string;
   last_seen_at: string;
   login_at: string;
+  telemetry?: DeviceTelemetryInfo | null;
 }
 
 interface OnlineCounts {
@@ -39,6 +75,19 @@ interface OnlineApiResponse {
   error?: string;
 }
 
+interface SchoolConfigInfo {
+  enabled: boolean;
+  mode: 'monitor' | 'block';
+  radiusMeters: number;
+  hasSchoolCoords: boolean;
+}
+
+interface LocationMonitorApiResponse {
+  success?: boolean;
+  schoolConfig?: SchoolConfigInfo;
+  users?: DeviceTelemetryInfo[];
+}
+
 const EMPTY_COUNTS: OnlineCounts = {
   total: 0,
   superAdmin: 0,
@@ -49,11 +98,12 @@ const EMPTY_COUNTS: OnlineCounts = {
   inExam: 0,
 };
 
-function formatTimeWib(isoString: string): string {
+function formatTimeWib(isoString: string, includeDate = false): string {
   const ms = Date.parse(isoString);
   if (!Number.isFinite(ms)) return '-';
   return new Intl.DateTimeFormat('id-ID', {
     timeZone: 'Asia/Jakarta',
+    ...(includeDate ? { day: '2-digit', month: 'short' } : {}),
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -73,7 +123,10 @@ function formatRelativeAgo(isoString: string, referenceMs: number): string {
   return `${diffHr} jam lalu`;
 }
 
-function getDeviceIcon(deviceLabel: string): string {
+function getDeviceIcon(deviceLabel: string, category?: string): string {
+  if (category === 'Tablet') return 'fa-tablet-screen-button';
+  if (category === 'HP') return 'fa-mobile-screen-button';
+  if (category === 'Laptop / PC') return 'fa-laptop';
   const lower = deviceLabel.toLowerCase();
   if (lower.includes('android') || lower.includes('iphone')) return 'fa-mobile-alt';
   if (lower.includes('ipad')) return 'fa-tablet-alt';
@@ -111,22 +164,90 @@ function getRoleBadgeMeta(item: OnlineUserItem): { label: string; className: str
   };
 }
 
+function getLocationBadgeMeta(t?: DeviceTelemetryInfo | null): {
+  label: string;
+  className: string;
+  icon: string;
+} {
+  if (!t) {
+    return {
+      label: 'Menunggu Telemetri',
+      className: 'bg-slate-100 text-slate-500 border-slate-200',
+      icon: 'fa-circle-question',
+    };
+  }
+  if (t.is_mock_location || t.geofence_status === 'mock_gps') {
+    return {
+      label: 'Fake GPS!',
+      className: 'bg-rose-100 text-rose-800 border-rose-300',
+      icon: 'fa-triangle-exclamation',
+    };
+  }
+  if (t.geofence_status === 'outside_school') {
+    return {
+      label: `Luar Sekolah (${formatDistanceLabel(t.distance_meters)})`,
+      className: 'bg-rose-50 text-rose-700 border-rose-200',
+      icon: 'fa-location-exclamation',
+    };
+  }
+  if (t.geofence_status === 'in_school') {
+    return {
+      label: `Area Sekolah (${formatDistanceLabel(t.distance_meters)})`,
+      className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      icon: 'fa-check-circle',
+    };
+  }
+  if (t.geofence_status === 'permission_denied' || t.location_permission === 'denied') {
+    return {
+      label: 'Izin GPS Ditolak',
+      className: 'bg-amber-50 text-amber-800 border-amber-200',
+      icon: 'fa-location-slash',
+    };
+  }
+  if (t.latitude !== null && t.longitude !== null) {
+    return {
+      label: 'GPS Aktif',
+      className: 'bg-blue-50 text-blue-700 border-blue-200',
+      icon: 'fa-location-dot',
+    };
+  }
+  if (t.geofence_status === 'unavailable') {
+    return {
+      label: 'GPS Mati / Timeout',
+      className: 'bg-amber-50 text-amber-800 border-amber-200',
+      icon: 'fa-location-crosshairs',
+    };
+  }
+  return {
+    label: t.network_city ? 'Lokasi Jaringan' : 'Belum Ada GPS',
+    className: 'bg-slate-100 text-slate-600 border-slate-200',
+    icon: 'fa-network-wired',
+  };
+}
+
 export default function PenggunaOnlinePage() {
   const [session, setSession] = useState<SessionUser | null>(null);
   const [users, setUsers] = useState<OnlineUserItem[]>([]);
+  const [historyUsers, setHistoryUsers] = useState<OnlineUserItem[]>([]);
   const [counts, setCounts] = useState<OnlineCounts>(EMPTY_COUNTS);
+  const [schoolConfig, setSchoolConfig] = useState<SchoolConfigInfo | null>(null);
   const [mode, setMode] = useState<'realtime' | 'fallback'>('realtime');
   const [windowSeconds, setWindowSeconds] = useState<number>(180);
   const [referenceMs, setReferenceMs] = useState<number>(0);
   const [lastUpdatedIso, setLastUpdatedIso] = useState<string>('');
   const [autoRefreshSec, setAutoRefreshSec] = useState<number>(5);
   const [countdown, setCountdown] = useState<number>(5);
+  const [viewMode, setViewMode] = useState<'online' | 'history24h'>('online');
   const [roleFilter, setRoleFilter] = useState<string>('');
   const [kelasFilter, setKelasFilter] = useState<string>('');
+  const [locationFilter, setLocationFilter] = useState<string>('');
   const [search, setSearch] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [detailUser, setDetailUser] = useState<OnlineUserItem | null>(null);
+  const [testingGps, setTestingGps] = useState<boolean>(false);
+  const [gpsFeedback, setGpsFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const sessionRef = useRef<SessionUser | null>(null);
   const inFlightRef = useRef<boolean>(false);
@@ -144,22 +265,72 @@ export default function PenggunaOnlinePage() {
     }
 
     try {
-      const res = await fetch('/api/presence/online', {
-        cache: 'no-store',
-        headers: createAuthHeaders(s),
-      });
-      const data = (await res.json()) as OnlineApiResponse;
+      const headers = createAuthHeaders(s);
+      const [presenceRes, telemetryRes] = await Promise.all([
+        fetch('/api/presence/online', { cache: 'no-store', headers }),
+        fetch('/api/admin/location-monitor?hours=24', { cache: 'no-store', headers }).catch(() => null),
+      ]);
+
+      const data = (await presenceRes.json()) as OnlineApiResponse;
 
       if (!mountedRef.current) return;
 
-      if (!res.ok) {
+      if (!presenceRes.ok) {
         setErrorMsg(String(data?.error || 'Gagal memuat daftar pengguna online.'));
         return;
       }
 
+      const telemetryById = new Map<string, DeviceTelemetryInfo>();
+      const telemetryList: DeviceTelemetryInfo[] = [];
+
+      if (telemetryRes && telemetryRes.ok) {
+        try {
+          const tJson = (await telemetryRes.json()) as LocationMonitorApiResponse;
+          if (tJson?.schoolConfig) {
+            setSchoolConfig(tJson.schoolConfig);
+          }
+          if (Array.isArray(tJson?.users)) {
+            for (const t of tJson.users) {
+              if (!t?.user_id) continue;
+              telemetryById.set(t.user_id.toLowerCase(), t);
+              telemetryList.push(t);
+            }
+          }
+        } catch {
+          // Abaikan kegagalan parse telemetri non-kritis
+        }
+      }
+
       const nowMs = Date.now();
       const serverMs = Date.parse(String(data.serverTime || ''));
-      setUsers(Array.isArray(data.users) ? data.users : []);
+      const onlineList: OnlineUserItem[] = (Array.isArray(data.users) ? data.users : []).map((u) => ({
+        ...u,
+        telemetry: telemetryById.get(u.user_id.toLowerCase()) || null,
+      }));
+
+      const onlineIds = new Set(onlineList.map((u) => u.user_id.toLowerCase()));
+      const mergedHistory: OnlineUserItem[] = [...onlineList];
+      for (const t of telemetryList) {
+        if (onlineIds.has(t.user_id.toLowerCase())) continue;
+        mergedHistory.push({
+          user_id: t.user_id,
+          nama: t.nama,
+          role: t.role,
+          is_super_admin: Boolean(t.is_super_admin),
+          kelas: t.kelas,
+          activity: t.current_path?.startsWith('/exam') ? 'Riwayat Ujian' : 'Aktif < 24 Jam',
+          current_path: t.current_path,
+          exam_id: t.exam_id,
+          exam_subject: '',
+          device_label: `${t.os_name} • ${t.browser_name}`,
+          last_seen_at: t.updated_at,
+          login_at: '',
+          telemetry: t,
+        });
+      }
+
+      setUsers(onlineList);
+      setHistoryUsers(mergedHistory);
       setCounts(data.counts || EMPTY_COUNTS);
       setMode(data.mode === 'fallback' ? 'fallback' : 'realtime');
       setWindowSeconds(Number(data.windowSeconds || 180));
@@ -179,6 +350,50 @@ export default function PenggunaOnlinePage() {
       }
     }
   }, []);
+
+  const testMyGpsNow = useCallback(async () => {
+    const s = sessionRef.current;
+    if (!s?.userID || !s?.token) return;
+    setTestingGps(true);
+    setGpsFeedback(null);
+    try {
+      const [hints, loc] = await Promise.all([
+        collectClientHintsForClient(),
+        collectGpsLocationForClient(),
+      ]);
+      await fetch('/api/telemetry/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: s.userID,
+          token: s.token,
+          path: '/dashboard/pengguna-online',
+          force: true,
+          hints,
+          location: loc,
+        }),
+      });
+      if (loc.latitude !== null && loc.longitude !== null) {
+        setGpsFeedback({
+          type: 'ok',
+          text: `GPS perangkat ini berhasil terbaca: ${loc.latitude.toFixed(6)}, ${loc.longitude.toFixed(6)} (±${loc.accuracyMeters ?? '-'} m).`,
+        });
+      } else {
+        setGpsFeedback({
+          type: 'err',
+          text:
+            loc.permissionStatus === 'denied'
+              ? 'Izin lokasi ditolak di browser. Klik ikon info/gembok di sebelah URL browser lalu izinkan Lokasi (Location).'
+              : `Lokasi GPS belum terbaca (${loc.errorDetail || 'timeout'}). Pastikan Layanan Lokasi (Location Services) di Windows/HP aktif.`,
+        });
+      }
+      await fetchOnlineUsers();
+    } catch {
+      setGpsFeedback({ type: 'err', text: 'Gagal menguji lokasi perangkat.' });
+    } finally {
+      setTestingGps(false);
+    }
+  }, [fetchOnlineUsers]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -239,19 +454,34 @@ export default function PenggunaOnlinePage() {
     };
   }, [session, autoRefreshSec, fetchOnlineUsers]);
 
+  const activeDataset = viewMode === 'history24h' ? historyUsers : users;
+
   const classOptions = useMemo(() => {
     return Array.from(
       new Set(
-        users
+        activeDataset
           .filter((u) => u.role === 'Siswa' && u.kelas && u.kelas !== '-')
           .map((u) => u.kelas.trim())
       )
     ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }));
-  }, [users]);
+  }, [activeDataset]);
+
+  const alertLocationCount = useMemo(() => {
+    return activeDataset.filter((u) => {
+      const t = u.telemetry;
+      if (!t) return false;
+      return (
+        t.is_mock_location ||
+        t.geofence_status === 'outside_school' ||
+        t.geofence_status === 'mock_gps' ||
+        t.geofence_status === 'permission_denied'
+      );
+    }).length;
+  }, [activeDataset]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users.filter((u) => {
+    return activeDataset.filter((u) => {
       if (roleFilter === 'MANAJEMEN') {
         if (!isAdminOrKepsekRole(u.role)) return false;
       } else if (roleFilter === 'ADMIN') {
@@ -264,17 +494,43 @@ export default function PenggunaOnlinePage() {
         return false;
       }
 
+      if (locationFilter) {
+        const t = u.telemetry;
+        if (locationFilter === 'alert') {
+          if (
+            !t ||
+            (!t.is_mock_location &&
+              t.geofence_status !== 'outside_school' &&
+              t.geofence_status !== 'mock_gps' &&
+              t.geofence_status !== 'permission_denied')
+          ) {
+            return false;
+          }
+        } else if (locationFilter === 'exam_browser') {
+          if (!t?.is_exam_browser) return false;
+        } else if (t?.geofence_status !== locationFilter) {
+          return false;
+        }
+      }
+
       if (!q) return true;
+      const t = u.telemetry;
       return (
         u.nama.toLowerCase().includes(q) ||
         u.user_id.toLowerCase().includes(q) ||
         u.kelas.toLowerCase().includes(q) ||
         u.activity.toLowerCase().includes(q) ||
         u.exam_subject.toLowerCase().includes(q) ||
-        u.device_label.toLowerCase().includes(q)
+        u.device_label.toLowerCase().includes(q) ||
+        (t?.device_brand || '').toLowerCase().includes(q) ||
+        (t?.device_model || '').toLowerCase().includes(q) ||
+        (t?.os_name || '').toLowerCase().includes(q) ||
+        (t?.browser_name || '').toLowerCase().includes(q) ||
+        (t?.address_text || '').toLowerCase().includes(q) ||
+        (t?.ip_address || '').toLowerCase().includes(q)
       );
     });
-  }, [users, roleFilter, kelasFilter, search]);
+  }, [activeDataset, roleFilter, kelasFilter, locationFilter, search]);
 
   const isAuthorized = isAdminOrKepsekRole(session?.role);
   const managementTotal = counts.superAdmin + counts.admin + counts.kepalaSekolah;
@@ -298,7 +554,7 @@ export default function PenggunaOnlinePage() {
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-sm sm:text-base font-bold text-slate-900 font-heading">
-                Pengguna Online Saat Ini
+                Pengguna Online &amp; Pantauan Perangkat / Lokasi
               </h1>
               <span
                 className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
@@ -314,11 +570,15 @@ export default function PenggunaOnlinePage() {
                 />
                 {mode === 'realtime' ? 'Live Presence' : 'Mode Fallback Sesi'}
               </span>
+              {schoolConfig?.enabled && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+                  <i className="fas fa-location-dot text-[10px]" />
+                  Geofence {schoolConfig.radiusMeters}m ({schoolConfig.mode === 'block' ? 'Blokir' : 'Pantau'})
+                </span>
+              )}
             </div>
             <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-              {mode === 'fallback'
-                ? 'Menampilkan akun ber-session token login aktif & peserta ujian In Progress (jalankan migrasi 014 untuk pelacakan live 3 menit).'
-                : `Pantau akun yang sedang aktif mengakses aplikasi (jendela keaktifan ${Math.round(windowSeconds / 60)} menit terakhir).`}
+              Pantau akun aktif beserta merk/type HP &amp; laptop, sistem, IP, alamat lokasi, dan jarak dari sekolah melalui tombol Detail.
             </p>
           </div>
 
@@ -362,6 +622,17 @@ export default function PenggunaOnlinePage() {
 
             <button
               type="button"
+              onClick={() => void testMyGpsNow()}
+              disabled={testingGps}
+              className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+              title="Uji pembacaan GPS perangkat Anda saat ini"
+            >
+              <i className={`fas ${testingGps ? 'fa-circle-notch fa-spin' : 'fa-location-crosshairs'} text-[11px]`} />
+              <span>{testingGps ? 'Mendeteksi...' : 'Uji GPS Saya'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 void fetchOnlineUsers();
                 if (autoRefreshSec > 0) setCountdown(autoRefreshSec);
@@ -375,16 +646,28 @@ export default function PenggunaOnlinePage() {
           </div>
         </div>
 
+        {gpsFeedback && (
+          <div
+            className={`mt-2.5 pt-2 border-t text-[11px] font-semibold rounded-lg px-3 py-2 flex items-center justify-between gap-2 ${
+              gpsFeedback.type === 'ok'
+                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border border-rose-200 text-rose-800'
+            }`}
+          >
+            <span>{gpsFeedback.text}</span>
+            <button type="button" onClick={() => setGpsFeedback(null)} className="opacity-70 hover:opacity-100">
+              <i className="fas fa-times" />
+            </button>
+          </div>
+        )}
+
         {mode === 'fallback' && !loading && (
           <div className="mt-2.5 pt-2 border-t border-slate-100 text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-lg px-3 py-2 flex items-start gap-2">
             <i className="fas fa-info-circle text-amber-600 mt-0.5 flex-shrink-0" />
             <span>
               Database belum memiliki tabel/fungsi dari{' '}
               <code>supabase/migrations/014_realtime_user_presence.sql</code>. Saat ini daftar memakai mode
-              fallback (session token login &amp; ujian <em>In Progress</em>). Jalankan file SQL tersebut sekali di{' '}
-              <strong>Supabase Dashboard → SQL Editor</strong> untuk mengaktifkan <em>Live Presence</em> (perangkat,
-              halaman aktif, dan jendela 3 menit tanpa membebani Disk IO WAL); aplikasi akan beralih otomatis tanpa
-              perlu redeploy.
+              fallback (session token login &amp; ujian <em>In Progress</em>).
             </span>
           </div>
         )}
@@ -410,9 +693,10 @@ export default function PenggunaOnlinePage() {
           onClick={() => {
             setRoleFilter('');
             setKelasFilter('');
+            setLocationFilter('');
           }}
           className={`text-left bg-white rounded-xl border p-3 shadow-sm transition-all cursor-pointer ${
-            roleFilter === ''
+            roleFilter === '' && locationFilter === ''
               ? 'border-brand ring-1 ring-brand/25'
               : 'border-slate-200/90 hover:border-slate-300'
           }`}
@@ -431,7 +715,11 @@ export default function PenggunaOnlinePage() {
             </div>
           </div>
           <p className="text-[11px] text-slate-500 mt-1.5 pt-1.5 border-t border-slate-100 truncate">
-            Seluruh pengguna aktif
+            {alertLocationCount > 0 ? (
+              <span className="text-rose-600 font-semibold">{alertLocationCount} peringatan lokasi</span>
+            ) : (
+              'Seluruh pengguna aktif'
+            )}
           </p>
         </button>
 
@@ -528,7 +816,7 @@ export default function PenggunaOnlinePage() {
         <div className="relative flex-1 min-w-[190px]">
           <input
             type="text"
-            placeholder="Cari nama, user ID, kelas, mapel, atau aktivitas..."
+            placeholder="Cari nama, ID, merk/type HP/laptop, alamat, atau IP..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="h-8 w-full text-xs font-medium rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand"
@@ -538,10 +826,20 @@ export default function PenggunaOnlinePage() {
         </div>
 
         <select
+          aria-label="Jendela waktu pengguna"
+          value={viewMode}
+          onChange={(e) => setViewMode(e.target.value === 'history24h' ? 'history24h' : 'online')}
+          className="h-8 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 cursor-pointer w-full sm:w-40"
+        >
+          <option value="online">Online Saat Ini ({users.length})</option>
+          <option value="history24h">Riwayat 24 Jam ({historyUsers.length})</option>
+        </select>
+
+        <select
           aria-label="Filter peran pengguna online"
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
-          className="h-8 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand cursor-pointer w-full sm:w-44"
+          className="h-8 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 cursor-pointer w-full sm:w-40"
         >
           <option value="">Semua Peran ({counts.total})</option>
           <option value="MANAJEMEN">Super Admin, Admin &amp; Kepsek ({managementTotal})</option>
@@ -551,12 +849,27 @@ export default function PenggunaOnlinePage() {
           <option value="Siswa">Siswa ({counts.siswa})</option>
         </select>
 
+        <select
+          aria-label="Filter status lokasi & perangkat"
+          value={locationFilter}
+          onChange={(e) => setLocationFilter(e.target.value)}
+          className="h-8 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 cursor-pointer w-full sm:w-44"
+        >
+          <option value="">Semua Status Lokasi</option>
+          <option value="alert">Bermasalah ({alertLocationCount})</option>
+          <option value="outside_school">Di Luar Radius Sekolah</option>
+          <option value="in_school">Di Area Sekolah</option>
+          <option value="mock_gps">Fake GPS Terdeteksi</option>
+          <option value="permission_denied">Izin GPS Ditolak</option>
+          <option value="exam_browser">Exam Browser APK</option>
+        </select>
+
         {classOptions.length > 0 && (
           <select
             aria-label="Filter kelas siswa online"
             value={kelasFilter}
             onChange={(e) => setKelasFilter(e.target.value)}
-            className="h-8 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand cursor-pointer w-full sm:w-36"
+            className="h-8 text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 cursor-pointer w-full sm:w-32"
           >
             <option value="">Semua Kelas</option>
             {classOptions.map((cls) => (
@@ -568,7 +881,7 @@ export default function PenggunaOnlinePage() {
         )}
 
         <span className="text-[11px] font-semibold text-slate-500 ml-auto tabular-nums whitespace-nowrap">
-          Menampilkan {filteredUsers.length} dari {users.length}
+          {filteredUsers.length} dari {activeDataset.length}
         </span>
       </section>
 
@@ -585,14 +898,14 @@ export default function PenggunaOnlinePage() {
               <i className="fas fa-user-clock text-lg" />
             </div>
             <p className="text-sm font-bold text-slate-700 font-heading">
-              {users.length === 0
+              {activeDataset.length === 0
                 ? 'Belum Ada Pengguna Online Terdeteksi'
                 : 'Tidak Ada Pengguna yang Sesuai Filter'}
             </p>
             <p className="text-xs text-slate-500 max-w-sm mt-1">
-              {users.length === 0
+              {activeDataset.length === 0
                 ? 'Pengguna akan muncul otomatis di daftar ini begitu login atau beraktivitas di aplikasi.'
-                : 'Ubah kata kunci pencarian atau pilih filter peran lainnya.'}
+                : 'Ubah kata kunci pencarian atau pilih filter lainnya.'}
             </p>
           </div>
         ) : (
@@ -601,6 +914,8 @@ export default function PenggunaOnlinePage() {
             <div className="md:hidden p-3 space-y-2.5">
               {filteredUsers.map((item) => {
                 const badge = getRoleBadgeMeta(item);
+                const locBadge = getLocationBadgeMeta(item.telemetry);
+                const t = item.telemetry;
                 const isMe = session?.userID?.trim().toLowerCase() === item.user_id.toLowerCase();
                 return (
                   <div
@@ -634,21 +949,25 @@ export default function PenggunaOnlinePage() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400">Kelas / Tugas</p>
-                        <p className="font-medium text-slate-700 truncate">{item.kelas || '-'}</p>
-                      </div>
-                      <div>
                         <p className="text-[10px] text-slate-400">Perangkat</p>
-                        <p className="text-slate-600 truncate">
-                          {item.device_label || 'Browser'}
+                        <p className="text-slate-700 font-medium truncate">
+                          {t ? `${t.device_brand} ${t.device_model}` : item.device_label || 'Browser'}
                         </p>
                       </div>
-                      <div>
-                        <p className="text-[10px] text-slate-400">Aktif Terakhir</p>
-                        <p className={`font-semibold tabular-nums ${item.last_seen_at ? 'text-emerald-700' : 'text-amber-700'}`}>
-                          {item.last_seen_at ? formatRelativeAgo(item.last_seen_at, referenceMs) : 'Sesi Token Aktif'}
-                        </p>
-                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                      <span className={`inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-full border ${locBadge.className}`}>
+                        <i className={`fas ${locBadge.icon}`} />
+                        {locBadge.label}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDetailUser(item)}
+                        className="px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold"
+                      >
+                        <i className="fas fa-circle-info mr-1" /> Detail
+                      </button>
                     </div>
                   </div>
                 );
@@ -657,20 +976,24 @@ export default function PenggunaOnlinePage() {
 
             {/* Desktop Formal Table */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs min-w-[820px]">
+              <table className="w-full text-left border-collapse text-xs min-w-[940px]">
                 <thead className="bg-slate-50/95 text-slate-600 sticky top-0 z-10 border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-4 font-semibold">Pengguna</th>
                     <th className="py-2.5 px-3 font-semibold">Peran</th>
-                    <th className="py-2.5 px-3 font-semibold">Kelas / Penugasan</th>
+                    <th className="py-2.5 px-3 font-semibold">Kelas / Tugas</th>
                     <th className="py-2.5 px-3 font-semibold">Aktivitas Saat Ini</th>
-                    <th className="py-2.5 px-3 font-semibold">Perangkat</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">Keaktifan</th>
+                    <th className="py-2.5 px-3 font-semibold">Perangkat &amp; Sistem</th>
+                    <th className="py-2.5 px-3 font-semibold">Lokasi</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Keaktifan</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredUsers.map((item) => {
                     const badge = getRoleBadgeMeta(item);
+                    const locBadge = getLocationBadgeMeta(item.telemetry);
+                    const t = item.telemetry;
                     const isMe = session?.userID?.trim().toLowerCase() === item.user_id.toLowerCase();
                     return (
                       <tr key={item.user_id} className="hover:bg-slate-50/80 transition-colors">
@@ -698,7 +1021,7 @@ export default function PenggunaOnlinePage() {
                             {badge.label}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-slate-600 max-w-[180px] truncate" title={item.kelas}>
+                        <td className="py-2.5 px-3 text-slate-600 max-w-[150px] truncate" title={item.kelas}>
                           {item.kelas && item.kelas !== '-' ? item.kelas : '—'}
                         </td>
                         <td className="py-2.5 px-3">
@@ -711,13 +1034,33 @@ export default function PenggunaOnlinePage() {
                             )}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1.5">
-                            <i className={`fas ${getDeviceIcon(item.device_label)} text-slate-400 text-[11px]`} />
-                            <span>{item.device_label || 'Browser'}</span>
-                          </span>
+                        <td className="py-2.5 px-3 text-slate-700">
+                          <div className="flex items-start gap-1.5">
+                            <i className={`fas ${getDeviceIcon(item.device_label, t?.device_category)} text-slate-400 text-[11px] mt-0.5`} />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-800 truncate max-w-[190px]">
+                                {t ? `${t.device_brand} • ${t.device_model}` : item.device_label || 'Browser'}
+                              </div>
+                              {t && (
+                                <div className="text-[10.5px] text-slate-500 truncate max-w-[190px]">
+                                  {t.os_name} • {t.browser_name}
+                                </div>
+                              )}
+                            </div>
+                          </div>
                         </td>
-                        <td className="py-2.5 px-4 text-right whitespace-nowrap tabular-nums">
+                        <td className="py-2.5 px-3">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap ${locBadge.className}`}>
+                            <i className={`fas ${locBadge.icon}`} />
+                            {locBadge.label}
+                          </span>
+                          {t && (t.address_text || t.network_city) && (
+                            <p className="text-[10.5px] text-slate-400 truncate max-w-[170px] mt-0.5" title={t.address_text || t.network_city}>
+                              {t.address_text || t.network_city}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap tabular-nums">
                           {item.last_seen_at ? (
                             <>
                               <div className="font-semibold text-emerald-700">
@@ -733,6 +1076,17 @@ export default function PenggunaOnlinePage() {
                             <div className="font-semibold text-amber-700">Sesi Token Aktif</div>
                           )}
                         </td>
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setDetailUser(item)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                            title="Lihat Detail Merk/Tipe Perangkat, Sistem, IP & Alamat Lokasi"
+                          >
+                            <i className="fas fa-location-dot" />
+                            <span>Detail</span>
+                          </button>
+                        </td>
                       </tr>
                     );
                   })}
@@ -742,6 +1096,140 @@ export default function PenggunaOnlinePage() {
           </div>
         )}
       </section>
+
+      {/* Modal Detail Perangkat, Sistem, & Lokasi Posisi */}
+      {detailUser && (
+        <div
+          className="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm fade-in"
+          onClick={() => setDetailUser(null)}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="min-w-0">
+                <h3 className="font-bold text-slate-800 text-base font-heading truncate">
+                  Detail Perangkat &amp; Lokasi Pengguna
+                </h3>
+                <p className="text-xs text-slate-500 truncate">
+                  {detailUser.nama} ({detailUser.user_id}) • {detailUser.role}
+                  {detailUser.kelas && detailUser.kelas !== '-' ? ` • ${detailUser.kelas}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailUser(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center flex-shrink-0"
+              >
+                <i className="fas fa-times" />
+              </button>
+            </div>
+
+            {!detailUser.telemetry ? (
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-600 space-y-2">
+                <p className="font-bold text-slate-800">Telemetri rinci belum tercatat untuk sesi ini.</p>
+                <p>Perangkat terdeteksi dasar: <strong>{detailUser.device_label || 'Browser'}</strong></p>
+                <p>Aktivitas terakhir: <strong>{detailUser.activity}</strong></p>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(() => {
+                    const lb = getLocationBadgeMeta(detailUser.telemetry);
+                    return (
+                      <span className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${lb.className}`}>
+                        <i className={`fas ${lb.icon}`} />
+                        {lb.label}
+                      </span>
+                    );
+                  })()}
+                  {detailUser.telemetry.is_exam_browser && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <i className="fas fa-shield-check" /> Exam Browser APK
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <DetailField label="Merk Laptop / HP" value={detailUser.telemetry.device_brand} />
+                  <DetailField label="Type / Model" value={detailUser.telemetry.device_model} />
+                  <DetailField label="Kategori Perangkat" value={detailUser.telemetry.device_category} />
+                  <DetailField label="Sistem Operasi" value={detailUser.telemetry.os_name} />
+                  <DetailField label="Aplikasi / Browser" value={detailUser.telemetry.browser_name} />
+                  <DetailField label="IP Address" value={detailUser.telemetry.ip_address || '-'} />
+                  <DetailField label="Wilayah Jaringan (IP)" value={detailUser.telemetry.network_city || '-'} />
+                  <DetailField
+                    label="Jarak dari Sekolah"
+                    value={formatDistanceLabel(detailUser.telemetry.distance_meters)}
+                  />
+                  <DetailField
+                    label="Koordinat GPS"
+                    value={
+                      detailUser.telemetry.latitude !== null && detailUser.telemetry.longitude !== null
+                        ? `${detailUser.telemetry.latitude.toFixed(6)}, ${detailUser.telemetry.longitude.toFixed(6)}`
+                        : '-'
+                    }
+                  />
+                  <DetailField
+                    label="Akurasi GPS / Status"
+                    value={`${detailUser.telemetry.accuracy_meters !== null ? `±${detailUser.telemetry.accuracy_meters} m` : '-'} (${detailUser.telemetry.is_mock_location ? 'FAKE GPS' : detailUser.telemetry.location_permission})`}
+                  />
+                </div>
+
+                <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs space-y-1">
+                  <p className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <i className="fas fa-map-pin text-rose-500" />
+                    <span>Alamat Lokasi Posisi</span>
+                  </p>
+                  <p className="text-slate-700 leading-relaxed">
+                    {detailUser.telemetry.address_text || detailUser.telemetry.network_city || 'Alamat belum tersedia'}
+                  </p>
+                  <p className="text-[10.5px] text-slate-400">
+                    Diperbarui: {formatTimeWib(detailUser.telemetry.updated_at, true)} WIB
+                  </p>
+                </div>
+
+                {detailUser.telemetry.user_agent && (
+                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 text-[11px] space-y-1">
+                    <p className="font-bold text-slate-700">User-Agent:</p>
+                    <p className="text-slate-500 font-mono break-all">{detailUser.telemetry.user_agent}</p>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              {detailUser.telemetry?.maps_url && (
+                <a
+                  href={detailUser.telemetry.maps_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <i className="fas fa-map-location-dot" /> Buka di Google Maps
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setDetailUser(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DetailField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
+      <p className="text-[10px] font-bold text-slate-400 uppercase">{label}</p>
+      <p className="font-semibold text-slate-800 mt-0.5 break-words">{value || '-'}</p>
     </div>
   );
 }
