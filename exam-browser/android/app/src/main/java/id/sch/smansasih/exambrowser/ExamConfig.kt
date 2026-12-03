@@ -11,5 +11,5 @@ object ExamConfig {
     const val USER_AGENT_TOKEN = "SIMUTU-ExamBrowser"
     const val EXAM_BROWSER_HEADER = "x-simutu-exam-browser"
     const val EXIT_PIN = "123456"
-    const val ENABLE_SCREEN_PINNING = true
+    const val ENABLE_SCREEN_PINNING = false
 }

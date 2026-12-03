@@ -12,9 +12,14 @@ on:
         required: true
         default: 'SMANSASIH-ExamBrowser'
       exit_pin:
-        description: '200910'
+        description: 'PIN Pengawas untuk keluar aplikasi (contoh: 200910)'
         required: true
         default: '123456'
+      enable_screen_pinning:
+        description: 'Aktifkan dialog Penyematan Layar bawaan Android (matikan agar tidak muncul popup saat buka APK)'
+        required: true
+        type: boolean
+        default: false
 
 jobs:
   build-apk:
@@ -57,7 +62,7 @@ jobs:
               const val USER_AGENT_TOKEN = "${{ inputs.user_agent_token }}"
               const val EXAM_BROWSER_HEADER = "x-smansasih-exam-browser"
               const val EXIT_PIN = "${{ inputs.exit_pin }}"
-              const val ENABLE_SCREEN_PINNING = true
+              const val ENABLE_SCREEN_PINNING = ${{ inputs.enable_screen_pinning }}
           }
           EOF
 
