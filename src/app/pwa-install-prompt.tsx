@@ -255,7 +255,7 @@ export default function PwaInstallPrompt() {
                   2
                 </span>
                 <span>
-                  Pilih menu <b>"Install aplikasi"</b> atau <b>"Tambahkan ke Layar Utama" (Add to Home screen)</b>.
+                  Pilih menu <b>&ldquo;Install aplikasi&rdquo;</b> atau <b>&ldquo;Tambahkan ke Layar Utama&rdquo; (Add to Home screen)</b>.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
@@ -263,7 +263,7 @@ export default function PwaInstallPrompt() {
                   3
                 </span>
                 <span>
-                  Ketuk <b>"Install"</b>. Aplikasi SIMUTU akan langsung terpasang di menu HP Anda!
+                  Ketuk <b>&ldquo;Install&rdquo;</b>. Aplikasi SIMUTU akan langsung terpasang di menu HP Anda!
                 </span>
               </li>
             </ol>
@@ -308,7 +308,7 @@ export default function PwaInstallPrompt() {
                   2
                 </span>
                 <span>
-                  Gulir ke bawah dan pilih menu <b>"Tambahkan ke Layar Utama" (Add to Home Screen)</b>.
+                  Gulir ke bawah dan pilih menu <b>&ldquo;Tambahkan ke Layar Utama&rdquo; (Add to Home Screen)</b>.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
@@ -316,7 +316,7 @@ export default function PwaInstallPrompt() {
                   3
                 </span>
                 <span>
-                  Ketuk <b>"Tambah" (Add)</b> di sudut kanan atas. Ikon SIMUTU akan muncul di layar utama HP Anda.
+                  Ketuk <b>&ldquo;Tambah&rdquo; (Add)</b> di sudut kanan atas. Ikon SIMUTU akan muncul di layar utama HP Anda.
                 </span>
               </li>
             </ol>
