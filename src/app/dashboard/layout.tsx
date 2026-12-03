@@ -1,7 +1,7 @@
 'use client';
 // src/app/dashboard/layout.tsx - Layout Admin/Guru (dengan sidebar)
 
-import { useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { SessionUser } from '@/types';
@@ -35,43 +35,42 @@ function getUserInitials(name: string | undefined): string {
   return clean.slice(0, 2).toUpperCase();
 }
 
-const menuAdmin = [
-  { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
-  { href: '/dashboard/users', icon: 'fa-users', label: 'Manajemen User' },
-  { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Manajemen Ujian' },
-  { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
-  { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
-  { href: '/dashboard/kartu-ujian', icon: 'fa-id-card', label: 'Kartu Login' },
-  { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
-  { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online' },
-  { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
-  { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
-  { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian' },
-  { href: '/dashboard/ujian-susulan', icon: 'fa-user-clock', label: 'Ujian Susulan' },
-  { href: '/dashboard/remidi-ujian', icon: 'fa-redo-alt', label: 'Remidi Ujian' },
-  { href: '/dashboard/config', icon: 'fa-cog', label: 'Pengaturan' },
+const menuAdmin: SidebarMenuItem[] = [
+  { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard', section: 'Utama' },
+  { href: '/dashboard/users', icon: 'fa-users', label: 'Data Pengguna', section: 'Pengguna & Akses' },
+  { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online', section: 'Pengguna & Akses' },
+  { href: '/dashboard/kartu-ujian', icon: 'fa-id-card', label: 'Kartu Login', section: 'Pengguna & Akses' },
+  { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal', section: 'Soal & Pelaksanaan' },
+  { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal', section: 'Soal & Pelaksanaan' },
+  { href: '/dashboard/exams', icon: 'fa-file-alt', label: 'Jadwal Ujian', section: 'Soal & Pelaksanaan' },
+  { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian', section: 'Soal & Pelaksanaan' },
+  { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Koreksi & Jawaban', section: 'Evaluasi & Tindak Lanjut' },
+  { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai', section: 'Evaluasi & Tindak Lanjut' },
+  { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian', section: 'Evaluasi & Tindak Lanjut' },
+  { href: '/dashboard/remidi-ujian', icon: 'fa-redo-alt', label: 'Remedial Ujian', section: 'Evaluasi & Tindak Lanjut' },
+  { href: '/dashboard/config', icon: 'fa-cog', label: 'Pengaturan', section: 'Sistem' },
 ];
 
-const menuGuru = [
-  { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
-  { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
-  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal' },
-  { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
-  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal' },
-  { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai' },
-  { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
+const menuGuru: SidebarMenuItem[] = [
+  { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard', section: 'Utama' },
+  { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal', section: 'Materi & Administrasi' },
+  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal', section: 'Materi & Administrasi' },
+  { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal', section: 'Materi & Administrasi' },
+  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal', section: 'Materi & Administrasi' },
+  { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Koreksi & Jawaban', section: 'Evaluasi' },
+  { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai', section: 'Evaluasi' },
 ];
-const menuKepalaSekolah = [
-  { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard' },
-  { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal' },
-  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal' },
-  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal' },
-  { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal' },
-  { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian' },
-  { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online' },
-  { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Ujian' },
-  { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Hasil Ujian' },
-  { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian' },
+const menuKepalaSekolah: SidebarMenuItem[] = [
+  { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard', section: 'Utama' },
+  { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal', section: 'Materi & Supervisi' },
+  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal', section: 'Materi & Supervisi' },
+  { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal', section: 'Materi & Supervisi' },
+  { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal', section: 'Materi & Supervisi' },
+  { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian', section: 'Pemantauan' },
+  { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online', section: 'Pemantauan' },
+  { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Koreksi & Jawaban', section: 'Evaluasi' },
+  { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai', section: 'Evaluasi' },
+  { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian', section: 'Evaluasi' },
 ];
 const GURU_BLOCKED_PATH_PREFIXES = [
   '/dashboard/exams',
@@ -106,6 +105,7 @@ interface SidebarMenuItem {
   href: string;
   icon: string;
   label: string;
+  section?: string;
 }
 
 interface DashboardSidebarContentProps {
@@ -165,18 +165,36 @@ function DashboardSidebarContent({
 
       {/* Navigation */}
       <nav className="flex-1 px-2 py-2 overflow-y-auto">
-        {!collapsed && <p className="section-label text-[10px] text-indigo-200/75 font-semibold uppercase tracking-wider px-2.5 mb-1">Menu</p>}
-        {menu.map(item => (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            className={`sidebar-item ${pathname === item.href ? 'active' : ''}`}
-          >
-            <i className={`fas ${item.icon}`} />
-            <span className="sidebar-text">{item.label}</span>
-          </Link>
-        ))}
+        {menu.map((item, idx) => {
+          const prevSection = idx > 0 ? menu[idx - 1].section : undefined;
+          const showSectionHeader = Boolean(item.section && item.section !== prevSection);
+          return (
+            <Fragment key={item.href}>
+              {showSectionHeader && (
+                !collapsed ? (
+                  <p
+                    className={`section-label text-[10px] text-indigo-200/75 font-semibold uppercase tracking-wider px-2.5 ${
+                      idx === 0 ? 'mb-1' : 'mt-2.5 mb-1 pt-2 border-t border-white/10'
+                    }`}
+                  >
+                    {item.section}
+                  </p>
+                ) : (
+                  idx > 0 && <div className="my-1.5 mx-2 border-t border-white/15" />
+                )
+              )}
+              <Link
+                href={item.href}
+                onClick={onNavigate}
+                title={collapsed ? item.label : undefined}
+                className={`sidebar-item ${pathname === item.href ? 'active' : ''}`}
+              >
+                <i className={`fas ${item.icon}`} />
+                <span className="sidebar-text">{item.label}</span>
+              </Link>
+            </Fragment>
+          );
+        })}
       </nav>
 
       {/* Sidebar Footer: Mobile User Avatar & Logout (desktop sudah ada di pojok kanan atas) */}

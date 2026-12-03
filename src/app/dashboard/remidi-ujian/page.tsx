@@ -73,7 +73,7 @@ export default function RemidiUjianPage() {
       ]);
       const data = await res.json();
       if (!res.ok) {
-        setError(data?.error || 'Gagal memuat data remidi ujian.');
+        setError(data?.error || 'Gagal memuat data remedial ujian.');
         setItems([]);
       } else {
         setItems(Array.isArray(data.items) ? data.items : []);
@@ -173,7 +173,7 @@ export default function RemidiUjianPage() {
     };
 
     const ok = openPrintableReport<RemidiItem>({
-      title: 'DAFTAR PESERTA REMIDI UJIAN',
+      title: 'DAFTAR PESERTA REMEDIAL UJIAN',
       subtitle:
         customSubtitle ||
         `Siswa status sedang ujian, nilai rendah (< ${kkm}), curang, dan belum kirim jawaban sampai logout`,
@@ -191,7 +191,7 @@ export default function RemidiUjianPage() {
         { label: 'Kategori', value: categoryTextMap[filterCategory] || 'Semua Kategori' },
       ],
       statsSummary: [
-        { label: 'Total Remidi', value: rowsToPrint.length },
+        { label: 'Total Remedial', value: rowsToPrint.length },
         { label: 'Nilai Rendah', value: rowsToPrint.filter((r) => r.category === 'nilai_rendah').length },
         { label: 'Sedang Ujian', value: rowsToPrint.filter((r) => r.category === 'sedang_ujian').length },
         { label: 'Curang', value: rowsToPrint.filter((r) => r.category === 'curang').length },
@@ -222,7 +222,7 @@ export default function RemidiUjianPage() {
       <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
-            <i className="fas fa-redo-alt text-rose-600 text-base sm:text-lg" /> Remidi Ujian
+            <i className="fas fa-redo-alt text-rose-600 text-base sm:text-lg" /> Remedial Ujian
           </h1>
           <span className="hidden md:inline text-xs text-slate-400">
             | Sedang ujian, nilai rendah, curang, dan belum kirim jawaban sempurna
@@ -371,7 +371,7 @@ export default function RemidiUjianPage() {
       <div className="dash-card px-3 py-1.5 flex items-center justify-between gap-2 flex-wrap flex-shrink-0 text-xs">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700 font-semibold">
-            <span className="font-normal">Total Remidi:</span>
+            <span className="font-normal">Total Remedial:</span>
             <span className="font-bold">{stats.total}</span>
           </span>
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
@@ -403,7 +403,7 @@ export default function RemidiUjianPage() {
         {loading ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-slate-500 text-sm gap-2">
             <i className="fas fa-circle-notch fa-spin text-2xl text-blue-500" />
-            <span>Memuat data remidi ujian...</span>
+            <span>Memuat data remedial ujian...</span>
           </div>
         ) : error ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-rose-600 text-sm gap-2">
@@ -413,8 +413,8 @@ export default function RemidiUjianPage() {
         ) : filtered.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-slate-500 text-sm gap-2">
             <i className="fas fa-check-circle text-3xl text-emerald-500" />
-            <span className="font-semibold text-slate-700">Tidak ada data remidi ujian.</span>
-            <span className="text-xs text-slate-400">Tidak ditemukan siswa yang memenuhi kriteria remidi pada filter ini.</span>
+            <span className="font-semibold text-slate-700">Tidak ada data remedial ujian.</span>
+            <span className="text-xs text-slate-400">Tidak ditemukan siswa yang memenuhi kriteria remedial pada filter ini.</span>
           </div>
         ) : (
           <div className="flex-1 overflow-auto">
@@ -463,7 +463,7 @@ export default function RemidiUjianPage() {
                           onClick={() =>
                             handlePrint(
                               [item],
-                              `Data Remidi Ujian: ${item.studentName} (${item.studentClass}) - ${item.subject}`
+                              `Data Remedial Ujian: ${item.studentName} (${item.studentClass}) - ${item.subject}`
                             )
                           }
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-[11px] transition-colors"

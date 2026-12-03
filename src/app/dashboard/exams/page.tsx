@@ -1089,7 +1089,7 @@ export default function ExamsPage() {
       <div className="flex-shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
           <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
-            <i className="fas fa-file-alt text-blue-600 text-base sm:text-lg" /> Manajemen Ujian
+            <i className="fas fa-file-alt text-blue-600 text-base sm:text-lg" /> Jadwal Ujian
           </h1>
           <div className="flex items-center gap-1.5 flex-wrap text-xs">
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold">

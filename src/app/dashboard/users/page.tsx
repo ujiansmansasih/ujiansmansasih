@@ -630,7 +630,7 @@ export default function UsersPage() {
       <div className="flex-shrink-0 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
         <div className="min-w-0 flex items-center gap-2 flex-wrap">
           <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
-            <i className="fas fa-users text-blue-500 text-base sm:text-lg" /> Manajemen User
+            <i className="fas fa-users text-blue-500 text-base sm:text-lg" /> Data Pengguna
           </h1>
           <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">{filtered.length}</span>
           <span className="hidden xl:inline text-xs text-slate-400">| Kelola akun Admin, Kepala Sekolah, Guru, dan Siswa</span>

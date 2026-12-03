@@ -822,7 +822,7 @@ export default function DashboardPage() {
           icon: 'fa-user-graduate',
           accentClass: 'text-brand bg-blue-50 border-blue-100',
           href: '/dashboard/hasil',
-          actionHint: 'Hasil Ujian',
+          actionHint: 'Koreksi & Jawaban',
         },
         {
           label: 'Jadwal Ujian',
@@ -845,7 +845,7 @@ export default function DashboardPage() {
       : 'Ringkasan Ujian Pengampu';
 
   const emptyStateCta = isAdmin
-    ? { href: '/dashboard/exams', label: 'Kelola Manajemen Ujian', icon: 'fa-calendar-plus' }
+    ? { href: '/dashboard/exams', label: 'Kelola Jadwal Ujian', icon: 'fa-calendar-plus' }
     : isKepalaSekolah
       ? { href: '/dashboard/monitor', label: 'Buka Monitor Ujian', icon: 'fa-satellite-dish' }
       : { href: '/dashboard/results', label: 'Lihat Rekap Nilai', icon: 'fa-chart-bar' };

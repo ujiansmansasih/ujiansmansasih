@@ -857,7 +857,7 @@ ${htmlParts.join('')}
         <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading flex items-center gap-2">
-              <i className="fas fa-clipboard-list text-blue-600 text-base sm:text-lg" /> Hasil Ujian
+              <i className="fas fa-clipboard-list text-blue-600 text-base sm:text-lg" /> Koreksi &amp; Jawaban
             </h1>
             <span className="hidden xl:inline text-xs text-slate-400">| Detail jawaban, penilaian esai &amp; analisis butir</span>
           </div>
