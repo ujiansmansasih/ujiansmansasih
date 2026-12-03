@@ -260,6 +260,7 @@ export default function DashboardPage() {
     scheduledClasses: 0,
     totalParticipants: 0,
   });
+  const [supervisiSummary, setSupervisiSummary] = useState<{ totalTeachers: number; supervisedCount: number } | null>(null);
   const [examList, setExamList] = useState<ExamSummary[]>([]);
   const [masterSubjects, setMasterSubjects] = useState<string[]>([]);
   const [subjectScoreStats, setSubjectScoreStats] = useState<SubjectScoreStat[]>([]);
@@ -303,13 +304,14 @@ export default function DashboardPage() {
 
     try {
       const isGuru = isGuruRole(s.role);
+      const isKepsek = isKepalaSekolahRole(s.role);
       const isAdminOrKepsek = isAdminOrKepsekRole(s.role);
       const guruAssignedSubjects = isGuru ? extractGuruAssignedSubjects(s.kelas || '') : [];
       const encodedUser = encodeURIComponent(s.userID);
       const encodedToken = encodeURIComponent(s.token);
       const authHeaders = createAuthHeaders(s);
 
-      const [examsRes, configRes, scoreStatsRes, userSummaryRes, guruOverviewRes] =
+      const [examsRes, configRes, scoreStatsRes, userSummaryRes, guruOverviewRes, supervisiRes] =
         await Promise.allSettled([
           fetch('/api/exams', { cache: 'no-store', headers: authHeaders }),
           isGuru ? Promise.resolve(null) : fetchAppConfigClient({ force: Boolean(opts?.manual) }),
@@ -328,9 +330,35 @@ export default function DashboardPage() {
                 cache: 'no-store',
               })
             : Promise.resolve(null),
+          isKepsek
+            ? fetch('/api/supervisi-ujian', {
+                cache: 'no-store',
+                headers: authHeaders,
+              })
+            : Promise.resolve(null),
         ]);
 
       if (!mountedRef.current) return;
+
+      if (isKepsek && supervisiRes.status === 'fulfilled' && supervisiRes.value && supervisiRes.value.ok) {
+        try {
+          const supData = (await supervisiRes.value.json()) as {
+            success?: boolean;
+            teachers?: Array<{ user_id: string }>;
+            records?: Array<{ teacher_user_id: string }>;
+          };
+          if (supData?.success && Array.isArray(supData.teachers)) {
+            const assessedSet = new Set(
+              (Array.isArray(supData.records) ? supData.records : []).map((r) => String(r.teacher_user_id || '').trim())
+            );
+            const totalTeachers = supData.teachers.length;
+            const supervisedCount = supData.teachers.filter((t) => assessedSet.has(String(t.user_id || '').trim())).length;
+            setSupervisiSummary({ totalTeachers, supervisedCount });
+          }
+        } catch {
+          // Abaikan error ringkasan supervisi non-kritis
+        }
+      }
 
       let hadAnyError = false;
       let hadAnySuccess = false;
@@ -477,6 +505,26 @@ export default function DashboardPage() {
       }
 
       if (!mountedRef.current) return;
+
+      if (isKepsek && supervisiRes.status === 'fulfilled' && supervisiRes.value && supervisiRes.value.ok) {
+        try {
+          const supData = (await supervisiRes.value.json()) as {
+            success?: boolean;
+            teachers?: Array<{ user_id: string }>;
+            records?: Array<{ teacher_user_id: string }>;
+          };
+          if (supData?.success && Array.isArray(supData.teachers)) {
+            const assessedSet = new Set(
+              (Array.isArray(supData.records) ? supData.records : []).map((r) => String(r.teacher_user_id || '').trim())
+            );
+            const totalTeachers = supData.teachers.length;
+            const supervisedCount = supData.teachers.filter((t) => assessedSet.has(String(t.user_id || '').trim())).length;
+            setSupervisiSummary({ totalTeachers, supervisedCount });
+          }
+        } catch {
+          // Abaikan error ringkasan supervisi non-kritis
+        }
+      }
 
       const nowMs = Date.now();
       const uniqueSubjects = new Set(examRows.map((item) => item.subject.toLowerCase()).filter(Boolean));
@@ -1045,6 +1093,47 @@ export default function DashboardPage() {
               );
             })}
       </section>
+
+      {isKepalaSekolah && (
+        <section
+          aria-label="Pintasan Pengawasan Kepala Sekolah"
+          className="bg-white rounded-xl border border-slate-200/90 shadow-sm px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 flex items-center justify-center flex-shrink-0">
+              <i className="fas fa-user-tie text-xs" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-800 truncate">Panel Pengawasan Kepala Sekolah</p>
+              <p className="text-[11px] text-slate-500 truncate">
+                {supervisiSummary
+                  ? `Progres Supervisi Guru: ${supervisiSummary.supervisedCount} dari ${supervisiSummary.totalTeachers} guru telah dinilai`
+                  : 'Pantau kesiapan soal, supervisi guru, dan analisis mutu hasil ujian.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+            <Link
+              href="/dashboard/bank-soal/progres-pengumpulan-soal"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+            >
+              <i className="fas fa-chart-line text-blue-600 text-[11px]" /> Progres Soal
+            </Link>
+            <Link
+              href="/dashboard/supervisi-ujian"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors"
+            >
+              <i className="fas fa-eye text-[11px]" /> Supervisi Soal
+            </Link>
+            <Link
+              href="/dashboard/analisis-ujian"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors"
+            >
+              <i className="fas fa-chart-pie text-[11px]" /> Analisis Ujian
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* Main Analytics Grid (12 Columns: 5 + 7) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">

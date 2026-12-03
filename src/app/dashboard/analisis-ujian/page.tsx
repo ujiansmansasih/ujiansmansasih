@@ -6,6 +6,7 @@ import { SessionUser } from '@/types';
 import { openPrintableReport, PrintReportColumn } from '@/lib/admin-report-print';
 import { extractConfigMap, pickNonEmptyString } from '@/lib/app-config-utils';
 import { createAuthHeaders, isAdminOrKepsekRole } from '@/lib/role-access';
+import { sortClassLabels } from '@/lib/class-utils';
 import type {
   AnalisisTab,
   DurationAnalysisItem,
@@ -67,6 +68,7 @@ export default function AnalisisUjianPage() {
   const [targetMaxInput, setTargetMaxInput] = useState('100');
   const [sortOrder, setSortOrder] = useState<SortOption>('desc');
   const [search, setSearch] = useState('');
+  const [showClassSummary, setShowClassSummary] = useState(false);
 
   const loadData = useCallback(
     async (s: SessionUser, jenisUjian: string, subject: string) => {
@@ -374,6 +376,78 @@ export default function AnalisisUjianPage() {
     ];
   }, [activeTab, filteredPelanggaran, filteredDurasi, filteredNilai]);
 
+  const classSummaries = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        kelas: string;
+        studentCount: number;
+        totalViolations: number;
+        durationSum: number;
+        durationCount: number;
+        scoreSum: number;
+        scoreCount: number;
+        tuntasCount: number;
+      }
+    >();
+    const ensure = (rawKelas: string) => {
+      const k = String(rawKelas || '').trim() || '-';
+      let entry = map.get(k);
+      if (!entry) {
+        entry = {
+          kelas: k,
+          studentCount: 0,
+          totalViolations: 0,
+          durationSum: 0,
+          durationCount: 0,
+          scoreSum: 0,
+          scoreCount: 0,
+          tuntasCount: 0,
+        };
+        map.set(k, entry);
+      }
+      return entry;
+    };
+
+    for (const p of data?.pelanggaran || []) {
+      if (filterClass && p.kelas !== filterClass) continue;
+      const entry = ensure(p.kelas);
+      entry.studentCount += 1;
+      entry.totalViolations += Number(p.totalPelanggaran || 0);
+    }
+    for (const d of data?.durasi || []) {
+      if (filterClass && d.kelas !== filterClass) continue;
+      if (d.avgDurationMinutes !== null) {
+        const entry = ensure(d.kelas);
+        entry.durationSum += d.avgDurationMinutes;
+        entry.durationCount += 1;
+      }
+    }
+    for (const n of nilaiScalingResult.items) {
+      if (filterClass && n.kelas !== filterClass) continue;
+      if (n.avgScore !== null) {
+        const entry = ensure(n.kelas);
+        entry.scoreSum += n.avgScore;
+        entry.scoreCount += 1;
+        if (n.avgScore >= 75) entry.tuntasCount += 1;
+      }
+    }
+
+    const sortedKeys = sortClassLabels(Array.from(map.keys()));
+    return sortedKeys.map((k) => {
+      const e = map.get(k)!;
+      const avgScore = e.scoreCount > 0 ? (e.scoreSum / e.scoreCount).toFixed(2) : '-';
+      const tuntasPct = e.scoreCount > 0 ? Math.round((e.tuntasCount / e.scoreCount) * 100) : null;
+      const avgDuration = e.durationCount > 0 ? e.durationSum / e.durationCount : null;
+      return {
+        ...e,
+        avgScore,
+        tuntasPct,
+        avgDuration,
+      };
+    });
+  }, [data?.pelanggaran, data?.durasi, nilaiScalingResult.items, filterClass]);
+
   const currentCount =
     activeTab === 'pelanggaran'
       ? filteredPelanggaran.length
@@ -662,6 +736,19 @@ export default function AnalisisUjianPage() {
               <i className={`fas fa-sync-alt text-xs ${loading ? 'fa-spin' : ''}`} /> Muat Ulang
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setShowClassSummary((v) => !v)}
+            disabled={loading || classSummaries.length === 0}
+            className={`inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-semibold transition-all shadow-2xs disabled:opacity-50 ${
+              showClassSummary
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+            title="Tampilkan ringkasan performa dan pelanggaran per kelas"
+          >
+            <i className="fas fa-school text-xs" /> Ringkasan Per Kelas ({classSummaries.length})
+          </button>
           <button
             onClick={() => void handleDownloadExcel()}
             disabled={loading || exporting || currentCount === 0}
@@ -1056,6 +1143,53 @@ export default function AnalisisUjianPage() {
         <div className="flex-shrink-0 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
           <i className="fas fa-circle-exclamation mr-1.5" />
           {error}
+        </div>
+      )}
+
+      {/* Ringkasan Per Kelas (Toggleable) */}
+      {showClassSummary && classSummaries.length > 0 && (
+        <div className="flex-shrink-0 bg-white rounded-xl border border-indigo-200/90 shadow-2xs overflow-hidden">
+          <div className="px-3 py-2 bg-indigo-50/70 border-b border-indigo-100 flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
+              <i className="fas fa-school text-indigo-600" />
+              Ringkasan Mutu &amp; Pelanggaran Per Kelas ({scoreMode === 'raw' ? 'Nilai Murni' : 'Katrol Aktif'})
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowClassSummary(false)}
+              className="text-[11px] font-semibold text-indigo-700 hover:underline"
+            >
+              Sembunyikan
+            </button>
+          </div>
+          <div className="max-h-48 overflow-auto">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead className="bg-slate-100 text-slate-700 sticky top-0 z-10 text-[11px]">
+                <tr>
+                  <th className="px-3 py-1.5 font-bold">Kelas</th>
+                  <th className="px-3 py-1.5 font-bold text-center">Siswa</th>
+                  <th className="px-3 py-1.5 font-bold text-center">Rerata Nilai</th>
+                  <th className="px-3 py-1.5 font-bold text-center">Tuntas (&ge; 75)</th>
+                  <th className="px-3 py-1.5 font-bold text-center">Total Pelanggaran</th>
+                  <th className="px-3 py-1.5 font-bold text-center">Rerata Durasi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {classSummaries.map((cs) => (
+                  <tr key={cs.kelas} className="hover:bg-slate-50">
+                    <td className="px-3 py-1.5 font-bold text-slate-800">{cs.kelas}</td>
+                    <td className="px-3 py-1.5 text-center text-slate-600">{cs.studentCount}</td>
+                    <td className="px-3 py-1.5 text-center font-bold text-indigo-700">{cs.avgScore}</td>
+                    <td className="px-3 py-1.5 text-center text-slate-700">
+                      {cs.tuntasPct !== null ? `${cs.tuntasCount}/${cs.scoreCount} (${cs.tuntasPct}%)` : '-'}
+                    </td>
+                    <td className="px-3 py-1.5 text-center font-semibold text-rose-600">{cs.totalViolations}</td>
+                    <td className="px-3 py-1.5 text-center text-slate-600">{formatDurationMinutes(cs.avgDuration)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

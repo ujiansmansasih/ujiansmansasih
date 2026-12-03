@@ -155,7 +155,11 @@ export default function ResultsPage() {
 
   async function deleteResult(responseId: string, studentName: string) {
     if (!session || !isAdmin) return;
-    if (!confirm(`Hapus data ujian milik "${studentName}"?\n\nSiswa akan bisa mengerjakan ujian ini kembali dari awal.`)) return;
+    const isKepsek = session.role === 'Kepala Sekolah';
+    const confirmMsg = isKepsek
+      ? `[Mode Pengawasan Kepala Sekolah]\nHapus data ujian milik "${studentName}"?\n\nSiswa akan bisa mengerjakan ujian ini kembali dari awal. Lanjutkan hanya jika memang diperlukan.`
+      : `Hapus data ujian milik "${studentName}"?\n\nSiswa akan bisa mengerjakan ujian ini kembali dari awal.`;
+    if (!confirm(confirmMsg)) return;
 
     setDeleting(responseId);
     try {

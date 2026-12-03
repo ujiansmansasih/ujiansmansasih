@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { SessionUser } from '@/types';
 import { extractJenjangKelas, parseClassCsv } from '@/lib/class-utils';
-import { isSuperAdminAccount } from '@/lib/role-access';
+import { createAuthHeaders, isSuperAdminAccount } from '@/lib/role-access';
+import { openPrintableReport } from '@/lib/admin-report-print';
 import {
   extractConfigMap,
   getJenisUjianShortLabel,
@@ -24,6 +26,8 @@ type SupervisiTeacher = {
   nip: string;
   mapel: string;
   kelas: string;
+  kisi_count?: number;
+  bank_count?: number;
 };
 
 type SupervisiRecord = {
@@ -91,6 +95,15 @@ function formatSupervisiMoment(place: string, dateOnly: string): string {
   return 'Belum diisi';
 }
 
+function scorePredicate(total: number, max: number): string {
+  if (max <= 0) return '-';
+  const pct = (total / max) * 100;
+  if (pct >= 90) return 'Amat Baik';
+  if (pct >= 76) return 'Baik';
+  if (pct >= 61) return 'Cukup';
+  return 'Kurang';
+}
+
 function mapRecordsByTeacher(records: SupervisiRecord[]) {
   return records.reduce((acc, record) => {
     acc[record.teacher_user_id] = {
@@ -123,6 +136,8 @@ export default function SupervisiUjianPage() {
   const [followUpText, setFollowUpText] = useState('');
   const [examShortLabel, setExamShortLabel] = useState('');
   const [schoolName, setSchoolName] = useState('SMA NEGERI 1 SUMBERASIH');
+  const [showRecapModal, setShowRecapModal] = useState(false);
+  const [exportingRecap, setExportingRecap] = useState(false);
 
   const isKepalaSekolah =
     session?.role === 'Kepala Sekolah' || isSuperAdminAccount(session?.role, session?.userID);
@@ -198,6 +213,130 @@ export default function SupervisiUjianPage() {
     () => componentScores.reduce((sum, component) => sum + component.max, 0),
     [componentScores]
   );
+  const recapRows = useMemo(() => {
+    const maxDefault = SUPERVISI_COMPONENTS.reduce((sum, c) => sum + c.items.length * 4, 0);
+    return teachers.map((t) => {
+      const rec = recordsByTeacher[t.user_id];
+      const total = rec ? Number(rec.total_score || 0) : 0;
+      const max = rec ? Number(rec.max_score || maxDefault) : maxDefault;
+      const pct = max > 0 && rec ? Math.round((total / max) * 100) : null;
+      return {
+        user_id: t.user_id,
+        nama: t.nama,
+        nip: t.nip || '-',
+        mapel: t.mapel || '-',
+        kelas: t.kelas || '-',
+        kisiCount: Number(t.kisi_count || 0),
+        bankCount: Number(t.bank_count || 0),
+        assessed: Boolean(rec),
+        totalScore: rec ? total : null,
+        maxScore: max,
+        predikat: rec ? scorePredicate(total, max) : 'Belum Dinilai',
+        pct,
+        tanggal: rec?.supervisi_date ? formatDateOnly(`${rec.supervisi_date}T00:00:00`) : '-',
+      };
+    });
+  }, [teachers, recordsByTeacher]);
+
+  const recapSummary = useMemo(() => {
+    const assessed = recapRows.filter((r) => r.assessed);
+    const avgScore =
+      assessed.length > 0
+        ? (assessed.reduce((s, r) => s + Number(r.totalScore || 0), 0) / assessed.length).toFixed(1)
+        : '-';
+    return {
+      total: recapRows.length,
+      assessed: assessed.length,
+      pending: Math.max(0, recapRows.length - assessed.length),
+      avgScore,
+    };
+  }, [recapRows]);
+
+  function printRecapAllTeachers() {
+    const ok = openPrintableReport<(typeof recapRows)[number]>({
+      title: 'REKAPITULASI SUPERVISI SOAL GURU',
+      subtitle: `UJIAN ${examShortLabel || 'SEKOLAH'} - ${schoolName.toUpperCase()}`,
+      schoolName: schoolName.toUpperCase(),
+      jenisUjian: examShortLabel || 'UJIAN',
+      filtersSummary: [{ label: 'Cakupan', value: 'Seluruh Guru Pengampu' }],
+      statsSummary: [
+        { label: 'Total Guru', value: recapSummary.total },
+        { label: 'Sudah Dinilai', value: recapSummary.assessed },
+        { label: 'Belum Dinilai', value: recapSummary.pending },
+        { label: 'Rata-Rata Skor', value: recapSummary.avgScore },
+      ],
+      columns: [
+        { header: 'No', align: 'center', width: '28px', render: (_, idx) => String(idx + 1) },
+        { header: 'Nama Guru', render: (r) => r.nama },
+        { header: 'NIP', width: '110px', render: (r) => r.nip },
+        { header: 'Mata Pelajaran', render: (r) => r.mapel },
+        { header: 'Kelas', render: (r) => r.kelas },
+        { header: 'Kisi/Bank', align: 'center', width: '68px', render: (r) => `${r.kisiCount}/${r.bankCount}` },
+        { header: 'Skor', align: 'center', width: '60px', render: (r) => (r.totalScore !== null ? `${r.totalScore}/${r.maxScore}` : '-') },
+        { header: 'Predikat', align: 'center', width: '85px', render: (r) => r.predikat },
+        { header: 'Tanggal', width: '95px', render: (r) => r.tanggal },
+      ],
+      rows: recapRows,
+      footerNote: 'Dicetak dari menu Supervisi Soal.',
+    });
+    if (!ok) alert('Popup diblokir browser. Izinkan popup untuk mencetak atau menyimpan PDF.');
+  }
+
+  async function downloadRecapExcel() {
+    if (!session || recapRows.length === 0) return;
+    setExportingRecap(true);
+    try {
+      const res = await fetch('/api/analisis-ujian/export-excel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          sheetName: 'Rekap Supervisi',
+          fileName: `rekap_supervisi_soal_${String(examShortLabel || 'ujian').toLowerCase().replace(/\s+/g, '_')}.xlsx`,
+          title: 'REKAPITULASI SUPERVISI SOAL GURU',
+          subtitle: `UJIAN ${examShortLabel || 'SEKOLAH'} - ${schoolName.toUpperCase()}`,
+          schoolName: schoolName.toUpperCase(),
+          filtersSummary: [
+            { label: 'Total Guru', value: String(recapSummary.total) },
+            { label: 'Sudah Dinilai', value: String(recapSummary.assessed) },
+          ],
+          headers: ['No', 'Nama Guru', 'NIP', 'Mata Pelajaran', 'Kelas', 'Kisi-Kisi', 'Bank Soal', 'Skor', 'Skor Maks', 'Predikat', 'Tanggal'],
+          rows: recapRows.map((r, idx) => [
+            idx + 1,
+            r.nama,
+            r.nip,
+            r.mapel,
+            r.kelas,
+            r.kisiCount,
+            r.bankCount,
+            r.totalScore ?? '-',
+            r.maxScore,
+            r.predikat,
+            r.tanggal,
+          ]),
+        }),
+      });
+      if (!res.ok) {
+        alert('Gagal mengunduh rekap Excel supervisi.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rekap_supervisi_soal_${String(examShortLabel || 'ujian').toLowerCase().replace(/\s+/g, '_')}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      alert('Terjadi kesalahan saat mengunduh rekap Excel.');
+    } finally {
+      setExportingRecap(false);
+    }
+  }
+
   const assessorDisplayName = selectedRecord?.assessor_name || (isKepalaSekolah ? session?.username || '' : '');
   const activeSupervisiPlace = canEdit ? supervisiPlace : selectedRecord?.supervisi_place || '';
   const activeSupervisiDate = canEdit ? supervisiDate : selectedRecord?.supervisi_date || '';
@@ -264,12 +403,8 @@ export default function SupervisiUjianPage() {
     setLoading(true);
     setErrorMessage('');
     try {
-      const params = new URLSearchParams({
-        userID: currentSession.userID,
-        token: currentSession.token,
-      });
       const [res, cfgRes] = await Promise.all([
-        fetch(`/api/supervisi-ujian?${params.toString()}`),
+        fetch('/api/supervisi-ujian', { headers: createAuthHeaders(currentSession) }),
         fetch('/api/config', { cache: 'no-store' }),
       ]);
       if (cfgRes.ok) {
@@ -465,17 +600,30 @@ export default function SupervisiUjianPage() {
       <div className="dash-card p-2.5 sm:p-3.5 space-y-2.5 flex-shrink-0">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
-            <p className="text-[10px] tracking-[0.18em] font-bold text-slate-400 uppercase">Supervisi Administrasi &amp; Kualitas Soal</p>
-            <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">
+            <p className="text-[10px] tracking-[0.18em] font-bold text-slate-400 uppercase">
               {`UJIAN ${examShortLabel || 'SEKOLAH'} ${schoolName.toUpperCase()}`}
+            </p>
+            <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">
+              Supervisi Soal
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               {isKepalaSekolah
-                ? 'Ceklis instrumen supervisi dan beri skor skala 1-4 per indikator.'
+                ? 'Ceklis instrumen supervisi administrasi & kualitas soal (skala 1–4 per indikator).'
                 : 'Hasil supervisi administrasi dan kualitas soal dari Kepala Sekolah.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+            {isKepalaSekolah && (
+              <button
+                type="button"
+                onClick={() => setShowRecapModal(true)}
+                disabled={loading || teachers.length === 0}
+                className="h-8 px-3 rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold disabled:opacity-50"
+                title="Lihat rekap hasil supervisi seluruh guru"
+              >
+                <i className="fas fa-table-list mr-1" /> Rekap Semua Guru ({recapSummary.assessed}/{recapSummary.total})
+              </button>
+            )}
             <button
               onClick={() => session && loadData(session)}
               disabled={loading}
@@ -567,6 +715,28 @@ export default function SupervisiUjianPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
               <h2 className="text-xs font-bold text-slate-700 font-heading uppercase tracking-wider">Data Identitas</h2>
               <p className="text-[11px] text-slate-500">Terakhir diperbarui: {formatDateTime(selectedRecord?.updated_at || '')}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-3 text-slate-600">
+                <span className="font-semibold text-slate-700">Kesiapan Perangkat Guru:</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200">
+                  <i className="fas fa-list-check text-blue-600 text-[10px]" />
+                  Kisi-Kisi: <strong className="text-slate-800">{selectedTeacher?.kisi_count ?? 0}</strong> butir
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200">
+                  <i className="fas fa-database text-purple-600 text-[10px]" />
+                  Bank Soal: <strong className="text-slate-800">{selectedTeacher?.bank_count ?? 0}</strong> butir
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link href="/dashboard/kisi-kisi" className="text-[11px] font-semibold text-blue-700 hover:underline">
+                  Buka Administrasi Soal
+                </Link>
+                <span className="text-slate-300">|</span>
+                <Link href="/dashboard/bank-soal" className="text-[11px] font-semibold text-purple-700 hover:underline">
+                  Buka Bank Soal
+                </Link>
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5 text-xs">
               <div className="flex items-baseline gap-1.5 min-w-0">
@@ -771,6 +941,105 @@ export default function SupervisiUjianPage() {
                   placeholder="Silahkan masukkan tindak lanjutnya"
                 />
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showRecapModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+          <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[2px]" onClick={() => setShowRecapModal(false)} />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[88dvh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/80">
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-slate-800 font-heading">
+                  Rekapitulasi Supervisi Soal Semua Guru
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Sudah dinilai: <strong>{recapSummary.assessed}</strong> / {recapSummary.total} guru • Rata-rata skor:{' '}
+                  <strong>{recapSummary.avgScore}</strong>
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => void downloadRecapExcel()}
+                  disabled={exportingRecap || recapRows.length === 0}
+                  className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  <i className={`fas ${exportingRecap ? 'fa-spinner fa-spin' : 'fa-file-excel'} mr-1`} /> Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={printRecapAllTeachers}
+                  disabled={recapRows.length === 0}
+                  className="h-8 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  <i className="fas fa-print mr-1" /> Print / PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRecapModal(false)}
+                  className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-slate-800 text-white sticky top-0 z-10 text-[11px] uppercase">
+                  <tr>
+                    <th className="px-3 py-2 text-center w-10">No</th>
+                    <th className="px-3 py-2">Nama Guru</th>
+                    <th className="px-3 py-2">Mata Pelajaran</th>
+                    <th className="px-3 py-2">Kelas</th>
+                    <th className="px-3 py-2 text-center">Kisi / Bank</th>
+                    <th className="px-3 py-2 text-center">Skor</th>
+                    <th className="px-3 py-2 text-center">Predikat</th>
+                    <th className="px-3 py-2 text-center">Tanggal</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {recapRows.map((row, idx) => (
+                    <tr
+                      key={row.user_id}
+                      onClick={() => {
+                        setSelectedTeacherId(row.user_id);
+                        setShowRecapModal(false);
+                      }}
+                      className="hover:bg-blue-50/60 cursor-pointer transition-colors"
+                      title="Klik untuk membuka instrumen supervisi guru ini"
+                    >
+                      <td className="px-3 py-2 text-center text-slate-500">{idx + 1}</td>
+                      <td className="px-3 py-2">
+                        <div className="font-semibold text-slate-800">{row.nama}</div>
+                        <div className="text-[10px] font-mono text-slate-400">{row.nip}</div>
+                      </td>
+                      <td className="px-3 py-2 text-slate-700">{row.mapel}</td>
+                      <td className="px-3 py-2 text-slate-600">{row.kelas}</td>
+                      <td className="px-3 py-2 text-center font-mono text-slate-600">
+                        {row.kisiCount} / {row.bankCount}
+                      </td>
+                      <td className="px-3 py-2 text-center font-bold text-slate-800">
+                        {row.totalScore !== null ? `${row.totalScore}/${row.maxScore}` : '-'}
+                      </td>
+                      <td className="px-3 py-2 text-center">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            row.assessed
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-slate-100 text-slate-500 border border-slate-200'
+                          }`}
+                        >
+                          {row.predikat}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-center text-slate-500">{row.tanggal}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

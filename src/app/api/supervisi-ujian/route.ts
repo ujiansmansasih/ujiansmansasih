@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifySessionUser } from '@/lib/auth-session';
+import { extractRequestCredentials, verifySessionUser } from '@/lib/auth-session';
 import { supabaseAdmin } from '@/lib/supabase';
 import { isSuperAdminAccount } from '@/lib/role-access';
 import {
@@ -15,6 +15,8 @@ type SupervisiTeacher = {
   nip: string;
   mapel: string;
   kelas: string;
+  kisi_count: number;
+  bank_count: number;
 };
 
 type SupervisiTeacherRow = {
@@ -84,7 +86,11 @@ function uniqueSorted(values: string[]): string[] {
   );
 }
 
-function buildTeacherList(teacherRows: SupervisiTeacherRow[], kisiRows: KisiInfoRow[]): SupervisiTeacher[] {
+function buildTeacherList(
+  teacherRows: SupervisiTeacherRow[],
+  kisiRows: KisiInfoRow[],
+  bankCountByTeacher: Map<string, number>
+): SupervisiTeacher[] {
   return teacherRows.map((row) => {
     const teacherId = normalizeText(row.user_id);
     const assignmentPairs = parseGuruAssignment(row.kelas);
@@ -105,6 +111,8 @@ function buildTeacherList(teacherRows: SupervisiTeacherRow[], kisiRows: KisiInfo
       nip: normalizeText(row.nip),
       mapel: mapelList.join(', ') || '-',
       kelas: kelasList.join(', ') || '-',
+      kisi_count: fromKisi.length,
+      bank_count: bankCountByTeacher.get(teacherId) || 0,
     };
   });
 }
@@ -147,9 +155,7 @@ function mapRecord(row: SupervisiRow) {
 }
 
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const userID = normalizeText(searchParams.get('userID'));
-  const token = normalizeText(searchParams.get('token'));
+  const { userID, token } = extractRequestCredentials(request);
 
   const sessionUser = await verifyNonSiswa(userID, token);
   if (!sessionUser) {
@@ -181,19 +187,31 @@ export async function GET(request: NextRequest) {
   const teacherIds = teacherRowsNormalized.map((row) => row.user_id).filter(Boolean);
 
   let kisiRows: KisiInfoRow[] = [];
+  const bankCountByTeacher = new Map<string, number>();
   if (teacherIds.length > 0) {
-    const { data: rawKisiRows, error: kisiError } = await supabaseAdmin
-      .from('kisi_kisi')
-      .select('created_by, subject, kelas')
-      .in('created_by', teacherIds);
-    if (kisiError) {
-      return NextResponse.json({ success: false, message: `Gagal memuat data administrasi soal: ${kisiError.message}` }, { status: 500 });
+    const [kisiRes, bankRes] = await Promise.all([
+      supabaseAdmin
+        .from('kisi_kisi')
+        .select('created_by, subject, kelas')
+        .in('created_by', teacherIds),
+      supabaseAdmin
+        .from('question_bank')
+        .select('created_by')
+        .in('created_by', teacherIds),
+    ]);
+    if (kisiRes.error) {
+      return NextResponse.json({ success: false, message: `Gagal memuat data administrasi soal: ${kisiRes.error.message}` }, { status: 500 });
     }
-    kisiRows = ((rawKisiRows || []) as KisiInfoRow[]).map((row) => ({
+    kisiRows = ((kisiRes.data || []) as KisiInfoRow[]).map((row) => ({
       created_by: normalizeText(row.created_by),
       subject: normalizeText(row.subject),
       kelas: normalizeText(row.kelas),
     }));
+    for (const row of bankRes.data || []) {
+      const creator = normalizeText((row as { created_by?: string }).created_by);
+      if (!creator) continue;
+      bankCountByTeacher.set(creator, (bankCountByTeacher.get(creator) || 0) + 1);
+    }
   }
 
   let recordQuery = supabaseAdmin
@@ -208,7 +226,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, message: `Gagal memuat data supervisi: ${recordError.message}` }, { status: 500 });
   }
 
-  const teachers = buildTeacherList(teacherRowsNormalized, kisiRows);
+  const teachers = buildTeacherList(teacherRowsNormalized, kisiRows, bankCountByTeacher);
   const records = ((rawRecords || []) as SupervisiRow[]).map(mapRecord);
 
   return NextResponse.json({

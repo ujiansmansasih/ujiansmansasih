@@ -1164,7 +1164,12 @@ export default function BankSoalPage() {
   }
 
   async function deleteQ(bankId: string) {
-    if (!session || !confirm('Hapus butir soal ini secara permanen? Tindakan ini tidak dapat dibatalkan.')) return;
+    if (!session) return;
+    const isKepsek = session.role === 'Kepala Sekolah';
+    const msg = isKepsek
+      ? '[Mode Pengawasan Kepala Sekolah]\nHapus butir soal ini secara permanen? Tindakan ini tidak dapat dibatalkan.'
+      : 'Hapus butir soal ini secara permanen? Tindakan ini tidak dapat dibatalkan.';
+    if (!confirm(msg)) return;
     try {
       const res = await fetch('/api/question-bank', {
         method: 'DELETE',
@@ -1195,7 +1200,11 @@ export default function BankSoalPage() {
   async function deleteSelectedQuestions() {
     if (!session || selectedIds.size === 0 || deletingSelected) return;
     const targetIds = Array.from(selectedIds);
-    if (!confirm(`Hapus ${targetIds.length} butir soal yang dipilih secara permanen? Tindakan ini tidak dapat dibatalkan.`)) {
+    const isKepsek = session.role === 'Kepala Sekolah';
+    const bulkMsg = isKepsek
+      ? `[Mode Pengawasan Kepala Sekolah]\nHapus ${targetIds.length} butir soal yang dipilih secara permanen? Tindakan ini tidak dapat dibatalkan.`
+      : `Hapus ${targetIds.length} butir soal yang dipilih secara permanen? Tindakan ini tidak dapat dibatalkan.`;
+    if (!confirm(bulkMsg)) {
       return;
     }
     setDeletingSelected(true);

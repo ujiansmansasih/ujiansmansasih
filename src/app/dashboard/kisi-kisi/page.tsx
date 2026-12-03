@@ -768,13 +768,13 @@ export default function KisiKisiPage() {
     <div className="h-full flex flex-col min-h-0 space-y-2.5 fade-in pb-1">
       <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">Kisi-Kisi Soal</h1>
+          <h1 className="text-lg sm:text-xl font-bold text-slate-800 font-heading leading-tight">Administrasi Soal</h1>
           <p className="text-slate-500 text-xs mt-0.5">
             {isKepalaSekolah
-              ? 'Hasil input Kisi-Kisi Soal Guru untuk supervisi Kepala Sekolah.'
+              ? 'Tinjauan Kisi-Kisi & Administrasi Soal hasil input Guru untuk supervisi Kepala Sekolah.'
               : isGuru
-                ? 'Tarik soal otomatis dari Bank Soal sesuai mapel dan kelas assignment.'
-                : 'Kelola Kisi-Kisi Soal berdasarkan mapel dan kelas.'}
+                ? 'Tarik soal otomatis ke Kisi-Kisi dari Bank Soal sesuai mapel dan kelas assignment.'
+                : 'Kelola Administrasi & Kisi-Kisi Soal berdasarkan mapel dan kelas.'}
           </p>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
