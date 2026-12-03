@@ -71,9 +71,9 @@ const menuGuru: SidebarMenuItem[] = [
 const menuKepalaSekolah: SidebarMenuItem[] = [
   { href: '/dashboard', icon: 'fa-tachometer-alt', label: 'Dashboard', section: 'Utama' },
   { href: '/dashboard/bank-soal', icon: 'fa-database', label: 'Bank Soal', section: 'Materi & Supervisi' },
-  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal', section: 'Materi & Supervisi' },
   { href: '/dashboard/kisi-kisi', icon: 'fa-list-check', label: 'Administrasi Soal', section: 'Materi & Supervisi' },
   { href: '/dashboard/bank-soal/progres-pengumpulan-soal', icon: 'fa-chart-line', label: 'Progres Soal', section: 'Materi & Supervisi' },
+  { href: '/dashboard/supervisi-ujian', icon: 'fa-eye', label: 'Supervisi Soal', section: 'Materi & Supervisi' },
   { href: '/dashboard/monitor', icon: 'fa-satellite-dish', label: 'Monitor Ujian', section: 'Pemantauan' },
   { href: '/dashboard/pengguna-online', icon: 'fa-wifi', label: 'Pengguna Online', section: 'Pemantauan' },
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Koreksi & Jawaban', section: 'Evaluasi' },
