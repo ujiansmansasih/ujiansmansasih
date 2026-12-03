@@ -11,6 +11,7 @@ import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
@@ -41,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var errorText: TextView
     private lateinit var lockOverlay: LinearLayout
     private lateinit var prefs: SharedPreferences
+    private var latestVisitedUrl: String = ""
 
     private val allowedHost: String by lazy {
         normalizeHost(Uri.parse(ExamConfig.EXAM_URL).host)
@@ -51,7 +53,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isExamPageActive(): Boolean {
-        val currentUrl = webView.url ?: return false
+        val currentUrl = webView.url ?: latestVisitedUrl
+        if (currentUrl.isBlank()) return false
         val path = Uri.parse(currentUrl).path.orEmpty().lowercase()
         return path == "/exam" || path == "/exam/"
     }
@@ -138,18 +141,32 @@ class MainActivity : AppCompatActivity() {
      */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (isExamPageActive()) {
-            prefs.edit().putBoolean(KEY_LOCKED_BY_LEAVE, true).apply()
-            playWarningBeep()
-            try {
-                webView.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('simutu-native-leave'));",
-                    null
-                )
-            } catch (_: Exception) {
-            }
-            showProctorLockOverlay()
+        handleExamExitAttempt()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val screenOn = pm?.isInteractive ?: true
+        if (screenOn && !isChangingConfigurations && !isFinishing) {
+            handleExamExitAttempt()
         }
+    }
+
+    private fun handleExamExitAttempt() {
+        if (!isExamPageActive()) return
+        if (prefs.getBoolean(KEY_LOCKED_BY_LEAVE, false)) return
+
+        prefs.edit().putBoolean(KEY_LOCKED_BY_LEAVE, true).apply()
+        playWarningBeep()
+        try {
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('simutu-native-leave'));",
+                null
+            )
+        } catch (_: Exception) {
+        }
+        showProctorLockOverlay()
     }
 
     private fun playWarningBeep() {
@@ -222,6 +239,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                if (!url.isNullOrBlank()) {
+                    latestVisitedUrl = url
+                }
                 if (ExamConfig.ENABLE_SCREEN_PINNING && isExamPageActive() && !isLockTaskActive()) {
                     tryStartLockTask()
                 }
@@ -229,6 +249,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                if (!url.isNullOrBlank()) {
+                    latestVisitedUrl = url
+                }
                 errorContainer.visibility = View.GONE
                 webView.visibility = View.VISIBLE
                 if (ExamConfig.ENABLE_SCREEN_PINNING && isExamPageActive() && !isLockTaskActive()) {
