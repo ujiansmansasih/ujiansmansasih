@@ -12,6 +12,7 @@ import {
 } from '@/lib/app-config-utils';
 import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 import { isStaffDashboardRole } from '@/lib/role-access';
+import { POST_LOGIN_KEPSEK_MSG_KEY } from '@/lib/kepsek-message';
 
 interface AppConfig {
   app_name: string;
@@ -399,6 +400,15 @@ export default function LoginPage() {
           }
         : data;
       sessionStorage.setItem('ujianSession', JSON.stringify(normalizedSessionData));
+      try {
+        if (Array.isArray(data.kepsekMessages) && data.kepsekMessages.length > 0) {
+          sessionStorage.setItem(POST_LOGIN_KEPSEK_MSG_KEY, JSON.stringify(data.kepsekMessages));
+        } else {
+          sessionStorage.removeItem(POST_LOGIN_KEPSEK_MSG_KEY);
+        }
+      } catch {
+        // Abaikan error sessionStorage
+      }
       if (data.role === 'Siswa') {
         if (data.viewResultsOnly) {
           router.replace('/exam/result');

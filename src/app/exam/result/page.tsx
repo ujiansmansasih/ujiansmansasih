@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SessionUser } from '@/types';
 import { getPredikat } from '@/lib/scoring';
+import KepsekPostLoginBanner from '@/components/kepsek-post-login-banner';
 
 export default function ResultPage() {
   const router = useRouter();
@@ -59,6 +60,7 @@ export default function ResultPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-100 p-4 relative overflow-hidden font-sans">
+      <KepsekPostLoginBanner mode="exam" session={session} />
       {/* Background Decorative Gradients & Grid */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-full bg-blue-600/15 blur-[120px]" />

@@ -20,6 +20,7 @@ import {
   isKepalaSekolahRole,
   isSuperAdminAccount,
 } from '@/lib/role-access';
+import KepsekPostLoginBanner from '@/components/kepsek-post-login-banner';
 
 interface SidebarBrandConfig {
   appTitle: string;
@@ -56,6 +57,7 @@ const menuAdmin: SidebarMenuItem[] = [
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai', section: 'Evaluasi & Tindak Lanjut' },
   { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian', section: 'Evaluasi & Tindak Lanjut' },
   { href: '/dashboard/remidi-ujian', icon: 'fa-redo-alt', label: 'Remedial Ujian', section: 'Evaluasi & Tindak Lanjut' },
+  { href: '/dashboard/pesan-ujian', icon: 'fa-bullhorn', label: 'Pesan Ujian', section: 'Sistem' },
   { href: '/dashboard/config', icon: 'fa-cog', label: 'Pengaturan', section: 'Sistem' },
 ];
 
@@ -79,6 +81,7 @@ const menuKepalaSekolah: SidebarMenuItem[] = [
   { href: '/dashboard/hasil', icon: 'fa-clipboard-list', label: 'Koreksi & Jawaban', section: 'Evaluasi' },
   { href: '/dashboard/results', icon: 'fa-chart-bar', label: 'Rekap Nilai', section: 'Evaluasi' },
   { href: '/dashboard/analisis-ujian', icon: 'fa-chart-pie', label: 'Analisis Ujian', section: 'Evaluasi' },
+  { href: '/dashboard/pesan-ujian', icon: 'fa-bullhorn', label: 'Pesan Ujian', section: 'Komunikasi' },
 ];
 interface SidebarMenuItem {
   href: string;
@@ -405,7 +408,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const menu =
     isAdminOrSuper
-      ? (isSuperAdmin ? menuAdmin : menuAdmin.filter(m => m.href !== '/dashboard/config'))
+      ? (isSuperAdmin
+        ? menuAdmin
+        : menuAdmin.filter(
+            (m) => m.href !== '/dashboard/config' && m.href !== '/dashboard/pesan-ujian'
+          ))
       : isKepalaSekolahRole(session?.role)
         ? menuKepalaSekolah
         : menuGuru;
@@ -419,6 +426,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex h-screen bg-transparent overflow-hidden">
+      <KepsekPostLoginBanner mode="dashboard" session={session} />
       {/* Desktop sidebar */}
       <aside
         className={`relative sidebar-bg hidden lg:flex flex-col flex-shrink-0 overflow-hidden transition-all duration-300 ${collapsed ? 'w-[72px] sidebar-collapsed' : 'w-56'}`}

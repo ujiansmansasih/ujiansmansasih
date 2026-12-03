@@ -3,7 +3,7 @@ import sharp from 'sharp';
 export const MAX_UPLOAD_SIZE_MB = 25;
 
 type OutputFormat = 'webp' | 'png';
-export type OptimizeProfile = 'question' | 'logo' | 'background' | 'favicon';
+export type OptimizeProfile = 'question' | 'logo' | 'background' | 'favicon' | 'avatar';
 
 type OptimizePreset = {
   maxHeight: number;
@@ -41,6 +41,13 @@ const PRESETS: Record<OptimizeProfile, OptimizePreset> = {
     widthSteps: [256, 192, 160, 128, 96],
     qualitySteps: [92, 84, 76],
     format: 'png',
+  },
+  avatar: {
+    maxHeight: 400,
+    targetKB: 48,
+    widthSteps: [400, 320, 256, 200],
+    qualitySteps: [86, 80, 74, 68, 60],
+    format: 'webp',
   },
 };
 

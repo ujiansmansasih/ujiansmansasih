@@ -70,6 +70,7 @@ describe('role-access untuk Super Admin & Kepala Sekolah', () => {
       '/dashboard/remidi-ujian',
       '/dashboard/supervisi-ujian',
       '/dashboard/kisi-kisi',
+      '/dashboard/pesan-ujian',
       '/dashboard/config',
     ];
     for (const route of routes) {
@@ -90,6 +91,7 @@ describe('role-access untuk Super Admin & Kepala Sekolah', () => {
       '/dashboard/hasil',
       '/dashboard/results',
       '/dashboard/analisis-ujian',
+      '/dashboard/pesan-ujian',
     ];
     for (const route of allowedKepsekRoutes) {
       assert.equal(canAccessDashboardPath('Kepala Sekolah', 'kepsek1', route), true);
@@ -98,6 +100,8 @@ describe('role-access untuk Super Admin & Kepala Sekolah', () => {
     assert.equal(canAccessDashboardPath('Kepala Sekolah', 'kepsek1', '/dashboard/users'), false);
     assert.equal(canAccessDashboardPath('Kepala Sekolah', 'kepsek1', '/dashboard/config'), false);
     assert.equal(canAccessDashboardPath('Admin', 'admin_biasa', '/dashboard/config'), false);
+    assert.equal(canAccessDashboardPath('Admin', 'admin_biasa', '/dashboard/pesan-ujian'), false);
+    assert.equal(canAccessDashboardPath('Guru', 'guru1', '/dashboard/pesan-ujian'), false);
     assert.equal(canAccessDashboardPath('Siswa', '12345', '/dashboard'), false);
   });
 });

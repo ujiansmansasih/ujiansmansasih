@@ -9,6 +9,7 @@ export const GURU_BLOCKED_PATH_PREFIXES = [
   '/dashboard/ujian-susulan',
   '/dashboard/remidi-ujian',
   '/dashboard/analisis-ujian',
+  '/dashboard/pesan-ujian',
   '/dashboard/config',
 ];
 
@@ -83,7 +84,7 @@ export function canAccessDashboardPath(role: unknown, userId: unknown, pathname:
     return !matchesPathPrefix(pathname, KEPALA_SEKOLAH_BLOCKED_PATH_PREFIXES);
   }
   if (cleanRole === 'Admin') {
-    return !matchesPathPrefix(pathname, ['/dashboard/config']);
+    return !matchesPathPrefix(pathname, ['/dashboard/config', '/dashboard/pesan-ujian']);
   }
   return false;
 }

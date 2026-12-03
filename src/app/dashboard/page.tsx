@@ -1131,6 +1131,12 @@ export default function DashboardPage() {
             >
               <i className="fas fa-chart-pie text-[11px]" /> Analisis Ujian
             </Link>
+            <Link
+              href="/dashboard/pesan-ujian"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-cyan-200 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 text-xs font-semibold transition-colors"
+            >
+              <i className="fas fa-bullhorn text-[11px]" /> Pesan Ujian
+            </Link>
           </div>
         </section>
       )}

@@ -7,6 +7,10 @@ import { getWibDateKey } from '@/lib/timezone';
 import { getActiveJenisUjian, DEFAULT_JENIS_UJIAN } from '@/lib/jenis-ujian';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import {
+  parseKepsekMessagesConfig,
+  resolveActiveKepsekMessagesForViewer,
+} from '@/lib/kepsek-message';
+import {
   findUserByIdForAuth,
   isStaffRole,
   matchesSessionToken,
@@ -278,6 +282,7 @@ export async function POST(request: NextRequest) {
     }
 
     let examData = null;
+    let cachedCfgMap: Record<string, string> | null = null;
 
     if (role === 'Siswa') {
       if (!pin) {
@@ -285,6 +290,7 @@ export async function POST(request: NextRequest) {
       }
 
       const cfgMap = await getCachedConfigMap();
+      cachedCfgMap = cfgMap;
 
       if (cfgMap.exam_ip_restriction_enabled === 'true' && cfgMap.exam_allowed_ips?.trim()) {
         const clientIp = getClientIp(request);
@@ -363,6 +369,11 @@ export async function POST(request: NextRequest) {
             });
           });
 
+          const kepsekMessages = resolveActiveKepsekMessagesForViewer(
+            parseKepsekMessagesConfig(cfgMap),
+            { role, userId: user.user_id }
+          );
+
           return NextResponse.json({
             success: true,
             token,
@@ -376,6 +387,7 @@ export async function POST(request: NextRequest) {
             viewResultsOnly: true,
             responseId: resp.response_id,
             showExamResult,
+            kepsekMessages,
           });
         }
       }
@@ -416,6 +428,12 @@ export async function POST(request: NextRequest) {
       });
     });
 
+    const cfgMap = cachedCfgMap || (await getCachedConfigMap());
+    const kepsekMessages = resolveActiveKepsekMessagesForViewer(
+      parseKepsekMessagesConfig(cfgMap),
+      { role, userId: user.user_id }
+    );
+
     return NextResponse.json({
       success: true,
       token,
@@ -426,6 +444,7 @@ export async function POST(request: NextRequest) {
       nis: user.nis || '',
       kelas: displayUserKelas || '',
       examData,
+      kepsekMessages,
     });
   } catch (err) {
     console.error('Login error:', err);

@@ -1,4 +1,5 @@
 // src/types/index.ts
+import type { PublicKepsekMessageItem } from '@/lib/kepsek-message';
 
 export type UserRole = 'Super Admin' | 'Admin' | 'Guru' | 'Kepala Sekolah' | 'Siswa';
 
@@ -116,6 +117,7 @@ export interface SessionUser {
   viewResultsOnly?: boolean;
   responseId?: string;
   showExamResult?: boolean;
+  kepsekMessages?: PublicKepsekMessageItem[];
 }
 
 export interface LoginResult {
@@ -131,6 +133,7 @@ export interface LoginResult {
   viewResultsOnly?: boolean;
   responseId?: string;
   showExamResult?: boolean;
+  kepsekMessages?: PublicKepsekMessageItem[];
 }
 
 export interface ExamResult {

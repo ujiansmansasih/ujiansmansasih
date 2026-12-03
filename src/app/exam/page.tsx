@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, memo, type MutableRe
 import { useRouter } from 'next/navigation';
 import { SessionUser } from '@/types';
 import ExamWatermark from './exam-watermark';
+import KepsekPostLoginBanner from '@/components/kepsek-post-login-banner';
 
 interface Question {
   question_id: string;
@@ -1370,6 +1371,7 @@ export default function ExamPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col pb-20 sm:pb-0 relative">
+      <KepsekPostLoginBanner mode="exam" session={session} />
       <ExamWatermark
         username={session?.username}
         userId={session?.userID}
