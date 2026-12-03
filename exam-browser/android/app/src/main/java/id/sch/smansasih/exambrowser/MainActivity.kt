@@ -36,7 +36,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var errorText: TextView
 
     private val allowedHost: String by lazy {
-        Uri.parse(ExamConfig.EXAM_URL).host.orEmpty().lowercase()
+        normalizeHost(Uri.parse(ExamConfig.EXAM_URL).host)
+    }
+
+    private fun normalizeHost(rawHost: String?): String {
+        return rawHost.orEmpty().trim().lowercase().removePrefix("www.")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -146,13 +150,11 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val targetUri = request?.url ?: return true
-                val host = targetUri.host.orEmpty().lowercase()
+                val host = normalizeHost(targetUri.host)
                 if (allowedHost.isNotEmpty() && host == allowedHost) {
-                    val headers = mapOf(
-                        ExamConfig.EXAM_BROWSER_HEADER to ExamConfig.USER_AGENT_TOKEN
-                    )
-                    view?.loadUrl(targetUri.toString(), headers)
-                    return true
+                    // Kembalikan false agar WebView menangani navigasi internal & redirect secara native
+                    // (User-Agent sudah membawa token Exam Browser pada semua request).
+                    return false
                 }
                 Toast.makeText(
                     this@MainActivity,

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       exam_url:
-        description: 'URL Login Aplikasi Ujian (contoh: https://ujian.sekolah.sch.id/login)'
+        description: 'URL Awal Aplikasi Ujian (contoh: https://www.ujiansmansasih.online/)'
         required: true
-        default: 'https://ujian.sekolah-anda.sch.id/login'
+        default: 'https://www.ujiansmansasih.online/'
       user_agent_token:
         description: 'Token Exam Browser (harus sama dengan Config Admin)'
         required: true

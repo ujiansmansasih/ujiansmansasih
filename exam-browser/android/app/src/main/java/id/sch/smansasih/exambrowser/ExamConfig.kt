@@ -7,7 +7,7 @@ package id.sch.smansasih.exambrowser
  * di Dashboard Super Admin -> Pengaturan Aplikasi.
  */
 object ExamConfig {
-    const val EXAM_URL = "https://ujian.sekolah-anda.sch.id/login"
+    const val EXAM_URL = "https://www.ujiansmansasih.online/"
     const val USER_AGENT_TOKEN = "SIMUTU-ExamBrowser"
     const val EXAM_BROWSER_HEADER = "x-simutu-exam-browser"
     const val EXIT_PIN = "123456"

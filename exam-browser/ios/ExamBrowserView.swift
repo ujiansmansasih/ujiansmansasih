@@ -69,7 +69,9 @@ struct ExamWebView: UIViewRepresentable {
     let url: URL
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(allowedHost: url.host?.lowercased() ?? "")
+        let rawHost = url.host?.lowercased() ?? ""
+        let normalized = rawHost.hasPrefix("www.") ? String(rawHost.dropFirst(4)) : rawHost
+        return Coordinator(allowedHost: normalized)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -103,11 +105,12 @@ struct ExamWebView: UIViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
         ) {
-            if let host = navigationAction.request.url?.host?.lowercased(),
-               !allowedHost.isEmpty,
-               host != allowedHost {
-                decisionHandler(.cancel)
-                return
+            if let rawHost = navigationAction.request.url?.host?.lowercased() {
+                let host = rawHost.hasPrefix("www.") ? String(rawHost.dropFirst(4)) : rawHost
+                if !allowedHost.isEmpty && host != allowedHost {
+                    decisionHandler(.cancel)
+                    return
+                }
             }
             decisionHandler(.allow)
         }

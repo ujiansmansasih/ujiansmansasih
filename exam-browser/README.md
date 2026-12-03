@@ -13,7 +13,7 @@ Cara termudah adalah menggunakan **GitHub Actions** yang sudah disediakan:
 1. Buka tab **Actions** di repositori GitHub proyek ini.
 2. Pilih workflow **Build Exam Browser APK** → klik **Run workflow**.
 3. Masukkan:
-   - `exam_url`: URL login web ujian sekolah Anda (mis. `https://ujian.sman1.sch.id/login`)
+   - `exam_url`: URL awal web ujian sekolah Anda (mis. `https://www.ujiansmansasih.online/`)
    - `user_agent_token`: Token yang sama dengan di Pengaturan Aplikasi SIMUTU
    - `exit_pin`: PIN Pengawas untuk keluar dari aplikasi
 4. Setelah selesai (±2–3 menit), unduh file `SIMUTU-ExamBrowser-Android` (berisi `app-debug.apk`) dari bagian **Artifacts**, lalu bagikan ke siswa (via Google Drive/server sekolah).
