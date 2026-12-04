@@ -507,8 +507,6 @@ export default function PenggunaOnlinePage() {
           ) {
             return false;
           }
-        } else if (locationFilter === 'exam_browser') {
-          if (!t?.is_exam_browser) return false;
         } else if (t?.geofence_status !== locationFilter) {
           return false;
         }
@@ -862,7 +860,6 @@ export default function PenggunaOnlinePage() {
           <option value="in_school">Di Area Sekolah</option>
           <option value="mock_gps">Fake GPS Terdeteksi</option>
           <option value="permission_denied">Izin GPS Ditolak</option>
-          <option value="exam_browser">Exam Browser APK</option>
         </select>
 
         {classOptions.length > 0 && (
@@ -1145,11 +1142,6 @@ export default function PenggunaOnlinePage() {
                       </span>
                     );
                   })()}
-                  {detailUser.telemetry.is_exam_browser && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      <i className="fas fa-shield-check" /> Exam Browser APK
-                    </span>
-                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 text-xs">
