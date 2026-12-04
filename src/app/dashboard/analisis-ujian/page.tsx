@@ -69,6 +69,9 @@ export default function AnalisisUjianPage() {
   const [sortOrder, setSortOrder] = useState<SortOption>('desc');
   const [search, setSearch] = useState('');
   const [showClassSummary, setShowClassSummary] = useState(false);
+  const [selectedViolationUserIds, setSelectedViolationUserIds] = useState<Set<string>>(new Set());
+  const [deletingViolations, setDeletingViolations] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const loadData = useCallback(
     async (s: SessionUser, jenisUjian: string, subject: string) => {
@@ -107,6 +110,7 @@ export default function AnalisisUjianPage() {
         setData(null);
       } finally {
         setLoading(false);
+        setSelectedViolationUserIds(new Set());
       }
     },
     []
@@ -128,6 +132,7 @@ export default function AnalisisUjianPage() {
   // Set default sort yang paling sesuai saat berpindah tab
   function handleSwitchTab(tab: AnalisisTab) {
     setActiveTab(tab);
+    setSelectedViolationUserIds(new Set());
     if (tab === 'nilai') {
       setSortOrder('class_desc');
     } else {
@@ -154,6 +159,7 @@ export default function AnalisisUjianPage() {
     setScoreMode('raw');
     setTargetMinInput('0');
     setTargetMaxInput('100');
+    setSelectedViolationUserIds(new Set());
     setSortOrder(activeTab === 'nilai' ? 'class_desc' : 'desc');
     if (filterJenisUjian !== '' || filterSubject !== '') {
       setFilterJenisUjian('');
@@ -207,6 +213,100 @@ export default function AnalisisUjianPage() {
       );
     });
   }, [data, onlyViolators, filterClass, search, sortOrder]);
+
+  const selectableViolationUserIds = useMemo(
+    () => filteredPelanggaran.filter((item) => item.totalPelanggaran > 0).map((item) => item.userId),
+    [filteredPelanggaran]
+  );
+
+  const selectedVisibleViolationUserIds = useMemo(
+    () => selectableViolationUserIds.filter((id) => selectedViolationUserIds.has(id)),
+    [selectableViolationUserIds, selectedViolationUserIds]
+  );
+
+  const allVisibleViolationsSelected =
+    selectableViolationUserIds.length > 0 &&
+    selectedVisibleViolationUserIds.length === selectableViolationUserIds.length;
+
+  function toggleSelectViolationUser(userId: string) {
+    setSelectedViolationUserIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(userId)) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+  }
+
+  function toggleSelectAllViolations() {
+    setSelectedViolationUserIds((prev) => {
+      if (allVisibleViolationsSelected) {
+        const next = new Set(prev);
+        for (const id of selectableViolationUserIds) next.delete(id);
+        return next;
+      }
+      const next = new Set(prev);
+      for (const id of selectableViolationUserIds) next.add(id);
+      return next;
+    });
+  }
+
+  async function handleDeleteSelectedViolations() {
+    if (!session || selectedVisibleViolationUserIds.length === 0 || deletingViolations) return;
+    const scopeParts: string[] = [];
+    if (filterJenisUjian) scopeParts.push(`Jenis: ${filterJenisUjian}`);
+    if (filterSubject) scopeParts.push(`Mapel: ${filterSubject}`);
+    const scopeLabel = scopeParts.length > 0 ? ` (${scopeParts.join(', ')})` : ' (semua ujian sesuai filter)';
+
+    const confirmed = confirm(
+      `Hapus data pelanggaran untuk ${selectedVisibleViolationUserIds.length} siswa terpilih${scopeLabel}?\n\n` +
+      'Catatan pelanggaran akan dihapus dari Analisis Ujian. Tindakan ini tidak dapat dibatalkan.'
+    );
+    if (!confirmed) return;
+
+    setDeletingViolations(true);
+    setActionFeedback(null);
+    try {
+      const res = await fetch('/api/analisis-ujian', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...createAuthHeaders(session),
+        },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          userIds: selectedVisibleViolationUserIds,
+          jenisUjian: filterJenisUjian,
+          subject: filterSubject,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.success) {
+        setActionFeedback({
+          type: 'err',
+          text: json.error || json.message || 'Gagal menghapus data pelanggaran.',
+        });
+        return;
+      }
+      setActionFeedback({
+        type: 'ok',
+        text: json.message || 'Data pelanggaran berhasil dihapus.',
+      });
+      setSelectedViolationUserIds(new Set());
+      await loadData(session, filterJenisUjian, filterSubject);
+    } catch {
+      setActionFeedback({
+        type: 'err',
+        text: 'Terjadi kesalahan jaringan saat menghapus data pelanggaran.',
+      });
+    } finally {
+      setDeletingViolations(false);
+    }
+  }
 
   // Filter & Sort: Durasi
   const filteredDurasi = useMemo(() => {
@@ -1138,11 +1238,72 @@ export default function AnalisisUjianPage() {
         </div>
       )}
 
-      {/* Error Banner */}
+      {/* Error & Feedback Banner */}
       {error && (
         <div className="flex-shrink-0 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
           <i className="fas fa-circle-exclamation mr-1.5" />
           {error}
+        </div>
+      )}
+      {actionFeedback && (
+        <div
+          className={`flex-shrink-0 rounded-xl border px-3.5 py-2.5 text-xs font-medium flex items-center justify-between gap-2 ${
+            actionFeedback.type === 'ok'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-700'
+          }`}
+        >
+          <span>
+            <i
+              className={`fas ${
+                actionFeedback.type === 'ok' ? 'fa-circle-check' : 'fa-circle-exclamation'
+              } mr-1.5`}
+            />
+            {actionFeedback.text}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionFeedback(null)}
+            className="text-[11px] font-bold opacity-70 hover:opacity-100"
+            aria-label="Tutup notifikasi"
+          >
+            <i className="fas fa-times" />
+          </button>
+        </div>
+      )}
+      {activeTab === 'pelanggaran' && selectedVisibleViolationUserIds.length > 0 && (
+        <div className="flex-shrink-0 rounded-xl border border-rose-200 bg-rose-50/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-rose-900 font-semibold">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-bold">
+              {selectedVisibleViolationUserIds.length} siswa dipilih
+            </span>
+            <span className="text-[11px] text-rose-800">
+              {filterJenisUjian || filterSubject
+                ? `Lingkup hapus: ${[filterJenisUjian, filterSubject].filter(Boolean).join(' • ')}`
+                : 'Lingkup hapus: semua ujian'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedViolationUserIds(new Set())}
+              disabled={deletingViolations}
+              className="h-7 px-2.5 rounded-lg border border-rose-200 bg-white text-rose-700 text-[11px] font-semibold hover:bg-rose-100/60 transition-all disabled:opacity-50"
+            >
+              Batal Pilih
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDeleteSelectedViolations()}
+              disabled={deletingViolations}
+              className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-all shadow-2xs disabled:opacity-60"
+            >
+              <i className={`fas ${deletingViolations ? 'fa-spinner fa-spin' : 'fa-trash-can'} text-[11px]`} />
+              {deletingViolations
+                ? 'Menghapus...'
+                : `Hapus Data Pelanggaran (${selectedVisibleViolationUserIds.length})`}
+            </button>
+          </div>
         </div>
       )}
 
@@ -1204,6 +1365,16 @@ export default function AnalisisUjianPage() {
             <table className="w-full text-left border-collapse">
               <thead className="bg-slate-800 text-white text-[11px] uppercase sticky top-0 z-10">
                 <tr>
+                  <th className="px-3 py-2.5 text-center w-10">
+                    <input
+                      type="checkbox"
+                      aria-label="Pilih semua data pelanggaran yang tampil"
+                      checked={allVisibleViolationsSelected}
+                      disabled={selectableViolationUserIds.length === 0 || deletingViolations}
+                      onChange={toggleSelectAllViolations}
+                      className="w-3.5 h-3.5 rounded border-slate-400 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600 disabled:opacity-40"
+                    />
+                  </th>
                   <th className="px-3 py-2.5 text-center w-12">No</th>
                   <th className="px-3 py-2.5">ID Siswa</th>
                   <th className="px-3 py-2.5">Nama Siswa</th>
@@ -1218,13 +1389,31 @@ export default function AnalisisUjianPage() {
               <tbody className="divide-y divide-slate-100 text-xs">
                 {filteredPelanggaran.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-10 text-center text-slate-400">
+                    <td colSpan={10} className="px-4 py-10 text-center text-slate-400">
                       Tidak ada data pelanggaran yang sesuai filter.
                     </td>
                   </tr>
                 ) : (
-                  filteredPelanggaran.map((row, idx) => (
-                    <tr key={row.userId} className="hover:bg-slate-50/80 transition-colors">
+                  filteredPelanggaran.map((row, idx) => {
+                    const isChecked = selectedViolationUserIds.has(row.userId);
+                    const canSelect = row.totalPelanggaran > 0;
+                    return (
+                    <tr
+                      key={row.userId}
+                      className={`transition-colors ${
+                        isChecked ? 'bg-rose-50/70 hover:bg-rose-50' : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      <td className="px-3 py-2 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Pilih pelanggaran ${row.nama}`}
+                          checked={isChecked}
+                          disabled={!canSelect || deletingViolations}
+                          onChange={() => toggleSelectViolationUser(row.userId)}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                        />
+                      </td>
                       <td className="px-3 py-2 text-center text-slate-500 font-medium">
                         {idx + 1}
                       </td>
@@ -1261,7 +1450,8 @@ export default function AnalisisUjianPage() {
                         {row.otherViolationCount}
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>

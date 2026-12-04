@@ -3,9 +3,11 @@ import { describe, it } from 'node:test';
 import type { Question } from '../../types';
 import {
   buildDisplayScoreItems,
+  isExamViolationLogRow,
   scaleScoreValue,
   type ScoreAnalysisItem,
 } from '../exam-analysis-utils';
+import { encodeExamLog } from '../exam-log';
 import {
   calculateScore,
   calculateScoreWithManualEssays,
@@ -218,5 +220,38 @@ describe('manual essay scoring with zero-point questions', () => {
     });
     assert.equal(autoOnly.score, 100);
     assert.equal(autoOnly.maxPoints, 100);
+  });
+});
+
+describe('isExamViolationLogRow classification', () => {
+  it('recognizes structured and legacy violation logs while excluding non-violation logs', () => {
+    assert.equal(
+      isExamViolationLogRow({
+        violation_count: 1,
+        details: encodeExamLog({ eventType: 'VIOLATION_TAB_SWITCH', message: 'Pindah tab' }),
+      }),
+      true
+    );
+    assert.equal(
+      isExamViolationLogRow({
+        violation_count: 1,
+        details: 'Pelanggaran ke-1: keluar layar penuh',
+      }),
+      true
+    );
+    assert.equal(
+      isExamViolationLogRow({
+        violation_count: 1,
+        details: encodeExamLog({ eventType: 'MONITOR_RESET', message: 'Di-reset admin' }),
+      }),
+      false
+    );
+    assert.equal(
+      isExamViolationLogRow({
+        violation_count: 0,
+        details: encodeExamLog({ eventType: 'VIOLATION_OTHER', message: 'Count nol' }),
+      }),
+      false
+    );
   });
 });

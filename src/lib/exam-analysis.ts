@@ -3,11 +3,13 @@
 
 import { supabaseAdmin } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/supabase-pagination';
-import { isViolationEvent, parseExamLog } from '@/lib/exam-log';
+import { parseExamLog } from '@/lib/exam-log';
 import { DEFAULT_JENIS_UJIAN, getActiveJenisUjian } from '@/lib/jenis-ujian';
 import { formatClassCsvDisplay, sortClassLabels } from '@/lib/class-utils';
+import { invalidateMonitorCache } from '@/lib/monitor-cache';
 import {
   getScorePredikat,
+  isExamViolationLogRow,
   roundTo,
   type AnalisisTab,
   type DurationAnalysisItem,
@@ -49,6 +51,7 @@ type ResponseRow = {
 };
 
 type LogRow = {
+  log_id?: string;
   user_id: string;
   exam_id: string;
   violation_count: number | null;
@@ -56,17 +59,6 @@ type LogRow = {
 };
 
 const IN_FILTER_EXAM_LIMIT = 200;
-
-function isLegacyViolationDetails(details: string | null): boolean {
-  const lower = String(details || '').toLowerCase();
-  return (
-    lower.includes('pelanggaran') ||
-    lower.includes('pindah tab') ||
-    lower.includes('curang') ||
-    lower.includes('context menu') ||
-    lower.includes('fullscreen')
-  );
-}
 
 function summarizeScores(scores: number[] | undefined): ScoreSummaryMetrics {
   if (!scores || scores.length === 0) {
@@ -190,15 +182,9 @@ export async function computeExamAnalysis(options?: {
 
   for (const log of logsRes.data) {
     if (!examMap.has(log.exam_id)) continue;
-    const raw = Number(log.violation_count);
-    const increment = Number.isFinite(raw) && raw > 0 ? raw : 0;
-    if (increment <= 0) continue;
-
+    if (!isExamViolationLogRow(log)) continue;
+    const increment = Number(log.violation_count);
     const parsed = parseExamLog(log.details);
-    const isViolation = parsed
-      ? isViolationEvent(parsed)
-      : isLegacyViolationDetails(log.details);
-    if (!isViolation) continue;
 
     let entry = violationAgg.get(log.user_id);
     if (!entry) {
@@ -339,5 +325,105 @@ export async function computeExamAnalysis(options?: {
     pelanggaran,
     durasi,
     nilai,
+  };
+}
+
+function chunkList<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+/**
+ * Menghapus log pelanggaran ujian untuk siswa terpilih, dibatasi pada filter jenisUjian/subject jika aktif.
+ * Log non-pelanggaran (mulai/submit/reset/paksa selesai) dipertahankan agar jejak sesi tidak hilang.
+ */
+export async function deleteExamViolationLogs(options: {
+  userIds: string[];
+  jenisUjian?: string;
+  subject?: string;
+}): Promise<{ deletedCount: number; affectedExamIds: string[] }> {
+  const uniqueUserIds = Array.from(
+    new Set(options.userIds.map((id) => String(id || '').trim()).filter(Boolean))
+  );
+  if (uniqueUserIds.length === 0) {
+    return { deletedCount: 0, affectedExamIds: [] };
+  }
+
+  const selectedJenisUjian = (options.jenisUjian || '').trim();
+  const selectedSubject = (options.subject || '').trim();
+  let allowedExamIds: Set<string> | null = null;
+
+  if (selectedJenisUjian || selectedSubject) {
+    const { data: examsData, error: examsErr } = await supabaseAdmin
+      .from('exams')
+      .select('exam_id, subject, jenis_ujian');
+    if (examsErr) throw examsErr;
+
+    allowedExamIds = new Set(
+      ((examsData || []) as ExamRow[])
+        .filter((e) => {
+          const ju = String(e.jenis_ujian || DEFAULT_JENIS_UJIAN).trim();
+          if (selectedJenisUjian && ju !== selectedJenisUjian) return false;
+          if (selectedSubject && e.subject !== selectedSubject) return false;
+          return true;
+        })
+        .map((e) => e.exam_id)
+    );
+
+    if (allowedExamIds.size === 0) {
+      return { deletedCount: 0, affectedExamIds: [] };
+    }
+  }
+
+  const allowedExamArray = allowedExamIds ? Array.from(allowedExamIds) : [];
+  const logIdsToDelete: string[] = [];
+  const affectedExamSet = new Set<string>();
+
+  for (const userChunk of chunkList(uniqueUserIds, IN_FILTER_EXAM_LIMIT)) {
+    const rowsRes = await fetchAllRows<LogRow & { log_id: string }>((from, to) => {
+      let q = supabaseAdmin
+        .from('logs')
+        .select('log_id, user_id, exam_id, violation_count, details')
+        .in('user_id', userChunk)
+        .gt('violation_count', 0);
+      if (allowedExamIds && allowedExamArray.length <= IN_FILTER_EXAM_LIMIT) {
+        q = q.in('exam_id', allowedExamArray);
+      }
+      return q.order('log_id', { ascending: true }).range(from, to);
+    });
+    if (rowsRes.error) throw rowsRes.error;
+
+    for (const row of rowsRes.data) {
+      if (allowedExamIds && !allowedExamIds.has(row.exam_id)) continue;
+      if (!isExamViolationLogRow(row)) continue;
+      if (row.log_id) {
+        logIdsToDelete.push(row.log_id);
+        affectedExamSet.add(row.exam_id);
+      }
+    }
+  }
+
+  if (logIdsToDelete.length === 0) {
+    return { deletedCount: 0, affectedExamIds: [] };
+  }
+
+  for (const logChunk of chunkList(logIdsToDelete, IN_FILTER_EXAM_LIMIT)) {
+    const { error: delErr } = await supabaseAdmin
+      .from('logs')
+      .delete()
+      .in('log_id', logChunk);
+    if (delErr) throw delErr;
+  }
+
+  for (const examId of affectedExamSet) {
+    invalidateMonitorCache(examId);
+  }
+
+  return {
+    deletedCount: logIdsToDelete.length,
+    affectedExamIds: Array.from(affectedExamSet),
   };
 }

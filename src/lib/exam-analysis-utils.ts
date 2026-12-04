@@ -1,5 +1,7 @@
 // src/lib/exam-analysis-utils.ts
-// Utilitas murni (client & server safe) untuk analisis nilai ujian dan normalisasi/katrol skor
+// Utilitas murni (client & server safe) untuk analisis nilai ujian, normalisasi/katrol skor, dan helper log
+
+import { isViolationEvent, parseExamLog } from './exam-log';
 
 export type AnalisisTab = 'pelanggaran' | 'durasi' | 'nilai';
 
@@ -211,4 +213,29 @@ export function buildDisplayScoreItems(
   });
 
   return { bounds, items: displayItems };
+}
+
+function isLegacyViolationDetails(details: string | null | undefined): boolean {
+  const lower = String(details || '').toLowerCase();
+  return (
+    lower.includes('pelanggaran') ||
+    lower.includes('pindah tab') ||
+    lower.includes('curang') ||
+    lower.includes('context menu') ||
+    lower.includes('fullscreen')
+  );
+}
+
+/**
+ * Menentukan apakah sebuah baris log termasuk catatan pelanggaran ujian aktif
+ * (baik format terstruktur EXAM_LOG maupun format legacy).
+ */
+export function isExamViolationLogRow(row: {
+  violation_count?: number | null;
+  details?: string | null;
+}): boolean {
+  const raw = Number(row.violation_count);
+  if (!Number.isFinite(raw) || raw <= 0) return false;
+  const parsed = parseExamLog(row.details);
+  return parsed ? isViolationEvent(parsed) : isLegacyViolationDetails(row.details);
 }
