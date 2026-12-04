@@ -1,8 +1,7 @@
 // src/app/api/telemetry/report/route.ts
 // Endpoint pelaporan telemetri perangkat & lokasi GPS seluruh pengguna (Siswa, Guru, Admin, Kepsek).
 
-import { randomUUID } from 'crypto';
-import { after, NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionUser } from '@/lib/auth-session';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import {
@@ -16,11 +15,7 @@ import {
 import { saveUserDeviceTelemetry, StoredDeviceTelemetry } from '@/lib/device-telemetry-store';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { supabaseAdmin } from '@/lib/supabase';
-import { encodeExamLog } from '@/lib/exam-log';
 import { formatClassCsvDisplay, formatGuruAssignmentDisplay } from '@/lib/class-utils';
-
-const LOCATION_VIOLATION_THROTTLE_MS = 60_000;
-const lastLocationViolationByKey = new Map<string, number>();
 
 export async function POST(request: NextRequest) {
   try {
@@ -153,49 +148,6 @@ export async function POST(request: NextRequest) {
     };
 
     await saveUserDeviceTelemetry(record, { force: Boolean(body.force) });
-
-    // Jika siswa di /exam terdeteksi Fake GPS atau di luar radius sekolah saat geofencing aktif, catat ke audit log ujian
-    if (
-      user.role === 'Siswa' &&
-      cleanExamId &&
-      geofence.enabled &&
-      (geofence.status === 'mock_gps' || geofence.status === 'outside_school')
-    ) {
-      const throttleKey = `${user.user_id}:${cleanExamId}:${geofence.status}`;
-      const lastLogged = lastLocationViolationByKey.get(throttleKey) || 0;
-      if (Date.now() - lastLogged >= LOCATION_VIOLATION_THROTTLE_MS) {
-        if (lastLocationViolationByKey.size > 1000) lastLocationViolationByKey.clear();
-        lastLocationViolationByKey.set(throttleKey, Date.now());
-        after(async () => {
-          try {
-            await supabaseAdmin.from('logs').insert({
-              log_id: `LOG-LOC-${Date.now()}-${randomUUID().slice(0, 8)}`,
-              user_id: user.user_id,
-              exam_id: cleanExamId,
-              violation_count: 0,
-              details: encodeExamLog({
-                eventType: 'VIOLATION_OTHER',
-                source: 'location-geofence',
-                message:
-                  geofence.status === 'mock_gps'
-                    ? `Fake GPS terdeteksi (${device.deviceBrand} ${device.deviceModel}).`
-                    : `Siswa mengakses ujian dari luar radius sekolah (${geofence.distanceMeters ?? '-'} m, alamat: ${addressText || net.networkCity || '-'}).`,
-                meta: {
-                  geofenceStatus: geofence.status,
-                  distanceMeters: geofence.distanceMeters,
-                  latitude,
-                  longitude,
-                  ipAddress: net.ipAddress,
-                  addressText,
-                },
-              }),
-            });
-          } catch {
-            // Non-fatal
-          }
-        });
-      }
-    }
 
     return NextResponse.json(
       {

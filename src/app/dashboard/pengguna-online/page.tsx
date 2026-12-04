@@ -574,7 +574,7 @@ export default function PenggunaOnlinePage() {
               {schoolConfig?.enabled && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
                   <i className="fas fa-location-dot text-[10px]" />
-                  Geofence {schoolConfig.radiusMeters}m ({schoolConfig.mode === 'block' ? 'Blokir' : 'Pantau'})
+                  Geofence {schoolConfig.radiusMeters}m (Pantau)
                 </span>
               )}
             </div>

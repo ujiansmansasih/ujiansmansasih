@@ -25,7 +25,6 @@ import { getClientIp, isIpAllowed } from '@/lib/ip-check';
 import {
   EXAM_BROWSER_HEADER_NAME,
   EXAM_STANDALONE_HEADER_NAME,
-  isExamBrowserAllowed,
 } from '@/lib/exam-browser';
 import { extractNetworkLocation, parseDeviceDetails } from '@/lib/device-telemetry';
 import { saveUserDeviceTelemetry } from '@/lib/device-telemetry-store';
@@ -298,24 +297,6 @@ export async function POST(request: NextRequest) {
 
       const cfgMap = await getCachedConfigMap();
       cachedCfgMap = cfgMap;
-
-      const browserHeader =
-        request.headers.get(EXAM_BROWSER_HEADER_NAME) ||
-        request.headers.get('x-smansasih-exam-browser');
-      const browserCheck = isExamBrowserAllowed({
-        userAgent: request.headers.get('user-agent'),
-        browserHeader,
-        isStandalone:
-          Boolean(body?.isStandalone) ||
-          request.headers.get(EXAM_STANDALONE_HEADER_NAME) === 'true',
-        configMap: cfgMap,
-      });
-      if (!browserCheck.allowed) {
-        return NextResponse.json({
-          success: false,
-          message: browserCheck.message,
-        });
-      }
 
       if (cfgMap.exam_ip_restriction_enabled === 'true' && cfgMap.exam_allowed_ips?.trim()) {
         const clientIp = getClientIp(request);

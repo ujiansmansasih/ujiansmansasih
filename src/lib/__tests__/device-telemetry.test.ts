@@ -78,7 +78,8 @@ describe('device-telemetry parser & geofence', () => {
       },
     });
     assert.equal(outside.status, 'outside_school');
-    assert.equal(outside.blocked, true);
+    assert.equal(outside.mode, 'monitor');
+    assert.equal(outside.blocked, false);
     assert.ok((outside.distanceMeters || 0) > 3000);
     assert.equal(formatDistanceLabel(1450), '1,45 km');
 
@@ -96,6 +97,22 @@ describe('device-telemetry parser & geofence', () => {
       },
     });
     assert.equal(mockGps.status, 'mock_gps');
-    assert.equal(mockGps.blocked, true);
+    assert.equal(mockGps.mode, 'monitor');
+    assert.equal(mockGps.blocked, false);
+
+    const deniedGps = evaluateLocationGeofence({
+      latitude: null,
+      longitude: null,
+      permissionStatus: 'denied',
+      configMap: {
+        exam_geofence_enabled: 'true',
+        exam_geofence_mode: 'block',
+        exam_geofence_radius_m: '150',
+        exam_school_lat: String(schoolLat),
+        exam_school_lng: String(schoolLng),
+      },
+    });
+    assert.equal(deniedGps.status, 'permission_denied');
+    assert.equal(deniedGps.blocked, false);
   });
 });

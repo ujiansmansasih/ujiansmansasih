@@ -52,9 +52,6 @@ interface ConfigForm {
   exam_watermark_enabled: string;
   exam_ip_restriction_enabled: string;
   exam_allowed_ips: string;
-  exam_browser_required: string;
-  exam_browser_allowed_tokens: string;
-  exam_browser_allow_ios_pwa: string;
   exam_geofence_enabled: string;
   exam_school_lat: string;
   exam_school_lng: string;
@@ -80,9 +77,6 @@ const DEFAULT_CONFIG: ConfigForm = {
   exam_watermark_enabled: 'true',
   exam_ip_restriction_enabled: 'false',
   exam_allowed_ips: '',
-  exam_browser_required: 'false',
-  exam_browser_allowed_tokens: 'SIMUTU-ExamBrowser',
-  exam_browser_allow_ios_pwa: 'true',
   exam_geofence_enabled: 'false',
   exam_school_lat: '',
   exam_school_lng: '',
@@ -228,14 +222,11 @@ export default function ConfigPage() {
               exam_watermark_enabled: toSafeString(d.config.exam_watermark_enabled, 'true') === 'false' ? 'false' : 'true',
               exam_ip_restriction_enabled: toSafeString(d.config.exam_ip_restriction_enabled, 'false') === 'true' ? 'true' : 'false',
               exam_allowed_ips: toSafeString(d.config.exam_allowed_ips, ''),
-              exam_browser_required: toSafeString(d.config.exam_browser_required, 'false') === 'true' ? 'true' : 'false',
-              exam_browser_allowed_tokens: toSafeString(d.config.exam_browser_allowed_tokens, 'SIMUTU-ExamBrowser') || 'SIMUTU-ExamBrowser',
-              exam_browser_allow_ios_pwa: toSafeString(d.config.exam_browser_allow_ios_pwa, 'true') === 'false' ? 'false' : 'true',
               exam_geofence_enabled: toSafeString(d.config.exam_geofence_enabled, 'false') === 'true' ? 'true' : 'false',
               exam_school_lat: toSafeString(d.config.exam_school_lat, ''),
               exam_school_lng: toSafeString(d.config.exam_school_lng, ''),
               exam_geofence_radius_m: toSafeString(d.config.exam_geofence_radius_m, '150') || '150',
-              exam_geofence_mode: toSafeString(d.config.exam_geofence_mode, 'monitor') === 'block' ? 'block' : 'monitor',
+              exam_geofence_mode: 'monitor',
             };
           });
         }
@@ -314,6 +305,7 @@ export default function ConfigPage() {
     const activeJenis = pickNonEmptyString(config.active_jenis_ujian, DEFAULT_JENIS_UJIAN);
     const normalizedUpdates: ConfigForm = {
       ...config,
+      exam_geofence_mode: 'monitor',
       active_jenis_ujian: activeJenis,
       exam_name: resolveExamDisplayName(config.exam_name, activeJenis, activeJenis),
       nama_ujian: resolveExamShortName(config.nama_ujian, activeJenis),
@@ -327,7 +319,10 @@ export default function ConfigPage() {
         userID: session.userID,
         token: session.token,
         session_token: session.token,
-        updates: normalizedUpdates,
+        updates: {
+          ...normalizedUpdates,
+          exam_geofence_mode: 'monitor',
+        },
         ...(masterListDirty ? { listKelas: sortedKelas, listMapel: sortedMapel } : {}),
       }),
     });
@@ -842,81 +837,16 @@ export default function ConfigPage() {
             )}
           </div>
 
-          {/* Toggle 3: Wajib Aplikasi Exam Browser Sekolah */}
-          <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200/80 bg-white space-y-2">
-            <div className="flex items-start sm:items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
-                  <i className="fas fa-mobile-screen-button text-emerald-600" />
-                  <span>Wajib Aplikasi Exam Browser Sekolah (Anti-Screenshot HP)</span>
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                  Jika ON, siswa wajib masuk menggunakan aplikasi Exam Browser khusus milik sekolah (blokir Chrome/Safari biasa).
-                </p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0">
-                <input
-                  type="checkbox"
-                  checked={config.exam_browser_required === 'true'}
-                  onChange={e => setConfig(c => ({ ...c, exam_browser_required: e.target.checked ? 'true' : 'false' }))}
-                  className="sr-only peer"
-                />
-                <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
-              </label>
-            </div>
-
-            {config.exam_browser_required === 'true' && (
-              <div className="pt-2 border-t border-slate-100 space-y-2.5 fade-in">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Token / User-Agent Exam Browser yang Diizinkan:
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={config.exam_browser_allowed_tokens ?? 'SIMUTU-ExamBrowser'}
-                    onChange={e => setConfig(c => ({ ...c, exam_browser_allowed_tokens: e.target.value }))}
-                    placeholder="SIMUTU-ExamBrowser"
-                    className="input-modern text-xs font-mono"
-                    style={{ userSelect: 'text' } as React.CSSProperties}
-                  />
-                  <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-                    Sesuaikan dengan token <code className="text-emerald-700 font-mono">USER_AGENT_TOKEN</code> di source APK Android &amp; iOS sekolah (pisahkan koma/baris baru jika lebih dari satu).
-                  </p>
-                </div>
-
-                <div className="flex items-start sm:items-center justify-between gap-3 p-2 rounded-lg bg-slate-50 border border-slate-200/70">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-700">
-                      Izinkan iPhone/iPad via PWA Layar Utama (Tanpa App Store)
-                    </p>
-                    <p className="text-[10.5px] text-slate-500 leading-snug">
-                      Siswa iPhone yang menginstal SIMUTU ke Layar Utama (mode standalone + Guided Access) tetap diizinkan, sementara tab Safari/Chrome biasa tetap ditolak.
-                    </p>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={config.exam_browser_allow_ios_pwa === 'true'}
-                      onChange={e => setConfig(c => ({ ...c, exam_browser_allow_ios_pwa: e.target.checked ? 'true' : 'false' }))}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
-                  </label>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Toggle 4: Pelacakan & Geofencing Lokasi Sekolah (GPS) */}
+          {/* Toggle 3: Pemantauan Posisi & Geofencing Lokasi Sekolah (GPS - Mode Pantau Saja) */}
           <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200/80 bg-white space-y-2">
             <div className="flex items-start sm:items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
                   <i className="fas fa-location-dot text-rose-500" />
-                  <span>Geofencing Lokasi Sekolah (GPS Anti-Joki Luar Ruangan)</span>
+                  <span>Pemantauan Posisi Lokasi (GPS - Mode Pantau Saja)</span>
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                  Mendeteksi jarak posisi HP/laptop siswa dari sekolah secara real-time di menu Pengguna Online (fitur Detail) — berfungsi baik saat Exam Browser ON maupun OFF.
+                  Opsional untuk melihat perkiraan jarak posisi perangkat di menu Pengguna Online jika izin lokasi browser sudah aktif. Tidak pernah memaksa izin GPS atau mengunci akses ujian siswa.
                 </p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0">
@@ -984,31 +914,11 @@ export default function ConfigPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setConfig(c => ({ ...c, exam_geofence_mode: 'monitor' }))}
-                    className={`p-2 rounded-lg border text-left transition-all ${
-                      config.exam_geofence_mode !== 'block'
-                        ? 'border-blue-500 bg-blue-50/70 text-blue-900'
-                        : 'border-slate-200 bg-slate-50 text-slate-600'
-                    }`}
-                  >
-                    <p className="text-[11px] font-bold">Mode Pantau &amp; Tandai Merah</p>
-                    <p className="text-[10.5px] opacity-80">Siswa tetap bisa ujian, namun lokasi di luar sekolah langsung ditandai merah di radar Admin.</p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfig(c => ({ ...c, exam_geofence_mode: 'block' }))}
-                    className={`p-2 rounded-lg border text-left transition-all ${
-                      config.exam_geofence_mode === 'block'
-                        ? 'border-rose-500 bg-rose-50/70 text-rose-900'
-                        : 'border-slate-200 bg-slate-50 text-slate-600'
-                    }`}
-                  >
-                    <p className="text-[11px] font-bold">Mode Blokir Ketat</p>
-                    <p className="text-[10.5px] opacity-80">Menahan akses soal jika siswa berada di luar radius sekolah, memakai Fake GPS, atau menolak izin lokasi.</p>
-                  </button>
+                <div className="p-2.5 rounded-lg border border-blue-200 bg-blue-50/70 text-blue-900">
+                  <p className="text-[11px] font-bold">Mode Pantau Non-Blokir (Bebas Akses)</p>
+                  <p className="text-[10.5px] opacity-85">
+                    Siswa bebas mengikuti ujian tanpa wajib mengaktifkan atau mengizinkan GPS di HP/laptop. Koordinat hanya dibaca secara pasif bila izin browser sudah aktif.
+                  </p>
                 </div>
               </div>
             )}

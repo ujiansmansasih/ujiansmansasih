@@ -7,7 +7,6 @@ import { SessionUser } from '@/types';
 import ExamWatermark from './exam-watermark';
 import KepsekPostLoginBanner from '@/components/kepsek-post-login-banner';
 import DeviceTelemetryReporter from '@/components/device-telemetry-reporter';
-import type { GeofenceEvaluation } from '@/lib/device-telemetry';
 import {
   EXAM_BLUR_VIOLATION_GRACE_MS,
   EXAM_HIDDEN_VIOLATION_GRACE_MS,
@@ -294,8 +293,6 @@ export default function ExamPage() {
   const [fullscreenSupported, setFullscreenSupported] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [geofenceEnabled, setGeofenceEnabled] = useState(false);
-  const [geofenceBlockMessage, setGeofenceBlockMessage] = useState('');
-  const [telemetryRefreshSeq, setTelemetryRefreshSeq] = useState(0);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const syncRef = useRef<NodeJS.Timeout | null>(null);
@@ -492,16 +489,9 @@ export default function ExamPage() {
     const fetchQuestions = async (retryCount = 0): Promise<void> => {
       questionsFetchInFlightRef.current = true;
       try {
-        const isStandalone =
-          typeof window !== 'undefined' &&
-          (window.matchMedia?.('(display-mode: standalone)')?.matches ||
-            (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
         const res = await fetch(
           `/api/exams/questions?examID=${s.examData!.id}&userID=${s.userID}&token=${s.token}`,
-          {
-            cache: 'no-store',
-            headers: isStandalone ? { 'x-exam-standalone': 'true' } : undefined,
-          }
+          { cache: 'no-store' }
         );
 
         // Jika server sibuk / rate limited saat pembukaan soal serentak, retry otomatis dengan backoff
@@ -549,9 +539,7 @@ export default function ExamPage() {
           setWatermarkEnabled(Boolean(d.watermarkEnabled));
         }
         if (d.geofenceEnabled !== undefined && !isCancelled) {
-          const nextGeofenceEnabled = Boolean(d.geofenceEnabled);
-          setGeofenceEnabled(nextGeofenceEnabled);
-          if (!nextGeofenceEnabled) setGeofenceBlockMessage('');
+          setGeofenceEnabled(Boolean(d.geofenceEnabled));
         }
         const serverViolations = Number(d.violationCount);
         if (Number.isFinite(serverViolations) && !isCancelled) {
@@ -1631,41 +1619,8 @@ export default function ExamPage() {
       <DeviceTelemetryReporter
         session={session}
         currentPath="/exam"
-        refreshSignal={telemetryRefreshSeq}
         geofenceEnabled={geofenceEnabled}
-        onGeofenceUpdate={(gf: GeofenceEvaluation) => {
-          if (gf.enabled && gf.blocked) {
-            setGeofenceBlockMessage(
-              gf.message || 'Lokasi Anda berada di luar area sekolah yang diizinkan.'
-            );
-          } else {
-            setGeofenceBlockMessage('');
-          }
-        }}
       />
-      {geofenceEnabled && geofenceBlockMessage && (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border-2 border-rose-200">
-            <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-4 text-2xl">
-              <i className="fas fa-location-crosshairs" />
-            </div>
-            <h3 className="text-lg font-extrabold text-slate-800 mb-2 font-heading">
-              Verifikasi Lokasi Sekolah Diperlukan
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 mb-5 leading-relaxed">
-              {geofenceBlockMessage}
-            </p>
-            <button
-              type="button"
-              onClick={() => setTelemetryRefreshSeq((v) => v + 1)}
-              className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs sm:text-sm transition-all shadow-md shadow-rose-600/20"
-            >
-              <i className="fas fa-rotate-right mr-1.5" />
-              Periksa Ulang Lokasi GPS
-            </button>
-          </div>
-        </div>
-      )}
       <ExamWatermark
         username={session?.username}
         userId={session?.userID}

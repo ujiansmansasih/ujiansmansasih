@@ -9,7 +9,7 @@ import {
   summarizeStudentExamLogs,
 } from '../exam-security';
 import { getClientIp, isIpAllowed } from '../ip-check';
-import { isExamBrowserAllowed, parseExamBrowserTokens } from '../exam-browser';
+import { parseExamBrowserTokens } from '../exam-browser';
 
 describe('exam-security log summary & reset handling', () => {
   it('menghitung pelanggaran aktif hanya setelah MONITOR_RESET terakhir sambil menjaga total historis', () => {
@@ -138,61 +138,7 @@ describe('ip-check anti-spoofing', () => {
   });
 });
 
-describe('exam-browser toggle & verification', () => {
-  it('mengizinkan semua browser ketika saklar exam_browser_required = false', () => {
-    const res = isExamBrowserAllowed({
-      userAgent: 'Mozilla/5.0 Chrome/120.0',
-      configMap: { exam_browser_required: 'false' },
-    });
-    assert.equal(res.allowed, true);
-    assert.equal(res.mode, 'disabled');
-  });
-
-  it('menolak Chrome/Safari biasa ketika exam_browser_required = true dan mengizinkan token Exam Browser sekolah', () => {
-    const cfg = {
-      exam_browser_required: 'true',
-      exam_browser_allowed_tokens: 'SIMUTU-ExamBrowser, SEB',
-      exam_browser_allow_ios_pwa: 'true',
-    };
-
-    const blockedChrome = isExamBrowserAllowed({
-      userAgent: 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36',
-      configMap: cfg,
-    });
-    assert.equal(blockedChrome.allowed, false);
-    assert.equal(blockedChrome.mode, 'blocked');
-
-    const allowedApk = isExamBrowserAllowed({
-      userAgent: 'Mozilla/5.0 (Linux; Android 13) SIMUTU-ExamBrowser/1.0',
-      configMap: cfg,
-    });
-    assert.equal(allowedApk.allowed, true);
-    assert.equal(allowedApk.mode, 'exam_browser');
-
-    const allowedHeader = isExamBrowserAllowed({
-      userAgent: 'CustomWebView/1.0',
-      browserHeader: 'SIMUTU-ExamBrowser',
-      configMap: cfg,
-    });
-    assert.equal(allowedHeader.allowed, true);
-    assert.equal(allowedHeader.mode, 'exam_browser');
-
-    const allowedIosPwa = isExamBrowserAllowed({
-      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1',
-      isStandalone: true,
-      configMap: cfg,
-    });
-    assert.equal(allowedIosPwa.allowed, true);
-    assert.equal(allowedIosPwa.mode, 'ios_pwa');
-
-    const blockedAndroidPwa = isExamBrowserAllowed({
-      userAgent: 'Mozilla/5.0 (Linux; Android 13) Chrome/120.0',
-      isStandalone: true,
-      configMap: cfg,
-    });
-    assert.equal(blockedAndroidPwa.allowed, false);
-  });
-
+describe('exam-browser token parser', () => {
   it('mem-parse daftar token dipisahkan koma atau baris baru dengan fallback default', () => {
     assert.deepEqual(parseExamBrowserTokens(''), ['SIMUTU-ExamBrowser']);
     assert.deepEqual(parseExamBrowserTokens('TokenA, TokenB\nTokenC'), ['TokenA', 'TokenB', 'TokenC']);

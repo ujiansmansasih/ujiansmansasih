@@ -301,8 +301,8 @@ export function evaluateLocationGeofence(params: {
   configMap: Record<string, string | undefined>;
 }): GeofenceEvaluation {
   const enabled = String(params.configMap.exam_geofence_enabled || '').trim() === 'true';
-  const mode: 'monitor' | 'block' =
-    String(params.configMap.exam_geofence_mode || '').trim() === 'block' ? 'block' : 'monitor';
+  // Fitur GPS hanya bersifat pemantauan posisi (informatif), tidak pernah mengunci atau memblokir akses ujian.
+  const mode: 'monitor' | 'block' = 'monitor';
   const allowedRadiusMeters = clampGeofenceRadiusMeters(params.configMap.exam_geofence_radius_m);
 
   const schoolLat = Number(params.configMap.exam_school_lat);
@@ -321,8 +321,8 @@ export function evaluateLocationGeofence(params: {
       status: 'mock_gps',
       distanceMeters: null,
       allowedRadiusMeters,
-      blocked: enabled && mode === 'block',
-      message: 'Fake GPS / Mock Location terdeteksi pada perangkat Anda. Matikan aplikasi lokasi palsu untuk mengikuti ujian.',
+      blocked: false,
+      message: 'Fake GPS / Mock Location terdeteksi pada perangkat.',
     };
   }
 
@@ -333,8 +333,7 @@ export function evaluateLocationGeofence(params: {
       status: 'permission_denied',
       distanceMeters: null,
       allowedRadiusMeters,
-      blocked: enabled && mode === 'block',
-      message: 'Izin lokasi GPS ditolak. Aktifkan GPS dan izinkan akses lokasi agar dapat mengikuti ujian.',
+      blocked: false,
     };
   }
 
@@ -350,10 +349,7 @@ export function evaluateLocationGeofence(params: {
       status: hasSchoolCoords ? 'unavailable' : 'unconfigured',
       distanceMeters: null,
       allowedRadiusMeters,
-      blocked: enabled && mode === 'block' && hasSchoolCoords,
-      message: hasSchoolCoords
-        ? 'Lokasi GPS perangkat belum terbaca. Pastikan GPS aktif dan tunggu beberapa saat lalu coba lagi.'
-        : undefined,
+      blocked: false,
     };
   }
 
@@ -386,7 +382,7 @@ export function evaluateLocationGeofence(params: {
     status: 'outside_school',
     distanceMeters,
     allowedRadiusMeters,
-    blocked: enabled && mode === 'block',
+    blocked: false,
     message: `Lokasi perangkat terdeteksi di luar radius sekolah (${formatDistanceLabel(distanceMeters)}, batas ${allowedRadiusMeters} m).`,
   };
 }

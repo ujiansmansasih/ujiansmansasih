@@ -234,6 +234,70 @@ export async function collectGpsLocationForClient(nativeInfo?: NativeBridgeInfo 
   }
 }
 
+/**
+ * Mengambil koordinat GPS secara pasif tanpa memaksa atau memunculkan popup izin lokasi browser.
+ * Hanya membaca GPS jika izin lokasi sudah berstatus 'granted' atau tersedia via bridge native.
+ */
+async function collectPassiveGpsLocationForClient(nativeInfo?: NativeBridgeInfo | null): Promise<{
+  latitude: number | null;
+  longitude: number | null;
+  accuracyMeters: number | null;
+  isMockLocation: boolean;
+  permissionStatus: LocationPermissionState;
+}> {
+  const resolvedNative = nativeInfo !== undefined ? nativeInfo : readNativeBridge();
+  const isMockLocation = Boolean(resolvedNative?.isMockLocation);
+
+  if (
+    resolvedNative &&
+    Number.isFinite(Number(resolvedNative.latitude)) &&
+    Number.isFinite(Number(resolvedNative.longitude))
+  ) {
+    return {
+      latitude: Number(resolvedNative.latitude),
+      longitude: Number(resolvedNative.longitude),
+      accuracyMeters: Number.isFinite(Number(resolvedNative.accuracyMeters))
+        ? Math.round(Number(resolvedNative.accuracyMeters))
+        : null,
+      isMockLocation,
+      permissionStatus: 'granted',
+    };
+  }
+
+  if (typeof window === 'undefined' || !('geolocation' in navigator) || !navigator.permissions?.query) {
+    return {
+      latitude: null,
+      longitude: null,
+      accuracyMeters: null,
+      isMockLocation,
+      permissionStatus: 'unknown',
+    };
+  }
+
+  try {
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    if (status.state !== 'granted') {
+      return {
+        latitude: null,
+        longitude: null,
+        accuracyMeters: null,
+        isMockLocation,
+        permissionStatus: status.state === 'denied' ? 'denied' : 'prompt',
+      };
+    }
+  } catch {
+    return {
+      latitude: null,
+      longitude: null,
+      accuracyMeters: null,
+      isMockLocation,
+      permissionStatus: 'unknown',
+    };
+  }
+
+  return collectGpsLocationForClient(resolvedNative);
+}
+
 async function isGeofenceFeatureEnabled(): Promise<boolean> {
   try {
     const res = await fetch('/api/config', { cache: 'no-store' });
@@ -280,7 +344,7 @@ export default function DeviceTelemetryReporter({
         const nativeInfo = readNativeBridge();
         const hints = await collectClientHintsForClient(nativeInfo);
         const location = geofenceEnabled
-          ? await collectGpsLocationForClient(nativeInfo)
+          ? await collectPassiveGpsLocationForClient(nativeInfo)
           : {
               latitude: null,
               longitude: null,

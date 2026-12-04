@@ -10,11 +10,6 @@ import { checkRateLimit, userExamRateLimitKey } from '@/lib/rate-limit';
 import { getCachedConfigMap } from '@/lib/exam-config-cache';
 import { getCachedExamRuntimeConfig, getCachedStudentExamQuestions } from '@/lib/exam-schedule-cache';
 import { getClientIp, isIpAllowed } from '@/lib/ip-check';
-import {
-  EXAM_BROWSER_HEADER_NAME,
-  EXAM_STANDALONE_HEADER_NAME,
-  isExamBrowserAllowed,
-} from '@/lib/exam-browser';
 import { isMissingRpcError } from '@/lib/supabase-pagination';
 import { formatDeviceLabel, touchUserPresence } from '@/lib/presence';
 import { isDegradedMode, recordDbFailure, recordDbSuccess } from '@/lib/server-resilience';
@@ -159,21 +154,6 @@ export async function GET(request: NextRequest) {
       p_audit_log_id: auditLogId,
     }),
   ]);
-
-  const browserHeader =
-    request.headers.get(EXAM_BROWSER_HEADER_NAME) ||
-    request.headers.get('x-smansasih-exam-browser');
-  const browserCheck = isExamBrowserAllowed({
-    userAgent: request.headers.get('user-agent'),
-    browserHeader,
-    isStandalone: request.headers.get(EXAM_STANDALONE_HEADER_NAME) === 'true',
-    configMap: cfgMap,
-  });
-  if (!browserCheck.allowed) {
-    return NextResponse.json({
-      error: browserCheck.message || 'Akses soal wajib menggunakan Aplikasi Exam Browser sekolah.',
-    });
-  }
 
   if (cfgMap.exam_ip_restriction_enabled === 'true' && cfgMap.exam_allowed_ips?.trim()) {
     const clientIp = getClientIp(request);

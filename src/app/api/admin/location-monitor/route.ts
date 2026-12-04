@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     const geofenceEnabled = String(cfgMap.exam_geofence_enabled || '').trim() === 'true';
-    const geofenceMode = String(cfgMap.exam_geofence_mode || '').trim() === 'block' ? 'block' : 'monitor';
+    const geofenceMode = 'monitor' as const;
     const radiusMeters = clampGeofenceRadiusMeters(cfgMap.exam_geofence_radius_m);
     const schoolLat = Number(cfgMap.exam_school_lat);
     const schoolLng = Number(cfgMap.exam_school_lng);
