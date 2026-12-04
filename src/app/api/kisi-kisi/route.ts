@@ -682,10 +682,14 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = (await request.json()) as {
+      userID?: string;
+      token?: string;
+      kisiId?: string;
+      kisiIds?: unknown;
+    };
     const userID = normalizeText(body.userID);
     const token = normalizeText(body.token);
-    const kisiId = normalizeText(body.kisiId);
 
     const user = await verifyTeacherOrAdmin(userID, token);
     if (!user) {
@@ -694,37 +698,62 @@ export async function DELETE(request: NextRequest) {
     if (user.role === 'Kepala Sekolah') {
       return NextResponse.json({ success: false, message: kepalaSekolahReadOnlyMessage() });
     }
-    if (!kisiId) {
-      return NextResponse.json({ success: false, message: 'kisiId wajib diisi.' });
+
+    const rawIds = Array.isArray(body.kisiIds)
+      ? body.kisiIds
+      : body.kisiId
+        ? [body.kisiId]
+        : [];
+    const targetIds = Array.from(
+      new Set(rawIds.map((id) => normalizeText(id)).filter(Boolean))
+    );
+    if (targetIds.length === 0) {
+      return NextResponse.json({ success: false, message: 'Pilih minimal 1 data kisi-kisi yang akan dihapus.' });
     }
 
-    const { data: existing } = await supabaseAdmin
-      .from('kisi_kisi')
-      .select('kisi_id, subject, kelas, created_by')
-      .eq('kisi_id', kisiId)
-      .maybeSingle();
-    if (!existing) {
+    const existingRows: Array<{ kisi_id: string; subject: string; kelas: string; created_by: string }> = [];
+    for (let i = 0; i < targetIds.length; i += 200) {
+      const chunk = targetIds.slice(i, i + 200);
+      const { data: rows, error: fetchErr } = await supabaseAdmin
+        .from('kisi_kisi')
+        .select('kisi_id, subject, kelas, created_by')
+        .in('kisi_id', chunk);
+      if (fetchErr) {
+        return NextResponse.json({ success: false, message: `Gagal membaca data: ${mapKisiSchemaError(fetchErr.message)}` });
+      }
+      if (rows) {
+        existingRows.push(...(rows as Array<{ kisi_id: string; subject: string; kelas: string; created_by: string }>));
+      }
+    }
+
+    if (existingRows.length === 0) {
       return NextResponse.json({ success: false, message: 'Data kisi-kisi tidak ditemukan.' });
     }
 
     if (user.role === 'Guru') {
-      if (!canGuruAccessScope(user.kelas || '', existing.subject, existing.kelas)) {
-        return NextResponse.json({ success: false, message: 'Akses ditolak. Kisi-kisi ini bukan assignment Anda.' });
-      }
-      if (normalizeText(existing.created_by) !== user.user_id) {
-        return NextResponse.json({ success: false, message: 'Guru hanya dapat menghapus kisi-kisi yang dibuat sendiri.' });
+      for (const existing of existingRows) {
+        if (!canGuruAccessScope(user.kelas || '', existing.subject, existing.kelas)) {
+          return NextResponse.json({ success: false, message: 'Akses ditolak. Terdapat kisi-kisi di luar assignment Anda.' });
+        }
+        if (normalizeText(existing.created_by) !== user.user_id) {
+          return NextResponse.json({ success: false, message: 'Guru hanya dapat menghapus kisi-kisi yang dibuat sendiri.' });
+        }
       }
     }
 
-    const { error } = await supabaseAdmin
-      .from('kisi_kisi')
-      .delete()
-      .eq('kisi_id', kisiId);
-    if (error) {
-      return NextResponse.json({ success: false, message: `Gagal menghapus: ${mapKisiSchemaError(error.message)}` });
+    const deleteIds = existingRows.map((r) => r.kisi_id);
+    for (let i = 0; i < deleteIds.length; i += 200) {
+      const chunk = deleteIds.slice(i, i + 200);
+      const { error } = await supabaseAdmin
+        .from('kisi_kisi')
+        .delete()
+        .in('kisi_id', chunk);
+      if (error) {
+        return NextResponse.json({ success: false, message: `Gagal menghapus: ${mapKisiSchemaError(error.message)}` });
+      }
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, deletedCount: deleteIds.length });
   } catch (err) {
     return NextResponse.json({ success: false, message: 'Server error: ' + String(err) });
   }

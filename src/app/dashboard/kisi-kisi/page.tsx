@@ -211,6 +211,8 @@ export default function KisiKisiPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [filterSubject, setFilterSubject] = useState('');
   const [filterKelas, setFilterKelas] = useState('');
+  const [selectedKisiIds, setSelectedKisiIds] = useState<Set<string>>(new Set());
+  const [deletingBulk, setDeletingBulk] = useState(false);
   const isGuru = session?.role === 'Guru';
 
   const numberedBankQuestions = useMemo<NumberedBankQuestion[]>(() => {
@@ -513,7 +515,78 @@ export default function KisiKisiPage() {
       alert(data.message || 'Gagal menghapus kisi-kisi.');
       return;
     }
+    setSelectedKisiIds((prev) => {
+      const next = new Set(prev);
+      next.delete(kisiId);
+      return next;
+    });
     await loadItems(session, filterSubject, filterKelas);
+  }
+
+  const selectableKisiIds = useMemo(() => {
+    if (!session || session.role === 'Kepala Sekolah') return [];
+    return items
+      .filter((item) => !isGuru || normalizeText(item.created_by) === normalizeText(session.userID))
+      .map((item) => item.kisi_id);
+  }, [items, session, isGuru]);
+
+  const selectedVisibleKisiIds = useMemo(
+    () => selectableKisiIds.filter((id) => selectedKisiIds.has(id)),
+    [selectableKisiIds, selectedKisiIds]
+  );
+
+  const isAllKisiSelected =
+    selectableKisiIds.length > 0 &&
+    selectedVisibleKisiIds.length === selectableKisiIds.length;
+
+  function toggleSelectAllKisi() {
+    setSelectedKisiIds((prev) => {
+      const next = new Set(prev);
+      if (isAllKisiSelected) {
+        for (const id of selectableKisiIds) next.delete(id);
+      } else {
+        for (const id of selectableKisiIds) next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectKisi(kisiId: string) {
+    setSelectedKisiIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(kisiId)) next.delete(kisiId);
+      else next.add(kisiId);
+      return next;
+    });
+  }
+
+  async function deleteSelectedKisiKisi() {
+    if (!session || session.role === 'Kepala Sekolah' || selectedVisibleKisiIds.length === 0 || deletingBulk) return;
+    if (!confirm(`Hapus ${selectedVisibleKisiIds.length} data kisi-kisi terpilih?`)) return;
+
+    setDeletingBulk(true);
+    try {
+      const res = await fetch('/api/kisi-kisi', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          kisiIds: selectedVisibleKisiIds,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert(data.message || 'Gagal menghapus kisi-kisi terpilih.');
+        return;
+      }
+      setSelectedKisiIds(new Set());
+      await loadItems(session, filterSubject, filterKelas);
+    } catch {
+      alert('Terjadi kesalahan saat menghapus kisi-kisi terpilih.');
+    } finally {
+      setDeletingBulk(false);
+    }
   }
 
   async function downloadKisiKisiDoc() {
@@ -1123,6 +1196,17 @@ export default function KisiKisiPage() {
             </select>
           </div>
           <div className="flex items-center gap-1.5">
+            {!isKepalaSekolah && selectedVisibleKisiIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => { void deleteSelectedKisiKisi(); }}
+                disabled={deletingBulk}
+                className="h-8 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <i className={`fas ${deletingBulk ? 'fa-circle-notch fa-spin' : 'fa-trash'}`} />
+                {deletingBulk ? 'Menghapus...' : `Hapus Terpilih (${selectedVisibleKisiIds.length})`}
+              </button>
+            )}
             <button
               onClick={() => session && loadItems(session, filterSubject, filterKelas)}
               className="h-8 px-3 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 text-xs font-semibold inline-flex items-center gap-1.5"
@@ -1162,6 +1246,18 @@ export default function KisiKisiPage() {
             <table className={`table-modern ${isKepalaSekolah ? 'min-w-[1240px]' : 'min-w-[1320px]'}`}>
               <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                 <tr>
+                  {!isKepalaSekolah && (
+                    <th className="w-10 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label="Pilih semua kisi-kisi"
+                        checked={isAllKisiSelected}
+                        disabled={selectableKisiIds.length === 0 || deletingBulk}
+                        onChange={toggleSelectAllKisi}
+                        className="w-3.5 h-3.5 rounded border-slate-300 text-red-600 accent-red-600 cursor-pointer disabled:opacity-35"
+                      />
+                    </th>
+                  )}
                   <th>No</th>
                   <th>Mapel</th>
                   <th>Kelas</th>
@@ -1180,8 +1276,23 @@ export default function KisiKisiPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((item, idx) => (
-                  <tr key={item.kisi_id}>
+                {items.map((item, idx) => {
+                  const canSelect = !isKepalaSekolah && (!isGuru || normalizeText(item.created_by) === normalizeText(session.userID));
+                  const isChecked = canSelect && selectedKisiIds.has(item.kisi_id);
+                  return (
+                  <tr key={item.kisi_id} className={isChecked ? 'bg-red-50/50' : ''}>
+                    {!isKepalaSekolah && (
+                      <td className="text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Pilih kisi-kisi ${idx + 1}`}
+                          checked={isChecked}
+                          disabled={!canSelect || deletingBulk}
+                          onChange={() => toggleSelectKisi(item.kisi_id)}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-red-600 accent-red-600 cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed"
+                        />
+                      </td>
+                    )}
                     <td>{idx + 1}</td>
                     <td>{item.subject}</td>
                     <td>{item.kelas}</td>
@@ -1217,7 +1328,8 @@ export default function KisiKisiPage() {
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

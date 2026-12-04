@@ -122,6 +122,8 @@ export default function MonitorPage() {
   const [questionSearch, setQuestionSearch] = useState('');
   const [questionTypeFilter, setQuestionTypeFilter] = useState('');
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<string>>(new Set());
+  const [selectedStudentResponseIds, setSelectedStudentResponseIds] = useState<Set<string>>(new Set());
+  const [bulkStudentAction, setBulkStudentAction] = useState<'reset' | 'complete' | 'force-submit' | null>(null);
   const [deletingQuestionId, setDeletingQuestionId] = useState<string | null>(null);
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [previewQuestionImage, setPreviewQuestionImage] = useState<string | null>(null);
@@ -354,6 +356,7 @@ export default function MonitorPage() {
   async function selectExam(exam: ExamMonitor) {
     setSelectedExam(exam);
     setStudents([]);
+    setSelectedStudentResponseIds(new Set());
     setFilterKelas('');
     setShowAuditModal(false);
     setAuditItems([]);
@@ -924,6 +927,102 @@ export default function MonitorPage() {
     () => filtered.filter((s) => s.status === 'In Progress' && Boolean(s.response_id)),
     [filtered]
   );
+
+  const selectableStudents = useMemo(
+    () => filtered.filter((s) => Boolean(s.response_id) && (s.status === 'In Progress' || s.status === 'Curang')),
+    [filtered]
+  );
+
+  const selectedVisibleStudents = useMemo(
+    () => selectableStudents.filter((s) => selectedStudentResponseIds.has(s.response_id)),
+    [selectableStudents, selectedStudentResponseIds]
+  );
+
+  const selectedInProgressStudents = useMemo(
+    () => selectedVisibleStudents.filter((s) => s.status === 'In Progress'),
+    [selectedVisibleStudents]
+  );
+
+  const isAllStudentsSelected =
+    selectableStudents.length > 0 &&
+    selectedVisibleStudents.length === selectableStudents.length;
+
+  const toggleSelectAllStudents = () => {
+    setSelectedStudentResponseIds((prev) => {
+      const next = new Set(prev);
+      if (isAllStudentsSelected) {
+        for (const s of selectableStudents) next.delete(s.response_id);
+      } else {
+        for (const s of selectableStudents) next.add(s.response_id);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectSingleStudent = (responseId: string) => {
+    setSelectedStudentResponseIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(responseId)) next.delete(responseId);
+      else next.add(responseId);
+      return next;
+    });
+  };
+
+  async function runBulkStudentAction(action: 'reset' | 'complete' | 'force-submit') {
+    if (!session || !selectedExam || bulkStudentAction || completingBulk || Boolean(resetting)) return;
+    const targets = action === 'reset' ? selectedVisibleStudents : selectedInProgressStudents;
+    if (targets.length === 0) return;
+
+    const actionConfig = {
+      reset: {
+        endpoint: '/api/monitor-reset',
+        title: `Reset ${targets.length} Sesi Siswa Terpilih?`,
+        detail: 'Jawaban yang sudah diisi tetap tersimpan dan siswa dapat login ulang untuk melanjutkan ujian.',
+      },
+      complete: {
+        endpoint: '/api/monitor-complete',
+        title: `Selesaikan & Nilai ${targets.length} Siswa Terpilih (Completed)?`,
+        detail: 'Status siswa In Progress diubah menjadi Completed dan nilai dihitung otomatis dari jawaban terakhir.',
+      },
+      'force-submit': {
+        endpoint: '/api/monitor-force-submit',
+        title: `Paksa Selesai ${targets.length} Siswa Terpilih (Curang)?`,
+        detail: 'Siswa akan logout otomatis, nilai dihitung dari jawaban terakhir, dan login ulang diblokir sampai data rekap dihapus.',
+      },
+    }[action];
+
+    if (!confirm(`${actionConfig.title}\n\nUjian: ${selectedExam.subject}\n\n${actionConfig.detail}\n\nLanjutkan?`)) {
+      return;
+    }
+
+    setBulkStudentAction(action);
+    try {
+      const res = await fetch(actionConfig.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          examId: selectedExam.exam_id,
+          bulk: true,
+          responseIds: targets.map((s) => s.response_id),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSelectedStudentResponseIds(new Set());
+        if (session && selectedExam) await loadStudents(session, selectedExam);
+        if (session) await loadActiveSummary(session, exams, { silent: true });
+        if (data.message) alert(String(data.message));
+      } else {
+        alert('Gagal memproses aksi massal: ' + String(data.message || 'Error tidak diketahui'));
+      }
+    } catch {
+      alert('Terjadi kesalahan koneksi saat memproses aksi massal siswa.');
+    } finally {
+      setBulkStudentAction(null);
+    }
+  }
 
   const stats = useMemo(() => ({
     total: students.length,
@@ -1506,6 +1605,55 @@ export default function MonitorPage() {
 
               {/* Tabel Siswa: Hanya area ini yang terscroll saat mengecek proses ujian siswa */}
               <div className="dash-card dash-card-table flex-1 min-h-0 flex flex-col overflow-hidden">
+                {selectedVisibleStudents.length > 0 && (
+                  <div className="flex-shrink-0 px-3 py-2 border-b border-indigo-200 bg-indigo-50/90 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-600 text-white font-bold text-[11px]">
+                        {selectedVisibleStudents.length} siswa dipilih
+                      </span>
+                      <span className="text-[11px] text-indigo-800 hidden sm:inline">
+                        ({selectedInProgressStudents.length} Sedang Ujian)
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStudentResponseIds(new Set())}
+                        disabled={Boolean(bulkStudentAction)}
+                        className="h-7 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Batal Pilih
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { void runBulkStudentAction('reset'); }}
+                        disabled={Boolean(bulkStudentAction) || completingBulk || selectedVisibleStudents.length === 0}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold transition-all disabled:opacity-50"
+                      >
+                        <i className={`fas ${bulkStudentAction === 'reset' ? 'fa-circle-notch fa-spin' : 'fa-redo'}`} />
+                        Reset ({selectedVisibleStudents.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { void runBulkStudentAction('complete'); }}
+                        disabled={Boolean(bulkStudentAction) || completingBulk || selectedInProgressStudents.length === 0}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-all disabled:opacity-50"
+                      >
+                        <i className={`fas ${bulkStudentAction === 'complete' ? 'fa-circle-notch fa-spin' : 'fa-check-circle'}`} />
+                        Selesai &amp; Nilai ({selectedInProgressStudents.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { void runBulkStudentAction('force-submit'); }}
+                        disabled={Boolean(bulkStudentAction) || completingBulk || selectedInProgressStudents.length === 0}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-all disabled:opacity-50"
+                      >
+                        <i className={`fas ${bulkStudentAction === 'force-submit' ? 'fa-circle-notch fa-spin' : 'fa-stop-circle'}`} />
+                        Paksa Selesai ({selectedInProgressStudents.length})
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {loadingStudents && students.length === 0 ? (
                   <div className="p-8 text-center text-slate-400 flex-1 flex items-center justify-center">
                     <i className="fas fa-circle-notch fa-spin text-2xl" />
@@ -1517,6 +1665,23 @@ export default function MonitorPage() {
                 ) : (
                   <div className="flex-1 min-h-0 overflow-y-auto">
                     <div className="md:hidden p-3 space-y-3">
+                      {selectableStudents.length > 0 && (
+                        <label className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={isAllStudentsSelected}
+                              disabled={Boolean(bulkStudentAction)}
+                              onChange={toggleSelectAllStudents}
+                              className="w-4 h-4 rounded border-slate-300 text-indigo-600 accent-indigo-600"
+                            />
+                            Pilih Semua Siswa Aktif ({selectableStudents.length})
+                          </span>
+                          {selectedVisibleStudents.length > 0 && (
+                            <span className="text-indigo-600 font-bold">{selectedVisibleStudents.length} dipilih</span>
+                          )}
+                        </label>
+                      )}
                       {filtered.map((student) => {
                         const cfg = STATUS_CONFIG[student.status] || STATUS_CONFIG['Belum Mulai'];
                         const pct = student.total_questions
@@ -1524,25 +1689,40 @@ export default function MonitorPage() {
                           : 0;
                         const isResetting =
                           completingBulk ||
+                          Boolean(bulkStudentAction) ||
                           resetting === student.response_id ||
                           resetting === student.response_id + '-submit' ||
                           resetting === student.response_id + '-complete';
                         const hasViolation = (student.violation_count || 0) > 0;
                         const isViolatingActive = hasViolation && student.status === 'In Progress';
+                        const canSelectStudent = Boolean(student.response_id) && (student.status === 'In Progress' || student.status === 'Curang');
+                        const isChecked = canSelectStudent && selectedStudentResponseIds.has(student.response_id);
 
                         return (
                           <div
                             key={student.response_id || student.user_id}
                             className={`rounded-xl border ${
-                              isViolatingActive
-                                ? 'border-red-400 bg-red-50/40 ring-1 ring-red-300'
-                                : 'border-slate-200 bg-white'
+                              isChecked
+                                ? 'border-indigo-400 bg-indigo-50/40 ring-1 ring-indigo-300'
+                                : isViolatingActive
+                                  ? 'border-red-400 bg-red-50/40 ring-1 ring-red-300'
+                                  : 'border-slate-200 bg-white'
                             } p-3 space-y-2.5 transition-all`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="font-semibold text-sm text-slate-800 truncate">{student.nama}</p>
-                                <p className="text-xs text-slate-400 font-mono truncate">{student.user_id}</p>
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Pilih ${student.nama}`}
+                                  checked={isChecked}
+                                  disabled={!canSelectStudent || Boolean(bulkStudentAction)}
+                                  onChange={() => toggleSelectSingleStudent(student.response_id)}
+                                  className="mt-0.5 w-4 h-4 rounded border-slate-300 text-indigo-600 accent-indigo-600 disabled:opacity-30"
+                                />
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-sm text-slate-800 truncate">{student.nama}</p>
+                                  <p className="text-xs text-slate-400 font-mono truncate">{student.user_id}</p>
+                                </div>
                               </div>
                               <div className="flex flex-col items-end gap-1">
                                 <span className={`text-xs px-2 py-1 rounded-full font-semibold border ${cfg.color}`}>
@@ -1658,9 +1838,19 @@ export default function MonitorPage() {
                     </div>
 
                     <div className="hidden md:block overflow-x-auto">
-                      <table className={`table-modern ${showExamSelector ? 'min-w-[980px]' : 'min-w-[860px]'}`}>
+                      <table className={`table-modern ${showExamSelector ? 'min-w-[1020px]' : 'min-w-[900px]'}`}>
                         <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                           <tr>
+                            <th className="w-10 text-center">
+                              <input
+                                type="checkbox"
+                                aria-label="Pilih semua siswa aktif"
+                                checked={isAllStudentsSelected}
+                                disabled={selectableStudents.length === 0 || Boolean(bulkStudentAction)}
+                                onChange={toggleSelectAllStudents}
+                                className="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 accent-indigo-600 cursor-pointer disabled:opacity-35"
+                              />
+                            </th>
                             <th>Siswa</th>
                             <th>Kelas</th>
                             <th>Status</th>
@@ -1678,19 +1868,36 @@ export default function MonitorPage() {
                               : 0;
                             const isResetting =
                               completingBulk ||
+                              Boolean(bulkStudentAction) ||
                               resetting === student.response_id ||
                               resetting === student.response_id + '-submit' ||
                               resetting === student.response_id + '-complete';
                             const hasViolation = (student.violation_count || 0) > 0;
                             const isViolatingActive = hasViolation && student.status === 'In Progress';
+                            const canSelectStudent = Boolean(student.response_id) && (student.status === 'In Progress' || student.status === 'Curang');
+                            const isChecked = canSelectStudent && selectedStudentResponseIds.has(student.response_id);
 
                             return (
                               <tr
                                 key={student.response_id || student.user_id}
                                 className={`transition-all ${
-                                  isViolatingActive ? 'bg-red-50/60 border-l-4 border-l-red-500' : ''
+                                  isChecked
+                                    ? 'bg-indigo-50/60'
+                                    : isViolatingActive
+                                      ? 'bg-red-50/60 border-l-4 border-l-red-500'
+                                      : ''
                                 }`}
                               >
+                                <td className="text-center">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Pilih ${student.nama}`}
+                                    checked={isChecked}
+                                    disabled={!canSelectStudent || Boolean(bulkStudentAction)}
+                                    onChange={() => toggleSelectSingleStudent(student.response_id)}
+                                    className="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 accent-indigo-600 cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed"
+                                  />
+                                </td>
                                 <td>
                                   <div>
                                     <p className="font-semibold text-sm text-slate-800">{student.nama}</p>

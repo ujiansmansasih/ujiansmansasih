@@ -19,6 +19,8 @@ export default function ResultsPage() {
   const [kkm, setKkm] = useState<number>(75);
   const [showDayaSerap, setShowDayaSerap] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [selectedResponseIds, setSelectedResponseIds] = useState<Set<string>>(new Set());
+  const [deletingBulk, setDeletingBulk] = useState(false);
   const isAdmin = isAdminOrKepsekRole(session?.role);
   
   useEffect(() => {
@@ -59,6 +61,7 @@ export default function ResultsPage() {
 
     async function loadSelectedResults() {
       setLoading(true);
+      setSelectedResponseIds(new Set());
       try {
         const res = await fetch(`/api/responses/results?examID=${selectedExam}&userID=${s.userID}&token=${s.token}`);
         const data = await res.json();
@@ -175,6 +178,11 @@ export default function ResultsPage() {
       const data = await res.json();
       if (data.success) {
         setResults(prev => prev.filter(r => r.responseId !== responseId));
+        setSelectedResponseIds(prev => {
+          const next = new Set(prev);
+          next.delete(responseId);
+          return next;
+        });
         alert(`Data ujian "${studentName}" berhasil dihapus. Siswa dapat mengerjakan ujian ulang.`);
       } else {
         alert('Gagal menghapus: ' + data.message);
@@ -183,6 +191,41 @@ export default function ResultsPage() {
       alert('Terjadi kesalahan. Coba lagi.');
     }
     setDeleting(null);
+  }
+
+  async function deleteSelectedResults() {
+    if (!session || !isAdmin || selectedVisibleIds.length === 0 || deletingBulk) return;
+    const isKepsek = session.role === 'Kepala Sekolah';
+    const confirmMsg = isKepsek
+      ? `[Mode Pengawasan Kepala Sekolah]\nHapus ${selectedVisibleIds.length} data ujian terpilih?\n\nSiswa terkait akan bisa mengerjakan ujian ini kembali dari awal. Lanjutkan hanya jika memang diperlukan.`
+      : `Hapus ${selectedVisibleIds.length} data ujian terpilih?\n\nSiswa terkait akan bisa mengerjakan ujian ini kembali dari awal.`;
+    if (!confirm(confirmMsg)) return;
+
+    setDeletingBulk(true);
+    try {
+      const res = await fetch('/api/responses/delete', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userID: session.userID,
+          token: session.token,
+          responseIds: selectedVisibleIds,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        const deletedSet = new Set(selectedVisibleIds);
+        setResults(prev => prev.filter(r => !deletedSet.has(r.responseId)));
+        setSelectedResponseIds(new Set());
+        alert(`${selectedVisibleIds.length} data ujian berhasil dihapus. Siswa terkait dapat mengerjakan ujian ulang.`);
+      } else {
+        alert('Gagal menghapus data terpilih: ' + data.message);
+      }
+    } catch {
+      alert('Terjadi kesalahan saat menghapus data terpilih.');
+    } finally {
+      setDeletingBulk(false);
+    }
   }
 
   const classOptions = useMemo(() => {
@@ -208,6 +251,41 @@ export default function ResultsPage() {
         return String(a.name || '').localeCompare(String(b.name || ''), 'id', { sensitivity: 'base' });
       });
   }, [results, search, filterClass, filterStatus]);
+
+  const visibleResponseIds = useMemo(
+    () => filtered.map(r => r.responseId).filter(Boolean),
+    [filtered]
+  );
+
+  const selectedVisibleIds = useMemo(
+    () => visibleResponseIds.filter(id => selectedResponseIds.has(id)),
+    [visibleResponseIds, selectedResponseIds]
+  );
+
+  const isAllResultsSelected =
+    visibleResponseIds.length > 0 &&
+    selectedVisibleIds.length === visibleResponseIds.length;
+
+  function toggleSelectAllResults() {
+    setSelectedResponseIds(prev => {
+      const next = new Set(prev);
+      if (isAllResultsSelected) {
+        for (const id of visibleResponseIds) next.delete(id);
+      } else {
+        for (const id of visibleResponseIds) next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectResult(responseId: string) {
+    setSelectedResponseIds(prev => {
+      const next = new Set(prev);
+      if (next.has(responseId)) next.delete(responseId);
+      else next.add(responseId);
+      return next;
+    });
+  }
 
   const stats = useMemo(() => {
     const completed = filtered.filter(r => {
@@ -449,10 +527,36 @@ export default function ResultsPage() {
             </h2>
             {isAdmin && (
               <span className="hidden sm:inline text-[11px] text-slate-400">
-                <i className="fas fa-trash text-red-400 mr-1" /> Klik hapus pada baris untuk reset ujian ulang
+                <i className="fas fa-trash text-red-400 mr-1" /> Ceklis beberapa baris atau klik hapus untuk reset ujian ulang
               </span>
             )}
           </div>
+          {isAdmin && selectedVisibleIds.length > 0 && (
+            <div className="px-3 py-2 border-b border-red-200 bg-red-50/90 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-red-600 text-white font-bold text-[11px]">
+                {selectedVisibleIds.length} data ujian dipilih
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedResponseIds(new Set())}
+                  disabled={deletingBulk}
+                  className="h-7 px-2.5 rounded-lg border border-red-200 bg-white text-red-700 text-[11px] font-semibold hover:bg-red-100/60 disabled:opacity-50"
+                >
+                  Batal Pilih
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void deleteSelectedResults(); }}
+                  disabled={deletingBulk}
+                  className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-all disabled:opacity-60"
+                >
+                  <i className={`fas ${deletingBulk ? 'fa-circle-notch fa-spin' : 'fa-trash'}`} />
+                  {deletingBulk ? 'Menghapus...' : `Hapus Terpilih (${selectedVisibleIds.length})`}
+                </button>
+              </div>
+            </div>
+          )}
           {filtered.length === 0 ? (
             <div className="p-6 text-center text-slate-400 text-sm">
               Tidak ada data yang sesuai pencarian atau filter yang dipilih.
@@ -460,17 +564,52 @@ export default function ResultsPage() {
           ) : (
             <>
               <div className="md:hidden flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
+                {isAdmin && visibleResponseIds.length > 0 && (
+                  <label className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <span className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={isAllResultsSelected}
+                        disabled={deletingBulk}
+                        onChange={toggleSelectAllResults}
+                        className="w-4 h-4 rounded border-slate-300 text-red-600 accent-red-600"
+                      />
+                      Pilih Semua ({visibleResponseIds.length})
+                    </span>
+                    {selectedVisibleIds.length > 0 && (
+                      <span className="text-red-600 font-bold">{selectedVisibleIds.length} dipilih</span>
+                    )}
+                  </label>
+                )}
                 {filtered.map((r) => {
                   const predikat = getPredikat(r.score);
                   const scoreColor =
                     r.score >= 80 ? 'text-green-600' : r.score >= 60 ? 'text-blue-600' : 'text-red-500';
+                  const isChecked = isAdmin && selectedResponseIds.has(r.responseId);
 
                   return (
-                    <div key={r.responseId} className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-2">
+                    <div
+                      key={r.responseId}
+                      className={`rounded-xl border p-2.5 space-y-2 ${
+                        isChecked ? 'border-red-400 bg-red-50/40 ring-1 ring-red-200' : 'border-slate-200 bg-white'
+                      }`}
+                    >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-800 text-sm truncate">{r.name}</p>
-                          <p className="text-xs text-slate-400 truncate">{r.studentId}</p>
+                        <div className="flex items-start gap-2 min-w-0">
+                          {isAdmin && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Pilih ${r.name}`}
+                              checked={isChecked}
+                              disabled={deletingBulk}
+                              onChange={() => toggleSelectResult(r.responseId)}
+                              className="mt-0.5 w-4 h-4 rounded border-slate-300 text-red-600 accent-red-600"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-800 text-sm truncate">{r.name}</p>
+                            <p className="text-xs text-slate-400 truncate">{r.studentId}</p>
+                          </div>
                         </div>
                         <div className={`font-bold text-lg font-heading ${scoreColor}`}>
                           {r.score}
@@ -532,6 +671,18 @@ export default function ResultsPage() {
                 <table className="table-modern min-w-[780px]">
                   <thead className="sticky top-0 bg-slate-50/95 backdrop-blur z-10">
                     <tr>
+                      {isAdmin && (
+                        <th className="w-10 text-center">
+                          <input
+                            type="checkbox"
+                            aria-label="Pilih semua data nilai"
+                            checked={isAllResultsSelected}
+                            disabled={visibleResponseIds.length === 0 || deletingBulk}
+                            onChange={toggleSelectAllResults}
+                            className="w-3.5 h-3.5 rounded border-slate-300 text-red-600 accent-red-600 cursor-pointer"
+                          />
+                        </th>
+                      )}
                       <th>No</th>
                       <th>Nama Siswa</th>
                       <th>Kelas</th>
@@ -543,8 +694,22 @@ export default function ResultsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((r, i) => (
-                      <tr key={r.responseId}>
+                    {filtered.map((r, i) => {
+                      const isChecked = isAdmin && selectedResponseIds.has(r.responseId);
+                      return (
+                      <tr key={r.responseId} className={isChecked ? 'bg-red-50/50' : ''}>
+                        {isAdmin && (
+                          <td className="text-center">
+                            <input
+                              type="checkbox"
+                              aria-label={`Pilih ${r.name}`}
+                              checked={isChecked}
+                              disabled={deletingBulk}
+                              onChange={() => toggleSelectResult(r.responseId)}
+                              className="w-3.5 h-3.5 rounded border-slate-300 text-red-600 accent-red-600 cursor-pointer"
+                            />
+                          </td>
+                        )}
                         <td className="text-slate-400 text-sm">{i + 1}</td>
                         <td>
                           <div className="font-semibold text-slate-800 text-sm">{r.name}</div>
@@ -594,7 +759,8 @@ export default function ResultsPage() {
                           </td>
                         )}
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
