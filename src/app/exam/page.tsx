@@ -293,6 +293,7 @@ export default function ExamPage() {
   }>({ show: false, count: 0, message: '' });
   const [fullscreenSupported, setFullscreenSupported] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [geofenceEnabled, setGeofenceEnabled] = useState(false);
   const [geofenceBlockMessage, setGeofenceBlockMessage] = useState('');
   const [telemetryRefreshSeq, setTelemetryRefreshSeq] = useState(0);
 
@@ -307,6 +308,9 @@ export default function ExamPage() {
   const submittingRef = useRef(false);
   const fiveMinAlertHandledRef = useRef(false);
   const violationThrottleRef = useRef<Record<string, number>>({});
+  const violationModalOpenRef = useRef(false);
+  const lastGlobalViolationAtRef = useRef(0);
+  const violationGraceUntilRef = useRef(0);
   const forceSubmitByViolationRef = useRef(false);
   const wasInFullscreenRef = useRef(false);
   const fullscreenAttemptedRef = useRef(false);
@@ -543,6 +547,11 @@ export default function ExamPage() {
         lastServerValidationAtRef.current = Date.now();
         if (d.watermarkEnabled !== undefined && !isCancelled) {
           setWatermarkEnabled(Boolean(d.watermarkEnabled));
+        }
+        if (d.geofenceEnabled !== undefined && !isCancelled) {
+          const nextGeofenceEnabled = Boolean(d.geofenceEnabled);
+          setGeofenceEnabled(nextGeofenceEnabled);
+          if (!nextGeofenceEnabled) setGeofenceBlockMessage('');
         }
         const serverViolations = Number(d.violationCount);
         if (Number.isFinite(serverViolations) && !isCancelled) {
@@ -965,12 +974,16 @@ export default function ExamPage() {
     const s = sessionRef.current;
     if (!s?.examData) return;
     if (forceSubmitByViolationRef.current || submittingRef.current || kickedOutRef.current) return;
+    if (violationModalOpenRef.current) return;
 
     const throttleMs = Math.max(800, Number(params.throttleMs || 3000));
     const nowMs = Date.now();
+    if (nowMs < violationGraceUntilRef.current) return;
+    if ((nowMs - lastGlobalViolationAtRef.current) < 8000) return;
     const lastMs = Number(violationThrottleRef.current[params.reasonKey] || 0);
     if ((nowMs - lastMs) < throttleMs) return;
     violationThrottleRef.current[params.reasonKey] = nowMs;
+    lastGlobalViolationAtRef.current = nowMs;
 
     const nextViolation = violationsRef.current + 1;
     violationsRef.current = nextViolation;
@@ -1001,8 +1014,26 @@ export default function ExamPage() {
       });
       const resData = await res.json().catch(() => null) as {
         blocked?: boolean;
+        logged?: boolean;
         serverViolationCount?: number;
       } | null;
+
+      if (resData && resData.logged === false && !resData.blocked && Number.isFinite(Number(resData.serverViolationCount))) {
+        const synced = Math.max(0, Number(resData.serverViolationCount));
+        violationsRef.current = synced;
+        setViolations(synced);
+        try {
+          const keys = getExamStorageKeys(s.examData.id, s.userID);
+          if (synced > 0) {
+            localStorage.setItem(keys.violationCountKey, String(synced));
+          } else {
+            localStorage.removeItem(keys.violationCountKey);
+          }
+        } catch {
+          // Abaikan jika storage gagal.
+        }
+        return;
+      }
 
       if (resData && Number.isFinite(Number(resData.serverViolationCount)) && Number(resData.serverViolationCount) > 0) {
         effectiveViolation = Math.max(nextViolation, Number(resData.serverViolationCount));
@@ -1038,6 +1069,7 @@ export default function ExamPage() {
       return;
     }
 
+    violationModalOpenRef.current = true;
     setViolationModal({
       show: true,
       count: effectiveViolation,
@@ -1140,8 +1172,10 @@ export default function ExamPage() {
           clearTimeout(blurTimer);
           blurTimer = null;
         }
+        if (violationModalOpenRef.current || Date.now() < violationGraceUntilRef.current) return;
         if (hiddenTimer) clearTimeout(hiddenTimer);
         hiddenTimer = setTimeout(() => {
+          if (violationModalOpenRef.current || Date.now() < violationGraceUntilRef.current) return;
           void reportViolation({
             reasonKey: 'tab-switch',
             eventType: 'VIOLATION_TAB_SWITCH',
@@ -1160,8 +1194,10 @@ export default function ExamPage() {
       // Jika tab tersembunyi, biarkan visibilitychange yang menangani agar tidak double-count.
       if (document.hidden) return;
       if (submittingRef.current || kickedOutRef.current || forceSubmitByViolationRef.current) return;
+      if (violationModalOpenRef.current || Date.now() < violationGraceUntilRef.current) return;
       if (blurTimer) clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
+        if (violationModalOpenRef.current || Date.now() < violationGraceUntilRef.current) return;
         if (!document.hidden && !document.hasFocus()) {
           void reportViolation({
             reasonKey: 'window-blur',
@@ -1192,10 +1228,23 @@ export default function ExamPage() {
         }
         return;
       }
-      if (wasInFullscreenRef.current && !submittingRef.current && !kickedOutRef.current && !forceSubmitByViolationRef.current) {
+      if (
+        wasInFullscreenRef.current &&
+        !submittingRef.current &&
+        !kickedOutRef.current &&
+        !forceSubmitByViolationRef.current &&
+        !violationModalOpenRef.current &&
+        Date.now() >= violationGraceUntilRef.current
+      ) {
         if (fullscreenExitTimer) clearTimeout(fullscreenExitTimer);
         fullscreenExitTimer = setTimeout(() => {
-          if (!document.fullscreenElement && !submittingRef.current && !kickedOutRef.current) {
+          if (
+            !document.fullscreenElement &&
+            !submittingRef.current &&
+            !kickedOutRef.current &&
+            !violationModalOpenRef.current &&
+            Date.now() >= violationGraceUntilRef.current
+          ) {
             void reportViolation({
               reasonKey: 'fullscreen-exit',
               eventType: 'VIOLATION_OTHER',
@@ -1583,6 +1632,7 @@ export default function ExamPage() {
         session={session}
         currentPath="/exam"
         refreshSignal={telemetryRefreshSeq}
+        geofenceEnabled={geofenceEnabled}
         onGeofenceUpdate={(gf: GeofenceEvaluation) => {
           if (gf.enabled && gf.blocked) {
             setGeofenceBlockMessage(
@@ -1593,7 +1643,7 @@ export default function ExamPage() {
           }
         }}
       />
-      {geofenceBlockMessage && (
+      {geofenceEnabled && geofenceBlockMessage && (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
           <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border-2 border-rose-200">
             <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-4 text-2xl">
@@ -2008,6 +2058,8 @@ export default function ExamPage() {
             </p>
             <button
               onClick={() => {
+                violationGraceUntilRef.current = Date.now() + 4000;
+                violationModalOpenRef.current = false;
                 setViolationModal((prev) => ({ ...prev, show: false }));
                 if (fullscreenSupported && !document.fullscreenElement) {
                   void requestExamFullscreen();

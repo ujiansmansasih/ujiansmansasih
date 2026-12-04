@@ -457,6 +457,7 @@ export async function GET(request: NextRequest) {
     violationCount: activeViolationCount,
     maxViolations: MAX_EXAM_VIOLATIONS,
     watermarkEnabled: cfgMap.exam_watermark_enabled !== 'false',
+    geofenceEnabled: String(cfgMap.exam_geofence_enabled || '').trim() === 'true',
     examSchedule: {
       startDate: exam.start_date || '',
       endDate: exam.end_date || '',

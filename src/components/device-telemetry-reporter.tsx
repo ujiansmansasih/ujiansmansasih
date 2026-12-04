@@ -13,6 +13,7 @@ interface DeviceTelemetryReporterProps {
   currentPath: string;
   onGeofenceUpdate?: (geofence: GeofenceEvaluation) => void;
   refreshSignal?: number;
+  geofenceEnabled?: boolean;
 }
 
 interface NativeBridgeInfo {
@@ -249,6 +250,7 @@ export default function DeviceTelemetryReporter({
   currentPath,
   onGeofenceUpdate,
   refreshSignal = 0,
+  geofenceEnabled: geofenceEnabledProp,
 }: DeviceTelemetryReporterProps) {
   const lastReportAtRef = useRef(0);
   const onGeofenceRef = useRef(onGeofenceUpdate);
@@ -269,9 +271,11 @@ export default function DeviceTelemetryReporter({
 
       try {
         const geofenceEnabled =
-          typeof knownGeofenceEnabled === 'boolean'
-            ? knownGeofenceEnabled
-            : await isGeofenceFeatureEnabled();
+          typeof geofenceEnabledProp === 'boolean'
+            ? geofenceEnabledProp
+            : typeof knownGeofenceEnabled === 'boolean'
+              ? knownGeofenceEnabled
+              : await isGeofenceFeatureEnabled();
 
         const nativeInfo = readNativeBridge();
         const hints = await collectClientHintsForClient(nativeInfo);
@@ -326,7 +330,7 @@ export default function DeviceTelemetryReporter({
         // Non-fatal: jangan ganggu aktivitas pengguna jika telemetri gagal
       }
     },
-    [userId, token, examId, currentPath]
+    [userId, token, examId, currentPath, geofenceEnabledProp]
   );
 
   useEffect(() => {
@@ -341,7 +345,10 @@ export default function DeviceTelemetryReporter({
     };
 
     void (async () => {
-      const geofenceEnabled = await isGeofenceFeatureEnabled();
+      const geofenceEnabled =
+        typeof geofenceEnabledProp === 'boolean'
+          ? geofenceEnabledProp
+          : await isGeofenceFeatureEnabled();
       if (cancelled) return;
       void sendTelemetry(true, geofenceEnabled);
 
@@ -374,7 +381,7 @@ export default function DeviceTelemetryReporter({
       window.removeEventListener('simutu-refresh-telemetry', handleNativeRefresh);
       permissionStatusObj?.removeEventListener('change', handlePermChange);
     };
-  }, [userId, token, sendTelemetry, refreshSignal]);
+  }, [userId, token, sendTelemetry, refreshSignal, geofenceEnabledProp]);
 
   return null;
 }
