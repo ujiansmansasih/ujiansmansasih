@@ -233,6 +233,17 @@ export async function collectGpsLocationForClient(nativeInfo?: NativeBridgeInfo 
   }
 }
 
+async function isGeofenceFeatureEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/config', { cache: 'no-store' });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { config?: Record<string, string | undefined> };
+    return String(data?.config?.exam_geofence_enabled || '').trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export default function DeviceTelemetryReporter({
   session,
   currentPath,
@@ -250,18 +261,40 @@ export default function DeviceTelemetryReporter({
   }, [onGeofenceUpdate]);
 
   const sendTelemetry = useCallback(
-    async (force: boolean) => {
+    async (force: boolean, knownGeofenceEnabled?: boolean) => {
       if (!userId || !token) return;
       const now = Date.now();
       if (!force && now - lastReportAtRef.current < 45_000) return;
       lastReportAtRef.current = now;
 
       try {
+        const geofenceEnabled =
+          typeof knownGeofenceEnabled === 'boolean'
+            ? knownGeofenceEnabled
+            : await isGeofenceFeatureEnabled();
+
         const nativeInfo = readNativeBridge();
-        const [hints, location] = await Promise.all([
-          collectClientHintsForClient(nativeInfo),
-          collectGpsLocationForClient(nativeInfo),
-        ]);
+        const hints = await collectClientHintsForClient(nativeInfo);
+        const location = geofenceEnabled
+          ? await collectGpsLocationForClient(nativeInfo)
+          : {
+              latitude: null,
+              longitude: null,
+              accuracyMeters: null,
+              isMockLocation: Boolean(nativeInfo?.isMockLocation),
+              permissionStatus: 'unknown' as LocationPermissionState,
+            };
+
+        if (!geofenceEnabled && onGeofenceRef.current) {
+          onGeofenceRef.current({
+            enabled: false,
+            mode: 'monitor',
+            status: 'unconfigured',
+            distanceMeters: null,
+            allowedRadiusMeters: 150,
+            blocked: false,
+          });
+        }
 
         const res = await fetch('/api/telemetry/report', {
           method: 'POST',
@@ -298,7 +331,31 @@ export default function DeviceTelemetryReporter({
 
   useEffect(() => {
     if (!userId || !token) return;
-    void sendTelemetry(true);
+    let cancelled = false;
+    let permissionStatusObj: PermissionStatus | null = null;
+
+    const handlePermChange = () => {
+      if (permissionStatusObj?.state === 'granted') {
+        void sendTelemetry(true, true);
+      }
+    };
+
+    void (async () => {
+      const geofenceEnabled = await isGeofenceFeatureEnabled();
+      if (cancelled) return;
+      void sendTelemetry(true, geofenceEnabled);
+
+      if (geofenceEnabled && navigator.permissions?.query) {
+        navigator.permissions
+          .query({ name: 'geolocation' })
+          .then((status) => {
+            if (cancelled) return;
+            permissionStatusObj = status;
+            status.addEventListener('change', handlePermChange);
+          })
+          .catch(() => {});
+      }
+    })();
 
     const intervalId = window.setInterval(() => {
       if (!document.hidden) {
@@ -311,23 +368,8 @@ export default function DeviceTelemetryReporter({
     };
     window.addEventListener('simutu-refresh-telemetry', handleNativeRefresh);
 
-    let permissionStatusObj: PermissionStatus | null = null;
-    const handlePermChange = () => {
-      if (permissionStatusObj?.state === 'granted') {
-        void sendTelemetry(true);
-      }
-    };
-    if (navigator.permissions?.query) {
-      navigator.permissions
-        .query({ name: 'geolocation' })
-        .then((status) => {
-          permissionStatusObj = status;
-          status.addEventListener('change', handlePermChange);
-        })
-        .catch(() => {});
-    }
-
     return () => {
+      cancelled = true;
       window.clearInterval(intervalId);
       window.removeEventListener('simutu-refresh-telemetry', handleNativeRefresh);
       permissionStatusObj?.removeEventListener('change', handlePermChange);

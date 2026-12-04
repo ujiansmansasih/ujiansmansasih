@@ -545,22 +545,32 @@ export default function ExamPage() {
           setWatermarkEnabled(Boolean(d.watermarkEnabled));
         }
         const serverViolations = Number(d.violationCount);
-        if (Number.isFinite(serverViolations) && serverViolations > 0 && !isCancelled) {
-          const syncedCount = Math.max(violationsRef.current, serverViolations);
-          violationsRef.current = syncedCount;
-          setViolations(syncedCount);
-          try {
-            localStorage.setItem(keys.violationCountKey, String(syncedCount));
-          } catch {
-            // Abaikan kegagalan storage.
-          }
-          if (syncedCount >= MAX_VIOLATIONS) {
-            forceSubmitByViolationRef.current = true;
-            forceLogoutToLogin(
-              `Batas pelanggaran (${MAX_VIOLATIONS}x) tercapai. Akses ujian Anda telah dihentikan.`,
-              'blocked_curang'
-            );
-            return;
+        if (Number.isFinite(serverViolations) && !isCancelled) {
+          if (serverViolations <= 0) {
+            violationsRef.current = 0;
+            setViolations(0);
+            try {
+              localStorage.removeItem(keys.violationCountKey);
+            } catch {
+              // Abaikan kegagalan storage.
+            }
+          } else {
+            const syncedCount = Math.max(violationsRef.current, serverViolations);
+            violationsRef.current = syncedCount;
+            setViolations(syncedCount);
+            try {
+              localStorage.setItem(keys.violationCountKey, String(syncedCount));
+            } catch {
+              // Abaikan kegagalan storage.
+            }
+            if (syncedCount >= MAX_VIOLATIONS) {
+              forceSubmitByViolationRef.current = true;
+              forceLogoutToLogin(
+                `Batas pelanggaran (${MAX_VIOLATIONS}x) tercapai. Akses ujian Anda telah dihentikan.`,
+                'blocked_curang'
+              );
+              return;
+            }
           }
         }
         const freshQuestions = Array.isArray(d.questions) ? d.questions as Question[] : [];
@@ -1574,7 +1584,7 @@ export default function ExamPage() {
         currentPath="/exam"
         refreshSignal={telemetryRefreshSeq}
         onGeofenceUpdate={(gf: GeofenceEvaluation) => {
-          if (gf.blocked) {
+          if (gf.enabled && gf.blocked) {
             setGeofenceBlockMessage(
               gf.message || 'Lokasi Anda berada di luar area sekolah yang diizinkan.'
             );
