@@ -99,7 +99,7 @@ export default function MonitorPage() {
   const [search, setSearch]               = useState('');
   const [filterStatus, setFilterStatus]   = useState('');
   const [filterKelas, setFilterKelas]     = useState('');
-  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(15);
+  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(30);
   const [countdown, setCountdown]         = useState<number>(15);
   const [lastRefresh, setLastRefresh]     = useState<Date | null>(null);
   const [lastSummaryRefresh, setLastSummaryRefresh] = useState<Date | null>(null);
@@ -288,11 +288,12 @@ export default function MonitorPage() {
     }
   }, [session]);
 
-  // Auto-refresh timer effect
+  // Auto-refresh timer effect (jeda saat tab di background untuk menghemat kuota request)
   useEffect(() => {
     if (!session || autoRefreshSec <= 0) return;
     setCountdown(autoRefreshSec);
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       setCountdown((prev) => {
         if (prev <= 1) {
           if (monitorMode === 'all-active') {

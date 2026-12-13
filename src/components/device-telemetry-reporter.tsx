@@ -318,9 +318,14 @@ export default function DeviceTelemetryReporter({
 }: DeviceTelemetryReporterProps) {
   const lastReportAtRef = useRef(0);
   const onGeofenceRef = useRef(onGeofenceUpdate);
+  const currentPathRef = useRef(currentPath);
   const userId = session?.userID || '';
   const token = session?.token || '';
   const examId = session?.examData?.id || '';
+
+  useEffect(() => {
+    currentPathRef.current = currentPath;
+  }, [currentPath]);
 
   useEffect(() => {
     onGeofenceRef.current = onGeofenceUpdate;
@@ -330,7 +335,7 @@ export default function DeviceTelemetryReporter({
     async (force: boolean, knownGeofenceEnabled?: boolean) => {
       if (!userId || !token) return;
       const now = Date.now();
-      if (!force && now - lastReportAtRef.current < 45_000) return;
+      if (!force && now - lastReportAtRef.current < 120_000) return;
       lastReportAtRef.current = now;
 
       try {
@@ -373,7 +378,7 @@ export default function DeviceTelemetryReporter({
           body: JSON.stringify({
             userID: userId,
             token,
-            path: currentPath,
+            path: currentPathRef.current,
             examId,
             force,
             hints,
@@ -394,7 +399,7 @@ export default function DeviceTelemetryReporter({
         // Non-fatal: jangan ganggu aktivitas pengguna jika telemetri gagal
       }
     },
-    [userId, token, examId, currentPath, geofenceEnabledProp]
+    [userId, token, examId, geofenceEnabledProp]
   );
 
   useEffect(() => {
@@ -432,7 +437,7 @@ export default function DeviceTelemetryReporter({
       if (!document.hidden) {
         void sendTelemetry(false);
       }
-    }, 120_000);
+    }, 300_000);
 
     const handleNativeRefresh = () => {
       void sendTelemetry(true);

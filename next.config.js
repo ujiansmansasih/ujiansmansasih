@@ -26,6 +26,18 @@ const nextConfig = {
   async headers() {
     return [
       {
+        source: '/pwa-icons/(.*)',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        ],
+      },
+      {
+        source: '/:asset(favicon\\.ico|favicon\\.png|icon-simutu\\.webp|icon-simutu\\.png|logosekolah\\.png|fotosekolah1\\.webp|fotosekolah1\\.png|avatar-kepsek-pria\\.webp)',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=2592000' },
+        ],
+      },
+      {
         source: '/(.*)',
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },

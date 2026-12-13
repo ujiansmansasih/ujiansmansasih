@@ -74,7 +74,7 @@ interface KpiCardItem {
 const DONUT_RADIUS = 52;
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 const MAX_BADGE_PREVIEW = 12;
-const POLL_INTERVAL_MS = 60_000;
+const POLL_INTERVAL_MS = 180_000;
 const KKM_THRESHOLD = 75;
 
 function normalizeSubjectName(raw: unknown): string {

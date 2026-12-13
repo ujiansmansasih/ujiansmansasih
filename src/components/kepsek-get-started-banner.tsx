@@ -25,36 +25,6 @@ export default function KepsekGetStartedBanner({
     );
   }, [initialMessages]);
 
-  useEffect(() => {
-    let active = true;
-
-    async function refreshPublicMessages() {
-      try {
-        const res = await fetch('/api/pesan-ujian/active', {
-          cache: 'no-store',
-        });
-        if (!res.ok || !active) return;
-        const data = (await res.json()) as {
-          success?: boolean;
-          messages?: PublicKepsekMessageItem[];
-        };
-        if (!active || !data?.success || !Array.isArray(data.messages)) return;
-        const next = data.messages.filter((m) => Boolean(m?.id && m?.message));
-        setMessages((prev) =>
-          getSignature(prev) === getSignature(next) ? prev : next
-        );
-      } catch {
-        // Abaikan error jaringan non-kritis di halaman Get Started
-      }
-    }
-
-    void refreshPublicMessages();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
   if (messages.length === 0) return null;
 
   return (

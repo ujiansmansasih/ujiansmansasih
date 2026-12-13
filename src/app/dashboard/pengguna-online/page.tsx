@@ -235,7 +235,7 @@ export default function PenggunaOnlinePage() {
   const [windowSeconds, setWindowSeconds] = useState<number>(180);
   const [referenceMs, setReferenceMs] = useState<number>(0);
   const [lastUpdatedIso, setLastUpdatedIso] = useState<string>('');
-  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(5);
+  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(30);
   const [countdown, setCountdown] = useState<number>(5);
   const [viewMode, setViewMode] = useState<'online' | 'history24h'>('online');
   const [roleFilter, setRoleFilter] = useState<string>('');

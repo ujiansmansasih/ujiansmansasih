@@ -151,6 +151,7 @@ export default async function GetStartedPage() {
 
             <Link
               href="/login"
+              prefetch={false}
               className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-4 sm:px-6 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-white text-[#297bbf] hover:bg-blue-50 text-xs sm:text-sm font-bold shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/40 touch-manipulation"
             >
               <span>Masuk</span>
@@ -235,6 +236,7 @@ export default async function GetStartedPage() {
             {/* Tombol Masuk di Header untuk Tampilan Laptop / Desktop */}
             <Link
               href="/login"
+              prefetch={false}
               className="hidden sm:inline-flex group relative items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 min-h-[38px] sm:min-h-[44px] rounded-xl bg-white text-[#297bbf] hover:bg-blue-50 text-xs sm:text-sm font-bold shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all ring-1 ring-white/40 touch-manipulation"
             >
               <span>Masuk</span>
@@ -305,6 +307,7 @@ export default async function GetStartedPage() {
           <div className="flex sm:hidden justify-center my-4">
             <Link
               href="/login"
+              prefetch={false}
               className="group relative inline-flex items-center justify-center gap-2 px-6 py-2.5 w-full max-w-xs rounded-2xl bg-gradient-to-r from-blue-500 via-blue-600 to-blue-700 text-white text-sm font-bold shadow-xl shadow-blue-500/40 hover:shadow-blue-500/60 active:scale-[0.98] transition-all ring-1 ring-white/25 touch-manipulation text-center"
             >
               <span>Masuk ke Aplikasi</span>
@@ -321,6 +324,7 @@ export default async function GetStartedPage() {
             <div className="grid grid-cols-4 gap-2 sm:gap-3">
               <Link
                 href="/login"
+                prefetch={false}
                 className="py-2 px-1 xs:py-3 xs:px-2 sm:p-3.5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
                 <div className="w-8 h-8 xs:w-9 xs:h-9 sm:w-10 sm:h-10 mx-auto rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-sm sm:text-base mb-1 sm:mb-1.5 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-slate-950 transition-all flex-shrink-0">
@@ -331,6 +335,7 @@ export default async function GetStartedPage() {
 
               <Link
                 href="/login"
+                prefetch={false}
                 className="py-2 px-1 xs:py-3 xs:px-2 sm:p-3.5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
                 <div className="w-8 h-8 xs:w-9 xs:h-9 sm:w-10 sm:h-10 mx-auto rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-sm sm:text-base mb-1 sm:mb-1.5 group-hover:scale-110 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-all flex-shrink-0">
@@ -341,6 +346,7 @@ export default async function GetStartedPage() {
 
               <Link
                 href="/login"
+                prefetch={false}
                 className="py-2 px-1 xs:py-3 xs:px-2 sm:p-3.5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
                 <div className="w-8 h-8 xs:w-9 xs:h-9 sm:w-10 sm:h-10 mx-auto rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-sm sm:text-base mb-1 sm:mb-1.5 group-hover:scale-110 group-hover:bg-indigo-500 group-hover:text-white transition-all flex-shrink-0">
@@ -351,6 +357,7 @@ export default async function GetStartedPage() {
 
               <Link
                 href="/login"
+                prefetch={false}
                 className="py-2 px-1 xs:py-3 xs:px-2 sm:p-3.5 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-800/80 transition-all text-center group touch-manipulation flex flex-col items-center justify-center min-w-0 shadow-sm"
               >
                 <div className="w-8 h-8 xs:w-9 xs:h-9 sm:w-10 sm:h-10 mx-auto rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-sm sm:text-base mb-1 sm:mb-1.5 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all flex-shrink-0">

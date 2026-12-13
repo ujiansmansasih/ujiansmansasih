@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v8';
 const STATIC_CACHE = `simutu-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `simutu-runtime-${CACHE_VERSION}`;
 const RUNTIME_MAX_ENTRIES = 180;
@@ -138,26 +138,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Next.js static assets & chunks: stale-while-revalidate untuk kecepatan maksimal
+  // Next.js static assets & chunks: content-hashed immutable, gunakan cacheFirst untuk hemat CDN requests
   if (url.pathname.startsWith('/_next/static/')) {
-    event.respondWith(staleWhileRevalidate(request));
+    event.respondWith(cacheFirst(request));
     return;
   }
 
   // Pre-cached PWA icons & manifest
+  if (url.pathname === '/manifest.webmanifest') {
+    event.respondWith(staleWhileRevalidate(request));
+    return;
+  }
   if (
-    url.pathname === '/manifest.webmanifest' ||
     url.pathname === '/favicon.ico' ||
+    url.pathname === '/favicon.png' ||
     url.pathname.startsWith('/pwa-icons/') ||
     url.pathname === '/icon-simutu.webp' ||
     url.pathname === '/icon-simutu.png'
   ) {
-    event.respondWith(networkFirst(request));
+    event.respondWith(cacheFirst(request));
     return;
   }
 
-  // Static images, media & fonts
+  // Static images, media & fonts: cacheFirst agar tidak re-fetch ke Vercel CDN setiap halaman dimuat
   if (['image', 'font', 'style', 'script'].includes(request.destination)) {
-    event.respondWith(staleWhileRevalidate(request));
+    event.respondWith(cacheFirst(request));
   }
 });

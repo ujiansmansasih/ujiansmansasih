@@ -172,6 +172,7 @@ function DashboardSidebarContent({
               )}
               <Link
                 href={item.href}
+                prefetch={false}
                 onClick={onNavigate}
                 title={collapsed ? item.label : undefined}
                 className={`sidebar-item ${pathname === item.href ? 'active' : ''}`}
@@ -224,6 +225,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [brandConfig, setBrandConfig] = useState<SidebarBrandConfig>(DEFAULT_SIDEBAR_BRAND_CONFIG);
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const lastPingAtRef = useRef<number>(0);
+  const pathnameRef = useRef<string>(pathname);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('ujianSession');
@@ -309,8 +315,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     async function sendPresencePing(force = false) {
       if (!session?.userID || !session?.token) return;
+      if (!force && document.hidden) return;
       const now = Date.now();
-      const minIntervalMs = document.hidden ? 105_000 : 45_000;
+      const minIntervalMs = 110_000;
       if (!force && now - lastPingAtRef.current < minIntervalMs) return;
       lastPingAtRef.current = now;
       try {
@@ -320,7 +327,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           body: JSON.stringify({
             userID: session.userID,
             token: session.token,
-            path: pathname,
+            path: pathnameRef.current,
             force,
           }),
           keepalive: true,
@@ -366,12 +373,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     const pingInterval = window.setInterval(() => {
       void sendPresencePing(false);
-    }, 50_000);
+    }, 120_000);
 
     const summaryInterval = canViewOnline
       ? window.setInterval(() => {
           void loadOnlineSummary();
-        }, 30_000)
+        }, 90_000)
       : null;
 
     const handleVisibility = () => {
@@ -388,7 +395,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       if (summaryInterval) window.clearInterval(summaryInterval);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [session?.userID, session?.token, session?.role, pathname]);
+  }, [session?.userID, session?.token, session?.role, router]);
 
   async function handleLogout() {
     if (!session) return;
@@ -496,6 +503,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {isAdminOrKepsekRole(session.role) && (
               <Link
                 href="/dashboard/pengguna-online"
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 shadow-sm transition-colors flex-shrink-0"
                 title="Lihat siapa saja yang sedang online secara realtime"
               >

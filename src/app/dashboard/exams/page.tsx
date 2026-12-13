@@ -11,6 +11,7 @@ import {
   parseClassCsv,
 } from '@/lib/class-utils';
 import { useAutoLogoutPause } from '@/components/session-auto-logout';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 
 type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
 
@@ -248,15 +249,15 @@ export default function ExamsPage() {
     void loadExams(s);
 
     const intervalId = window.setInterval(() => {
+      if (document.hidden) return;
       void loadExams(s);
-    }, 30000);
+    }, 120_000);
 
     async function loadConfig() {
       try {
-        const res = await fetch('/api/config');
-        const d = await res.json();
-        const nextKelas = normalizeStringList(d.listKelas);
-        const nextMapel = normalizeStringList(d.listMapel);
+        const d = await fetchAppConfigClient();
+        const nextKelas = normalizeStringList(d?.listKelas);
+        const nextMapel = normalizeStringList(d?.listMapel);
         setListKelas(nextKelas);
         setListMapel(nextMapel);
       } catch {
