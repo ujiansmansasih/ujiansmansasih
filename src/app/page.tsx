@@ -106,12 +106,16 @@ export default async function GetStartedPage() {
   // TEMA PILIHAN (CUSTOM VISUAL THEME - FULL SCREEN IMAGE TANPA KARTU VISUAL)
   // =========================================================================
   if (theme === 'custom') {
-    const desktopImg = bgDesktop || bgMobile || '/fotosekolah1.webp';
-    const mobileImg = bgMobile || bgDesktop || '/fotosekolah1.webp';
+    const desktopImg = bgDesktop || '/fotosekolah1.webp';
+    const mobileImg =
+      bgMobile ||
+      (bgDesktop && bgDesktop !== '/fotosekolah1.webp'
+        ? bgDesktop
+        : '/fotosekolah1-mobile.webp');
 
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white relative overflow-x-hidden font-sans flex flex-col justify-between">
-        {/* Background Visual Custom untuk Desktop (Full Edge-to-Edge) */}
+        {/* Background Visual Custom untuk Desktop (Full Edge-to-Edge 16:9) */}
         <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden hidden sm:block">
           <img
             src={desktopImg}
@@ -120,17 +124,17 @@ export default async function GetStartedPage() {
           />
         </div>
 
-        {/* Background Visual Custom untuk Mobile: Auto-Resize Presisi Tanpa Terpotong (object-contain) */}
-        <div className="fixed top-[12px] bottom-[12px] left-[10px] right-[10px] pointer-events-none z-0 overflow-hidden rounded-2xl flex items-center justify-center sm:hidden">
+        {/* Background Visual Custom untuk Mobile (Full Edge-to-Edge 9:16 Portrait) */}
+        <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden sm:hidden">
           <img
             src={mobileImg}
             alt="Tema Get Started Mobile"
-            className="w-full h-full object-contain object-center rounded-2xl"
+            className="w-full h-full object-cover object-center"
           />
         </div>
 
-        {/* Navigation Header Full-Width */}
-        <header className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 flex items-center justify-between border-b border-white/20 bg-[#297bbf] text-white shadow-md shadow-[#16466f]/25 relative z-10 flex-shrink-0">
+        {/* Navigation Header Full-Width (Disembunyikan di Mobile, Dipertahankan di Laptop/Desktop) */}
+        <header className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-4 hidden sm:flex items-center justify-between border-b border-white/20 bg-[#297bbf] text-white shadow-md shadow-[#16466f]/25 relative z-10 flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <img
               src="/icon-simutu.webp"
@@ -183,7 +187,7 @@ export default async function GetStartedPage() {
             <span className="hidden xs:inline text-white/95">Sistem Manajemen Ujian Terpadu</span>
           </div>
           <p className="text-white/95 text-[10px] sm:text-xs font-medium">
-            © {new Date().getFullYear()} {appName} • All rights reserved.
+            © 2026 Mufazpedia. Seluruh hak cipta dilindungi.
           </p>
         </footer>
       </div>
@@ -476,7 +480,7 @@ export default async function GetStartedPage() {
             <span className="hidden xs:inline text-white/95">Sistem Manajemen Ujian Terpadu</span>
           </div>
           <p className="text-white/95 text-[10px] sm:text-xs font-medium">
-            © {new Date().getFullYear()} {appName} • All rights reserved.
+            © 2026 Mufazpedia. Seluruh hak cipta dilindungi.
           </p>
         </footer>
       </div>

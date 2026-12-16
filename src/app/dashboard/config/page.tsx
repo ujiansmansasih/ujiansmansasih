@@ -66,7 +66,7 @@ const DEFAULT_CONFIG: ConfigForm = {
   app_sidebar_name: '',
   app_logo: '/logosekolah.png',
   app_icon: '/logosekolah.png',
-  app_background: '/fotosekolah.png',
+  app_background: '/fotosekolah1.webp',
   app_favicon: '/favicon.ico',
   footer_name: 'UJIAN ONLINE SMANSASIH',
   show_exam_result: 'true',
@@ -596,7 +596,7 @@ export default function ConfigPage() {
               title="1. Tampilan Laptop (Landscape)"
               hint="Rekomendasi 16:9 (1920x1080)."
               previewUrl={config.get_started_bg_desktop}
-              fallbackUrl="/fotosekolah.png"
+              fallbackUrl="/fotosekolah1.webp"
               uploading={uploading.get_started_bg_desktop}
               onFile={file => uploadAsset('get_started_desktop', 'get_started_bg_desktop', file)}
               previewClassName="h-24 object-cover bg-slate-900"
@@ -608,7 +608,7 @@ export default function ConfigPage() {
               title="2. Tampilan Mobile (Portrait)"
               hint="Rekomendasi 9:16 (1080x1920)."
               previewUrl={config.get_started_bg_mobile}
-              fallbackUrl="/fotosekolah.png"
+              fallbackUrl="/fotosekolah1-mobile.webp"
               uploading={uploading.get_started_bg_mobile}
               onFile={file => uploadAsset('get_started_mobile', 'get_started_bg_mobile', file)}
               previewClassName="h-24 object-cover bg-slate-900"
@@ -700,7 +700,7 @@ export default function ConfigPage() {
             title="Background Login"
             hint="Foto landscape sekolah"
             previewUrl={config.app_background}
-            fallbackUrl="/fotosekolah.png"
+            fallbackUrl="/fotosekolah1.webp"
             uploading={uploading.app_background}
             onFile={file => uploadAsset('background', 'app_background', file)}
             previewClassName="h-20 object-cover bg-slate-100"
