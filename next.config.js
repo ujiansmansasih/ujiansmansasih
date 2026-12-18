@@ -44,7 +44,7 @@ const nextConfig = {
           {
             key: 'Content-Security-Policy',
             value:
-              "frame-ancestors 'self' https://www.ujiansmansasih.online https://ujiansmansasih.online https://ujianonline-smansasih.vercel.app",
+              "frame-ancestors 'self' https://www.ujiansmansasih.online https://ujiansmansasih.online https://ujianonline-smansasih.vercel.app https://smansasihsmart.vercel.app https://smansasihsmart.online"
           },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self)' },
