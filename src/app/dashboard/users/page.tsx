@@ -92,6 +92,7 @@ export default function UsersPage() {
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const fileImportRef = useRef<HTMLInputElement>(null);
   const [guruAssignMapel, setGuruAssignMapel] = useState('');
   const [guruAssignKelas, setGuruAssignKelas] = useState('');
@@ -404,6 +405,46 @@ export default function UsersPage() {
     ]);
   }
 
+  async function handleDownloadUsersExcel() {
+    if (!session || filtered.length === 0) return;
+    setExporting(true);
+    try {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (filterRole !== 'Semua') params.set('role', filterRole);
+      if (filterKelas !== 'Semua') params.set('kelas', filterKelas);
+      if (filterStatus !== 'Semua') params.set('status', filterStatus);
+
+      const query = params.toString();
+      const res = await fetch(`/api/users/export-excel${query ? `?${query}` : ''}`, {
+        headers: createAuthHeaders(session),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        alert(errJson?.error || 'Gagal mengunduh data pengguna.');
+        return;
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const filenameMatch = disposition.match(/filename="([^"]+)"/i);
+      const filename = filenameMatch?.[1] || 'data_pengguna.xlsx';
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      alert('Terjadi kesalahan saat mengunduh data pengguna.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   function parseCsvLine(line: string, delimiter: ',' | ';') {
     const values: string[] = [];
     let current = '';
@@ -662,6 +703,17 @@ export default function UsersPage() {
             <input ref={fileImportRef} type="file" accept=".csv" className="hidden"
               onChange={handleImportCSV} disabled={importing} />
           </label>
+          <button
+            onClick={handleDownloadUsersExcel}
+            disabled={loading || exporting || filtered.length === 0}
+            className="h-8 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50/80 text-emerald-700 font-semibold hover:bg-emerald-100 inline-flex items-center justify-center gap-1.5 text-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            title={hasActiveFilter ? 'Download data pengguna sesuai filter aktif (.xlsx)' : 'Download semua data pengguna (.xlsx)'}
+          >
+            {exporting
+              ? <><i className="fas fa-circle-notch fa-spin text-[11px]" /> Mengunduh...</>
+              : <><i className="fas fa-file-excel text-[11px]" /> Download Data</>
+            }
+          </button>
           <button onClick={openNew} className="btn-primary h-8 inline-flex items-center justify-center gap-1.5 px-3 text-xs">
             <i className="fas fa-user-plus text-[11px]" /> Tambah User
           </button>
