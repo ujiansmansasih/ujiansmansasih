@@ -9,6 +9,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const DISMISS_KEY = 'simutu_pwa_install_dismissed_until';
+const SEEN_KEY = 'simutu_pwa_install_seen_once';
 const INSTALLED_KEY = 'simutu_pwa_is_installed';
 // Jika user klik 'Nanti' atau 'X', jangan tampilkan lagi selama 14 hari (2 minggu)
 const DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
@@ -30,6 +31,7 @@ function isStandaloneMode() {
 function isDismissCooldownActive(): boolean {
   if (typeof window === 'undefined') return false;
   try {
+    if (window.localStorage.getItem(SEEN_KEY) === 'true') return true;
     const raw = window.localStorage.getItem(DISMISS_KEY);
     if (!raw) return false;
     const hideUntil = Number(raw);
@@ -38,6 +40,12 @@ function isDismissCooldownActive(): boolean {
   } catch {
     return false;
   }
+}
+
+function markPromptSeenOnce() {
+  try {
+    window.localStorage.setItem(SEEN_KEY, 'true');
+  } catch {}
 }
 
 export default function PwaInstallPrompt() {
@@ -49,8 +57,8 @@ export default function PwaInstallPrompt() {
   const [isIos, setIsIos] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
 
-  // Jangan tampilkan prompt saat berada di halaman pengerjaan soal ujian aktif
-  const isExamPath = useMemo(() => pathname?.startsWith('/exam') ?? false, [pathname]);
+  // Tampilkan notifikasi PWA hanya di halaman Get Started ('/')
+  const isGetStartedPath = useMemo(() => pathname === '/', [pathname]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -58,7 +66,7 @@ export default function PwaInstallPrompt() {
     const standalone = isStandaloneMode();
     setIsInstalled(standalone);
 
-    // Jika sudah terinstall atau user memilih 'Nanti' dalam 14 hari terakhir, jangan tampilkan banner
+    // Jika sudah terinstall atau pernah tampil/ditutup, jangan tampilkan banner lagi
     if (standalone || isDismissCooldownActive()) {
       return undefined;
     }
@@ -67,13 +75,14 @@ export default function PwaInstallPrompt() {
     const ios = isIosSafari(ua) || /iphone|ipad|ipod/i.test(ua);
     setIsIos(ios);
 
-    // Tampilkan hanya untuk kunjungan pertama
-    setShowBanner(true);
+    if (isGetStartedPath) {
+      setShowBanner(true);
+    }
 
     const onBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       setDeferredPrompt(event as BeforeInstallPromptEvent);
-      if (!isDismissCooldownActive() && !standalone) {
+      if (window.location.pathname === '/' && !isDismissCooldownActive() && !standalone) {
         setShowBanner(true);
       }
     };
@@ -95,7 +104,7 @@ export default function PwaInstallPrompt() {
       window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt as EventListener);
       window.removeEventListener('appinstalled', onAppInstalled);
     };
-  }, []);
+  }, [isGetStartedPath]);
 
   // Registrasi Service Worker di Lingkungan Production
   useEffect(() => {
@@ -124,20 +133,21 @@ export default function PwaInstallPrompt() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isGetStartedPath]);
 
-  // Tutup banner PWA otomatis setelah 1000ms jika modal panduan tidak sedang dibuka
+  // Tutup banner PWA otomatis setelah 1500ms dan tandai sudah tampil sekali
   useEffect(() => {
-    if (!showBanner || showIosGuide || showAndroidGuide) return undefined;
+    if (!isGetStartedPath || !showBanner || showIosGuide || showAndroidGuide) return undefined;
 
     const timer = window.setTimeout(() => {
+      markPromptSeenOnce();
       setShowBanner(false);
-    }, 1000);
+    }, 1500);
 
     return () => window.clearTimeout(timer);
-  }, [showBanner, showIosGuide, showAndroidGuide]);
+  }, [isGetStartedPath, showBanner, showIosGuide, showAndroidGuide]);
 
-  if (isExamPath || !showBanner || isInstalled) return null;
+  if (!isGetStartedPath || !showBanner || isInstalled) return null;
 
   const handleInstall = async () => {
     if (deferredPrompt) {
