@@ -99,8 +99,8 @@ export default function MonitorPage() {
   const [search, setSearch]               = useState('');
   const [filterStatus, setFilterStatus]   = useState('');
   const [filterKelas, setFilterKelas]     = useState('');
-  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(30);
-  const [countdown, setCountdown]         = useState<number>(15);
+  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(60);
+  const [countdown, setCountdown]         = useState<number>(60);
   const [lastRefresh, setLastRefresh]     = useState<Date | null>(null);
   const [lastSummaryRefresh, setLastSummaryRefresh] = useState<Date | null>(null);
   const [showAuditModal, setShowAuditModal] = useState(false);
@@ -1147,9 +1147,9 @@ export default function MonitorPage() {
                 className="text-xs font-bold text-slate-700 bg-transparent border-0 focus:ring-0 py-0 px-1 cursor-pointer"
               >
                 <option value={0}>Mati</option>
-                <option value={10}>10 dtk</option>
                 <option value={15}>15 dtk</option>
                 <option value={30}>30 dtk</option>
+                <option value={60}>60 dtk</option>
               </select>
               {autoRefreshSec > 0 && (
                 <span className="text-[11px] font-mono font-bold text-emerald-600 bg-emerald-50 px-1 py-0.5 rounded">
