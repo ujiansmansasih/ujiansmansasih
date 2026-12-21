@@ -126,6 +126,17 @@ export default function PwaInstallPrompt() {
     };
   }, []);
 
+  // Tutup banner PWA otomatis setelah 1000ms jika modal panduan tidak sedang dibuka
+  useEffect(() => {
+    if (!showBanner || showIosGuide || showAndroidGuide) return undefined;
+
+    const timer = window.setTimeout(() => {
+      setShowBanner(false);
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [showBanner, showIosGuide, showAndroidGuide]);
+
   if (isExamPath || !showBanner || isInstalled) return null;
 
   const handleInstall = async () => {
