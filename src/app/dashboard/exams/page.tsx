@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import { SessionUser, Exam, Question, ShuffleConfig, JodohPair } from '@/types';
 import { compressImageClientSide } from '@/lib/client-image-compressor';
 import {
@@ -12,6 +12,17 @@ import {
 } from '@/lib/class-utils';
 import { useAutoLogoutPause } from '@/components/session-auto-logout';
 import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
+import ModalWrapper from './components/modal-wrapper';
+
+const CloneExamModal = dynamic(() => import('./components/clone-exam-modal'), {
+  ssr: false,
+});
+const CloneQuestionModal = dynamic(() => import('./components/clone-question-modal'), {
+  ssr: false,
+});
+const DeleteSubjectModal = dynamic(() => import('./components/delete-subject-modal'), {
+  ssr: false,
+});
 
 type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
 
@@ -45,89 +56,6 @@ const EMPTY_EXAM = {
     Esai: true,
   } as ShuffleConfig,
 };
-
-function ModalWrapper({
-  onClose,
-  children,
-  maxWidth = '540px',
-  fullScreen = false,
-}: {
-  onClose: () => void;
-  children: React.ReactNode;
-  maxWidth?: string;
-  fullScreen?: boolean;
-}) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-  if (!mounted) return null;
-  return createPortal(
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        width: '100vw',
-        height: '100vh',
-        zIndex: 99999,
-        overflowY: 'auto',
-        overflowX: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-      className="no-print"
-    >
-      {/* Backdrop */}
-      <div
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100%',
-          height: '100%',
-          background: 'rgba(0,0,0,0.6)',
-          backdropFilter: 'blur(2px)',
-        }}
-        onClick={onClose}
-      />
-
-      {/* Container Wrapper */}
-      <div
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: fullScreen ? 'stretch' : 'flex-start',
-          minHeight: '100%',
-          padding: fullScreen ? '0' : '20px 16px 40px 16px',
-          pointerEvents: 'none',
-        }}
-      >
-        {/* Modal Card */}
-        <div
-          style={{
-            position: 'relative',
-            background: 'white',
-            pointerEvents: 'auto',
-            width: fullScreen ? '100%' : '90%',
-            maxWidth: fullScreen ? '100%' : maxWidth || '60%',
-            minHeight: fullScreen ? '100vh' : 'auto',
-            borderRadius: fullScreen ? '0' : '16px',
-            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)',
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-          }}
-        >
-          {children}
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
 
 function getSession(): SessionUser | null {
   try {
@@ -1754,125 +1682,18 @@ export default function ExamsPage() {
         </ModalWrapper>
       )}
 
-      {/* MODAL 2: Kloning / Duplikasi Ujian */}
+      {/* MODAL 2: Kloning / Duplikasi Ujian (Lazy-loaded) */}
       {showCloneModal && cloneExamSource && (
-        <ModalWrapper onClose={() => setShowCloneModal(false)} maxWidth="640px">
-          <div className="p-6 space-y-5">
-            <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center text-lg">
-                <i className="fas fa-copy" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-slate-800 font-heading">
-                  Duplikasi / Kloning Ujian
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Salin ujian <b>&quot;{cloneExamSource.subject}&quot;</b> beserta seluruh butir soalnya
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Mata Pelajaran</label>
-                <input
-                  type="text"
-                  value={cloneForm.subject}
-                  onChange={(e) => setCloneForm((f) => ({ ...f, subject: e.target.value }))}
-                  className="input-modern text-xs"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-slate-700">
-                    Target Kelas Baru <span className="text-red-500">*</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setCloneForm((f) => ({ ...f, kelasList: [...listKelas] }))}
-                    className="text-[11px] text-blue-600 hover:underline font-semibold"
-                  >
-                    Pilih Semua Kelas
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-1.5 p-3 bg-slate-50 rounded-xl border border-slate-200 max-h-36 overflow-y-auto">
-                  {listKelas.map((k) => {
-                    const checked = cloneForm.kelasList.includes(k);
-                    return (
-                      <label
-                        key={k}
-                        className={`flex items-center gap-1 px-2.5 py-1 rounded-lg cursor-pointer border text-xs font-semibold transition-all select-none ${
-                          checked
-                            ? 'bg-purple-600 border-purple-600 text-white'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-purple-50'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          className="sr-only"
-                          onChange={() => toggleKelasClone(k)}
-                        />
-                        {checked && <i className="fas fa-check text-[9px]" />}
-                        <span>{k}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Waktu Mulai Baru</label>
-                  <input
-                    type="datetime-local"
-                    value={cloneForm.date}
-                    onChange={(e) => setCloneForm((f) => ({ ...f, date: e.target.value }))}
-                    className="input-modern text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Waktu Selesai Baru</label>
-                  <input
-                    type="datetime-local"
-                    value={cloneForm.endDate}
-                    onChange={(e) => setCloneForm((f) => ({ ...f, endDate: e.target.value }))}
-                    className="input-modern text-xs"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowCloneModal(false)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 transition-colors"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleExecuteClone}
-                disabled={cloning}
-                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5"
-              >
-                {cloning ? (
-                  <>
-                    <i className="fas fa-circle-notch fa-spin" />
-                    <span>Menduplikasi...</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="fas fa-copy" />
-                    <span>Duplikasi Sekarang</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </ModalWrapper>
+        <CloneExamModal
+          subjectName={cloneExamSource.subject}
+          cloneForm={cloneForm}
+          setCloneForm={setCloneForm}
+          listKelas={listKelas}
+          toggleKelasClone={toggleKelasClone}
+          cloning={cloning}
+          onClose={() => setShowCloneModal(false)}
+          onExecute={handleExecuteClone}
+        />
       )}
 
       {/* MODAL 3: Tarik / Impor Soal dari Bank Soal */}
@@ -2559,288 +2380,32 @@ export default function ExamsPage() {
         </ModalWrapper>
       )}
 
-      {/* MODAL 5: Kloning Butir Soal ke Kelas / Ujian Lain */}
+      {/* MODAL 5: Kloning Butir Soal ke Kelas / Ujian Lain (Lazy-loaded) */}
       {cloneExamQ && (
-        <ModalWrapper onClose={() => setCloneExamQ(null)} maxWidth="max-w-lg">
-          <div className="p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-800 font-heading flex items-center gap-2">
-                <i className="fas fa-copy text-purple-600" />
-                Kloning Butir Soal ke Kelas / Ujian Lain
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCloneExamQ(null)}
-                className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
-              >
-                <i className="fas fa-times text-xs" />
-              </button>
-            </div>
-
-            {/* Info Soal Sumber */}
-            <div className="p-3 bg-purple-50/80 border border-purple-200/80 rounded-xl space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-purple-950">
-                  {activeExam?.subject}
-                </span>
-                <span className="bg-purple-200/80 text-purple-900 font-bold px-2 py-0.5 rounded-full">
-                  Ujian Saat Ini: Kelas {activeExam?.kelas}
-                </span>
-              </div>
-              <p
-                className="text-xs text-slate-700 line-clamp-3 leading-relaxed"
-                dangerouslySetInnerHTML={{
-                  __html:
-                    String(cloneExamQ.content || '')
-                      .replace(/<[^>]*>/g, ' ')
-                      .slice(0, 140) + '...',
-                }}
-              />
-              {cloneExamQ.image_url && (
-                <div className="pt-1">
-                  <img
-                    src={cloneExamQ.image_url}
-                    alt="Preview"
-                    className="max-h-24 rounded-lg border border-purple-200 object-contain bg-white"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Pilihan Kelas Tujuan */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700">
-                  Pilih Kelas Tujuan Kloning:
-                </label>
-                {(() => {
-                  const currentExamClasses = String(activeExam?.kelas || '')
-                    .split(',')
-                    .map((k) => k.trim())
-                    .filter(Boolean);
-                  const currentJenjang = extractJenjangKelas(currentExamClasses[0] || '');
-                  const siblingClasses = listKelas.filter((k) => {
-                    if (currentExamClasses.includes(k)) return false;
-                    if (currentJenjang) return extractJenjangKelas(k) === currentJenjang;
-                    return true;
-                  });
-                  return (
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCloneExamQTargets(siblingClasses.length > 0 ? [...siblingClasses] : [...listKelas])
-                        }
-                        className="text-[11px] px-2 py-0.5 rounded bg-blue-50 text-blue-600 font-semibold hover:bg-blue-100"
-                      >
-                        Pilih Sejenjang
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCloneExamQTargets([])}
-                        className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-500 font-semibold hover:bg-slate-200"
-                      >
-                        Reset
-                      </button>
-                    </div>
-                  );
-                })()}
-              </div>
-
-              <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 max-h-48 overflow-y-auto">
-                {listKelas.map((k) => {
-                  const isCurrent = String(activeExam?.kelas || '')
-                    .split(',')
-                    .map((c) => c.trim())
-                    .includes(k);
-                  const isChecked = cloneExamQTargets.includes(k);
-                  return (
-                    <label
-                      key={k}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 transition-all text-xs font-semibold select-none cursor-pointer ${
-                        isCurrent
-                          ? 'opacity-40 border-slate-200 text-slate-400 cursor-not-allowed'
-                          : isChecked
-                          ? 'bg-purple-600 border-purple-600 text-white shadow-xs'
-                          : 'bg-white border-slate-200 text-slate-700 hover:border-purple-300'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        disabled={isCurrent}
-                        className="sr-only"
-                        onChange={() => {
-                          if (isCurrent) return;
-                          setCloneExamQTargets((prev) =>
-                            prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]
-                          );
-                        }}
-                      />
-                      {isChecked && <i className="fas fa-check text-[10px]" />}
-                      Kelas {k}
-                      {isCurrent && <span className="text-[10px] font-normal">(Asal)</span>}
-                    </label>
-                  );
-                })}
-              </div>
-
-              {cloneExamQTargets.length > 0 && (
-                <p className="text-[11px] text-purple-700 font-medium pt-1">
-                  <i className="fas fa-info-circle mr-1" />
-                  Soal ini akan disalin ke ujian kelas: <strong>{cloneExamQTargets.join(', ')}</strong>. Jika di kelas tujuan sudah ada soal lama dengan teks yang sama, soal tersebut akan otomatis diperbarui.
-                </p>
-              )}
-            </div>
-
-            {/* Tombol Aksi */}
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setCloneExamQ(null)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleExecuteCloneExamQ}
-                disabled={cloningExamQ || cloneExamQTargets.length === 0}
-                className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {cloningExamQ ? (
-                  <>
-                    <i className="fas fa-circle-notch fa-spin" />
-                    <span>Mengkloning...</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="fas fa-copy" />
-                    <span>Kloning ke {cloneExamQTargets.length} Kelas</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </ModalWrapper>
+        <CloneQuestionModal
+          questionContent={cloneExamQ.content}
+          questionImageUrl={cloneExamQ.image_url}
+          activeExamSubject={activeExam?.subject}
+          activeExamKelas={activeExam?.kelas}
+          listKelas={listKelas}
+          targets={cloneExamQTargets}
+          setTargets={setCloneExamQTargets}
+          cloning={cloningExamQ}
+          onClose={() => setCloneExamQ(null)}
+          onExecute={handleExecuteCloneExamQ}
+        />
       )}
 
-      {/* Modal Hapus Berdasarkan Mapel Ujian */}
+      {/* Modal Hapus Berdasarkan Mapel Ujian (Lazy-loaded) */}
       {showDeleteSubjectModal && (
-        <ModalWrapper onClose={() => !deletingExamsBulk && setShowDeleteSubjectModal(false)}>
-          <div className="p-5 sm:p-6 space-y-4 max-w-lg w-full">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center text-sm font-bold flex-shrink-0">
-                  <i className="fas fa-trash-alt" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-800 font-heading text-base">
-                    Hapus Seluruh Jadwal Mapel
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Hapus seluruh jadwal kelas, butir soal, dan respons untuk mapel terpilih
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowDeleteSubjectModal(false)}
-                disabled={deletingExamsBulk}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-all cursor-pointer"
-              >
-                <i className="fas fa-times" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Pilih Mata Pelajaran:
-                </label>
-                <select
-                  value={selectedSubjectToDelete}
-                  onChange={(e) => setSelectedSubjectToDelete(e.target.value)}
-                  disabled={deletingExamsBulk}
-                  className="w-full text-sm py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-red-500 focus:bg-white text-slate-800 transition-all"
-                >
-                  <option value="">-- Pilih Mata Pelajaran --</option>
-                  {uniqueExamSubjects.map((sub) => (
-                    <option key={sub.subject} value={sub.subject}>
-                      {sub.subject} ({sub.count} jadwal kelas)
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {(() => {
-                const subInfo = uniqueExamSubjects.find((s) => s.subject === selectedSubjectToDelete);
-                if (!subInfo) return null;
-                const classesArr = Array.from(subInfo.classes);
-                return (
-                  <div className="bg-red-50/70 border border-red-200 rounded-xl p-3.5 space-y-2 text-xs">
-                    <div className="font-bold text-red-800 flex items-center gap-1.5">
-                      <i className="fas fa-info-circle text-red-600" />
-                      Ringkasan Data yang Akan Dihapus:
-                    </div>
-                    <ul className="list-disc list-inside space-y-1 text-slate-700 pl-1">
-                      <li>
-                        <strong>Mata Pelajaran:</strong> {subInfo.subject}
-                      </li>
-                      <li>
-                        <strong>Total Jadwal:</strong> {subInfo.count} jadwal ujian
-                      </li>
-                      <li>
-                        <strong>Kelas Terkait:</strong>{' '}
-                        <span className="font-semibold text-slate-800">
-                          {classesArr.length > 0 ? classesArr.join(', ') : '-'}
-                        </span>
-                      </li>
-                      <li>
-                        <strong>Butir Soal & Jawaban:</strong> Semua butir soal, pilihan jawaban, log, dan lembar jawaban siswa pada mapel ini akan ikut terhapus permanen.
-                      </li>
-                    </ul>
-                  </div>
-                );
-              })()}
-
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-800 flex items-start gap-2">
-                <i className="fas fa-exclamation-triangle text-amber-600 flex-shrink-0 mt-0.5" />
-                <span>
-                  Perhatian: Tindakan ini <strong>tidak dapat dibatalkan</strong>. Sistem akan meminta konfirmasi pengetikan nama mapel untuk mencegah ketidaksengajaan.
-                </span>
-              </div>
-            </div>
-
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowDeleteSubjectModal(false)}
-                disabled={deletingExamsBulk}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 transition-all cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteBySubject}
-                disabled={deletingExamsBulk || !selectedSubjectToDelete}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-md shadow-red-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {deletingExamsBulk ? (
-                  <>
-                    <i className="fas fa-circle-notch fa-spin" />
-                    <span>Menghapus...</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="fas fa-trash-alt" />
-                    <span>Hapus Semua Jadwal Mapel</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </ModalWrapper>
+        <DeleteSubjectModal
+          uniqueExamSubjects={uniqueExamSubjects}
+          selectedSubjectToDelete={selectedSubjectToDelete}
+          setSelectedSubjectToDelete={setSelectedSubjectToDelete}
+          deletingExamsBulk={deletingExamsBulk}
+          onClose={() => setShowDeleteSubjectModal(false)}
+          onDelete={handleDeleteBySubject}
+        />
       )}
     </div>
   );
