@@ -122,8 +122,8 @@ export const QuestionInput = memo(function QuestionInput({
                   }
                 }}
               />
-              <div className="custom-radio rounded-md">
-                <div className="custom-radio-dot rounded-sm" />
+              <div className="custom-checkbox">
+                <i className="fas fa-check custom-checkbox-icon" />
               </div>
               <span
                 className={`question-content ${fontSizeClass}`}

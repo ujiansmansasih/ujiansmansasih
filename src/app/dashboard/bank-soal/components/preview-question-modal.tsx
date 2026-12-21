@@ -129,7 +129,9 @@ export default function PreviewQuestionModal({
                     }`}
                   >
                     <span
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                      className={`w-6 h-6 ${
+                        question.type === 'PG_KOMPLEKS' ? 'rounded-md' : 'rounded-full'
+                      } flex items-center justify-center text-xs font-bold flex-shrink-0 ${
                         isKey ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600'
                       }`}
                     >
