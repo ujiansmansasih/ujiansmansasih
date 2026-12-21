@@ -2,8 +2,18 @@
 // src/app/dashboard/monitor/page.tsx - Monitor Ujian Real-time
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { SessionUser, Question } from '@/types';
 import { isAdminOrKepsekRole } from '@/lib/role-access';
+
+const AuditDistributionModal = dynamic(
+  () => import('./components/audit-distribution-modal'),
+  { ssr: false }
+);
+const ManageQuestionsModal = dynamic(
+  () => import('./components/manage-questions-modal'),
+  { ssr: false }
+);
 
 interface ExamMonitor {
   exam_id: string;
@@ -2020,408 +2030,58 @@ export default function MonitorPage() {
       </div>
 
       {showAuditModal && selectedExam && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-5 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-5xl max-h-[94vh] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-2">
-                  <i className="fas fa-random text-indigo-500" />
-                  Audit Distribusi Soal
-                </h3>
-                <p className="text-xs text-slate-500 truncate">
-                  {selectedExam.subject} - Kelas {selectedExam.kelas}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => { void loadAuditDistribution(selectedExam); }}
-                  disabled={loadingAudit}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-all disabled:opacity-60">
-                  <i className={`fas fa-sync ${loadingAudit ? 'fa-spin' : ''} mr-1`} />
-                  Refresh
-                </button>
-                <button
-                  onClick={() => setShowAuditModal(false)}
-                  className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 transition-all">
-                  <i className="fas fa-times" />
-                </button>
-              </div>
-            </div>
-
-            <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-              <input
-                type="text"
-                value={auditSearch}
-                onChange={(e) => setAuditSearch(e.target.value)}
-                placeholder="Cari nama / user ID / kelas..."
-                className="input-modern text-sm w-full sm:flex-1"
-              />
-              {auditSummary && (
-                <div className="flex items-center gap-2 text-[11px] sm:text-xs text-slate-500">
-                  <span className="px-2 py-1 rounded-lg bg-slate-100 font-semibold">Total: {auditSummary.total_students}</span>
-                  <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">Ada Audit: {auditSummary.with_audit}</span>
-                  <span className="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-semibold">Belum: {auditSummary.without_audit}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="p-4 sm:p-5 overflow-y-auto max-h-[72vh]">
-              {loadingAudit ? (
-                <div className="p-8 text-center text-slate-400">
-                  <i className="fas fa-circle-notch fa-spin text-2xl" />
-                </div>
-              ) : auditError ? (
-                <div className="rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm p-4">
-                  {auditError}
-                </div>
-              ) : filteredAuditItems.length === 0 ? (
-                <div className="text-center text-slate-400 text-sm p-8">
-                  Tidak ada data audit distribusi untuk filter saat ini.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {filteredAuditItems.map((item) => {
-                    const cfg = STATUS_CONFIG[item.status] || STATUS_CONFIG['Belum Mulai'];
-                    const isOpen = expandedAuditUser === item.user_id;
-                    const optionOrderText = Object.entries(item.option_order_by_question)
-                      .sort((a, b) => a[0].localeCompare(b[0], 'id', { sensitivity: 'base' }))
-                      .map(([qid, order]) => `${qid}: [${order.join(',')}]`)
-                      .join('\n');
-
-                    return (
-                      <div key={item.user_id} className="rounded-xl border border-slate-200 bg-white">
-                        <div className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-sm text-slate-800 truncate">{item.nama}</p>
-                            <p className="text-xs text-slate-400 font-mono truncate">{item.user_id} - {item.kelas}</p>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className={`px-2 py-1 rounded-full border font-semibold ${cfg.color}`}>
-                              <i className={`fas ${cfg.icon} mr-1`} />
-                              {cfg.label}
-                            </span>
-                            {item.has_audit ? (
-                              <span className="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                                Snapshot tersedia
-                              </span>
-                            ) : (
-                              <span className="px-2 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
-                                Belum ada snapshot
-                              </span>
-                            )}
-                            {item.has_audit && (
-                              <button
-                                onClick={() => setExpandedAuditUser(isOpen ? null : item.user_id)}
-                                className="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 font-semibold transition-all">
-                                <i className={`fas ${isOpen ? 'fa-chevron-up' : 'fa-chevron-down'} mr-1`} />
-                                Detail
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="px-3 sm:px-4 pb-3 sm:pb-4 text-xs text-slate-500 grid grid-cols-1 md:grid-cols-4 gap-2">
-                          <div className="rounded-lg bg-slate-50 p-2.5">
-                            <p className="text-slate-400">Snapshot</p>
-                            <p className="font-semibold text-slate-700 mt-0.5">
-                              {item.snapshot_time
-                                ? new Date(item.snapshot_time).toLocaleString('id-ID')
-                                : '-'}
-                            </p>
-                          </div>
-                          <div className="rounded-lg bg-slate-50 p-2.5">
-                            <p className="text-slate-400">Mode Acak</p>
-                            <p className="font-semibold text-slate-700 mt-0.5">{item.random_mode}</p>
-                          </div>
-                          <div className="rounded-lg bg-slate-50 p-2.5">
-                            <p className="text-slate-400">Jumlah Soal</p>
-                            <p className="font-semibold text-slate-700 mt-0.5">{item.total_questions || 0}</p>
-                          </div>
-                          <div className="rounded-lg bg-slate-50 p-2.5">
-                            <p className="text-slate-400">Opsi Diacak</p>
-                            <p className="font-semibold text-slate-700 mt-0.5">{item.option_order_count} soal</p>
-                          </div>
-                        </div>
-
-                        {isOpen && (
-                          <div className="border-t border-slate-100 p-3 sm:p-4 space-y-2.5">
-                            <div>
-                              <p className="text-xs font-semibold text-slate-600 mb-1">Urutan Soal (question_id)</p>
-                              <pre className="text-[11px] sm:text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2.5 whitespace-pre-wrap break-all">
-                                {item.question_order.length > 0 ? item.question_order.join(' | ') : '-'}
-                              </pre>
-                            </div>
-                            <div>
-                              <p className="text-xs font-semibold text-slate-600 mb-1">Urutan Opsi per Soal (index asli)</p>
-                              <pre className="text-[11px] sm:text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2.5 whitespace-pre-wrap break-all">
-                                {optionOrderText || '-'}
-                              </pre>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <AuditDistributionModal
+          subject={selectedExam.subject}
+          kelas={selectedExam.kelas}
+          loadingAudit={loadingAudit}
+          auditError={auditError}
+          auditSearch={auditSearch}
+          setAuditSearch={setAuditSearch}
+          auditSummary={auditSummary}
+          filteredAuditItems={filteredAuditItems}
+          expandedAuditUser={expandedAuditUser}
+          setExpandedAuditUser={setExpandedAuditUser}
+          statusConfig={STATUS_CONFIG}
+          onRefresh={() => {
+            void loadAuditDistribution(selectedExam);
+          }}
+          onClose={() => setShowAuditModal(false)}
+        />
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL KELOLA & HAPUS SOAL UJIAN (SUPERADMIN & ADMIN UJIAN) */}
-      {/* ========================================================================= */}
+      {/* MODAL KELOLA & HAPUS SOAL UJIAN (Lazy-loaded) */}
       {showQuestionsModal && questionsExam && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-5xl my-auto max-h-[92vh] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl flex flex-col">
-            {/* Header Modal */}
-            <div className="px-4 sm:px-6 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/80">
-              <div className="min-w-0">
-                <h3 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 font-heading">
-                  <i className="fas fa-trash-alt text-rose-600" />
-                  Kelola & Hapus Soal Ujian
-                </h3>
-                <p className="text-xs text-slate-500 truncate mt-0.5">
-                  <span className="font-semibold text-slate-700">{questionsExam.subject}</span> • Kelas {questionsExam.kelas} • Total: <span className="font-bold text-indigo-600">{examQuestions.length} Soal</span>
-                </p>
-              </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <button
-                  onClick={() => { void loadQuestionsForExam(questionsExam); }}
-                  disabled={loadingQuestions}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-700 bg-white hover:bg-slate-100 transition-all disabled:opacity-60 shadow-2xs">
-                  <i className={`fas fa-sync ${loadingQuestions ? 'fa-spin' : ''} mr-1`} />
-                  Refresh
-                </button>
-                <button
-                  onClick={() => setShowQuestionsModal(false)}
-                  className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-all flex items-center justify-center">
-                  <i className="fas fa-times" />
-                </button>
-              </div>
-            </div>
-
-            {/* Warning Alert Banner */}
-            <div className="px-4 sm:px-6 py-2.5 bg-amber-50/90 border-b border-amber-200/70 text-amber-900 text-xs flex items-center gap-2.5">
-              <i className="fas fa-exclamation-triangle text-amber-600 text-sm flex-shrink-0" />
-              <span>
-                <strong>Akses Khusus Superadmin / Admin Ujian:</strong> Menghapus butir soal saat ujian sedang aktif akan menghapus soal tersebut dari daftar pengerjaan siswa. Lakukan dengan hati-hati.
-              </span>
-            </div>
-
-            {/* Filter & Toolbar Modal */}
-            <div className="px-4 sm:px-6 py-3 border-b border-slate-100 bg-white flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="flex flex-1 items-center gap-2 flex-wrap">
-                {/* Search */}
-                <div className="relative flex-1 min-w-[200px]">
-                  <input
-                    type="text"
-                    value={questionSearch}
-                    onChange={(e) => setQuestionSearch(e.target.value)}
-                    placeholder="Cari isi pertanyaan / ID soal..."
-                    className="h-8.5 w-full text-xs font-medium rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all shadow-2xs"
-                  />
-                  <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
-                </div>
-
-                {/* Filter Type */}
-                <select
-                  value={questionTypeFilter}
-                  onChange={(e) => setQuestionTypeFilter(e.target.value)}
-                  className="h-8.5 text-xs font-medium rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all shadow-2xs cursor-pointer min-w-[140px]"
-                >
-                  <option value="">Semua Tipe ({examQuestions.length})</option>
-                  <option value="PG">Pilihan Ganda (PG)</option>
-                  <option value="PG_KOMPLEKS">PG Kompleks</option>
-                  <option value="BS">Benar / Salah (BS)</option>
-                  <option value="JODOH">Menjodohkan</option>
-                  <option value="Esai">Esai</option>
-                </select>
-              </div>
-
-              {/* Bulk Action Buttons */}
-              <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
-                {filteredExamQuestions.length > 0 && (
-                  <button
-                    onClick={toggleSelectAllQuestions}
-                    className="h-8.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-2xs">
-                    <i className={`far ${isAllQuestionsSelected ? 'fa-check-square text-rose-600' : 'fa-square'}`} />
-                    <span>{isAllQuestionsSelected ? 'Batal Pilih' : 'Pilih Semua'}</span>
-                  </button>
-                )}
-
-                {selectedQuestionIds.size > 0 && (
-                  <button
-                    onClick={() => { void handleDeleteSelectedQuestions(); }}
-                    disabled={deletingBulk}
-                    className="h-8.5 px-3.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-50">
-                    <i className={`fas ${deletingBulk ? 'fa-circle-notch fa-spin' : 'fa-trash-alt'}`} />
-                    <span>Hapus Terpilih ({selectedQuestionIds.size})</span>
-                  </button>
-                )}
-
-                {examQuestions.length > 0 && (
-                  <button
-                    onClick={() => { void handleDeleteAllQuestions(); }}
-                    disabled={deletingBulk}
-                    className="h-8.5 px-3 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-2xs disabled:opacity-50"
-                    title="Hapus seluruh soal dari ujian ini sekaligus">
-                    <i className="fas fa-dumpster-fire text-rose-600" />
-                    <span>Hapus Semua Soal</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Body List Soal */}
-            <div className="p-4 sm:p-6 overflow-y-auto max-h-[64vh] space-y-3.5 bg-slate-50/50">
-              {loadingQuestions ? (
-                <div className="p-12 text-center text-slate-400">
-                  <i className="fas fa-circle-notch fa-spin text-3xl text-rose-500 mb-2" />
-                  <p className="text-xs font-semibold text-slate-500">Memuat daftar butir soal...</p>
-                </div>
-              ) : filteredExamQuestions.length === 0 ? (
-                <div className="p-12 text-center text-slate-400 bg-white rounded-xl border border-slate-200">
-                  <i className="fas fa-folder-open text-4xl text-slate-300 mb-2 block" />
-                  <p className="text-sm font-semibold text-slate-600">
-                    {examQuestions.length === 0 ? 'Belum ada soal pada ujian ini.' : 'Tidak ada soal yang cocok dengan filter / pencarian.'}
-                  </p>
-                </div>
-              ) : (
-                filteredExamQuestions.map((q, idx) => {
-                  const isSelected = selectedQuestionIds.has(q.question_id);
-                  const isDeleting = deletingQuestionId === q.question_id;
-
-                  const typeBadgeColor = {
-                    PG: 'bg-blue-50 text-blue-700 border-blue-200',
-                    PG_KOMPLEKS: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-                    BS: 'bg-amber-50 text-amber-700 border-amber-200',
-                    JODOH: 'bg-purple-50 text-purple-700 border-purple-200',
-                    Esai: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                  }[q.type] || 'bg-slate-50 text-slate-700 border-slate-200';
-
-                  const typeLabel = {
-                    PG: 'Pilihan Ganda',
-                    PG_KOMPLEKS: 'PG Kompleks',
-                    BS: 'Benar / Salah',
-                    JODOH: 'Menjodohkan',
-                    Esai: 'Esai',
-                  }[q.type] || q.type;
-
-                  let parsedOptions: unknown[] = [];
-                  if (Array.isArray(q.options)) {
-                    parsedOptions = q.options;
-                  } else if (typeof q.options === 'string') {
-                    try { parsedOptions = JSON.parse(q.options); } catch { parsedOptions = []; }
-                  }
-
-                  return (
-                    <div
-                      key={q.question_id}
-                      className={`rounded-xl border transition-all bg-white p-4 space-y-3 ${
-                        isSelected
-                          ? 'border-rose-300 ring-2 ring-rose-200 bg-rose-50/20'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}>
-                      {/* Top Bar Butir Soal */}
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-2.5">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleSelectSingleQuestion(q.question_id)}
-                            className="w-4 h-4 text-rose-600 rounded border-slate-300 focus:ring-rose-500 cursor-pointer"
-                          />
-                          <span className="font-extrabold text-sm text-slate-800 font-heading">
-                            Soal #{idx + 1}
-                          </span>
-                          <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${typeBadgeColor}`}>
-                            {typeLabel}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
-                            Poin: {q.point || 0}
-                          </span>
-                          <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">
-                            {q.question_id}
-                          </span>
-                        </div>
-
-                        {/* Tombol Hapus Soal */}
-                        <button
-                          onClick={() => { void handleDeleteSingleQuestion(q, idx); }}
-                          disabled={isDeleting || deletingBulk}
-                          className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 hover:border-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-2xs disabled:opacity-50">
-                          {isDeleting ? (
-                            <i className="fas fa-circle-notch fa-spin text-rose-600" />
-                          ) : (
-                            <i className="fas fa-trash-alt text-rose-600" />
-                          )}
-                          <span>Hapus Soal</span>
-                        </button>
-                      </div>
-
-                      {/* Konten Teks Soal */}
-                      <div className="text-xs sm:text-sm text-slate-800 leading-relaxed max-h-40 overflow-y-auto bg-slate-50/70 p-3 rounded-lg border border-slate-100">
-                        <div
-                          className="prose prose-sm max-w-none break-words"
-                          dangerouslySetInnerHTML={{ __html: q.content || '<p class="text-slate-400 italic">Tidak ada teks pertanyaan.</p>' }}
-                        />
-                        {q.image_url && (
-                          <div className="mt-2.5">
-                            <img
-                              src={q.image_url}
-                              alt="Gambar Soal"
-                              onClick={() => setPreviewQuestionImage(q.image_url || null)}
-                              className="max-h-32 object-contain rounded-md border border-slate-200 bg-white cursor-pointer hover:opacity-90 transition-opacity"
-                              title="Klik untuk memperbesar gambar"
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Ringkasan Opsi Jawaban */}
-                      {parsedOptions.length > 0 && (
-                        <div className="text-xs text-slate-600 bg-white p-2.5 rounded-lg border border-slate-100 space-y-1">
-                          <p className="font-semibold text-[11px] text-slate-400 uppercase tracking-wider">
-                            Pilihan Jawaban ({parsedOptions.length} opsi):
-                          </p>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-28 overflow-y-auto">
-                            {parsedOptions.map((opt, optIdx) => {
-                              const letter = String.fromCharCode(65 + optIdx);
-                              const optText = typeof opt === 'object' && opt !== null
-                                ? JSON.stringify(opt)
-                                : String(opt);
-                              return (
-                                <div key={optIdx} className="flex items-start gap-1.5 truncate text-[11px]">
-                                  <span className="font-bold text-slate-500">{letter}.</span>
-                                  <span className="truncate text-slate-700">{optText}</span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Footer Modal */}
-            <div className="px-4 sm:px-6 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-3 text-xs text-slate-500">
-              <span>
-                Menampilkan <strong>{filteredExamQuestions.length}</strong> dari <strong>{examQuestions.length}</strong> butir soal.
-              </span>
-              <button
-                onClick={() => setShowQuestionsModal(false)}
-                className="px-4 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold transition-all">
-                Tutup
-              </button>
-            </div>
-          </div>
-        </div>
+        <ManageQuestionsModal
+          subject={questionsExam.subject}
+          kelas={questionsExam.kelas}
+          examQuestions={examQuestions}
+          filteredExamQuestions={filteredExamQuestions}
+          loadingQuestions={loadingQuestions}
+          questionSearch={questionSearch}
+          setQuestionSearch={setQuestionSearch}
+          questionTypeFilter={questionTypeFilter}
+          setQuestionTypeFilter={setQuestionTypeFilter}
+          selectedQuestionIds={selectedQuestionIds}
+          isAllQuestionsSelected={isAllQuestionsSelected}
+          deletingBulk={deletingBulk}
+          deletingQuestionId={deletingQuestionId}
+          onRefresh={() => {
+            void loadQuestionsForExam(questionsExam);
+          }}
+          onClose={() => setShowQuestionsModal(false)}
+          onToggleSelectAll={toggleSelectAllQuestions}
+          onToggleSelectSingle={toggleSelectSingleQuestion}
+          onDeleteSelected={() => {
+            void handleDeleteSelectedQuestions();
+          }}
+          onDeleteAll={() => {
+            void handleDeleteAllQuestions();
+          }}
+          onDeleteSingle={(q, idx) => {
+            void handleDeleteSingleQuestion(q, idx);
+          }}
+          onPreviewImage={(url) => setPreviewQuestionImage(url || null)}
+        />
       )}
 
       {/* Modal Preview Gambar Soal */}
