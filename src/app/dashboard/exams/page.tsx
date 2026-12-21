@@ -23,6 +23,12 @@ const CloneQuestionModal = dynamic(() => import('./components/clone-question-mod
 const DeleteSubjectModal = dynamic(() => import('./components/delete-subject-modal'), {
   ssr: false,
 });
+const ExamFormModal = dynamic(() => import('./components/exam-form-modal'), {
+  ssr: false,
+});
+const ImportBankModal = dynamic(() => import('./components/import-bank-modal'), {
+  ssr: false,
+});
 
 type QuestionForm = Omit<Partial<Question>, 'point'> & { point: string };
 
@@ -1451,235 +1457,21 @@ export default function ExamsPage() {
         )}
       </div>
 
-      {/* MODAL 1: Buat / Edit Ujian */}
+      {/* MODAL 1: Buat / Edit Ujian (Lazy-loaded) */}
       {showExamModal && (
-        <ModalWrapper onClose={() => !saving && setShowExamModal(false)} maxWidth="860px">
-          <div className="flex flex-col max-h-[calc(100vh-48px)]">
-            {/* Header Modal dengan Tombol Kembali */}
-            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 bg-white flex-shrink-0">
-              <div>
-                <h3 className="text-lg sm:text-xl font-bold text-slate-800 font-heading">
-                  {editExam ? 'Edit Jadwal Ujian' : 'Buat Jadwal Ujian Baru'}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Atur mata pelajaran, alokasi kelas peserta, rentang jadwal, durasi, dan pengacakan soal.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setShowExamModal(false)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold transition-colors flex-shrink-0 disabled:opacity-50"
-              >
-                <i className="fas fa-arrow-left" />
-                <span>Kembali</span>
-              </button>
-            </div>
-
-            {/* Body Form (Scrollable) */}
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-              {examModalError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-start gap-2.5">
-                  <i className="fas fa-exclamation-circle mt-0.5 flex-shrink-0" />
-                  <span className="whitespace-pre-line">{examModalError}</span>
-                </div>
-              )}
-
-              <div className="bg-slate-50/50 rounded-2xl p-5 sm:p-6 border border-slate-200 space-y-5">
-                {/* Mata Pelajaran */}
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-                    Mata Pelajaran <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={examForm.subject}
-                    onChange={(e) => setExamForm((f) => ({ ...f, subject: e.target.value }))}
-                    className="input-modern bg-white text-sm"
-                  >
-                    <option value="">-- Pilih Mata Pelajaran --</option>
-                    {editExam && examForm.subject && !listMapel.includes(examForm.subject) && (
-                      <option value={examForm.subject}>{examForm.subject} (Mapel Lama)</option>
-                    )}
-                    {listMapel.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Pilih Kelas multi-checkbox */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-sm font-semibold text-slate-700">
-                      Kelas Peserta <span className="text-red-500">*</span>{' '}
-                      <span className="text-blue-500 font-normal text-xs">(bisa pilih lebih dari satu)</span>
-                    </label>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setExamForm((f) => ({ ...f, kelasList: [...listKelas] }))}
-                        className="text-xs px-2.5 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition-colors"
-                      >
-                        Pilih Semua
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setExamForm((f) => ({ ...f, kelasList: [] }))}
-                        className="text-xs px-2.5 py-1 rounded-lg bg-slate-200/70 text-slate-600 hover:bg-slate-300 font-semibold transition-colors"
-                      >
-                        Reset
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2 p-3.5 bg-white rounded-xl border border-slate-200">
-                    {listKelas.map((k) => {
-                      const checked = examForm.kelasList.includes(k);
-                      return (
-                        <label
-                          key={k}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-2 transition-all text-xs font-semibold select-none ${
-                            checked
-                              ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            className="sr-only"
-                            onChange={() => toggleKelasExam(k)}
-                          />
-                          {checked && <i className="fas fa-check text-[10px]" />}
-                          <span>{k}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                  {examForm.kelasList.length > 0 && (
-                    <p className="text-xs text-blue-600 mt-2 font-medium flex items-center gap-1">
-                      <i className="fas fa-users" />
-                      <span>
-                        Peserta Ujian: <strong>{examForm.kelasList.join(', ')}</strong> (
-                        {examForm.kelasList.length} Kelas)
-                      </span>
-                    </p>
-                  )}
-                </div>
-
-                {/* Waktu Mulai & Selesai */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-                      Waktu Mulai <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="datetime-local"
-                      value={examForm.date}
-                      onChange={(e) => setExamForm((f) => ({ ...f, date: e.target.value }))}
-                      className="input-modern bg-white text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-                      Waktu Selesai <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="datetime-local"
-                      value={examForm.endDate}
-                      onChange={(e) => setExamForm((f) => ({ ...f, endDate: e.target.value }))}
-                      className="input-modern bg-white text-sm"
-                    />
-                  </div>
-                </div>
-
-                {/* Durasi */}
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-                    Durasi Pengerjaan (Menit) <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    value={safeDuration}
-                    onChange={(e) => {
-                      const parsed = Number.parseInt(e.target.value, 10);
-                      setExamForm((f) => ({
-                        ...f,
-                        duration: Number.isFinite(parsed) && parsed > 0 ? parsed : 1,
-                      }));
-                    }}
-                    className="input-modern bg-white text-sm"
-                    min={1}
-                  />
-                  <p className="text-xs text-slate-500 mt-1">
-                    PIN ujian dinamis akan otomatis di-generate dan diamankan oleh sistem.
-                  </p>
-                </div>
-
-                {/* Acak Soal */}
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-2">
-                    Pengacakan Butir Soal (Shuffle Config)
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-                    {(['PG', 'PG_KOMPLEKS', 'BS', 'JODOH', 'Esai'] as const).map((t) => (
-                      <label
-                        key={t}
-                        className="flex items-center gap-2 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50/50 transition-all"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={(examForm.shuffleConfig as ShuffleConfig)?.[t] || false}
-                          onChange={(e) =>
-                            setExamForm((f) => ({
-                              ...f,
-                              shuffleConfig: {
-                                ...(f.shuffleConfig as ShuffleConfig),
-                                [t]: e.target.checked,
-                              },
-                            }))
-                          }
-                          className="rounded text-blue-600 focus:ring-blue-500"
-                        />
-                        <span>{t}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Footer Sticky: Batal & Simpan */}
-            <div className="flex flex-col-reverse sm:flex-row gap-3 px-5 py-4 border-t border-slate-200 bg-white flex-shrink-0">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setShowExamModal(false)}
-                className="w-full sm:flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 transition-colors text-sm disabled:opacity-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={saveExam}
-                disabled={saving}
-                className="w-full sm:flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 text-sm font-bold shadow-md shadow-blue-600/30"
-              >
-                {saving ? (
-                  <>
-                    <i className="fas fa-circle-notch fa-spin" />
-                    <span>Menyimpan...</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="fas fa-save" />
-                    <span>Simpan Jadwal Ujian</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </ModalWrapper>
+        <ExamFormModal
+          isEditing={Boolean(editExam)}
+          saving={saving}
+          examModalError={examModalError}
+          examForm={examForm}
+          setExamForm={setExamForm}
+          listMapel={listMapel}
+          listKelas={listKelas}
+          safeDuration={safeDuration}
+          toggleKelasExam={toggleKelasExam}
+          onSave={saveExam}
+          onClose={() => setShowExamModal(false)}
+        />
       )}
 
       {/* MODAL 2: Kloning / Duplikasi Ujian (Lazy-loaded) */}
@@ -1696,282 +1488,31 @@ export default function ExamsPage() {
         />
       )}
 
-      {/* MODAL 3: Tarik / Impor Soal dari Bank Soal */}
+      {/* MODAL 3: Tarik / Impor Soal dari Bank Soal (Lazy-loaded) */}
       {showImportBankModal && activeExam && (
-        <ModalWrapper onClose={() => setShowImportBankModal(false)} maxWidth="780px">
-          <div className="p-5 sm:p-6 space-y-4 max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg">
-                  <i className="fas fa-file-import" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-800 font-heading">
-                    Tarik Soal dari Bank Soal
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Mata Pelajaran: <b className="text-slate-700">{activeExam.subject}</b>
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowImportBankModal(false)}
-                className="text-slate-400 hover:text-slate-600 w-8 h-8 rounded-lg flex items-center justify-center"
-              >
-                <i className="fas fa-times" />
-              </button>
-            </div>
-
-            {/* Filter Toolbar di dalam Modal */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex-shrink-0">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={toggleSelectAllBank}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
-                >
-                  {selectedBankIds.length >= filteredBankQuestions.length && filteredBankQuestions.length > 0
-                    ? 'Batal Pilih Semua'
-                    : `Pilih Semua (${filteredBankQuestions.length})`}
-                </button>
-                <span className="text-xs text-slate-500 font-medium">
-                  Terpilih: <b className="text-purple-700">{selectedBankIds.length}</b> dari {filteredBankQuestions.length} butir
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Filter Sumber Kelas Bank Soal */}
-                <div className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold">
-                  <span>Sumber:</span>
-                  <select
-                    value={bankClassFilter}
-                    onChange={(e) => {
-                      const newClass = e.target.value;
-                      setBankClassFilter(newClass);
-                      const matched = newClass === 'ALL'
-                        ? bankQuestions
-                        : bankQuestions.filter((q) => q.kelas === newClass);
-                      setSelectedBankIds(matched.map((q) => String(q.bank_id || q.id)));
-                    }}
-                    className="text-xs py-1 px-2 bg-white border border-slate-200 rounded-lg outline-none font-bold text-blue-700 cursor-pointer shadow-2xs"
-                  >
-                    <option value="ALL">Semua Kelas ({bankQuestions.length} soal)</option>
-                    {availableBankClasses.map((c) => (
-                      <option key={c.kelas} value={c.kelas}>
-                        Kelas {c.kelas} ({c.count} butir)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Filter Tipe Soal */}
-                <select
-                  value={bankTypeFilter}
-                  onChange={(e) => setBankTypeFilter(e.target.value)}
-                  className="text-xs py-1 px-2.5 bg-white border border-slate-200 rounded-lg outline-none font-medium text-slate-700 cursor-pointer shadow-2xs"
-                >
-                  <option value="ALL">Semua Tipe</option>
-                  <option value="PG">Pilihan Ganda</option>
-                  <option value="PG_KOMPLEKS">PG Kompleks</option>
-                  <option value="BS">Benar/Salah</option>
-                  <option value="JODOH">Menjodohkan</option>
-                  <option value="Esai">Esai</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Daftar Soal dari Bank Soal */}
-            <div className="flex-1 overflow-y-auto min-h-[200px] max-h-[320px] border border-slate-200 rounded-xl divide-y divide-slate-100 bg-white">
-              {loadingBank ? (
-                <div className="p-10 text-center text-slate-400 space-y-2">
-                  <i className="fas fa-circle-notch fa-spin text-2xl text-purple-600" />
-                  <p className="text-xs">Memuat data bank soal...</p>
-                </div>
-              ) : filteredBankQuestions.length === 0 ? (
-                <div className="p-10 text-center text-slate-400 space-y-2">
-                  <i className="fas fa-folder-open text-3xl text-slate-300 block mb-1" />
-                  <p className="text-xs font-semibold text-slate-600">
-                    Tidak ada butir soal di Bank Soal untuk mapel &quot;{activeExam.subject}&quot;
-                    {bankClassFilter !== 'ALL' && ` pada Kelas ${bankClassFilter}`}
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    Silakan ubah filter Sumber Kelas di atas atau input soal di menu Bank Soal.
-                  </p>
-                </div>
-              ) : (
-                filteredBankQuestions.map((bq, idx) => {
-                  const itemKey = String(bq.bank_id || bq.id);
-                  const isChecked = selectedBankIds.includes(itemKey);
-                  return (
-                    <label
-                      key={itemKey}
-                      className={`p-3 flex items-start gap-3 cursor-pointer transition-colors ${
-                        isChecked ? 'bg-purple-50/70' : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => toggleSelectBankId(itemKey)}
-                        className="mt-0.5 rounded text-purple-600 focus:ring-purple-500 cursor-pointer"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-xs font-bold text-slate-400 font-mono">#{idx + 1}</span>
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded border border-slate-200">
-                            {bq.type}
-                          </span>
-                          {bq.kelas && (
-                            <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
-                              Kelas {bq.kelas}
-                            </span>
-                          )}
-                          {bq.type === 'Esai' ? (
-                            <span className="text-[11px] text-slate-400 font-semibold bg-slate-100 px-1.5 py-0.5 rounded">
-                              Manual
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-amber-600 font-semibold">
-                              {bq.point || 1} Poin
-                            </span>
-                          )}
-                        </div>
-                        <p
-                          className="text-xs text-slate-700 line-clamp-2 leading-relaxed"
-                          dangerouslySetInnerHTML={{
-                            __html:
-                              String(bq.content || '')
-                                .replace(/<[^>]*>/g, ' ')
-                                .slice(0, 120) + '...',
-                          }}
-                        />
-                      </div>
-                    </label>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Distribusi Sekaligus ke Ujian Kelas Lain (Jika Ada Ujian Mapel Sama) */}
-            {siblingExams.length > 0 && (
-              <div className="bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200/80 rounded-xl p-3 space-y-2 flex-shrink-0">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                  <span className="text-xs font-bold text-purple-900 flex items-center gap-1.5">
-                    <i className="fas fa-layer-group text-purple-600" />
-                    Terapkan paket soal ini ke jadwal ujian kelas lain ({activeExam.subject}):
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (importTargetExamIds.length === siblingExams.length) {
-                        setImportTargetExamIds([]);
-                      } else {
-                        setImportTargetExamIds(siblingExams.map((e) => e.exam_id));
-                      }
-                    }}
-                    className="text-[11px] font-bold text-purple-700 hover:text-purple-900 bg-white px-2.5 py-0.5 rounded-lg border border-purple-200 shadow-2xs cursor-pointer self-start sm:self-auto transition-colors"
-                  >
-                    {importTargetExamIds.length === siblingExams.length
-                      ? 'Batalkan Pilihan'
-                      : `Pilih Semua (${siblingExams.length} Kelas Lain)`}
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
-                  {siblingExams.map((se) => {
-                    const isChecked = importTargetExamIds.includes(se.exam_id);
-                    return (
-                      <label
-                        key={se.exam_id}
-                        className={`flex items-center gap-2 p-1.5 rounded-lg border text-xs cursor-pointer transition-all ${
-                          isChecked
-                            ? 'bg-purple-600 text-white border-purple-600 font-bold shadow-2xs'
-                            : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => {
-                            setImportTargetExamIds((prev) =>
-                              prev.includes(se.exam_id)
-                                ? prev.filter((id) => id !== se.exam_id)
-                                : [...prev, se.exam_id]
-                            );
-                          }}
-                          className="sr-only"
-                        />
-                        <i className={`fas ${isChecked ? 'fa-check-square' : 'fa-square'} text-xs`} />
-                        <span className="truncate">Kelas {se.kelas}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Mode Import & Tombol Eksekusi */}
-            <div className="border-t border-slate-100 pt-3 space-y-3 flex-shrink-0">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-700">Metode Penambahan:</span>
-                <div className="flex items-center gap-4">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-emerald-700 font-semibold">
-                    <input
-                      type="radio"
-                      name="importMode"
-                      checked={importMode === 'replace'}
-                      onChange={() => setImportMode('replace')}
-                      className="text-emerald-600"
-                    />
-                    <span>Ganti Semua (Timpa Bersih - Direkomendasikan)</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-slate-600">
-                    <input
-                      type="radio"
-                      name="importMode"
-                      checked={importMode === 'append'}
-                      onChange={() => setImportMode('append')}
-                      className="text-purple-600"
-                    />
-                    <span>Tambahkan ke Soal yang Ada</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowImportBankModal(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExecuteImportBank}
-                  disabled={importingBank || selectedBankIds.length === 0}
-                  className="flex-2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/30 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  {importingBank ? (
-                    <>
-                      <i className="fas fa-circle-notch fa-spin" />
-                      <span>Mengimpor Soal ke Ujian...</span>
-                    </>
-                  ) : (
-                    <>
-                      <i className="fas fa-file-import" />
-                      <span>
-                        Impor {selectedBankIds.length} Soal
-                        {importTargetExamIds.length > 0
-                          ? ` ke ${1 + importTargetExamIds.length} Jadwal Ujian Sekaligus`
-                          : ' ke Ujian Ini'}
-                      </span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </ModalWrapper>
+        <ImportBankModal
+          activeSubject={activeExam.subject}
+          loadingBank={loadingBank}
+          bankQuestions={bankQuestions}
+          filteredBankQuestions={filteredBankQuestions}
+          selectedBankIds={selectedBankIds}
+          setSelectedBankIds={setSelectedBankIds}
+          bankClassFilter={bankClassFilter}
+          setBankClassFilter={setBankClassFilter}
+          availableBankClasses={availableBankClasses}
+          bankTypeFilter={bankTypeFilter}
+          setBankTypeFilter={setBankTypeFilter}
+          siblingExams={siblingExams}
+          importTargetExamIds={importTargetExamIds}
+          setImportTargetExamIds={setImportTargetExamIds}
+          importMode={importMode}
+          setImportMode={setImportMode}
+          importingBank={importingBank}
+          toggleSelectAllBank={toggleSelectAllBank}
+          toggleSelectBankId={toggleSelectBankId}
+          onExecute={handleExecuteImportBank}
+          onClose={() => setShowImportBankModal(false)}
+        />
       )}
 
       {/* MODAL 4: Tambah / Edit Butir Soal */}

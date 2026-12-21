@@ -13,6 +13,12 @@ const ItemAnalysisModal = dynamic(() => import('./components/item-analysis-modal
 const PreviewQuestionModal = dynamic(() => import('./components/preview-question-modal'), {
   ssr: false,
 });
+const BlueprintModal = dynamic(() => import('./components/blueprint-modal'), {
+  ssr: false,
+});
+const DuplicateCheckerModal = dynamic(() => import('./components/duplicate-checker-modal'), {
+  ssr: false,
+});
 import { canGuruAccessScope, parseGuruScopes } from '@/lib/guru-scope';
 import {
   buildClassOptionsWithJenjang,
@@ -4716,225 +4722,55 @@ export default function BankSoalPage() {
         </ModalBox>
       )}
       {showBlueprint && (
-        <ModalBox onClose={() => setShowBlueprint(false)} maxWidth="max-w-6xl">
-          <div className="p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
-                  <i className="fas fa-sliders-h text-indigo-600" /> Blueprint Ujian
-                </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  Komposisi otomatis berdasarkan tipe, level kognitif, dan tingkat kesulitan.
-                </p>
-              </div>
-              <button onClick={() => setShowBlueprint(false)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
-                <i className="fas fa-times" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
-                <p className="text-[11px] text-slate-500">Mapel</p>
-                <select
-                  value={blueprintSubject}
-                  onChange={e => setBlueprintSubject(e.target.value)}
-                  className="input-modern text-sm mt-1"
-                >
-                  <option value="">Pilih Mapel</option>
-                  {listMapel.map(mapel => (
-                    <option key={mapel} value={mapel}>{mapel}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
-                <p className="text-[11px] text-slate-500">Kelas</p>
-                <select
-                  value={blueprintKelas}
-                  onChange={e => setBlueprintKelas(e.target.value)}
-                  className="input-modern text-sm mt-1"
-                >
-                  <option value="">Pilih Kelas</option>
-                  {listKelas.map(kelas => (
-                    <option key={kelas} value={kelas}>{kelas}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
-                <p className="text-[11px] text-slate-500">Total Target Soal</p>
-                <input
-                  type="number"
-                  min={1}
-                  value={blueprintTotal}
-                  onChange={e => setBlueprintTotal(e.target.value)}
-                  className="input-modern text-sm mt-1"
-                />
-              </div>
-            </div>
-
-            {!blueprintSubject || !blueprintKelas ? (
-              <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 text-sm">
-                Pilih <strong>Mapel</strong> dan <strong>Kelas</strong> pada form blueprint terlebih dahulu.
-              </div>
-            ) : null}
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="rounded-xl border border-slate-200 p-4 space-y-2">
-                <p className="text-sm font-bold text-slate-700">Komposisi Tipe Soal</p>
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <label>PG<input type="number" min={0} value={blueprintTypePG} onChange={e => setBlueprintTypePG(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>PG Kompleks<input type="number" min={0} value={blueprintTypePGK} onChange={e => setBlueprintTypePGK(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>Benar/Salah<input type="number" min={0} value={blueprintTypeBS} onChange={e => setBlueprintTypeBS(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>Menjodohkan<input type="number" min={0} value={blueprintTypeJodoh} onChange={e => setBlueprintTypeJodoh(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>Esai<input type="number" min={0} value={blueprintTypeEsai} onChange={e => setBlueprintTypeEsai(e.target.value)} className="input-modern mt-1" /></label>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 p-4 space-y-2">
-                <p className="text-sm font-bold text-slate-700">Komposisi Level Kognitif</p>
-                <div className="grid grid-cols-3 gap-2 text-sm">
-                  <label>C1<input type="number" min={0} value={blueprintLevelC1} onChange={e => setBlueprintLevelC1(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>C2<input type="number" min={0} value={blueprintLevelC2} onChange={e => setBlueprintLevelC2(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>C3<input type="number" min={0} value={blueprintLevelC3} onChange={e => setBlueprintLevelC3(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>C4<input type="number" min={0} value={blueprintLevelC4} onChange={e => setBlueprintLevelC4(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>C5<input type="number" min={0} value={blueprintLevelC5} onChange={e => setBlueprintLevelC5(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>C6<input type="number" min={0} value={blueprintLevelC6} onChange={e => setBlueprintLevelC6(e.target.value)} className="input-modern mt-1" /></label>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 p-4 space-y-2">
-                <p className="text-sm font-bold text-slate-700">Komposisi Kesulitan</p>
-                <div className="grid grid-cols-3 gap-2 text-sm">
-                  <label>Mudah<input type="number" min={0} value={blueprintDiffMudah} onChange={e => setBlueprintDiffMudah(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>Sedang<input type="number" min={0} value={blueprintDiffSedang} onChange={e => setBlueprintDiffSedang(e.target.value)} className="input-modern mt-1" /></label>
-                  <label>Sulit<input type="number" min={0} value={blueprintDiffSulit} onChange={e => setBlueprintDiffSulit(e.target.value)} className="input-modern mt-1" /></label>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 flex-wrap">
-              <button
-                onClick={() => void generateBlueprint()}
-                disabled={generatingBlueprint || !blueprintSubject || !blueprintKelas}
-                className="btn-primary px-5 py-2.5 rounded-xl disabled:opacity-50 flex items-center gap-2"
-              >
-                <i className={`fas ${generatingBlueprint ? 'fa-circle-notch fa-spin' : 'fa-magic'}`} />
-                {generatingBlueprint ? 'Memproses Blueprint...' : 'Generate Blueprint'}
-              </button>
-              <button
-                onClick={saveBlueprintDraft}
-                className="px-4 py-2.5 rounded-xl border border-blue-200 text-blue-700 text-sm hover:bg-blue-50 flex items-center gap-2"
-              >
-                <i className="fas fa-save" />
-                Simpan Draft Blueprint
-              </button>
-              <button
-                onClick={() => void saveGeneratedBlueprint()}
-                disabled={!blueprintResult?.success}
-                className="px-4 py-2.5 rounded-xl border border-emerald-200 text-emerald-700 text-sm hover:bg-emerald-50 disabled:opacity-50 flex items-center gap-2"
-              >
-                <i className="fas fa-check-circle" />
-                Simpan Hasil Generate
-              </button>
-              <button
-                onClick={() => setBlueprintResult(null)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm hover:bg-slate-50"
-              >
-                Reset Hasil
-              </button>
-              {blueprintSavedAt && (
-                <span className="text-xs text-slate-500">
-                  Draft tersimpan: {formatBlueprintSavedAt(blueprintSavedAt)}
-                </span>
-              )}
-            </div>
-
-            {blueprintResult && (
-              <div className={`rounded-xl border p-4 ${blueprintResult.success ? 'border-emerald-200 bg-emerald-50/50' : 'border-red-200 bg-red-50'}`}>
-                {!blueprintResult.success ? (
-                  <p className="text-sm text-red-700">{blueprintResult.message || 'Blueprint gagal diproses.'}</p>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2 flex-wrap text-sm">
-                      <span className="font-semibold text-slate-700">Terpilih:</span>
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-bold">
-                        {blueprintResult.blueprint?.selectedTotal || 0}/{blueprintResult.blueprint?.requestedTotal || 0}
-                      </span>
-                      <span className="text-slate-500">Pool tersedia: {blueprintResult.poolSize || 0}</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                      <div className="rounded-lg border border-slate-200 p-3 bg-white">
-                        <p className="font-bold text-slate-600 mb-1">Terpilih per Tipe</p>
-                        {Object.entries(blueprintResult.blueprint?.selectedByType || {}).length === 0 ? (
-                          <p className="text-slate-400">-</p>
-                        ) : (
-                          Object.entries(blueprintResult.blueprint?.selectedByType || {}).map(([key, value]) => (
-                            <p key={key} className="text-slate-600">{TYPE_LABELS[key] || key}: <strong>{value}</strong></p>
-                          ))
-                        )}
-                      </div>
-                      <div className="rounded-lg border border-slate-200 p-3 bg-white">
-                        <p className="font-bold text-slate-600 mb-1">Terpilih per Level</p>
-                        {Object.entries(blueprintResult.blueprint?.selectedByLevel || {}).length === 0 ? (
-                          <p className="text-slate-400">-</p>
-                        ) : (
-                          Object.entries(blueprintResult.blueprint?.selectedByLevel || {}).map(([key, value]) => (
-                            <p key={key} className="text-slate-600">{key === '-' ? 'Belum ditag' : key}: <strong>{value}</strong></p>
-                          ))
-                        )}
-                      </div>
-                      <div className="rounded-lg border border-slate-200 p-3 bg-white">
-                        <p className="font-bold text-slate-600 mb-1">Terpilih per Kesulitan</p>
-                        {Object.entries(blueprintResult.blueprint?.selectedByDifficulty || {}).length === 0 ? (
-                          <p className="text-slate-400">-</p>
-                        ) : (
-                          Object.entries(blueprintResult.blueprint?.selectedByDifficulty || {}).map(([key, value]) => (
-                            <p key={key} className="text-slate-600">{key === '-' ? 'Belum ditag' : key}: <strong>{value}</strong></p>
-                          ))
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="text-xs text-amber-700">
-                      {Object.keys(blueprintResult.blueprint?.unmetByType || {}).length > 0 && (
-                        <p>Kekurangan Tipe: {Object.entries(blueprintResult.blueprint?.unmetByType || {}).map(([k, v]) => `${TYPE_LABELS[k] || k} (${v})`).join(', ')}</p>
-                      )}
-                      {Object.keys(blueprintResult.blueprint?.unmetByLevel || {}).length > 0 && (
-                        <p>Kekurangan Level: {Object.entries(blueprintResult.blueprint?.unmetByLevel || {}).map(([k, v]) => `${k} (${v})`).join(', ')}</p>
-                      )}
-                      {Object.keys(blueprintResult.blueprint?.unmetByDifficulty || {}).length > 0 && (
-                        <p>Kekurangan Kesulitan: {Object.entries(blueprintResult.blueprint?.unmetByDifficulty || {}).map(([k, v]) => `${k} (${v})`).join(', ')}</p>
-                      )}
-                    </div>
-
-                    <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white">
-                      <table className="w-full text-xs">
-                        <thead className="bg-slate-50 sticky top-0">
-                          <tr className="text-left text-slate-600">
-                            <th className="px-3 py-2">No</th>
-                            <th className="px-3 py-2">Tipe</th>
-                            <th className="px-3 py-2">Poin</th>
-                            <th className="px-3 py-2">Cuplikan Soal</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(blueprintResult.selectedPreview || []).map((item, idx) => (
-                            <tr key={item.bank_id} className="border-t border-slate-100 text-slate-700">
-                              <td className="px-3 py-2">{idx + 1}</td>
-                              <td className="px-3 py-2">{TYPE_LABELS[item.type] || item.type}</td>
-                              <td className="px-3 py-2">{item.point}</td>
-                              <td className="px-3 py-2">{stripHtml(item.content).slice(0, 120)}{stripHtml(item.content).length > 120 ? '...' : ''}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </ModalBox>
+        <BlueprintModal
+          listMapel={listMapel}
+          listKelas={listKelas}
+          blueprintSubject={blueprintSubject}
+          setBlueprintSubject={setBlueprintSubject}
+          blueprintKelas={blueprintKelas}
+          setBlueprintKelas={setBlueprintKelas}
+          blueprintTotal={blueprintTotal}
+          setBlueprintTotal={setBlueprintTotal}
+          blueprintTypePG={blueprintTypePG}
+          setBlueprintTypePG={setBlueprintTypePG}
+          blueprintTypePGK={blueprintTypePGK}
+          setBlueprintTypePGK={setBlueprintTypePGK}
+          blueprintTypeBS={blueprintTypeBS}
+          setBlueprintTypeBS={setBlueprintTypeBS}
+          blueprintTypeJodoh={blueprintTypeJodoh}
+          setBlueprintTypeJodoh={setBlueprintTypeJodoh}
+          blueprintTypeEsai={blueprintTypeEsai}
+          setBlueprintTypeEsai={setBlueprintTypeEsai}
+          blueprintLevelC1={blueprintLevelC1}
+          setBlueprintLevelC1={setBlueprintLevelC1}
+          blueprintLevelC2={blueprintLevelC2}
+          setBlueprintLevelC2={setBlueprintLevelC2}
+          blueprintLevelC3={blueprintLevelC3}
+          setBlueprintLevelC3={setBlueprintLevelC3}
+          blueprintLevelC4={blueprintLevelC4}
+          setBlueprintLevelC4={setBlueprintLevelC4}
+          blueprintLevelC5={blueprintLevelC5}
+          setBlueprintLevelC5={setBlueprintLevelC5}
+          blueprintLevelC6={blueprintLevelC6}
+          setBlueprintLevelC6={setBlueprintLevelC6}
+          blueprintDiffMudah={blueprintDiffMudah}
+          setBlueprintDiffMudah={setBlueprintDiffMudah}
+          blueprintDiffSedang={blueprintDiffSedang}
+          setBlueprintDiffSedang={setBlueprintDiffSedang}
+          blueprintDiffSulit={blueprintDiffSulit}
+          setBlueprintDiffSulit={setBlueprintDiffSulit}
+          generatingBlueprint={generatingBlueprint}
+          blueprintResult={blueprintResult}
+          setBlueprintResult={setBlueprintResult}
+          blueprintSavedAt={blueprintSavedAt}
+          formatBlueprintSavedAt={formatBlueprintSavedAt}
+          typeLabels={TYPE_LABELS}
+          stripHtml={stripHtml}
+          onGenerate={() => void generateBlueprint()}
+          onSaveDraft={saveBlueprintDraft}
+          onSaveGenerated={() => void saveGeneratedBlueprint()}
+          onClose={() => setShowBlueprint(false)}
+        />
       )}
       {showAnalysis && (
         <ItemAnalysisModal
@@ -4954,307 +4790,30 @@ export default function BankSoalPage() {
         />
       )}
       {showDuplicateModal && (
-        <ModalBox
-          onClose={() => {
-            if (!deletingDuplicates) setShowDuplicateModal(false);
+        <DuplicateCheckerModal
+          bankTab={bankTab}
+          activeJenisUjian={activeJenisUjian}
+          visibleCount={visibleQuestions.length}
+          deletingDuplicates={deletingDuplicates}
+          duplicateCheckMode={duplicateCheckMode}
+          duplicateIgnorePeriod={duplicateIgnorePeriod}
+          duplicateAnalysis={duplicateAnalysis}
+          duplicateSelectedIds={duplicateSelectedIds}
+          duplicateDeleteProgress={duplicateDeleteProgress}
+          typeColors={TYPE_COLORS}
+          typeLabels={TYPE_LABELS}
+          stripHtml={stripHtml}
+          onModeChange={handleDuplicateModeChange}
+          onIgnorePeriodChange={handleDuplicateIgnorePeriodChange}
+          onApplyPreset={applyDuplicatePreset}
+          onToggleItem={toggleDuplicateItem}
+          onPreviewItem={(bankId) => {
+            const target = visibleQuestions.find((q) => q.bank_id === bankId);
+            if (target) setPreviewQ(target);
           }}
-          maxWidth="max-w-5xl"
-        >
-          {/* Header */}
-          <div className="flex-shrink-0 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-white">
-            <div>
-              <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base">
-                <i className="fas fa-clone text-rose-500" />
-                <span>Cek Soal Ganda</span>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                  {bankTab === 'ARCHIVE'
-                    ? 'Mode Arsip'
-                    : activeJenisUjian
-                    ? `Aktif (${activeJenisUjian})`
-                    : 'Mode Aktif'}
-                </span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Deteksi soal ganda pada {visibleQuestions.length} soal yang tampil saat ini. Centang soal yang ingin dihapus, sisakan yang ingin dipertahankan.
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                if (!deletingDuplicates) setShowDuplicateModal(false);
-              }}
-              disabled={deletingDuplicates}
-              className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-all cursor-pointer disabled:opacity-50"
-              title="Tutup (Esc)"
-            >
-              <i className="fas fa-times text-base" />
-            </button>
-          </div>
-
-          {/* Controls & Summary Bar */}
-          <div className="flex-shrink-0 px-5 py-3 bg-slate-50 border-b border-slate-200 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => handleDuplicateModeChange('exact')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                      duplicateCheckMode === 'exact'
-                        ? 'bg-indigo-600 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title="Isi soal, gambar, tipe, dan opsi jawaban harus sama persis"
-                  >
-                    Sama Persis
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDuplicateModeChange('content')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                      duplicateCheckMode === 'content'
-                        ? 'bg-indigo-600 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title="Isi soal, gambar, dan tipe sama (abaikan perbedaan opsi/kunci)"
-                  >
-                    Isi & Gambar Sama
-                  </button>
-                </div>
-
-                {bankTab === 'ARCHIVE' && (
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={duplicateIgnorePeriod}
-                      onChange={(e) => handleDuplicateIgnorePeriodChange(e.target.checked)}
-                      className="rounded border-amber-300 text-amber-600 focus:ring-amber-500"
-                    />
-                    <span>Cek Lintas Periode Arsip</span>
-                  </label>
-                )}
-              </div>
-
-              {duplicateAnalysis.totalGroups > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => applyDuplicatePreset('keep-oldest')}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-all cursor-pointer"
-                    title="Centang semua duplikat kecuali soal yang pertama kali dibuat"
-                  >
-                    Sisakan Terlama
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyDuplicatePreset('keep-newest')}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-all cursor-pointer"
-                    title="Centang semua duplikat kecuali soal yang paling baru dibuat"
-                  >
-                    Sisakan Terbaru
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyDuplicatePreset('clear')}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-medium transition-all cursor-pointer"
-                  >
-                    Batal Pilih
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
-                <i className="fas fa-layer-group text-indigo-500" />
-                <strong>{duplicateAnalysis.totalGroups}</strong> grup soal ganda
-              </span>
-              <span className="text-slate-300">•</span>
-              <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
-                <i className="fas fa-copy text-amber-500" />
-                <strong>{duplicateAnalysis.totalExtraCount}</strong> salinan berlebih
-              </span>
-              <span className="text-slate-300">•</span>
-              <span className="inline-flex items-center gap-1.5 text-rose-700 font-semibold">
-                <i className="fas fa-trash-alt text-rose-500" />
-                <strong>{duplicateSelectedIds.size}</strong> dipilih untuk dihapus
-              </span>
-            </div>
-          </div>
-
-          {/* Body */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 bg-white">
-            {duplicateAnalysis.totalGroups === 0 ? (
-              <div className="py-12 text-center space-y-2">
-                <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto text-xl">
-                  <i className="fas fa-check-circle" />
-                </div>
-                <h4 className="font-bold text-slate-800 text-sm">Tidak Ada Soal Ganda Ditemukan</h4>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Semua butir soal pada tampilan {bankTab === 'ARCHIVE' ? 'Arsip' : 'Aktif'} saat ini sudah unik berdasarkan kriteria{' '}
-                  <strong>{duplicateCheckMode === 'exact' ? 'Sama Persis' : 'Isi & Gambar Sama'}</strong>.
-                </p>
-              </div>
-            ) : (
-              duplicateAnalysis.groups.map((group, groupIdx) => (
-                <div key={group.key} className="rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
-                  <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="font-bold text-slate-700">#{groupIdx + 1}</span>
-                      <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 font-semibold">
-                        {group.subject || '-'}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700 font-semibold">
-                        Kelas {group.kelas || '-'}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded-md font-semibold ${TYPE_COLORS[group.type] || 'bg-slate-100 text-slate-700'}`}>
-                        {TYPE_LABELS[group.type] || group.type}
-                      </span>
-                      {group.jenisUjian && (
-                        <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-semibold">
-                          {group.jenisUjian}
-                        </span>
-                      )}
-                      {group.hasImage && (
-                        <span className="px-2 py-0.5 rounded-md bg-sky-100 text-sky-700 font-medium">
-                          <i className="fas fa-image mr-1" />Bergambar
-                        </span>
-                      )}
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-bold">
-                      {group.items.length} soal sama
-                    </span>
-                  </div>
-
-                  <div className="divide-y divide-slate-100">
-                    {group.items.map((item, itemIdx) => {
-                      const isChecked = duplicateSelectedIds.has(item.bank_id);
-                      const createdText = item.created_at
-                        ? new Date(item.created_at).toLocaleString('id-ID', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : '-';
-                      const cleanPreview = stripHtml(String(item.content || '')).trim();
-                      return (
-                        <div
-                          key={item.bank_id}
-                          onClick={() => toggleDuplicateItem(item.bank_id)}
-                          className={`p-3 flex items-start gap-3 transition-colors cursor-pointer ${
-                            isChecked ? 'bg-rose-50/70 hover:bg-rose-50' : 'bg-white hover:bg-slate-50'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleDuplicateItem(item.bank_id)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="mt-1 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                            aria-label={`Pilih soal ${item.bank_id} untuk dihapus`}
-                          />
-                          <div className="flex-1 min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                              {isChecked ? (
-                                <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">
-                                  Akan Dihapus
-                                </span>
-                              ) : (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold">
-                                  Dipertahankan
-                                </span>
-                              )}
-                              {itemIdx === 0 && (
-                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
-                                  Terlama
-                                </span>
-                              )}
-                              {itemIdx === group.items.length - 1 && group.items.length > 1 && (
-                                <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">
-                                  Terbaru
-                                </span>
-                              )}
-                              <span className="font-mono text-slate-500">{item.bank_id}</span>
-                              <span className="text-slate-300">•</span>
-                              <span className="text-slate-500">
-                                <i className="far fa-clock mr-1" />
-                                {createdText}
-                              </span>
-                              {item.jenis_ujian && bankTab === 'ARCHIVE' && duplicateIgnorePeriod && (
-                                <>
-                                  <span className="text-slate-300">•</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
-                                    {item.jenis_ujian}
-                                  </span>
-                                </>
-                              )}
-                              <span className="text-slate-300">•</span>
-                              <span className="text-slate-600 font-medium">{item.point ?? 0} poin</span>
-                              {item.correct_answer && (
-                                <>
-                                  <span className="text-slate-300">•</span>
-                                  <span className="text-slate-600">
-                                    Kunci: <strong>{String(item.correct_answer).slice(0, 30)}</strong>
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                            <p className="text-xs text-slate-700 line-clamp-2 break-words">
-                              {cleanPreview || (item.image_url ? '[Soal berbasis gambar]' : '[Soal tanpa teks]')}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPreviewQ(item);
-                            }}
-                            className="flex-shrink-0 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                            title="Lihat detail soal"
-                          >
-                            <i className="fas fa-eye text-[10px]" />
-                            <span className="hidden sm:inline">Preview</span>
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          {/* Footer */}
-          <div className="flex-shrink-0 px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-slate-500">
-              {duplicateDeleteProgress || 'Pastikan minimal 1 soal per grup tetap tidak dicentang jika masih ingin menyimpannya.'}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowDuplicateModal(false)}
-                disabled={deletingDuplicates}
-                className="px-4 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
-              >
-                Tutup
-              </button>
-              <button
-                type="button"
-                onClick={() => void deleteDuplicateQuestions()}
-                disabled={duplicateSelectedIds.size === 0 || deletingDuplicates}
-                className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-              >
-                <i className={`fas ${deletingDuplicates ? 'fa-spinner fa-spin' : 'fa-trash-alt'}`} />
-                <span>
-                  {deletingDuplicates
-                    ? duplicateDeleteProgress || 'Menghapus...'
-                    : `Hapus ${duplicateSelectedIds.size} Soal Terpilih`}
-                </span>
-              </button>
-            </div>
-          </div>
-        </ModalBox>
+          onDeleteSelected={() => void deleteDuplicateQuestions()}
+          onClose={() => setShowDuplicateModal(false)}
+        />
       )}
       {previewQ && (
         <PreviewQuestionModal
