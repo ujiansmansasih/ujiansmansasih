@@ -1303,7 +1303,7 @@ export default function MonitorPage() {
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-0.5 text-[11px] text-slate-500">
                         <span className="truncate">Kls {exam.kelas} • {exam.duration}m</span>
-                        <span className="font-mono font-semibold text-slate-600 flex-shrink-0">
+                        <span className="inline-flex items-center gap-1 bg-amber-50 text-slate-900 border border-amber-300 px-2 py-0.5 rounded-md text-xs sm:text-sm font-sans font-extrabold tracking-[0.16em] tabular-nums flex-shrink-0">
                           PIN: {exam.dynamic_pin || '------'}
                         </span>
                       </div>

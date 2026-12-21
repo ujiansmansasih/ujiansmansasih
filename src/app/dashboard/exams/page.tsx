@@ -1256,12 +1256,12 @@ export default function ExamsPage() {
                         </td>
                         <td>
                           <div className="space-y-1">
-                            <code className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded text-xs font-mono font-bold tracking-wider inline-block border border-slate-200">
+                            <span className="bg-amber-50 text-slate-900 px-2.5 py-1 rounded-lg text-sm sm:text-base font-sans font-extrabold tracking-[0.2em] tabular-nums inline-block border border-amber-300 shadow-2xs select-all">
                               {exam.dynamic_pin || '------'}
-                            </code>
-                            <div className="text-[10px] text-slate-400">
+                            </span>
+                            <div className="text-[11px] text-slate-600">
                               {exam.dynamic_pin_phase === 'initial' ? 'Berakhir:' : 'Ganti:'}{' '}
-                              <span className="font-semibold text-slate-600">
+                              <span className="font-semibold text-slate-800">
                                 {formatPinExpiry(exam.dynamic_pin_expires_at)}
                               </span>
                             </div>
