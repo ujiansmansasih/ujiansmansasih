@@ -49,10 +49,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const bankCols = 'bank_id, subject, kelas, type, content, image_url, options, correct_answer, is_required, point, jenis_ujian, tags';
     // 1. Ambil seluruh data butir soal sumber
     const { data: fetchedRows, error: fetchError } = await supabaseAdmin
       .from('question_bank')
-      .select('*')
+      .select(bankCols)
       .in('bank_id', requestedIds);
 
     if (fetchError || !fetchedRows || fetchedRows.length === 0) {
@@ -128,7 +129,7 @@ export async function POST(request: NextRequest) {
       for (const tKelas of cleanTargets) {
         const { data: existingRows } = await supabaseAdmin
           .from('question_bank')
-          .select('*')
+          .select('bank_id, subject, kelas, type, content, image_url, options, correct_answer, is_required, point, jenis_ujian, tags')
           .ilike('subject', finalSubj)
           .in('kelas', expandClassQueryAliases(tKelas));
 

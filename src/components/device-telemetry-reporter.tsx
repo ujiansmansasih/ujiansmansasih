@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import type { ClientHintsInput, GeofenceEvaluation, LocationPermissionState } from '@/lib/device-telemetry';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 
 interface DeviceTelemetryReporterProps {
   session: {
@@ -300,9 +301,7 @@ async function collectPassiveGpsLocationForClient(nativeInfo?: NativeBridgeInfo 
 
 async function isGeofenceFeatureEnabled(): Promise<boolean> {
   try {
-    const res = await fetch('/api/config', { cache: 'no-store' });
-    if (!res.ok) return false;
-    const data = (await res.json()) as { config?: Record<string, string | undefined> };
+    const data = await fetchAppConfigClient();
     return String(data?.config?.exam_geofence_enabled || '').trim() === 'true';
   } catch {
     return false;

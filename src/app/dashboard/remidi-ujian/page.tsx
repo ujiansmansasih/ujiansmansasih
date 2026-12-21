@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { openPrintableReport } from '@/lib/admin-report-print';
 import { extractConfigMap, pickNonEmptyString } from '@/lib/app-config-utils';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 import { isAdminOrSuperRole } from '@/lib/role-access';
 
 type RemidiCategory = 'nilai_rendah' | 'sedang_ujian' | 'curang' | 'belum_kirim';
@@ -65,12 +66,12 @@ export default function RemidiUjianPage() {
     setLoading(true);
     setError('');
     try {
-      const [res, cfgRes] = await Promise.all([
+      const [res, cfgData] = await Promise.all([
         fetch(
           `/api/admin/remidi-ujian?userID=${encodeURIComponent(s.userID)}&token=${encodeURIComponent(s.token)}&kkm=${targetKkm}`,
           { cache: 'no-store' }
         ),
-        fetch('/api/config', { cache: 'no-store' }),
+        fetchAppConfigClient(),
       ]);
       const data = await res.json();
       if (!res.ok) {
@@ -80,8 +81,8 @@ export default function RemidiUjianPage() {
         setItems(Array.isArray(data.items) ? data.items : []);
         setActiveJenisUjian(String(data.activeJenisUjian || ''));
       }
-      if (cfgRes.ok) {
-        const cfgMap = extractConfigMap(await cfgRes.json());
+      if (cfgData) {
+        const cfgMap = extractConfigMap(cfgData);
         setSchoolName(pickNonEmptyString(cfgMap.app_name, 'SMA NEGERI 1 SUMBERASIH').toUpperCase());
       }
     } catch {

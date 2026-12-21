@@ -171,6 +171,7 @@ export default async function GetStartedPage() {
         <div className="sm:hidden px-4 pb-4 pt-2 relative z-10 flex justify-center">
           <Link
             href="/login"
+            prefetch={false}
             className="group relative inline-flex items-center justify-center gap-2 px-8 py-3.5 w-full max-w-sm rounded-2xl bg-gradient-to-r from-blue-500 via-blue-600 to-blue-700 text-white text-sm font-extrabold shadow-2xl shadow-blue-500/50 hover:shadow-blue-500/70 active:scale-[0.98] transition-all ring-1 ring-white/30 touch-manipulation text-center backdrop-blur-sm"
           >
             <span>Masuk ke Aplikasi</span>

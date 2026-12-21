@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     // 1. Ambil data ujian sumber
     const { data: sourceExam, error: srcError } = await supabaseAdmin
       .from('exams')
-      .select('*')
+      .select('exam_id, subject, kelas, start_date, end_date, duration, shuffle_config, jenis_ujian')
       .eq('exam_id', sourceExamId)
       .single();
 
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
     // 4. Ambil dan gandakan butir soal dari ujian sumber
     const { data: sourceQuestions, error: qError } = await supabaseAdmin
       .from('questions')
-      .select('*')
+      .select('type, content, image_url, options, correct_answer, is_required, point')
       .eq('exam_id', sourceExamId)
       .order('created_at', { ascending: true });
 

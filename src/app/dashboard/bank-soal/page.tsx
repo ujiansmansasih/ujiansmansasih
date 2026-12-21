@@ -16,6 +16,7 @@ import {
   getJenisUjianShortLabel,
   resolveActiveJenisUjian,
 } from '@/lib/app-config-utils';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 import { computeBalanceTo100Plan, BalanceStrategy } from '@/lib/point-balancer';
 import {
   findDuplicateQuestionGroups,
@@ -560,8 +561,7 @@ export default function BankSoalPage() {
       let nextMapel: string[] = [];
       let nextKelas: string[] = [];
       try {
-        const cfgRes = await fetch('/api/config', { cache: 'no-store' });
-        const cfg = await cfgRes.json();
+        const cfg = (await fetchAppConfigClient()) || {};
         const nextActiveJenisUjian = resolveActiveJenisUjian(cfg);
         setActiveJenisUjian(nextActiveJenisUjian);
         nextMapel = normalizeStringList(cfg.listMapel);

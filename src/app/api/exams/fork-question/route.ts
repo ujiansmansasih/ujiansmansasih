@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     // 2. Ambil data ujian asal
     const { data: sourceExam, error: examErr } = await supabaseAdmin
       .from('exams')
-      .select('*')
+      .select('exam_id, subject, kelas, start_date, end_date, duration, status, pin, shuffle_config, jenis_ujian')
       .eq('exam_id', sourceExamId)
       .maybeSingle();
 
@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
     // 5. Salin seluruh soal dari sourceExamId ke newExamId
     const { data: sourceQuestions, error: qErr } = await supabaseAdmin
       .from('questions')
-      .select('*')
+      .select('question_id, type, content, image_url, options, correct_answer, is_required, point')
       .eq('exam_id', sourceExamId)
       .order('created_at');
 

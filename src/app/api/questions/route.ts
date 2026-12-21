@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 
   const { data, error } = await supabaseAdmin
     .from('questions')
-    .select('*')
+    .select('question_id, exam_id, type, content, image_url, options, correct_answer, is_required, point, created_at')
     .eq('exam_id', examID)
     .order('created_at');
 

@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     // 1. Ambil seluruh butir soal dari kelas sumber (acuan referensi)
     const { data: sourceQuestions, error: sourceErr } = await supabaseAdmin
       .from('question_bank')
-      .select('*')
+      .select('bank_id, subject, kelas, type, content, image_url, options, correct_answer, is_required, point, jenis_ujian, tags, created_at')
       .eq('subject', subject)
       .in('kelas', expandClassQueryAliases(sourceKelas))
       .order('created_at', { ascending: true });

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isJenjangClass, matchesClassFilter, parseClassCsv } from '@/lib/class-utils';
 import { parseGuruScopes } from '@/lib/guru-scope';
 import { resolveActiveJenisUjian } from '@/lib/app-config-utils';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 import { SessionUser } from '@/types';
 
 type ProgressQuestion = {
@@ -175,13 +176,13 @@ export default function ProgresPengumpulanSoalPage() {
     try {
       const authParams = new URLSearchParams({ userID: activeSession.userID, token: activeSession.token });
       const bankParams = new URLSearchParams({ userID: activeSession.userID, token: activeSession.token, jenis_ujian: 'ACTIVE' });
-      const [cfgRes, questionRes, examsRes] = await Promise.all([
-        fetch('/api/config', { cache: 'no-store' }),
+      const [cfgData, questionRes, examsRes] = await Promise.all([
+        fetchAppConfigClient(),
         fetch(`/api/question-bank?${bankParams.toString()}`),
         fetch(`/api/exams?${authParams.toString()}`),
       ]);
 
-      const cfgPayload: Record<string, unknown> = cfgRes.ok ? await cfgRes.json() as Record<string, unknown> : {};
+      const cfgPayload: Record<string, unknown> = (cfgData as Record<string, unknown> | null) || {};
       const questionPayload = questionRes.ok ? await questionRes.json() : [];
       const examsPayload = examsRes.ok ? await examsRes.json() : [];
 
@@ -405,6 +406,7 @@ export default function ProgresPengumpulanSoalPage() {
           <div className="flex items-center gap-1.5">
             <Link
               href="/dashboard/bank-soal"
+              prefetch={false}
               className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-300 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition-all"
             >
               <i className="fas fa-arrow-left text-[11px]" /> Kembali ke Bank Soal

@@ -472,6 +472,7 @@ export default function LoginPage() {
         <div className="mb-3 flex items-center justify-between">
           <Link
             href="/"
+            prefetch={false}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-200/90 hover:text-white bg-slate-900/80 hover:bg-slate-800 px-3 py-1.5 rounded-xl border border-white/15 backdrop-blur-md transition-all shadow-sm"
           >
             <i className="fas fa-arrow-left text-[10px]" />

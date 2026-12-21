@@ -328,7 +328,7 @@ export async function GET(request: NextRequest) {
   const { data, error } = await fetchAllRows<KisiKisiRow & { jenis_ujian?: string }>((from, to) => {
     let query = supabaseAdmin
       .from('kisi_kisi')
-      .select('*')
+      .select('id, kisi_id, subject, kelas, jenis_ujian, tujuan_pembelajaran, materi_pokok, indikator_soal, soal, opsi_jawaban, kunci_jawaban, level_kognitif, bentuk_soal, nomor_soal, bobot, catatan, created_by, updated_by, created_at, updated_at')
       .order('updated_at', { ascending: false })
       .order('id', { ascending: false })
       .range(from, to);

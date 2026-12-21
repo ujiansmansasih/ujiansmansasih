@@ -140,7 +140,7 @@ export async function GET(request: NextRequest) {
   const activeJenisUjian = await getActiveJenisUjian();
   let examsQuery = supabaseAdmin
     .from('exams')
-    .select('*')
+    .select('exam_id, subject, kelas, start_date, end_date, duration, pin, status, shuffle_config, jenis_ujian, created_at')
     .order('created_at', { ascending: false });
 
   if (activeJenisUjian === DEFAULT_JENIS_UJIAN) {

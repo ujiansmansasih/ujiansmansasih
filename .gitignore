@@ -3,42 +3,36 @@ node_modules/
 .pnp
 .pnp.js
 
-# Next.js build
+# Next.js & Build
 .next/
 out/
 build/
-
-# Environment variables (JANGAN di-commit!)
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Debug logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Vercel
-.vercel
-
-# Supabase CLI local metadata
-supabase/.temp/
-
-# TypeScript
+dist/
 *.tsbuildinfo
 next-env.d.ts
 
-# OS
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Vercel & Supabase local/temp
+.vercel/
+supabase/.temp/
+supabase/.branches/
+
+# Debug & Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# OS & Editor
 .DS_Store
 Thumbs.db
-
-# IDE
 .vscode/
 .idea/
 
-.vercel
-
-.vercel
-.env*
+# Temporary prompt files
+prompt-*.txt
+jetski-prompt-*.txt

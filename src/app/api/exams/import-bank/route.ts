@@ -40,12 +40,13 @@ export async function POST(request: NextRequest) {
     // 1. Ambil butir soal dari question_bank dengan pencarian ganda (bank_id dan id)
     const idList = Array.from(new Set(questionBankIds.map((v: unknown) => String(v || '').trim()).filter(Boolean)));
 
+    const bankSelectCols = 'id, bank_id, type, content, image_url, options, correct_answer, is_required, point';
     const [byBankIdRes, byIdRes] = await Promise.all([
-      supabaseAdmin.from('question_bank').select('*').in('bank_id', idList),
+      supabaseAdmin.from('question_bank').select(bankSelectCols).in('bank_id', idList),
       (async () => {
         const numIds = idList.filter((v: string) => /^\d+$/.test(v)).map(Number);
         if (numIds.length > 0) {
-          return supabaseAdmin.from('question_bank').select('*').in('id', numIds);
+          return supabaseAdmin.from('question_bank').select(bankSelectCols).in('id', numIds);
         }
         return { data: [] as Array<Record<string, unknown>>, error: null };
       })(),

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SessionUser } from '@/types';
 import { openPrintableReport, PrintReportColumn } from '@/lib/admin-report-print';
 import { extractConfigMap, pickNonEmptyString } from '@/lib/app-config-utils';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 import { createAuthHeaders, isAdminOrKepsekRole } from '@/lib/role-access';
 import { sortClassLabels } from '@/lib/class-utils';
 import type {
@@ -83,12 +84,12 @@ export default function AnalisisUjianPage() {
         if (subject) params.set('subject', subject);
         const queryString = params.toString();
 
-        const [res, cfgRes] = await Promise.all([
+        const [res, cfgData] = await Promise.all([
           fetch(`/api/analisis-ujian${queryString ? `?${queryString}` : ''}`, {
             cache: 'no-store',
             headers: createAuthHeaders(s),
           }),
-          fetch('/api/config', { cache: 'no-store' }),
+          fetchAppConfigClient(),
         ]);
 
         const json = await res.json();
@@ -99,8 +100,8 @@ export default function AnalisisUjianPage() {
           setData(json as ExamAnalysisResult);
         }
 
-        if (cfgRes.ok) {
-          const cfgMap = extractConfigMap(await cfgRes.json());
+        if (cfgData) {
+          const cfgMap = extractConfigMap(cfgData);
           setSchoolName(
             pickNonEmptyString(cfgMap.app_name, 'SMA NEGERI 1 SUMBERASIH').toUpperCase()
           );

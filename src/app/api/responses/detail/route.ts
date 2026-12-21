@@ -44,17 +44,28 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
 
   const { data: response } = await supabaseAdmin
-    .from('responses').select('*').eq('response_id', responseId).single();
+    .from('responses')
+    .select('response_id, user_id, exam_id, status, score, answers_json, start_time, submit_time, violation_count')
+    .eq('response_id', responseId)
+    .single();
   if (!response) return NextResponse.json({ error: 'Data tidak ditemukan.' }, { status: 404 });
 
-  const { data: student } = await supabaseAdmin
-    .from('users').select('nama, kelas').eq('user_id', response.user_id).single();
-
-  const { data: questions } = await supabaseAdmin
-    .from('questions').select('*').eq('exam_id', response.exam_id);
-
-  const { data: exam } = await supabaseAdmin
-    .from('exams').select('subject, kelas, start_date').eq('exam_id', response.exam_id).single();
+  const [{ data: student }, { data: questions }, { data: exam }] = await Promise.all([
+    supabaseAdmin
+      .from('users')
+      .select('nama, kelas')
+      .eq('user_id', response.user_id)
+      .single(),
+    supabaseAdmin
+      .from('questions')
+      .select('question_id, exam_id, type, content, image_url, options, correct_answer, is_required, point, created_at')
+      .eq('exam_id', response.exam_id),
+    supabaseAdmin
+      .from('exams')
+      .select('subject, kelas, start_date')
+      .eq('exam_id', response.exam_id)
+      .single(),
+  ]);
   if (!canAccessExam(user, exam)) {
     return NextResponse.json({ error: 'Akses ditolak. Data ujian di luar assignment.' }, { status: 403 });
   }
@@ -87,21 +98,27 @@ export async function PATCH(request: NextRequest) {
 
     // Ambil response + soal
     const { data: response } = await supabaseAdmin
-      .from('responses').select('*').eq('response_id', responseId).single();
+      .from('responses')
+      .select('response_id, exam_id, answers_json')
+      .eq('response_id', responseId)
+      .single();
     if (!response)
       return NextResponse.json({ success: false, message: 'Response tidak ditemukan.' });
 
-    const { data: exam } = await supabaseAdmin
-      .from('exams')
-      .select('subject, kelas')
-      .eq('exam_id', response.exam_id)
-      .maybeSingle();
+    const [{ data: exam }, { data: questions }] = await Promise.all([
+      supabaseAdmin
+        .from('exams')
+        .select('subject, kelas')
+        .eq('exam_id', response.exam_id)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('questions')
+        .select('question_id, type, content, options, correct_answer, point')
+        .eq('exam_id', response.exam_id),
+    ]);
     if (!canAccessExam(user, exam)) {
       return NextResponse.json({ success: false, message: 'Akses ditolak. Data ujian di luar assignment.' });
     }
-
-    const { data: questions } = await supabaseAdmin
-      .from('questions').select('*').eq('exam_id', response.exam_id);
     if (!questions || questions.length === 0)
       return NextResponse.json({ success: false, message: 'Soal tidak ditemukan.' });
 

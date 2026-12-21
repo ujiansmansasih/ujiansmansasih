@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const STATIC_CACHE = `simutu-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `simutu-runtime-${CACHE_VERSION}`;
 const RUNTIME_MAX_ENTRIES = 180;
@@ -128,11 +128,14 @@ self.addEventListener('fetch', (event) => {
       return;
     }
     if (
-      url.hostname.includes('fonts.googleapis.com') ||
       url.hostname.includes('fonts.gstatic.com') ||
       url.hostname.includes('cdnjs.cloudflare.com') ||
       url.hostname.includes('cdn.jsdelivr.net')
     ) {
+      event.respondWith(cacheFirst(request));
+      return;
+    }
+    if (url.hostname.includes('fonts.googleapis.com')) {
       event.respondWith(staleWhileRevalidate(request));
     }
     return;
@@ -163,5 +166,11 @@ self.addEventListener('fetch', (event) => {
   // Static images, media & fonts: cacheFirst agar tidak re-fetch ke Vercel CDN setiap halaman dimuat
   if (['image', 'font', 'style', 'script'].includes(request.destination)) {
     event.respondWith(cacheFirst(request));
+    return;
+  }
+
+  // Navigasi halaman HTML: network-first agar konten terbaru tetap terjaga tanpa menumpuk request saat offline/fallback
+  if (request.mode === 'navigate') {
+    event.respondWith(networkFirst(request));
   }
 });

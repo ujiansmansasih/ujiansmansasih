@@ -14,6 +14,7 @@ import {
   isProtectedAccount,
   isSuperAdminAccount,
 } from '@/lib/role-access';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 
 const EMPTY_USER: Partial<User> & { password: string; _oldUserId?: string } = {
   user_id: '', nama: '', password: '', role: 'Siswa', kelas: '-',
@@ -107,8 +108,8 @@ export default function UsersPage() {
 
     async function loadConfig() {
       try {
-        const res = await fetch('/api/config');
-        const d = await res.json();
+        const d = (await fetchAppConfigClient()) || {};
+        // config loaded via fetchAppConfigClient
         setListKelas(normalizeStringList(d.listKelas));
         setListMapel(normalizeStringList(d.listMapel));
       } catch {

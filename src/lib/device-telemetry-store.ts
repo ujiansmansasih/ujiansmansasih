@@ -220,10 +220,12 @@ export async function getUserDeviceTelemetryById(userId: string): Promise<Stored
     return mem;
   }
 
+const TELEMETRY_SELECT_COLS = 'user_id, nama, role, is_super_admin, kelas, device_category, device_brand, device_model, os_name, browser_name, is_exam_browser, is_standalone, ip_address, network_city, latitude, longitude, accuracy_meters, is_mock_location, location_permission, geofence_status, distance_meters, address_text, current_path, exam_id, user_agent, updated_at';
+
   if (Date.now() >= tableMissingUntilMs) {
     const { data, error } = await supabaseAdmin
       .from('user_device_telemetry')
-      .select('*')
+      .select(TELEMETRY_SELECT_COLS)
       .eq('user_id', uid)
       .maybeSingle();
     if (!error) {
@@ -261,7 +263,7 @@ export async function listAllDeviceTelemetry(maxAgeHours = 24): Promise<{
     const res = await fetchAllRows<StoredDeviceTelemetry>((from, to) =>
       supabaseAdmin
         .from('user_device_telemetry')
-        .select('*')
+        .select('user_id, nama, role, is_super_admin, kelas, device_category, device_brand, device_model, os_name, browser_name, is_exam_browser, is_standalone, ip_address, network_city, latitude, longitude, accuracy_meters, is_mock_location, location_permission, geofence_status, distance_meters, address_text, current_path, exam_id, user_agent, updated_at')
         .gte('updated_at', cutoffIso)
         .order('updated_at', { ascending: false })
         .range(from, to)

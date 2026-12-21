@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
       supabaseAdmin.from('users').select('user_id, nama, kelas').eq('user_id', studentID).maybeSingle(),
       supabaseAdmin.from('exams').select('exam_id, subject, kelas, duration').eq('exam_id', examID).maybeSingle(),
       supabaseAdmin.from('responses').select('response_id, start_time, submit_time, score, status, answers_json').eq('user_id', studentID).eq('exam_id', examID).maybeSingle(),
-      supabaseAdmin.from('logs').select('*').eq('user_id', studentID).eq('exam_id', examID).not('log_id', 'like', 'LOG-AUDIT-DIST-%').order('created_at', { ascending: true }),
+      supabaseAdmin.from('logs').select('id, log_id, details, created_at').eq('user_id', studentID).eq('exam_id', examID).not('log_id', 'like', 'LOG-AUDIT-DIST-%').order('created_at', { ascending: true }),
       getCachedExamQuestionCount(examID),
     ]);
 

@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
   const { data: allRows, error: fetchError } = await fetchAllRows<Record<string, unknown>>((from, to) => {
     let query = supabaseAdmin
       .from('question_bank')
-      .select('*')
+      .select('id, bank_id, subject, kelas, type, content, image_url, options, correct_answer, is_required, point, jenis_ujian, created_by, created_at')
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
       .range(from, to);
@@ -356,7 +356,7 @@ export async function PUT(request: NextRequest) {
 
     const { data: existing } = await supabaseAdmin
       .from('question_bank')
-      .select('*')
+      .select('bank_id, subject, kelas, type, content, image_url, options, correct_answer, is_required, point, jenis_ujian, created_by')
       .eq('bank_id', bankId)
       .maybeSingle();
     if (!existing) {

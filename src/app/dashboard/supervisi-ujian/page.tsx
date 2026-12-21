@@ -12,6 +12,7 @@ import {
   pickNonEmptyString,
   resolveActiveJenisUjian,
 } from '@/lib/app-config-utils';
+import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
 import {
   buildDefaultSupervisiItems,
   normalizeSupervisiItems,
@@ -403,12 +404,11 @@ export default function SupervisiUjianPage() {
     setLoading(true);
     setErrorMessage('');
     try {
-      const [res, cfgRes] = await Promise.all([
+      const [res, cfgPayload] = await Promise.all([
         fetch('/api/supervisi-ujian', { headers: createAuthHeaders(currentSession) }),
-        fetch('/api/config', { cache: 'no-store' }),
+        fetchAppConfigClient(),
       ]);
-      if (cfgRes.ok) {
-        const cfgPayload = await cfgRes.json();
+      if (cfgPayload) {
         const cfgMap = extractConfigMap(cfgPayload);
         const activeJenis = resolveActiveJenisUjian(cfgMap);
         setExamShortLabel(getJenisUjianShortLabel(activeJenis));
@@ -729,11 +729,11 @@ export default function SupervisiUjianPage() {
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <Link href="/dashboard/kisi-kisi" className="text-[11px] font-semibold text-blue-700 hover:underline">
+                <Link href="/dashboard/kisi-kisi" prefetch={false} className="text-[11px] font-semibold text-blue-700 hover:underline">
                   Buka Administrasi Soal
                 </Link>
                 <span className="text-slate-300">|</span>
-                <Link href="/dashboard/bank-soal" className="text-[11px] font-semibold text-purple-700 hover:underline">
+                <Link href="/dashboard/bank-soal" prefetch={false} className="text-[11px] font-semibold text-purple-700 hover:underline">
                   Buka Bank Soal
                 </Link>
               </div>

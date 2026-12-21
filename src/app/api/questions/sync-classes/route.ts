@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     // 1. Ambil data ujian sumber
     const { data: sourceExam, error: sourceErr } = await supabaseAdmin
       .from('exams')
-      .select('*')
+      .select('exam_id, subject, kelas')
       .eq('exam_id', sourceExamId)
       .maybeSingle();
 
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
     // 2. Ambil semua ujian lain yang memiliki mapel sama
     const { data: siblingExams } = await supabaseAdmin
       .from('exams')
-      .select('*')
+      .select('exam_id, subject, kelas')
       .eq('subject', sourceExam.subject);
 
     const cleanTargets = Array.from(
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
         // Ambil semua soal dari ujian target
         const { data: examQuestions } = await supabaseAdmin
           .from('questions')
-          .select('*')
+          .select('question_id, type, content, image_url, options')
           .eq('exam_id', targetExam.exam_id);
 
         const searchKeys = new Set(

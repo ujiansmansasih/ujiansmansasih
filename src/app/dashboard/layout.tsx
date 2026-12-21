@@ -11,7 +11,7 @@ import {
   DEFAULT_JENIS_UJIAN,
   pickNonEmptyString,
 } from '@/lib/app-config-utils';
-import { fetchAppConfigClient } from '@/lib/client-config-fetcher';
+import { fetchAppConfigClient, clearClientConfigCache } from '@/lib/client-config-fetcher';
 import {
   canAccessDashboardPath,
   createAuthHeaders,
@@ -225,6 +225,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [brandConfig, setBrandConfig] = useState<SidebarBrandConfig>(DEFAULT_SIDEBAR_BRAND_CONFIG);
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const lastPingAtRef = useRef<number>(0);
+  const lastSummaryAtRef = useRef<number>(0);
   const pathnameRef = useRef<string>(pathname);
 
   useEffect(() => {
@@ -343,8 +344,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     const canViewOnline = isAdminOrKepsekRole(session.role);
 
-    async function loadOnlineSummary() {
+    async function loadOnlineSummary(force = false) {
       if (!canViewOnline || !session?.userID || !session?.token || document.hidden) return;
+      const now = Date.now();
+      if (!force && now - lastSummaryAtRef.current < 85_000) return;
+      lastSummaryAtRef.current = now;
       try {
         const res = await fetch('/api/presence/online?summaryOnly=1', {
           cache: 'no-store',
@@ -368,7 +372,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     void sendPresencePing(true);
     if (canViewOnline) {
-      void loadOnlineSummary();
+      void loadOnlineSummary(true);
     }
 
     const pingInterval = window.setInterval(() => {
@@ -406,6 +410,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         body: JSON.stringify({ userID: session.userID, token: session.token }),
       });
     } finally {
+      clearClientConfigCache();
       sessionStorage.clear();
       router.replace('/');
     }

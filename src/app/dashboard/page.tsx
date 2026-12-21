@@ -1076,6 +1076,7 @@ export default function DashboardPage() {
                   <Link
                     key={card.label}
                     href={card.href}
+                    prefetch={false}
                     className="group bg-white rounded-xl border border-slate-200/90 hover:border-brand/40 shadow-sm hover:shadow transition-all h-full p-3 flex flex-col justify-between gap-2 focus:outline-none focus:ring-2 focus:ring-brand/25"
                   >
                     {cardContent}
@@ -1115,24 +1116,28 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
             <Link
               href="/dashboard/bank-soal/progres-pengumpulan-soal"
+              prefetch={false}
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
             >
               <i className="fas fa-chart-line text-blue-600 text-[11px]" /> Progres Soal
             </Link>
             <Link
               href="/dashboard/supervisi-ujian"
+              prefetch={false}
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors"
             >
               <i className="fas fa-eye text-[11px]" /> Supervisi Soal
             </Link>
             <Link
               href="/dashboard/analisis-ujian"
+              prefetch={false}
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors"
             >
               <i className="fas fa-chart-pie text-[11px]" /> Analisis Ujian
             </Link>
             <Link
               href="/dashboard/pesan-ujian"
+              prefetch={false}
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-cyan-200 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 text-xs font-semibold transition-colors"
             >
               <i className="fas fa-bullhorn text-[11px]" /> Pesan Ujian
@@ -1494,6 +1499,7 @@ export default function DashboardPage() {
                   )}
                   <Link
                     href={emptyStateCta.href}
+                    prefetch={false}
                     className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-semibold shadow-sm transition-colors"
                   >
                     <i className={`fas ${emptyStateCta.icon} text-[11px]`} />
@@ -1786,6 +1792,7 @@ export default function DashboardPage() {
           </div>
           <Link
             href={agendaAllHref}
+            prefetch={false}
             className="text-xs font-semibold text-brand hover:text-brand-dark hover:underline inline-flex items-center gap-1 whitespace-nowrap"
           >
             <span>{agendaAllLabel}</span>
@@ -1867,6 +1874,7 @@ export default function DashboardPage() {
                       <td className="py-2.5 px-4 text-right whitespace-nowrap">
                         <Link
                           href={actionLink.href}
+                          prefetch={false}
                           className="text-[11px] font-semibold text-brand hover:text-brand-dark hover:underline"
                         >
                           {actionLink.label} &rarr;

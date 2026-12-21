@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
     let archiveQuery = supabaseAdmin
       .from('question_bank')
-      .select('*')
+      .select('bank_id, subject, kelas, type, content, image_url, options, correct_answer, is_required, point, jenis_ujian, created_at')
       .order('created_at', { ascending: true })
       .order('bank_id', { ascending: true });
 

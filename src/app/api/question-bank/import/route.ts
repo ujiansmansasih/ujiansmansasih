@@ -28,35 +28,32 @@ export async function POST(request: NextRequest) {
     // Ambil soal dari bank
     const { data: bankQuestions, error: fetchError } = await supabaseAdmin
       .from('question_bank')
-      .select('*')
+      .select('bank_id, type, content, image_url, options, correct_answer, is_required, point')
       .in('bank_id', bankIds);
 
     if (fetchError || !bankQuestions || bankQuestions.length === 0) {
       return NextResponse.json({ success: false, message: 'Soal tidak ditemukan di bank.' });
     }
 
-    let imported = 0;
-    for (const bq of bankQuestions) {
-      const questionId = 'Q-' + Date.now() + '-' + Math.floor(Math.random() * 99999);
-      
-      const { error } = await supabaseAdmin.from('questions').insert({
-        question_id: questionId,
-        exam_id: examId,
-        type: bq.type,
-        content: bq.content,
-        image_url: bq.image_url || '',
-        options: bq.options,
-        correct_answer: bq.correct_answer,
-        is_required: bq.is_required,
-        point: String(bq.type || '').trim().toLowerCase() === 'esai' || String(bq.type || '').trim().toLowerCase() === 'essay' ? 0 : bq.point,
-      });
+    const baseTs = Date.now();
+    const rowsToInsert = bankQuestions.map((bq, idx) => ({
+      question_id: `Q-${baseTs}-${idx}-${Math.floor(Math.random() * 99999)}`,
+      exam_id: examId,
+      type: bq.type,
+      content: bq.content,
+      image_url: bq.image_url || '',
+      options: bq.options,
+      correct_answer: bq.correct_answer,
+      is_required: bq.is_required,
+      point: String(bq.type || '').trim().toLowerCase() === 'esai' || String(bq.type || '').trim().toLowerCase() === 'essay' ? 0 : bq.point,
+    }));
 
-      if (!error) imported++;
-      // Delay kecil agar ID unik
-      await new Promise(r => setTimeout(r, 15));
+    const { error: insertErr } = await supabaseAdmin.from('questions').insert(rowsToInsert);
+    if (insertErr) {
+      return NextResponse.json({ success: false, message: 'Gagal mengimpor soal: ' + insertErr.message });
     }
 
-    return NextResponse.json({ success: true, imported });
+    return NextResponse.json({ success: true, imported: rowsToInsert.length });
   } catch (err) {
     console.error('Import error:', err);
     return NextResponse.json({ success: false, message: 'Server error: ' + String(err) });
