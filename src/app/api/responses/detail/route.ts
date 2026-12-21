@@ -43,12 +43,14 @@ export async function GET(request: NextRequest) {
   if (!user)
     return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
 
-  const { data: response } = await supabaseAdmin
+  const { data: response, error: responseError } = await supabaseAdmin
     .from('responses')
-    .select('response_id, user_id, exam_id, status, score, answers_json, start_time, submit_time, violation_count')
+    .select('response_id, user_id, exam_id, status, score, answers_json, start_time, submit_time')
     .eq('response_id', responseId)
     .single();
-  if (!response) return NextResponse.json({ error: 'Data tidak ditemukan.' }, { status: 404 });
+  if (responseError || !response) {
+    return NextResponse.json({ error: 'Data tidak ditemukan.' }, { status: 404 });
+  }
 
   const [{ data: student }, { data: questions }, { data: exam }] = await Promise.all([
     supabaseAdmin
