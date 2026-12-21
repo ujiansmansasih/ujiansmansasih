@@ -2,6 +2,7 @@
 // src/app/dashboard/page.tsx - Ringkasan Eksekutif & Operasional Ujian
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { SessionUser } from '@/types';
 import { parseGuruScopes } from '@/lib/guru-scope';
@@ -23,228 +24,35 @@ import {
   isGuruRole,
   isKepalaSekolahRole,
 } from '@/lib/role-access';
+import {
+  buildSubjectExecutionSummary,
+  clampScore,
+  DONUT_CIRCUMFERENCE,
+  DONUT_RADIUS,
+  extractGuruAssignedSubjects,
+  formatExamScheduleRange,
+  formatScore,
+  formatWibDateLong,
+  formatWibTimeShort,
+  getExamPhase,
+  KKM_THRESHOLD,
+  MAX_BADGE_PREVIEW,
+  normalizeStringList,
+  normalizeSubjectName,
+  parseClassList,
+  parseDateSafe,
+  POLL_INTERVAL_MS,
+  shortenLabel,
+  type ExamSummary,
+  type KpiCardItem,
+  type Stats,
+  type SubjectExecutionSummary,
+  type SubjectScoreStat,
+} from './dashboard-utils';
 
-interface ExamSummary {
-  exam_id: string;
-  subject: string;
-  kelas: string;
-  status: string;
-  start_date: string;
-  end_date: string;
-}
-
-interface Stats {
-  totalExams: number;
-  activeExams: number;
-  scheduledExams: number;
-  completedExams: number;
-  totalUsers: number;
-  activeUsers: number;
-  totalSubjects: number;
-  totalClasses: number;
-  scheduledClasses: number;
-  totalParticipants: number;
-}
-
-interface SubjectExecutionSummary {
-  executedSubjects: string[];
-  pendingSubjects: string[];
-}
-
-interface SubjectScoreStat {
-  subject: string;
-  rawSubject?: string;
-  kelas?: string;
-  lowest: number;
-  highest: number;
-  average: number;
-  count?: number;
-}
-
-interface KpiCardItem {
-  label: string;
-  value: number;
-  subLabel: string;
-  icon: string;
-  accentClass: string;
-  href?: string;
-  actionHint?: string;
-}
-
-const DONUT_RADIUS = 52;
-const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
-const MAX_BADGE_PREVIEW = 12;
-const POLL_INTERVAL_MS = 180_000;
-const KKM_THRESHOLD = 75;
-
-function normalizeSubjectName(raw: unknown): string {
-  return String(raw || '').trim();
-}
-
-function normalizeStringList(raw: unknown): string[] {
-  const uniq = (arr: string[]) => Array.from(new Set(arr.map((value) => value.trim()).filter(Boolean)));
-  if (Array.isArray(raw)) return uniq(raw.map((value) => String(value || '')));
-  if (typeof raw === 'string') {
-    const text = raw.trim();
-    if (!text) return [];
-    try {
-      const parsed = JSON.parse(text);
-      if (Array.isArray(parsed)) return uniq(parsed.map((value) => String(value || '')));
-    } catch {
-      // fallback split comma
-    }
-    return uniq(text.split(','));
-  }
-  return [];
-}
-
-function parseClassList(raw: unknown): string[] {
-  return Array.from(
-    new Set(
-      String(raw || '')
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean)
-    )
-  );
-}
-
-function parseDateSafe(raw: unknown): Date | null {
-  const date = new Date(String(raw || ''));
-  if (Number.isNaN(date.getTime())) return null;
-  return date;
-}
-
-function clampScore(raw: unknown): number {
-  const numeric = Number(raw);
-  if (!Number.isFinite(numeric)) return 0;
-  return Math.max(0, Math.min(100, numeric));
-}
-
-function formatScore(score: number): string {
-  const rounded = Math.round(score * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-}
-
-function shortenLabel(label: string, maxLength = 12): string {
-  const text = String(label || '').trim();
-  if (text.length <= maxLength) return text;
-  return `${text.slice(0, maxLength - 1)}...`;
-}
-
-function formatWibDateLong(timestampMs: number): string {
-  return new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date(timestampMs));
-}
-
-function formatWibTimeShort(timestampMs: number): string {
-  return new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(timestampMs));
-}
-
-function formatExamScheduleRange(startRaw: string, endRaw: string): string {
-  const start = parseDateSafe(startRaw);
-  const end = parseDateSafe(endRaw);
-  if (!start) return 'Jadwal belum diatur';
-
-  const dateFmt = new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    day: '2-digit',
-    month: 'short',
-  });
-  const timeFmt = new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-
-  const startDate = dateFmt.format(start);
-  const startTime = timeFmt.format(start);
-  if (!end) return `${startDate}, ${startTime} WIB`;
-
-  const endDate = dateFmt.format(end);
-  const endTime = timeFmt.format(end);
-  if (startDate === endDate) {
-    return `${startDate}, ${startTime}–${endTime} WIB`;
-  }
-  return `${startDate} ${startTime} – ${endDate} ${endTime}`;
-}
-
-function getExamPhase(exam: ExamSummary, nowMs: number): 'active' | 'scheduled' | 'completed' {
-  const st = String(exam.status || '').trim().toLowerCase();
-  const start = parseDateSafe(exam.start_date);
-  const end = parseDateSafe(exam.end_date);
-
-  if (st === 'aktif') return 'active';
-  if (st === 'completed') return 'completed';
-  if (start && start.getTime() > nowMs) return 'scheduled';
-  if (end && end.getTime() < nowMs) return 'completed';
-  return 'scheduled';
-}
-
-function extractGuruAssignedSubjects(raw: unknown): string[] {
-  const byKey = new Map<string, string>();
-  for (const scope of parseGuruScopes(raw)) {
-    const label = normalizeSubjectName(scope.subject);
-    if (!label) continue;
-    const key = label.toLowerCase();
-    if (!byKey.has(key)) byKey.set(key, label);
-  }
-  return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
-}
-
-function buildSubjectExecutionSummary(
-  exams: ExamSummary[],
-  allSubjects: string[],
-  nowMs: number | null
-): SubjectExecutionSummary {
-  const perSubject = new Map<string, { label: string; executed: boolean }>();
-  for (const subject of allSubjects) {
-    const label = normalizeSubjectName(subject);
-    if (!label) continue;
-    const key = label.toLowerCase();
-    if (!perSubject.has(key)) {
-      perSubject.set(key, { label, executed: false });
-    }
-  }
-
-  for (const exam of exams) {
-    const label = normalizeSubjectName(exam.subject);
-    if (!label) continue;
-    const key = label.toLowerCase();
-    const start = parseDateSafe(exam.start_date);
-    const startedAlready = Boolean(nowMs !== null && start && start.getTime() <= nowMs);
-
-    const current = perSubject.get(key);
-    if (!current) {
-      perSubject.set(key, { label, executed: startedAlready });
-      continue;
-    }
-    if (startedAlready) current.executed = true;
-  }
-
-  const executedSubjects: string[] = [];
-  const pendingSubjects: string[] = [];
-  for (const item of perSubject.values()) {
-    if (item.executed) executedSubjects.push(item.label);
-    else pendingSubjects.push(item.label);
-  }
-
-  const sortByLabel = (a: string, b: string) => a.localeCompare(b, 'id', { sensitivity: 'base' });
-  executedSubjects.sort(sortByLabel);
-  pendingSubjects.sort(sortByLabel);
-  return { executedSubjects, pendingSubjects };
-}
+const SubjectInsightModal = dynamic(() => import('./components/subject-insight-modal'), {
+  ssr: false,
+});
 
 export default function DashboardPage() {
   const [session, setSession] = useState<SessionUser | null>(null);
@@ -1889,195 +1697,24 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* Modal Rincian Capaian Nilai per Mapel */}
+      {/* Modal Rincian Capaian Nilai per Mapel (Lazy-loaded) */}
       {selectedMapelGraph && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-score-title"
-          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 fade-in"
-          onClick={() => setSelectedMapelKey(null)}
-        >
-          <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-xl flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-brand text-white flex items-center justify-center shadow-sm flex-shrink-0">
-                  <i className="fas fa-chart-column text-sm" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3
-                      id="modal-score-title"
-                      className="text-sm sm:text-base font-bold text-slate-900 font-heading truncate"
-                    >
-                      {selectedMapelGraph.rawSubject || selectedMapelGraph.subject}
-                    </h3>
-                    {selectedMapelGraph.kelas && (
-                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-brand border border-blue-200">
-                        Kelas {formatClassTokenDisplay(selectedMapelGraph.kelas)}
-                      </span>
-                    )}
-                    {Boolean(selectedMapelGraph.count) && (
-                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 tabular-nums">
-                        {selectedMapelGraph.count} Peserta Selesai
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Rincian capaian statistik nilai peserta didik (Skala 0–100)
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Tutup rincian statistik"
-                onClick={() => setSelectedMapelKey(null)}
-                className="w-8 h-8 rounded-lg hover:bg-slate-200/70 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer flex-shrink-0"
-              >
-                <i className="fas fa-times" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-4 space-y-4 overflow-y-auto max-h-[78vh]">
-              {/* 3 Metric Cards */}
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-xl border border-rose-200/80 bg-rose-50/60 p-3 text-center">
-                  <div className="text-[11px] font-semibold text-rose-700">Nilai Terendah</div>
-                  <div className="text-2xl font-bold text-rose-800 font-heading mt-1 tabular-nums">
-                    {formatScore(selectedMapelGraph.lowest)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-blue-200/80 bg-blue-50/60 p-3 text-center">
-                  <div className="text-[11px] font-semibold text-brand">Nilai Rata-rata</div>
-                  <div className="text-2xl font-bold text-brand-dark font-heading mt-1 tabular-nums">
-                    {formatScore(selectedMapelGraph.average)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3 text-center">
-                  <div className="text-[11px] font-semibold text-emerald-700">Nilai Tertinggi</div>
-                  <div className="text-2xl font-bold text-emerald-800 font-heading mt-1 tabular-nums">
-                    {formatScore(selectedMapelGraph.highest)}
-                  </div>
-                </div>
-              </div>
-
-              {/* Perbandingan Visual */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
-                <div className="flex items-center justify-between text-xs font-semibold text-slate-700 mb-3">
-                  <span>Perbandingan Distribusi Nilai</span>
-                  <span className="text-slate-500 font-normal tabular-nums">
-                    Rentang:{' '}
-                    <strong className="text-slate-800">
-                      {Math.max(0, selectedMapelGraph.highest - selectedMapelGraph.lowest).toFixed(1)} poin
-                    </strong>
-                  </span>
-                </div>
-                <div className="space-y-3">
-                  {[
-                    {
-                      label: 'Nilai Terendah',
-                      value: selectedMapelGraph.lowest,
-                      dotClass: 'bg-rose-500',
-                      barClass: 'bg-rose-500',
-                      textClass: 'text-rose-700',
-                    },
-                    {
-                      label: 'Nilai Rata-rata',
-                      value: selectedMapelGraph.average,
-                      dotClass: 'bg-brand',
-                      barClass: 'bg-brand',
-                      textClass: 'text-brand-dark',
-                    },
-                    {
-                      label: 'Nilai Tertinggi',
-                      value: selectedMapelGraph.highest,
-                      dotClass: 'bg-emerald-600',
-                      barClass: 'bg-emerald-600',
-                      textClass: 'text-emerald-800',
-                    },
-                  ].map((metric) => {
-                    const clamped = clampScore(metric.value);
-                    const widthPct = clamped === 0 ? 0 : Math.max(2, clamped);
-                    return (
-                      <div key={metric.label} className="space-y-1">
-                        <div className="flex justify-between text-xs font-semibold">
-                          <span className={`${metric.textClass} flex items-center gap-1.5`}>
-                            <span className={`w-2.5 h-2.5 rounded-sm ${metric.dotClass} inline-block`} />
-                            {metric.label}
-                          </span>
-                          <span className={`${metric.textClass} font-bold tabular-nums`}>
-                            {formatScore(metric.value)} / 100
-                          </span>
-                        </div>
-                        <div className="relative h-3.5 w-full rounded-full bg-slate-200 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${metric.barClass} transition-all duration-300`}
-                            style={{ width: `${widthPct}%` }}
-                          />
-                          <div
-                            className="absolute top-0 bottom-0 w-px bg-amber-600/70"
-                            style={{ left: `${KKM_THRESHOLD}%` }}
-                            title={`Acuan KKM ${KKM_THRESHOLD}`}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <p className="mt-2.5 text-[11px] text-slate-400">
-                  Garis vertikal kuning menunjukkan acuan nilai {KKM_THRESHOLD}.
-                </p>
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs flex-shrink-0">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedMapelIndex > 0) {
-                      setSelectedMapelKey(displayedScoreStats[selectedMapelIndex - 1].subject);
-                    }
-                  }}
-                  disabled={selectedMapelIndex <= 0}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                >
-                  <i className="fas fa-chevron-left mr-1" /> Sebelumnya
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedMapelIndex >= 0 && selectedMapelIndex < displayedScoreStats.length - 1) {
-                      setSelectedMapelKey(displayedScoreStats[selectedMapelIndex + 1].subject);
-                    }
-                  }}
-                  disabled={selectedMapelIndex < 0 || selectedMapelIndex >= displayedScoreStats.length - 1}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                >
-                  Berikutnya <i className="fas fa-chevron-right ml-1" />
-                </button>
-                {selectedMapelIndex >= 0 && (
-                  <span className="hidden sm:inline text-[11px] text-slate-500 ml-1 tabular-nums">
-                    {selectedMapelIndex + 1} / {displayedScoreStats.length}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedMapelKey(null)}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-800 text-white font-semibold hover:bg-slate-900 transition-colors cursor-pointer"
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-        </div>
+        <SubjectInsightModal
+          selectedMapelGraph={selectedMapelGraph}
+          selectedMapelIndex={selectedMapelIndex}
+          totalStatsCount={displayedScoreStats.length}
+          onPrev={() => {
+            if (selectedMapelIndex > 0) {
+              setSelectedMapelKey(displayedScoreStats[selectedMapelIndex - 1].subject);
+            }
+          }}
+          onNext={() => {
+            if (selectedMapelIndex >= 0 && selectedMapelIndex < displayedScoreStats.length - 1) {
+              setSelectedMapelKey(displayedScoreStats[selectedMapelIndex + 1].subject);
+            }
+          }}
+          onClose={() => setSelectedMapelKey(null)}
+        />
       )}
     </div>
   );
