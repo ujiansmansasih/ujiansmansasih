@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase';
 
-const CONFIG_CACHE_TTL_MS = 10_000;
-const MASTER_DATA_CACHE_TTL_MS = 10_000;
+const CONFIG_CACHE_TTL_MS = 60_000;
+const MASTER_DATA_CACHE_TTL_MS = 60_000;
 
 export type CachedMasterDataRow = {
   list_kelas: unknown;

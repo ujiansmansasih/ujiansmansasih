@@ -49,11 +49,11 @@ export type CachedScoringQuestionRow = {
   point: number;
 };
 
-const EXAM_WINDOW_CACHE_TTL_MS = 10_000;
-const LANDING_EXAMS_CACHE_TTL_MS = 15_000;
-const QUESTION_COUNT_CACHE_TTL_MS = 20_000;
-const EXAM_RUNTIME_CACHE_TTL_MS = 20_000;
-const EXAM_QUESTIONS_CACHE_TTL_MS = 30_000;
+const EXAM_WINDOW_CACHE_TTL_MS = 30_000;
+const LANDING_EXAMS_CACHE_TTL_MS = 60_000;
+const QUESTION_COUNT_CACHE_TTL_MS = 60_000;
+const EXAM_RUNTIME_CACHE_TTL_MS = 45_000;
+const EXAM_QUESTIONS_CACHE_TTL_MS = 120_000;
 
 let cachedExamWindow: CachedExamWindowRow[] | null = null;
 let examWindowExpiresAt = 0;

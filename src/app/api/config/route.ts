@@ -1,5 +1,6 @@
 // src/app/api/config/route.ts
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifySessionUser } from '@/lib/auth-session';
 import { isSuperAdminAccount } from '@/lib/role-access';
@@ -97,7 +98,7 @@ export async function GET() {
     },
     {
       headers: {
-        'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=45',
+        'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=300',
       },
     }
   );
@@ -183,6 +184,12 @@ export async function PUT(request: NextRequest) {
         }
       }
       invalidateConfigCache();
+    }
+
+    try {
+      revalidatePath('/');
+    } catch {
+      // Abaikan jika revalidatePath tidak tersedia di konteks non-request
     }
 
     return NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });

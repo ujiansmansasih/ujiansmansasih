@@ -5,7 +5,7 @@ import { getCachedLandingExams } from '@/lib/exam-schedule-cache';
 import GetStartedClock from './get-started-clock';
 import ExamScheduleCountdown from './exam-schedule-countdown';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
 
 interface PageConfig {
   activeJenisUjian: string;

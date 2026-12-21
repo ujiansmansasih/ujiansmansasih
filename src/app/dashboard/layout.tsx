@@ -385,11 +385,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }, 90_000)
       : null;
 
+    let lastVisibilityTriggerMs = Date.now();
     const handleVisibility = () => {
-      if (!document.hidden) {
-        void sendPresencePing(false);
-        if (canViewOnline) void loadOnlineSummary();
-      }
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastVisibilityTriggerMs < 30_000) return;
+      lastVisibilityTriggerMs = now;
+      void sendPresencePing(false);
+      if (canViewOnline) void loadOnlineSummary();
     };
     document.addEventListener('visibilitychange', handleVisibility);
 
