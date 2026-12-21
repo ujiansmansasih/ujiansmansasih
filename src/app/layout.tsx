@@ -5,7 +5,6 @@ import DynamicFavicon from './dynamic-favicon';
 import PwaInstallPrompt from './pwa-install-prompt';
 import SessionAutoLogoutGuard from '@/components/session-auto-logout';
 import MathJaxLoader from '@/components/mathjax-loader';
-import NonBlockingStyles from '@/components/non-blocking-styles';
 
 const PWA_ICON_ROOT = '/pwa-icons';
 
@@ -75,14 +74,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://cdnjs.cloudflare.com" />
         <link
           href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@500;600;700&display=swap"
           rel="stylesheet"
         />
+        <link
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+          rel="stylesheet"
+        />
       </head>
       <body className="font-sans bg-transparent text-slate-700 overflow-x-hidden antialiased">
-        <NonBlockingStyles />
         <MathJaxLoader />
         <DynamicFavicon />
         <PwaInstallPrompt />
