@@ -1,25 +1,10 @@
 // src/app/layout.tsx
 import type { Metadata, Viewport } from 'next';
-import { Inter, Poppins } from 'next/font/google';
 import './globals.css';
 import DynamicFavicon from './dynamic-favicon';
 import PwaInstallPrompt from './pwa-install-prompt';
 import SessionAutoLogoutGuard from '@/components/session-auto-logout';
 import MathJaxLoader from '@/components/mathjax-loader';
-
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700'],
-  variable: '--font-inter',
-  display: 'swap',
-});
-
-const poppins = Poppins({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-poppins',
-  display: 'swap',
-});
 
 const PWA_ICON_ROOT = '/pwa-icons';
 
@@ -56,7 +41,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" className={`notranslate ${inter.variable} ${poppins.variable}`} translate="no">
+    <html lang="id" className="notranslate" translate="no">
       <head>
         <meta name="google" content="notranslate" />
         <meta name="googlebot" content="notranslate" />
@@ -87,6 +72,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               })();
             `,
           }}
+        />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@500;600;700&display=swap"
+          rel="stylesheet"
         />
         <link
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
