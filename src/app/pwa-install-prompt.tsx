@@ -66,8 +66,17 @@ export default function PwaInstallPrompt() {
     const standalone = isStandaloneMode();
     setIsInstalled(standalone);
 
+    // Jika bukan di halaman Get Started ('/'), pastikan banner & panduan langsung tertutup
+    if (!isGetStartedPath) {
+      setShowBanner(false);
+      setShowIosGuide(false);
+      setShowAndroidGuide(false);
+      return undefined;
+    }
+
     // Jika sudah terinstall atau pernah tampil/ditutup, jangan tampilkan banner lagi
     if (standalone || isDismissCooldownActive()) {
+      setShowBanner(false);
       return undefined;
     }
 
@@ -75,14 +84,14 @@ export default function PwaInstallPrompt() {
     const ios = isIosSafari(ua) || /iphone|ipad|ipod/i.test(ua);
     setIsIos(ios);
 
-    if (isGetStartedPath) {
-      setShowBanner(true);
-    }
+    markPromptSeenOnce();
+    setShowBanner(true);
 
     const onBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       setDeferredPrompt(event as BeforeInstallPromptEvent);
       if (window.location.pathname === '/' && !isDismissCooldownActive() && !standalone) {
+        markPromptSeenOnce();
         setShowBanner(true);
       }
     };

@@ -208,7 +208,6 @@ export default function ExamPage() {
   const violationGraceUntilRef = useRef(0);
   const forceSubmitByViolationRef = useRef(false);
   const wasInFullscreenRef = useRef(false);
-  const fullscreenAttemptedRef = useRef(false);
   const kickedOutRef = useRef(false);
   const invalidSessionFailuresRef = useRef(0);
   const invalidSessionNoticeShownRef = useRef(false);
@@ -1143,24 +1142,16 @@ export default function ExamPage() {
       }
     };
 
-    const handleFirstGestureFullscreen = () => {
-      if (fullscreenAttemptedRef.current) return;
-      fullscreenAttemptedRef.current = true;
-      void requestExamFullscreen();
-    };
-
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
-    window.addEventListener('pointerdown', handleFirstGestureFullscreen, { once: true });
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('blur', handleWindowBlur);
       window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
-      window.removeEventListener('pointerdown', handleFirstGestureFullscreen);
       if (hiddenTimer) clearTimeout(hiddenTimer);
       if (blurTimer) clearTimeout(blurTimer);
       if (fullscreenExitTimer) clearTimeout(fullscreenExitTimer);
