@@ -1,7 +1,18 @@
 'use client';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import { SessionUser } from '@/types';
+import ModalBox from './components/modal-box';
+
+const ImportToExamModal = dynamic(() => import('./components/import-to-exam-modal'), {
+  ssr: false,
+});
+const ItemAnalysisModal = dynamic(() => import('./components/item-analysis-modal'), {
+  ssr: false,
+});
+const PreviewQuestionModal = dynamic(() => import('./components/preview-question-modal'), {
+  ssr: false,
+});
 import { canGuruAccessScope, parseGuruScopes } from '@/lib/guru-scope';
 import {
   buildClassOptionsWithJenjang,
@@ -309,39 +320,6 @@ function clearLegacyBlueprintDrafts(activeUserID = '') {
   } catch {
     // abaikan jika sessionStorage tidak tersedia
   }
-}
-
-// Modal wrapper dengan React Portal, backdrop aman, keyboard Escape & scroll yang responsif
-function ModalBox({ onClose, children, maxWidth = 'max-w-2xl' }: {
-  onClose: () => void; children: React.ReactNode; maxWidth?: string;
-}) {
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
-  if (!mounted) return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[9999] overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 fade-in">
-      {/* Clickable Backdrop */}
-      <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
-      {/* Modal Container */}
-      <div
-        className={`relative z-10 w-full ${maxWidth} bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto animate-scaleIn max-h-[92vh] flex flex-col`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {children}
-      </div>
-    </div>,
-    document.body
-  );
 }
 
 export default function BankSoalPage() {
@@ -4141,54 +4119,23 @@ export default function BankSoalPage() {
         </ModalBox>
       )}
 
-      {/* Modal import ke ujian */}
+      {/* Modal import ke ujian (Lazy-loaded) */}
       {showImport && isAdmin && (
-        <ModalBox onClose={() => setShowImport(false)} maxWidth="max-w-md">
-          <div className="p-6">
-            <h3 className="text-lg font-bold text-slate-800 font-heading mb-2 flex items-center gap-2">
-              <i className="fas fa-file-import text-green-500" /> Import Soal ke Ujian
-            </h3>
-            <p className="text-slate-500 text-sm mb-4"><strong>{selectedIds.size} soal</strong> dipilih. Pilih ujian tujuan:</p>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-sm font-semibold text-slate-600 mb-1">Pilih Ujian</label>
-                <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="input-modern">
-                  <option value="">-- Pilih Ujian --</option>
-                  {exams.map(e => <option key={e.exam_id} value={e.exam_id}>{e.subject} - {e.kelas}</option>)}
-                </select>
-                {exams.length === 0 && (
-                  <div className="mt-2 flex items-center justify-between">
-                    <p className="text-xs text-amber-600"><i className="fas fa-exclamation-triangle mr-1" />Belum ada ujian.</p>
-                    <button onClick={() => { if (session) void reloadExams(session); }}
-                      className="text-xs px-2 py-1 bg-blue-50 text-blue-600 rounded-lg font-semibold">
-                      <i className="fas fa-sync mr-1" />Muat Ulang
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div className="bg-slate-50 rounded-xl p-3 max-h-36 overflow-y-auto">
-                <p className="text-xs font-semibold text-slate-500 mb-2">Soal dipilih:</p>
-                {Array.from(selectedIds).map(id => {
-                  const q = questions.find(q => q.bank_id === id);
-                  if (!q) return null;
-                  return (
-                    <div key={id} className="text-xs text-slate-600 py-1 border-b border-slate-100 last:border-0 flex items-center gap-2">
-                      <span className={`badge ${TYPE_COLORS[q.type]}`}>{q.type}</span>
-                      {stripHtml(q.content).slice(0, 50)}...
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="flex gap-3 mt-5">
-              <button onClick={() => setShowImport(false)} className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 text-slate-600 font-semibold hover:bg-slate-50">Batal</button>
-              <button onClick={importToExam} disabled={!selectedExam || importing}
-                className="flex-1 btn-primary py-2.5 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2">
-                {importing ? <><i className="fas fa-circle-notch fa-spin" /> Mengimport...</> : <><i className="fas fa-check" /> Import</>}
-              </button>
-            </div>
-          </div>
-        </ModalBox>
+        <ImportToExamModal
+          selectedIds={selectedIds}
+          selectedExam={selectedExam}
+          setSelectedExam={setSelectedExam}
+          exams={exams}
+          questions={questions}
+          typeColors={TYPE_COLORS}
+          stripHtml={stripHtml}
+          importing={importing}
+          onReloadExams={() => {
+            if (session) void reloadExams(session);
+          }}
+          onClose={() => setShowImport(false)}
+          onImport={importToExam}
+        />
       )}
 
       {/* Modal impor soal */}
@@ -4990,140 +4937,21 @@ export default function BankSoalPage() {
         </ModalBox>
       )}
       {showAnalysis && (
-        <ModalBox onClose={() => setShowAnalysis(false)} maxWidth="max-w-6xl">
-          <div className="p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2">
-                  <i className="fas fa-chart-line text-fuchsia-600" /> Analitik Butir
-                </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  {analysisResult?.exam ? `${analysisResult.exam.subject} - ${analysisResult.exam.kelas}` : 'Pilih ujian lalu jalankan analitik butir.'}
-                </p>
-              </div>
-              <button onClick={() => setShowAnalysis(false)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
-                <i className="fas fa-times" />
-              </button>
-            </div>
-
-            {isAdmin && (
-              <div className="rounded-xl border border-fuchsia-100 bg-fuchsia-50/50 p-3">
-                <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_auto] gap-2">
-                  <select
-                    value={selectedExam}
-                    onChange={e => setSelectedExam(e.target.value)}
-                    className="input-modern text-sm"
-                    title="Pilih ujian untuk analitik butir"
-                  >
-                    <option value="">Pilih Ujian (Analitik)</option>
-                    {exams.map(exam => (
-                      <option key={exam.exam_id} value={exam.exam_id}>{exam.subject} - {exam.kelas}</option>
-                    ))}
-                  </select>
-                  <button
-                    onClick={() => void loadItemAnalysis()}
-                    disabled={!selectedExam || analysisLoading}
-                    className="px-4 py-2 rounded-xl border border-fuchsia-200 text-fuchsia-700 bg-white hover:bg-fuchsia-50 text-sm font-semibold disabled:opacity-50"
-                  >
-                    {analysisLoading ? (
-                      <><i className="fas fa-circle-notch fa-spin mr-1" /> Memuat...</>
-                    ) : (
-                      <><i className="fas fa-chart-line mr-1" /> Tampilkan Analisis</>
-                    )}
-                  </button>
-                  <button
-                    onClick={() => { if (session) void reloadExams(session); }}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 text-sm font-semibold"
-                  >
-                    <i className="fas fa-rotate-right mr-1" /> Muat Ulang Ujian
-                  </button>
-                </div>
-                {exams.length === 0 && (
-                  <p className="mt-2 text-xs text-amber-700">
-                    Belum ada daftar ujian untuk dianalisis.
-                  </p>
-                )}
-              </div>
-            )}
-
-            {analysisLoading ? (
-              <div className="py-10 text-center text-slate-400">
-                <i className="fas fa-circle-notch fa-spin text-3xl mb-2 block" />
-                Memuat analitik butir...
-              </div>
-            ) : !analysisResult?.success ? (
-              <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm">
-                {analysisResult?.message || 'Analitik belum tersedia.'}
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
-                    <p className="text-xs text-slate-500">Peserta</p>
-                    <p className="font-bold text-slate-700">{analysisResult.participants?.total || 0}</p>
-                  </div>
-                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
-                    <p className="text-xs text-slate-500">Kelompok Atas</p>
-                    <p className="font-bold text-slate-700">{analysisResult.participants?.upperGroup || 0}</p>
-                  </div>
-                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
-                    <p className="text-xs text-slate-500">Rata-rata p-value</p>
-                    <p className="font-bold text-slate-700">{analysisResult.summary?.avgPValue ?? 0}</p>
-                  </div>
-                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
-                    <p className="text-xs text-slate-500">Rata-rata D</p>
-                    <p className="font-bold text-slate-700">{analysisResult.summary?.avgDiscrimination ?? 0}</p>
-                  </div>
-                </div>
-
-                <div className="max-h-[65vh] overflow-y-auto rounded-xl border border-slate-200">
-                  <table className="w-full text-xs">
-                    <thead className="sticky top-0 bg-slate-50 z-10">
-                      <tr className="text-left text-slate-600">
-                        <th className="px-3 py-2">No</th>
-                        <th className="px-3 py-2">Tipe</th>
-                        <th className="px-3 py-2">Diisi</th>
-                        <th className="px-3 py-2">Benar</th>
-                        <th className="px-3 py-2">p-value</th>
-                        <th className="px-3 py-2">Kategori</th>
-                        <th className="px-3 py-2">D</th>
-                        <th className="px-3 py-2">Distraktor</th>
-                        <th className="px-3 py-2">Cuplikan</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(analysisResult.items || []).map((item) => (
-                        <tr key={item.question_id} className="border-t border-slate-100 text-slate-700 align-top">
-                          <td className="px-3 py-2">{item.no}</td>
-                          <td className="px-3 py-2">{TYPE_LABELS[item.type] || item.type}</td>
-                          <td className="px-3 py-2">{item.answeredCount}</td>
-                          <td className="px-3 py-2">{item.correctCount}</td>
-                          <td className="px-3 py-2">{item.pValue}</td>
-                          <td className="px-3 py-2 capitalize">{item.difficultyLabel}</td>
-                          <td className="px-3 py-2">{item.discriminationIndex}</td>
-                          <td className="px-3 py-2">
-                            {item.optionStats && item.optionStats.length > 0 ? (
-                              <div className="space-y-0.5">
-                                {item.optionStats.map((opt, idx) => (
-                                  <div key={`${item.question_id}-${idx}`} className={`text-[11px] ${opt.isCorrect ? 'text-green-700 font-semibold' : 'text-slate-600'}`}>
-                                    {stripHtml(opt.option).slice(0, 24)}{stripHtml(opt.option).length > 24 ? '...' : ''}: {opt.selectedCount} ({opt.selectedPct}%)
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-slate-400">-</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-2">{stripHtml(item.content).slice(0, 90)}{stripHtml(item.content).length > 90 ? '...' : ''}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
-        </ModalBox>
+        <ItemAnalysisModal
+          isAdmin={isAdmin}
+          selectedExam={selectedExam}
+          setSelectedExam={setSelectedExam}
+          exams={exams}
+          analysisLoading={analysisLoading}
+          analysisResult={analysisResult}
+          typeLabels={TYPE_LABELS}
+          stripHtml={stripHtml}
+          onLoadAnalysis={() => void loadItemAnalysis()}
+          onReloadExams={() => {
+            if (session) void reloadExams(session);
+          }}
+          onClose={() => setShowAnalysis(false)}
+        />
       )}
       {showDuplicateModal && (
         <ModalBox
@@ -5429,105 +5257,16 @@ export default function BankSoalPage() {
         </ModalBox>
       )}
       {previewQ && (
-        <ModalBox onClose={() => setPreviewQ(null)} maxWidth="max-w-xl">
-          {/* Header */}
-          <div className="flex-shrink-0 px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
-            <h3 className="font-bold text-slate-800 font-heading flex items-center gap-2 text-base">
-              <i className="fas fa-eye text-blue-500" /> Preview Soal
-            </h3>
-            <button
-              onClick={() => setPreviewQ(null)}
-              className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-all cursor-pointer"
-              title="Tutup (Esc)"
-            >
-              <i className="fas fa-times text-base" />
-            </button>
-          </div>
-
-          {/* Body */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 bg-white">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className={`badge ${TYPE_COLORS[previewQ.type]}`}>{TYPE_LABELS[previewQ.type]}</span>
-              <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded">{previewQ.subject} • Kelas {previewQ.kelas}</span>
-              {previewQ.type === 'Esai' ? (
-                <span className="text-xs text-slate-500 font-semibold bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">Manual (Koreksi Guru)</span>
-              ) : (
-                <span className="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded">{previewQ.point} poin</span>
-              )}
-            </div>
-            <div className="text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl question-content whitespace-pre-line" dangerouslySetInnerHTML={{ __html: previewQ.content }} />
-            {previewQ.image_url && (
-              <div className="w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
-                <img src={previewQ.image_url} alt="Gambar soal"
-                  className="w-full h-auto object-contain max-h-64"
-                  loading="lazy" />
-              </div>
-            )}
-            {Array.isArray(previewQ.options) && (previewQ.options as unknown[]).length > 0 && (
-              <div className="space-y-2">
-                {previewQ.type === 'JODOH' ? (
-                  (previewQ.options as Array<{ q: string; a: string }>).map((pair, i) => (
-                    <div key={i} className="flex items-center gap-3 text-sm">
-                      <span className="flex-1 bg-blue-50 p-2 rounded-lg text-blue-800">{pair.q}</span>
-                      <i className="fas fa-arrow-right text-slate-400" />
-                      <span className="flex-1 bg-green-50 p-2 rounded-lg text-green-800">{pair.a}</span>
-                    </div>
-                  ))
-                ) : previewQ.type === 'BS' ? (
-                  (() => {
-                    let keyObj: Record<string, string> = {};
-                    try { keyObj = JSON.parse(previewQ.correct_answer); } catch { /* empty */ }
-                    return (previewQ.options as string[]).map((stmt, i) => (
-                      <div key={i} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm">
-                        <span className="flex-1 text-slate-700">{stripHtml(String(stmt))}</span>
-                        <span className={`ml-3 font-bold ${keyObj[i] === 'Benar' ? 'text-green-600' : 'text-red-500'}`}>{keyObj[i] || '-'}</span>
-                      </div>
-                    ));
-                  })()
-                ) : (
-                  (previewQ.options as string[]).map((opt, i) => {
-                    const optionHtml = String(opt || '');
-                    const optionHtmlDisplay = stripOptionPrefixForDisplay(optionHtml);
-                    const isKey = isOptionCorrectKey(optionHtml, i, previewQ.correct_answer, previewQ.type);
-                    const letter = String.fromCharCode(65 + i);
-                    return (
-                      <div key={i} className={`flex items-center gap-3 p-3 rounded-xl border-2 text-sm ${isKey ? 'border-green-400 bg-green-50 font-medium' : 'border-slate-200'}`}>
-                        <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${isKey ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                          {letter}
-                        </span>
-                        <span className="flex-1" dangerouslySetInnerHTML={{ __html: optionHtmlDisplay }} />
-                        {isKey && <i className="fas fa-check-circle text-green-500 ml-auto flex-shrink-0" />}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            )}
-            {previewQ.type === 'Esai' && (
-              <div className="p-3 bg-amber-50 rounded-xl text-sm text-amber-700 italic">Soal esai - dinilai manual oleh guru</div>
-            )}
-          </div>
-
-          {/* Footer */}
-          <div className="flex-shrink-0 px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-            <button
-              onClick={() => {
-                const targetQ = previewQ;
-                setPreviewQ(null);
-                openEdit(targetQ);
-              }}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-            >
-              <i className="fas fa-edit" /> Edit Butir Soal
-            </button>
-            <button
-              onClick={() => setPreviewQ(null)}
-              className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-all cursor-pointer"
-            >
-              Tutup
-            </button>
-          </div>
-        </ModalBox>
+        <PreviewQuestionModal
+          question={previewQ}
+          typeColors={TYPE_COLORS}
+          typeLabels={TYPE_LABELS}
+          stripHtml={stripHtml}
+          stripOptionPrefixForDisplay={stripOptionPrefixForDisplay}
+          isOptionCorrectKey={isOptionCorrectKey}
+          onEdit={() => openEdit(previewQ)}
+          onClose={() => setPreviewQ(null)}
+        />
       )}
     </div>
   );
