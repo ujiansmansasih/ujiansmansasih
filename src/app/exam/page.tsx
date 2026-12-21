@@ -10,6 +10,7 @@ import KepsekPostLoginBanner from '@/components/kepsek-post-login-banner';
 import DeviceTelemetryReporter from '@/components/device-telemetry-reporter';
 import { ExamCountdownTimer } from './components/exam-countdown-timer';
 import { QuestionInput } from './components/question-input';
+import { optimizeEmbeddedHtmlImages } from '@/lib/html-image-optimizer';
 import {
   EXAM_BLUR_VIOLATION_GRACE_MS,
   EXAM_HIDDEN_VIOLATION_GRACE_MS,
@@ -1678,7 +1679,7 @@ export default function ExamPage() {
                 className={`question-content question-text whitespace-pre-line text-slate-800 mb-3.5 sm:mb-4 leading-relaxed ${
                   fontSize === 'sm' ? 'text-xs sm:text-sm' : fontSize === 'lg' ? 'text-base sm:text-lg' : 'text-sm sm:text-base'
                 }`}
-                dangerouslySetInnerHTML={{ __html: q.content }}
+                dangerouslySetInnerHTML={{ __html: optimizeEmbeddedHtmlImages(q.content) }}
               />
               {q.image_url && (
                 <div className="mb-3.5 sm:mb-4 relative group">

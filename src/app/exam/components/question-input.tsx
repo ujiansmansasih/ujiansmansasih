@@ -1,6 +1,7 @@
 'use client';
 
 import { memo } from 'react';
+import { optimizeEmbeddedHtmlImages } from '@/lib/html-image-optimizer';
 
 export interface ExamQuestionItem {
   question_id: string;
@@ -55,7 +56,7 @@ export const QuestionInput = memo(function QuestionInput({
       <div className="space-y-3">
         {opts.map((opt, i) => {
           const text = String(opt);
-          const displayText = stripOptionPrefixForDisplay(text);
+          const displayText = optimizeEmbeddedHtmlImages(stripOptionPrefixForDisplay(text));
           const isChecked = answers[q.question_id] === text;
           return (
             <label key={i} className={`option-label ${isChecked ? 'checked' : ''}`}>
@@ -103,7 +104,7 @@ export const QuestionInput = memo(function QuestionInput({
         </div>
         {opts.map((opt, i) => {
           const text = String(opt);
-          const displayText = stripOptionPrefixForDisplay(text);
+          const displayText = optimizeEmbeddedHtmlImages(stripOptionPrefixForDisplay(text));
           const isChecked = selected.includes(text);
           return (
             <label key={i} className={`option-label ${isChecked ? 'checked' : ''}`}>
@@ -152,7 +153,7 @@ export const QuestionInput = memo(function QuestionInput({
     return (
       <div className="space-y-3">
         {opts.map((stmt, i) => {
-          const stmtText = stripOptionPrefixForDisplay(String(stmt));
+          const stmtText = optimizeEmbeddedHtmlImages(stripOptionPrefixForDisplay(String(stmt)));
           return (
             <div
               key={i}
